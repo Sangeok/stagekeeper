@@ -238,9 +238,13 @@ commits that were already green on `dev`.
   one backlog item from assignment to acceptance with a real model and the background
   runner. Stop unless it is green; rerun it once only when its summary shows a cause
   outside the change, such as a model API error or a runner that did not start.
-  When a green summary shows a nonzero `harnessErrors` or `stepRefusals`, open the
-  sealed transcripts before promoting, and fix the contract, hint or template wording
-  first when it caused the refusal.
+  When a green summary shows a nonzero `harnessErrors` or `stepRefusals`, run
+  `git diff --name-only origin/main <sha> -- src/server packages plugin src/app/api src/proxy.ts prisma package.json package-lock.json next.config.mjs vercel.json`.
+  When it prints nothing and the run seeded no templates branch, the promotion changed
+  neither what the model reads nor how the server answers, so it did not cause the
+  refusal: write that in the `[gate]` issue, close it and go on. The sealed transcripts
+  are then opened only to investigate the cause. Otherwise open them before promoting,
+  and fix the contract, hint or template wording first when it caused the refusal.
 - Before promoting, check the production database's migrations; `npm run build`
   only generates the Prisma client. The local `.env` `DATABASE_URL` must point at a
   development database, never production, because `npm run db:migrate` changes its
