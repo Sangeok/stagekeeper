@@ -68,7 +68,7 @@ export function decideValidation(i: ValidationInput): Decision<null> {
   const bad = checkText("validation", i.text);
   if (bad) return { ok: false, reason: bad };
   if (!i.verifierPassedAfterPlan) {
-    return { ok: false, reason: "no plan-verifier pass recorded after the last plan_submit — dispatch plan-verifier, then record the validation" };
+    return { ok: false, reason: "no plan-verifier pass recorded after the last plan_submit — if plan-verifier already reported back, its outcome never reached the board: have it finish agent_next; otherwise dispatch plan-verifier, then record the validation" };
   }
   return { ok: true, value: null };
 }

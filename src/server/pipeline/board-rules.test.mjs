@@ -94,7 +94,7 @@ describe("discard / validation / plan_submit / report_submit", () => {
   it("validation needs a plan-verifier pass after the last plan_submit", () => {
     const v = (o = {}) => decideValidation({ status: "in_review", text: "clean pass", verifierPassedAfterPlan: true, ...o });
     assert.equal(v().ok, true);
-    assert.match(v({ verifierPassedAfterPlan: false }).reason, /plan-verifier/);
+    assert.match(v({ verifierPassedAfterPlan: false }).reason, /plan-verifier already reported back, its outcome never reached the board: have it finish agent_next; otherwise dispatch plan-verifier/);
     assert.match(v({ status: "implementing" }).reason, /only in in_review/);
     assert.match(v({ text: "x".repeat(151) }).reason, /150/);
   });

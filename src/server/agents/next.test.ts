@@ -8,6 +8,8 @@ import { REFUSAL_WARN_AT, REVISION_MAX, type NextDeps, type Outcome, type Receip
 import { agentNext } from "./next";
 import { type NextInput } from "./next";
 
+const OUTCOME_RULE = "When this step's work is done, send its outcome with agent_next and follow each response until done: true. Report back only after that: the board records only what agent_next receives.";
+
 const DEV = `---
 name: dev
 tools: mcp__harness__agent_next
@@ -195,12 +197,12 @@ describe("agentNext — opening and resending", () => {
     assert.equal(h.runs[0].stepId, "start");
     assert.equal(h.records.length, 0);
   });
-  it("the instruction is the step body only, rendered — never the stub, never another step", async () => {
+  it("the instruction is the rendered step body followed by the outcome rule — never the stub, never another step", async () => {
     const h = harness({ board: { "FEAT-1": "implementing" } });
     await h.call(dev());
     const s = step(await h.call(dev({ outcome: "ok" })));
     assert.equal(s.step, "implement");
-    assert.equal(s.instruction, "Implement. Read apps/web/CLAUDE.md.");
+    assert.equal(s.instruction, `Implement. Read apps/web/CLAUDE.md.\n\n${OUTCOME_RULE}`);
     assert.doesNotMatch(s.instruction, /Stub for|## step:|next:/);
   });
   it("no outcome with an open run: the current step again, nothing recorded, no advance", async () => {
@@ -210,7 +212,7 @@ describe("agentNext — opening and resending", () => {
     const before = h.records.length;
     const s = step(await h.call(dev()));
     assert.equal(s.step, "plan");
-    assert.equal(s.instruction, "Plan it as web-dev.");
+    assert.equal(s.instruction, `Plan it as web-dev.\n\n${OUTCOME_RULE}`);
     assert.equal(h.records.length, before);
     assert.equal(h.runs.length, 1);
   });
@@ -315,13 +317,13 @@ describe("agentNext — handoff", () => {
     step(await h.call(dev({ outcome: "ok" })));
     const paused = step(await h.call(dev({ outcome: "handoff", note: "docs/plans/FEAT-1.md" })));
     assert.equal(paused.step, "plan");
-    assert.equal(paused.instruction, "(handoff recorded — you are still on `plan`; after the commit, call again without outcome)\n\nPlan it as web-dev.");
+    assert.equal(paused.instruction, `(handoff recorded — you are still on \`plan\`; after the commit, call again without outcome)\n\nPlan it as web-dev.\n\n${OUTCOME_RULE}`);
     assert.deepEqual(h.records.at(-1), { runId: "run1", stepId: "plan", outcome: "handoff", note: "docs/plans/FEAT-1.md" });
     assert.equal(h.runs[0].stepId, "plan");
     assert.equal(h.runs[0].refused, 0);
     const resumed = step(await h.call(dev()));
     assert.equal(resumed.step, "plan");
-    assert.equal(resumed.instruction, "Plan it as web-dev.");
+    assert.equal(resumed.instruction, `Plan it as web-dev.\n\n${OUTCOME_RULE}`);
   });
 });
 

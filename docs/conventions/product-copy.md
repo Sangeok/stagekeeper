@@ -858,7 +858,7 @@ are terse on purpose — agents parse them.
 | `plan_submit first` · `report_submit first` | — |
 | `cannot discard from implementing` | — |
 | `validation only in in_review (now planning)` | — |
-| `no plan-verifier pass recorded after the last plan_submit — dispatch plan-verifier, then record the validation` | — |
+| `no plan-verifier pass recorded after the last plan_submit — if plan-verifier already reported back, its outcome never reached the board: have it finish agent_next; otherwise dispatch plan-verifier, then record the validation` (2026-11-28, #486) | — |
 | `not allowed: agent done → implementing` (reopen is web only) | — |
 | `plan_submit only in planning or in_review (now done)` | — |
 | `report_submit only in in_review, implementing, or done (now proposed)` | — |
@@ -956,6 +956,8 @@ executor needs commandIssue (an integer)" · "local | routine" · "none | verifi
 | `validation_record` | main-loop: record a clean validation pass. Only in `in_review`, 150 characters or fewer, and only after a plan-verifier pass is on record for the current plan. Once this record moves the item on, the board takes no main-loop report until the acceptance in `done`. |
 | `pipeline_next` | Without a key, returns `{ head, items }`. The head follows the configured project work nodes and includes an exact pipeline entry. Discover work runs only when included, and before Assign work it runs only when no eligible candidates exist. Assign work uses the saved selection policy and records evidence. Missing candidates or evidence, approval gates and capacity cause waiting. Items retain their own immutable execution versions, including tail nodes after acceptance. Existing bound runs can resume at the usage cap. Pass the installed runbook version; stale runbooks require init again. With a key, returns only that item’s next step. |
 | `agent_next` | Your next step. Call without outcome to (re)read the current step; with outcome ok | blocked | failed to finish it and get the next one, or handoff to record a commit handoff and stay on the step. Every outcome requires the receipt { runId, revision, stepId } returned with the current step. Send it unchanged; stale receipts require a fresh read without outcome. Repeat until done: true. A refusal says which board state opens the step. |
+
+Every step `agent_next` serves ends, after the step body, with: `When this step's work is done, send its outcome with agent_next and follow each response until done: true. Report back only after that: the board records only what agent_next receives.` (2026-11-28, #486: a role that reported back first left its step without an outcome on the board).
 
 **Owner server** — `harness_owner` at `/api/mcp/owner`, owner token only, one tool:
 
