@@ -60,7 +60,8 @@ describe("transitions", () => {
   });
   it("150-char fields", () => {
     assert.equal(checkText("reason", "x".repeat(150)), null);
-    assert.match(checkText("reason", "x".repeat(151)), /150/);
+    assert.equal(checkText("reason", "x".repeat(151)), "reason: must be 150 characters or fewer (got 151; cut at least 1)");
+    assert.equal(checkText("validation", "x".repeat(157)), "validation: must be 150 characters or fewer (got 157; cut at least 7)");
     assert.match(checkText("result", ""), /empty/);
   });
 });

@@ -12,7 +12,7 @@ import { BACKLOG_ITEM, HANDOFF_LIMIT_MS, INDEPENDENT_CASES, RUNNER_WAIT_LIMIT_MS
 
 const line = value => JSON.stringify(value);
 const toolUse = (id, name) => line({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input: {} }] } });
-const toolError = id => line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: "refused" }] } });
+const toolError = (id, content = "refused") => line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content }] } });
 const result = (turns, cost) => line({ type: "result", num_turns: turns, permission_denials: [], total_cost_usd: cost });
 const sealRaw = (bundle, key) => {
   const iv = randomBytes(12);
@@ -64,13 +64,29 @@ it("counts a session's cumulative cost and repeated denials once when the sessio
   assert.equal(findings.turns, 15);
 });
 
+it("counts a harness call that Claude Code refused before its schema loaded apart from server refusals", () => {
+  const unloaded = "Input validation error: Invalid arguments for tool validation_record: text: Invalid input: expected string, received undefined\nThis tool's input schema was not in your prompt when you called it.";
+  const stream = [
+    toolUse("t1", "mcp__harness__validation_record"), toolError("t1", unloaded),
+    toolUse("t2", "mcp__harness__validation_record"), toolError("t2", JSON.stringify({ error: "validation: must be 150 characters or fewer (got 157; cut at least 7)" })),
+    toolUse("t3", "mcp__harness__report_submit"), toolError("t3", [{ type: "text", text: unloaded }]),
+    toolUse("t4", "mcp__harness__report_submit"), toolError("t4", "Input validation error: Invalid arguments for tool report_submit: path: Required"),
+  ].join("\n");
+
+  const findings = runFindings([stream]);
+
+  assert.deepEqual(findings.harnessErrors, { validation_record: 1, report_submit: 1 });
+  assert.deepEqual(findings.schemaNotLoaded, { validation_record: 1, report_submit: 1 });
+  assert.equal(findings.toolErrors, 4);
+});
+
 it("keeps only allowlisted values in the public summary", () => {
   const token = `hu_${"a".repeat(43)}`;
   const summary = summarizePipeline({
     os: "win32-x64", pluginCommit: "a".repeat(40), templatesCommit: "main", permission: "auto", runnerState: "idle", waitReason: "free text",
     steps: [{ step: "item-done", result: "pass" }, { step: `leak ${token}`, result: "pass" }],
     runs: ["done: 12 turns, 0 denied", `model said ${token}`, "limited: Claude usage limit until 2026-11-10T09:21Z", "limited: resets 6:20pm"],
-    findings: { turns: 12, denials: 0, toolErrors: 5, agentCalls: 6, agentErrors: 0, costUsd: 3.456, models: ["claude-opus-5-5", "gpt-5"], harnessErrors: { assignment_context: 1, "Free Text": 2 } },
+    findings: { turns: 12, denials: 0, toolErrors: 5, agentCalls: 6, agentErrors: 0, costUsd: 3.456, models: ["claude-opus-5-5", "gpt-5"], harnessErrors: { assignment_context: 1, "Free Text": 2 }, schemaNotLoaded: { validation_record: 1, "Free Text": 3, report_submit: 0 } },
     stepRefusals: 0, minutesToDone: 31, sealed: true, seconds: 2400,
   });
   assert.equal(containsSecret(JSON.stringify(summary), token), false);
@@ -82,6 +98,7 @@ it("keeps only allowlisted values in the public summary", () => {
   assert.deepEqual(summary.runs, ["done: 12 turns, 0 denied", "limited: Claude usage limit until 2026-11-10T09:21Z"]);
   assert.deepEqual(summary.models, ["claude-opus-5-5"]);
   assert.deepEqual(summary.harnessErrors, { assignment_context: 1 });
+  assert.deepEqual(summary.schemaNotLoaded, { validation_record: 1 });
   assert.equal(summary.toolErrors, undefined);
   assert.equal(summary.agentCalls, 6);
   assert.equal(summary.stepRefusals, 0);
