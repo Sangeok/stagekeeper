@@ -38,7 +38,7 @@ export function NextStepContent({ steps, client, onClientChange, showWatch = tru
         );
       })}
       {client !== "claude" ? (
-        <p className="text-xs text-quiet">Use <Code>{clientRuntime(client).resume_command}</Code> after approval or a confirmed client switch.</p>
+        <p className="text-xs text-quiet">After approval or a client switch, send Codex the line for the item you want to continue.</p>
       ) : showWatch ? (
         <>
           <p className="text-xs text-quiet">{before}<Code>{WATCH_COMMAND}</Code>{rest.join(WATCH_COMMAND)}</p>

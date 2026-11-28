@@ -46,7 +46,7 @@ export const REASONS = {
   "busy": "A runner is already running for this project on {host} (last signal {time} UTC). Stop it there, or take it over.",
   "plan": RESIDENT_RUNNER_PLAN_GATE,
   "codex-plan": CODEX_RESIDENT_RUNNER_PLAN_GATE,
-  "codex-route": "This server did not confirm Codex resident ownership. Use $harness-run or $harness-resume until its server is updated.",
+  "codex-route": "This server did not confirm Codex resident ownership. To run ready work in this session, ask Codex to start the Stagekeeper pipeline.",
   "codex-config": "Codex configuration or installed package verification failed. Reconnect with $harness-init.",
   "codex-platform": CODEX_UNSUPPORTED_PLATFORM,
   "codex-runtime": "The complete Codex runtime package is missing or changed. Install the matching Stagekeeper package for this operating system.",

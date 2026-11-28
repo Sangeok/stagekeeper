@@ -8,7 +8,7 @@ export const UNLIMITED = Infinity;
 
 export const RESIDENT_RUNNER_PLAN_GATE = "The background runner opens on Pro. Use /harness:watch in a Claude Code session for now.";
 
-export const CODEX_RESIDENT_RUNNER_PLAN_GATE = "The background runner opens on Pro. Use $harness-run or $harness-resume in Codex for now.";
+export const CODEX_RESIDENT_RUNNER_PLAN_GATE = "The background runner opens on Pro. Ask Codex to run the Stagekeeper pipeline in this session.";
 
 export const REPORT_AGENTS = ["pm", "work-assigner", "work-discoverer", "plan-verifier", "doc-auditor", "feature-scout", "qa-verifier", "impl-verifier"];
 

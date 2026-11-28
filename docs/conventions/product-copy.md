@@ -351,6 +351,8 @@ check are the skill's to say (§15), so the web does not repeat them and cannot 
 > Open the repository in your coding client with the token set. Use `/harness:init` in Claude Code or `$harness-init` in Codex; it connects the repository and tells you the next steps.
 <!-- /copy-lock -->
 
+When Codex is selected, step 3 shows the example request “Start the Stagekeeper pipeline.” before the existing run detail.
+
 The server setup detail above remains neutral. The banner selects one of the following
 display details using its local coding-client choice. The same choice drives next-step
 commands, survives setup/work changes and tab navigation within a project, and resets to
@@ -785,7 +787,7 @@ and the quoted owner URL, never the token value.
   commit; each report opens its own commit. Under the list, the same sentence as §6: "Opens the
   recorded commit on GitHub. If it 404s, that commit is not pushed yet." The string lives once, in
   `entities/board-item/model/doc-link.ts`
-- **Acceptance failed** (active failure, after Documents and before Reopen): `3 Verify command · 5 Report record` + UTC minute; condition names 1–5 are **Changed files** · **Diff vs sketch** · **Verify command** · **Backlog entry** · **Report record**. Note is escaped plain text. Optional committed pair: **Failure record ↗**, mono path and the existing GitHub link note. Owner button **Run acceptance again**, pending **Preparing…**. Hint: “Use this when the checks could not run — the environment, a missing push. When /harness:watch is running, the main loop runs all five checks again; otherwise use $harness-resume in Codex or continue the pipeline in Claude Code. If the code is wrong, reopen it below.” Success: “Acceptance ready to run again · ITEM-02”. Unknown response: “Couldn't confirm whether acceptance was reset. Refresh to check the current state before trying again.” Refresh before retrying; never resubmit automatically. Read-only shows the failure record without button or execution hint.
+- **Acceptance failed** (active failure, after Documents and before Reopen): `3 Verify command · 5 Report record` + UTC minute; condition names 1–5 are **Changed files** · **Diff vs sketch** · **Verify command** · **Backlog entry** · **Report record**. Note is escaped plain text. Optional committed pair: **Failure record ↗**, mono path and the existing GitHub link note. Owner button **Run acceptance again**, pending **Preparing…**. Hint: “Use this when the checks could not run — the environment, a missing push. When /harness:watch is running, the main loop runs all five checks again; otherwise ask your coding client to continue the Stagekeeper pipeline for this item. If the code is wrong, reopen it below.” Success: “Acceptance ready to run again · ITEM-02”. Unknown response: “Couldn't confirm whether acceptance was reset. Refresh to check the current state before trying again.” Refresh before retrying; never resubmit automatically. Read-only shows the failure record without button or execution hint.
 - **Reopen** (only while `done`): **Reopen implementation** · "Reopen planning instead" · hint (§3).
   Pressing either replaces that row with **Note to dev** (required) · the confirm button named for
   the chosen action · "Cancel" — never two buttons with the same name on screen
@@ -824,7 +826,7 @@ an agent) answers with a code the CLI branches on. `{time}` is `YYYY-MM-DD HH:mm
 | --- | --- |
 | `RUNNER_BUSY` (409, with `holder`) | `A runner is already running for this project on {host} (last signal {time} UTC). Stop it there, or take it over.` |
 | `PLAN_REQUIRED` (403) | `The background runner opens on Pro. Use /harness:watch in a Claude Code session for now.` (`RESIDENT_RUNNER_PLAN_GATE`) |
-| `PLAN_REQUIRED` (403, Codex resident) | `The background runner opens on Pro. Use $harness-run or $harness-resume in Codex for now.` (`CODEX_RESIDENT_RUNNER_PLAN_GATE`) |
+| `PLAN_REQUIRED` (403, Codex resident) | `The background runner opens on Pro. Ask Codex to run the Stagekeeper pipeline in this session.` (`CODEX_RESIDENT_RUNNER_PLAN_GATE`) |
 | `RUNNER_REPLACED` (409) | `Another runner took over this project. This one stops.` |
 | — (400) | `Invalid runner request.` |
 
@@ -1380,8 +1382,8 @@ Start and sign-in refusals (`harness-background.mjs`, `code` → sentence; print
 | locked | This checkout already has a watch or runner (started {startedAt}). Stop it first. |
 | busy | A runner is already running for this project on {host} (last signal {time} UTC). Stop it there, or take it over. |
 | plan | The background runner opens on Pro. Use /harness:watch in a Claude Code session for now. |
-| codex-plan | The background runner opens on Pro. Use $harness-run or $harness-resume in Codex for now. |
-| codex-route | This server did not confirm Codex resident ownership. Use $harness-run or $harness-resume until its server is updated. |
+| codex-plan | The background runner opens on Pro. Ask Codex to run the Stagekeeper pipeline in this session. |
+| codex-route | This server did not confirm Codex resident ownership. To run ready work in this session, ask Codex to start the Stagekeeper pipeline. |
 | codex-config | Codex configuration or installed package verification failed. Reconnect with $harness-init. |
 | codex-platform | Stagekeeper works with Codex on Windows and macOS. Other operating systems are not supported yet. |
 | codex-runtime | The complete Codex runtime package is missing or changed. Install the matching Stagekeeper package for this operating system. |
@@ -1408,7 +1410,7 @@ turns, {n} denied" · "error: {subtype}" · "error: exit {code}" · "ended: the 
 limit" · "ended: runner stopping" · "limited: Claude usage limit until {YYYY-MM-DDTHH:MMZ}" (UTC; the banner
 reads the resume time from it).
 
-### Codex foreground session release — `$harness-run`, `$harness-resume`
+### Codex foreground session release
 
 An earlier Codex foreground session whose host closed can leave a stopped lock with child records whose
 processes are gone, so a normal release keeps answering quiescence-required. Every line below was confirmed
@@ -1749,7 +1751,7 @@ metadata and common controls below stay locked to the rendered pages.
 
 2026-10-03 구현: Token reveal·Next step의 로컬 selector는 Claude Code가 기본값이다.
 프로젝트나 발급 token identity가 바뀌면 선택을 초기화한다. server/token 종류·저장 계약에는 client 필드를 추가하지 않는다.
-Codex는 `$harness-init`, `$harness-run`, `$harness-resume`을 사용하며 자동 watch를 안내하지 않는다.
+Codex는 `$harness-init`으로 연결한다. 빈 보드는 “Start the Stagekeeper pipeline.”을, 작업별 복사 버튼은 “Continue the Stagekeeper pipeline for ITEM-02.”처럼 실제 키를 넣은 문장을 표시한다. 커밋 인계 문장은 준비된 경로를 앞에 둔다. 전환판에서 옛 두 명령은 명시 호출용으로도 제공한다.
 아래 문구는 구현 후보의 표시 계약이며 실제 배포·권한 인수 완료를 뜻하지 않는다. 기존 Claude 잠금은 유지한다.
 
 <!-- copy-lock:token-reveal-codex -->

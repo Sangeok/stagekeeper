@@ -56,4 +56,6 @@ Read generated docs/harness/codex-runbook.md. Wiring success says `connected` wi
 runtimeVerificationRequired; call it ready only after this host/version's required effective
 role permissions, fresh context, actual verifier loading and quiescent cancellation tests
 pass. A model/sandbox denial or the C0 failure remains blocked. Do not announce automatic
-Codex watch; this package provides explicit foreground run/resume.
+Codex watch. After connecting, tell the owner they can say “Start the Stagekeeper pipeline”,
+“Continue the Stagekeeper pipeline for <item key>”, or ask for an item's status. Use the
+owner's language and a real key when available. End init here; wait for a work request.

@@ -21,7 +21,9 @@ it("copies the Codex resume payload for every key without automatic watch", () =
   const html = renderToStaticMarkup(createElement(NextStepContent, { steps, client: "codex", onClientChange: () => {} }));
   assert.doesNotMatch(html, /harness:watch|automatically/);
   assert.match(html, /Next, in Codex/);
-  assert.ok(html.includes("Commit docs/plans/ITEM with spaces.md, then $harness-resume"));
+  assert.ok(html.includes("Continue the Stagekeeper pipeline for ITEM-02."));
+  assert.ok(html.includes("Commit docs/plans/ITEM with spaces.md, then continue the Stagekeeper pipeline for ITEM with spaces and a long key."));
+  assert.doesNotMatch(html, /\$harness-(?:resume|run)\b/);
 });
 it("renders no box or guidance for an empty list", () => {
   assert.equal(renderToStaticMarkup(createElement(NextStepContent, { steps: [], client: "claude", onClientChange: () => {} })), "");

@@ -266,8 +266,9 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     check(radios()[0].checked && scope.textContent?.includes("/harness:init"), "setup default missing");
     radios()[1].click(); await tick();
     check(scope.textContent?.includes("$harness-init") && !scope.textContent?.includes("/harness:init"), "setup guidance not selected");
+    check(scope.textContent?.includes("Start the Stagekeeper pipeline"), "Codex start request missing");
     await click("Show work");
-    check(radios()[1].checked && scope.textContent?.includes("$harness-resume"), "setup selection lost on work");
+    check(radios()[1].checked && scope.textContent?.includes("continue the Stagekeeper pipeline for K-2"), "Codex resume request missing after setup");
     for (const button of buttons(scope).filter(button => button.textContent === "Copy")) {
       const displayed = button.previousElementSibling?.textContent;
       button.click(); await tick(); check(controls.writes.at(-1) === displayed, "banner copy differs"); controls.finishCopy(true); await tick();

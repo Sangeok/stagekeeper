@@ -8,7 +8,7 @@ export type CardLock = { label: string; tone: "mine" | "risk" | "done" };
 
 export type RejectAction = "bounce" | "hold" | "discard";
 
-export const ACCEPTANCE_RETRY_HINT = `Use this when the checks could not run — the environment, a missing push. When ${clientRuntime("claude").resume_command} is running, the main loop runs all five checks again; otherwise use ${clientRuntime("codex").resume_command} in Codex or continue the pipeline in Claude Code. If the code is wrong, reopen it below.`;
+export const ACCEPTANCE_RETRY_HINT = `Use this when the checks could not run — the environment, a missing push. When ${clientRuntime("claude").resume_command} is running, the main loop runs all five checks again; otherwise ask your coding client to continue the Stagekeeper pipeline for this item. If the code is wrong, reopen it below.`;
 export const ACCEPTANCE_RETRY_UNKNOWN = "Couldn't confirm whether acceptance was reset. Refresh to check the current state before trying again.";
 
 const GATE_FEEDBACK: Record<string, { pending: string; lock: string; toast: string }> = {
