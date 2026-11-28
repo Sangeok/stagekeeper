@@ -87,6 +87,13 @@ it("rejects local execution, unsupported hosts and incomplete path arguments bef
   assert.throws(() => distributionArguments([]));
   const args = ["--runtime", "--templates", "--previous", "--evidence"].flatMap(name => [name, path.resolve(name.slice(2))]);
   assert.equal(distributionArguments(args).runtime, path.resolve("runtime"));
+  const source = path.resolve("foreground-templates"), commit = "a".repeat(40);
+  assert.throws(() => distributionArguments([...args, "--foreground-templates", source]));
+  assert.throws(() => distributionArguments([...args, "--foreground-commit", commit]));
+  assert.throws(() => distributionArguments([...args, "--foreground-templates", source, "--foreground-commit", "main"]));
+  const candidate = distributionArguments([...args, "--foreground-templates", source, "--foreground-commit", commit]);
+  assert.equal(candidate.foregroundTemplates, source);
+  assert.equal(candidate.foregroundCommit, commit);
   assert.throws(() => distributionArguments([...args, "--run-models", "yes"]));
 });
 

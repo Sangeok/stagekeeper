@@ -20,14 +20,19 @@ const pluginId = "harness@" + marketplaceName;
 
 export function distributionArguments(args) {
   const options = {};
+  const requiredPaths = ["--runtime", "--templates", "--previous", "--evidence"];
   for (let index = 0; index < args.length; index += 2) {
     const key = args[index];
-    assert.ok(["--runtime", "--templates", "--previous", "--evidence"].includes(key) && !Object.hasOwn(options, key), "Invalid acceptance arguments");
-    assert.ok(path.isAbsolute(args[index + 1] ?? ""), "Absolute acceptance paths are required");
-    options[key] = args[index + 1];
+    const value = args[index + 1] ?? "";
+    assert.ok([...requiredPaths, "--foreground-templates", "--foreground-commit"].includes(key) && !Object.hasOwn(options, key), "Invalid acceptance arguments");
+    if (key === "--foreground-commit") assert.match(value, /^[a-f0-9]{40}$/, "Expected a pinned foreground template commit");
+    else assert.ok(path.isAbsolute(value), "Absolute acceptance paths are required");
+    options[key] = value;
   }
-  assert.equal(Object.keys(options).length, 4, "Runtime, templates, previous source and evidence paths are required");
-  return { runtime: options["--runtime"], templates: options["--templates"], previous: options["--previous"], evidence: options["--evidence"] };
+  assert.ok(requiredPaths.every(key => options[key]), "Runtime, templates, previous source and evidence paths are required");
+  assert.equal(Boolean(options["--foreground-templates"]), Boolean(options["--foreground-commit"]), "Foreground templates and their commit must be supplied together");
+  return { runtime: options["--runtime"], templates: options["--templates"], previous: options["--previous"], evidence: options["--evidence"],
+    foregroundTemplates: options["--foreground-templates"], foregroundCommit: options["--foreground-commit"] };
 }
 
 function git(root, args) {
@@ -272,10 +277,48 @@ console.log(JSON.stringify(value));`;
     assert.deepEqual(call(installed, previous, { name: "agent_next", args: role }).receipt, opened.receipt);
     await verifyForegroundSkillLoading({ cli, env: updateEnv, repo: previous.repo, installed, pluginId });
     passed("updated-cache-and-preserved-pins");
+    if (options.foregroundTemplates) {
+      stage = "foreground-template-release";
+      const beforeForegroundRelease = managedBytes(previous.repo);
+      const root = options.foregroundTemplates, commit = options.foregroundCommit;
+      assert.equal(git(root, ["rev-parse", "HEAD"]), commit);
+      assert.equal(git(root, ["status", "--porcelain", "--untracked-files=all"]), "");
+      const parent = git(root, ["rev-parse", "HEAD^"]);
+      const changed = git(root, ["diff", "--name-only", parent, commit]).split("\n");
+      assert.ok(changed.length > 0 && changed.every(file => /^[^/]+\/CODEX\.runbook\.md$/.test(file)), "Foreground release changed another template");
+      const { readTemplateSources } = await import("../templates/template-seed-query.ts");
+      const { publishTemplateRelease, activateTemplateRelease } = await import("../../src/server/templates/api.ts");
+      const audit = { actor: "shared-acceptance", environment: "test", targetProfileId: "isolated-smoke",
+        targetIdentityHash: "0".repeat(64), codeSha: sourceCommit, workflowRun: process.env.GITHUB_RUN_ID };
+      const published = await db(client => publishTemplateRelease(client, { requestId: "foreground-publish", audit,
+        rows: readTemplateSources(root), source: { kind: "git", repository: "Sangeok/harness-templates", commit } }));
+      assert.ok(published.ok, "Foreground template publication failed");
+      const { revision } = await db(client => client.templateChannel.findUniqueOrThrow({ where: { id: "default" } }));
+      const activated = await db(client => activateTemplateRelease(client, { requestId: "foreground-activate", audit,
+        releaseId: published.item.releaseId, expectedRevision: revision }));
+      assert.ok(activated.ok, "Foreground fixture activation failed");
+      const continued = call(installed, previous, { name: "agent_next", args: role });
+      assert.deepEqual(continued.receipt, opened.receipt);
+      assert.deepEqual(continued.templateRelease, opened.templateRelease);
+      assert.deepEqual(await pinState(), pinned);
+      assert.deepEqual(managedBytes(previous.repo), beforeForegroundRelease);
+      summary.foregroundRelease = { commit, parent, id: published.item.releaseId };
+      passed("foreground-release-preserves-older-run");
+    }
     assert.equal(readdirSync(freshProfile).length, 0);
     const freshInstalled = install("fresh", freshEnv, freshProfile, newBundle, sourceCommit, true);
     const fresh = await connection("new-user", freshInstalled, freshEnv);
     await verifyForegroundSkillLoading({ cli, env: freshEnv, repo: fresh.repo, installed: freshInstalled, pluginId });
+    if (summary.foregroundRelease) {
+      const metadata = JSON.parse(readFileSync(path.join(fresh.repo, "docs/harness/codex-package.json"), "utf8"));
+      assert.equal(metadata.installation.releaseId, summary.foregroundRelease.id);
+      const runbook = readFileSync(path.join(fresh.repo, "docs/harness/codex-runbook.md"), "utf8");
+      const inquiry = /^## Where things stand\r?\n([\s\S]*?)(?=^## )/m.exec(runbook)?.[1] ?? "";
+      for (const tool of ["project_get", "board_get", "board_list"]) assert.ok(inquiry.includes("mcp__harness__" + tool), "Missing board inquiry tool");
+      assert.ok(!inquiry.includes("mcp__harness__pipeline_next"), "Board inquiry advances the pipeline");
+      assert.ok(/^## The cycle[^\n]*\n(?:(?!^## )[\s\S])*?mcp__harness__pipeline_next/m.test(runbook), "Execution cycle lost its next action");
+      passed("foreground-release-installed-in-fresh-checkout");
+    }
     passed("empty-cache-real-init-and-mcp");
     const changedFile = path.join(fresh.repo, ".codex/agents/app-dev.toml"), original = readFileSync(changedFile);
     const lockFile = path.join(fresh.repo, "harness.lock.json"), originalLock = JSON.parse(readFileSync(lockFile, "utf8"));
