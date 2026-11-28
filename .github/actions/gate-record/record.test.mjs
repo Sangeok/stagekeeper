@@ -137,6 +137,16 @@ it("records a green pipeline run with its versions and reports harness errors as
   assert.deepEqual(row.legs, [{ leg: "pipeline", ...pipelineSummary }]);
 });
 
+it("keeps harness calls refused before their schema loaded in the row without opening a finding", () => {
+  const summary = { ...pipelineSummary, harnessErrors: {}, schemaNotLoaded: { validation_record: 1 } };
+
+  const row = gateRow(run({ summaries: { summary_pipeline: JSON.stringify(summary) } }));
+
+  assert.deepEqual(row.findings, []);
+  assert.deepEqual(row.legs[0].schemaNotLoaded, { validation_record: 1 });
+  assert.equal(findingIssue(row, REPOSITORY, "319"), null);
+});
+
 it("records every leg of the init gate and names the leg that left no summary", () => {
   const complete = gateRow(run({ workflow: "client-init-smoke", legs: INIT_LEGS, summaries: initSummaries }));
   assert.equal(complete.level, "init");

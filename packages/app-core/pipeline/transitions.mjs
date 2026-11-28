@@ -40,6 +40,6 @@ export function canRecordValidation(status) { return status === "in_review"; }
 
 export function checkText(field, text) {
   if (typeof text !== "string" || text.trim() === "") return `${field}: must not be empty`;
-  if (text.length > TEXT_LIMIT) return `${field}: must be ${TEXT_LIMIT} characters or fewer (got ${text.length})`;
+  if (text.length > TEXT_LIMIT) return `${field}: must be ${TEXT_LIMIT} characters or fewer (got ${text.length}; cut at least ${text.length - TEXT_LIMIT})`;
   return null;
 }

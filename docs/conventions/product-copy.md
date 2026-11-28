@@ -927,7 +927,8 @@ are terse on purpose — agents parse them.
 | — (pipeline save, race) | The pipeline changed. Your draft is still here. Discard changes and reload to edit the latest version. |
 | — (put on the board, race) | The board changed. Refresh and try again. |
 
-`checkText` (core): `reason: must not be empty` · `reason: must be 150 characters or fewer (got 163)`.
+`checkText` (core): `reason: must not be empty` · `reason: must be 150 characters or fewer (got 163; cut at least 13)`.
+The cut count is there because a main loop that only saw `got N` shortened its text a few characters at a time and was refused five times in a row (#491).
 The Reopen form checks its note before sending, so `result: must not be empty` doesn't reach the web.
 
 `harness.json` parse errors (core `config.mjs`, prefixed `harness.json <path>:`): "must be a
