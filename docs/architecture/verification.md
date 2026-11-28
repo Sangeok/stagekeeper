@@ -219,7 +219,10 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   요약에는 `scenario`와 `planVerifierPasses`, 클라이언트 버전·OS 버전·플러그인 판이 남는다.
   보류, 인수 실패, 구현 검증 실패, 게이트, 실행기 종료는 원인별 단계 이름으로 바로 실패한다. 커밋 핸드오프는 메인
   루프가 커밋하고 이어 가도록 5분까지 기다린 뒤 `item-handoff`로 실패한다. 녹색이어도 요약의
-  `harnessErrors`나 `stepRefusals`가 0이 아니면 승격 전에 봉인 전사로 원인을 확인한다. 승격 전 수동 실행과
+  `harnessErrors`나 `stepRefusals`가 0이 아니면 올릴 커밋이 모델이 읽는 것이나 서버의 응답을 바꿨는지 본다
+  (`git diff --name-only origin/main <커밋> -- src/server packages plugin src/app/api src/proxy.ts prisma package.json package-lock.json next.config.mjs vercel.json`).
+  출력이 없고 템플릿 브랜치를 시드한 실행이 아니면 그 승격이 만든 거절이 아니므로 `[gate]` 이슈에 그렇게 적고 닫으며,
+  봉인 전사는 원인을 조사할 때만 연다. 그렇지 않으면 승격 전에 봉인 전사로 원인을 확인한다. 승격 전 수동 실행과
   주 1회(수요일 18:00 UTC, `main`)에 돌고 PR에서는 돌지 않는다. 주간 실행은 템플릿 저장소의 기본 브랜치를 시드하므로,
   실패가 아직 운영에 시드하지 않은 템플릿 변경 때문일 수 있다. 구독 토큰 `E2E_CLAUDE_OAUTH_TOKEN`을 쓰고, 모델은
   고정하지 않아 그 계정의 기본 모델로 돈다. 실제 모델과 정가 환산 비용은 요약에 남는다(2026-11-02 첫 실행
