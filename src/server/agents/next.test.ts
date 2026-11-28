@@ -180,7 +180,7 @@ it("reuses one open AgentRun across Claude/Codex switches and adds echo only for
 function step(r: Awaited<ReturnType<typeof agentNext>>) {
   assert.ok(r.ok, r.ok ? "" : r.reason);
   assert.equal(r.item.done, false);
-  return r.item as { step: string; instruction: string; done: false; receipt: Receipt };
+  return r.item as { step: string; instruction: string; finish: string; done: false; receipt: Receipt };
 }
 function refused(r: Awaited<ReturnType<typeof agentNext>>) {
   assert.ok(!r.ok, "expected a refusal");
@@ -197,13 +197,26 @@ describe("agentNext — opening and resending", () => {
     assert.equal(h.runs[0].stepId, "start");
     assert.equal(h.records.length, 0);
   });
-  it("the instruction is the rendered step body followed by the outcome rule — never the stub, never another step", async () => {
+  it("the instruction is the step body only, rendered — never the stub, never another step", async () => {
     const h = harness({ board: { "FEAT-1": "implementing" } });
     await h.call(dev());
     const s = step(await h.call(dev({ outcome: "ok" })));
     assert.equal(s.step, "implement");
-    assert.equal(s.instruction, `Implement. Read apps/web/CLAUDE.md.\n\n${OUTCOME_RULE}`);
+    assert.equal(s.instruction, "Implement. Read apps/web/CLAUDE.md.");
     assert.doesNotMatch(s.instruction, /Stub for|## step:|next:/);
+  });
+  it("every served step carries the outcome rule in finish and leaves the pinned instruction unchanged", async () => {
+    const h = harness({ board: { "FEAT-1": "planning" } });
+
+    const opened = step(await h.call(dev()));
+    const advanced = step(await h.call(dev({ outcome: "ok" })));
+    const resumed = step(await h.call(dev()));
+
+    for (const served of [opened, advanced, resumed]) {
+      assert.equal(served.finish, OUTCOME_RULE);
+      assert.doesNotMatch(served.instruction, /send its outcome with agent_next/);
+    }
+    assert.equal(resumed.instruction, advanced.instruction);
   });
   it("no outcome with an open run: the current step again, nothing recorded, no advance", async () => {
     const h = harness({ board: { "FEAT-1": "planning" } });
@@ -212,7 +225,7 @@ describe("agentNext — opening and resending", () => {
     const before = h.records.length;
     const s = step(await h.call(dev()));
     assert.equal(s.step, "plan");
-    assert.equal(s.instruction, `Plan it as web-dev.\n\n${OUTCOME_RULE}`);
+    assert.equal(s.instruction, "Plan it as web-dev.");
     assert.equal(h.records.length, before);
     assert.equal(h.runs.length, 1);
   });
@@ -317,13 +330,13 @@ describe("agentNext — handoff", () => {
     step(await h.call(dev({ outcome: "ok" })));
     const paused = step(await h.call(dev({ outcome: "handoff", note: "docs/plans/FEAT-1.md" })));
     assert.equal(paused.step, "plan");
-    assert.equal(paused.instruction, `(handoff recorded — you are still on \`plan\`; after the commit, call again without outcome)\n\nPlan it as web-dev.\n\n${OUTCOME_RULE}`);
+    assert.equal(paused.instruction, "(handoff recorded — you are still on `plan`; after the commit, call again without outcome)\n\nPlan it as web-dev.");
     assert.deepEqual(h.records.at(-1), { runId: "run1", stepId: "plan", outcome: "handoff", note: "docs/plans/FEAT-1.md" });
     assert.equal(h.runs[0].stepId, "plan");
     assert.equal(h.runs[0].refused, 0);
     const resumed = step(await h.call(dev()));
     assert.equal(resumed.step, "plan");
-    assert.equal(resumed.instruction, `Plan it as web-dev.\n\n${OUTCOME_RULE}`);
+    assert.equal(resumed.instruction, "Plan it as web-dev.");
   });
 });
 

@@ -34,7 +34,7 @@ function fixture({ casFails = false, auditFails = false } = {}) {
     called++;
     const committed = await deps.commitOutcome({ scope: { projectId: "project", tokenId: "token" }, agent: "dev", key: "KEY", receipt: input.receipt!, outcome: "ok", note: null, destination: { kind: "step", stepId: "report" } });
     if (committed.kind !== "accepted") return { ok: false, reason: "stale: cursor claim lost" };
-    return { ok: true, item: { done: false, step: "report", instruction: "Report", receipt: { runId: committed.run.id, revision: committed.run.revision, stepId: committed.run.stepId } } };
+    return { ok: true, item: { done: false, step: "report", instruction: "Report", finish: "Finish", receipt: { runId: committed.run.id, revision: committed.run.revision, stepId: committed.run.stepId } } };
   }) };
 }
 const claim: NextInput = { agent: "dev", entry: { runId: "pipeline", entryId: "entry", slotId: "implement" }, agentRunId: "agent-run", stepId: "verify", receipt: { runId: "agent-run", revision: 0, stepId: "verify" }, outcome: "ok" };
