@@ -101,22 +101,25 @@ const MODEL = /^claude-[a-z0-9-]{1,60}$/;
 const TOOL = /^[a-z_]{1,40}$/;
 const HARNESS_TOOL = /^mcp__harness__([a-z_]{1,40})$/;
 const AGENT_TOOLS = ["Agent", "Task"];
+const SCHEMA_NOT_LOADED = /This tool's input schema was not in your prompt/;
 const RUN_LINE = /^(?:done: (?:\d+|\?) turns, \d+ denied|error: (?:[a-z_]{1,40}(?: \([a-z_]{1,40}\))?|no result|exit -?\d+)|ended: (?:the branch changed|time limit|runner stopping)|limited: Claude usage limit until \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z)$/;
+
+const resultText = content => typeof content === "string" ? content : Array.isArray(content) ? content.map(part => typeof part?.text === "string" ? part.text : "").join("\n") : "";
 
 export function runFindings(streams, transcripts = []) {
   const names = new Map();
-  const failed = new Set();
+  const failed = new Map();
   const costs = new Map();
   const denials = new Set();
   let unnamedResults = 0;
-  const findings = { turns: 0, denials: 0, costUsd: 0, models: [], toolErrors: 0, agentCalls: 0, agentErrors: 0, harnessErrors: {} };
+  const findings = { turns: 0, denials: 0, costUsd: 0, models: [], toolErrors: 0, agentCalls: 0, agentErrors: 0, harnessErrors: {}, schemaNotLoaded: {} };
   const visit = (text, withResults) => {
     for (const line of text.split(/\r?\n/)) {
       let message;
       try { message = JSON.parse(line); } catch { continue; }
       for (const block of Array.isArray(message?.message?.content) ? message.message.content : []) {
         if (block?.type === "tool_use" && typeof block.id === "string" && typeof block.name === "string") names.set(block.id, block.name);
-        if (block?.type === "tool_result" && block.is_error === true && typeof block.tool_use_id === "string") failed.add(block.tool_use_id);
+        if (block?.type === "tool_result" && block.is_error === true && typeof block.tool_use_id === "string" && !failed.has(block.tool_use_id)) failed.set(block.tool_use_id, resultText(block.content));
       }
       if (!withResults || message?.type !== "result") continue;
       const session = typeof message.session_id === "string" ? message.session_id : `result-${unnamedResults++}`;
@@ -133,12 +136,13 @@ export function runFindings(streams, transcripts = []) {
   findings.denials = denials.size;
   findings.costUsd = [...costs.values()].reduce((sum, cost) => sum + cost, 0);
   for (const name of names.values()) if (AGENT_TOOLS.includes(name)) findings.agentCalls++;
-  for (const id of failed) {
+  for (const [id, text] of failed) {
     findings.toolErrors++;
     const name = names.get(id) ?? "";
     if (AGENT_TOOLS.includes(name)) findings.agentErrors++;
     const tool = HARNESS_TOOL.exec(name)?.[1];
-    if (tool) findings.harnessErrors[tool] = (findings.harnessErrors[tool] ?? 0) + 1;
+    const counter = SCHEMA_NOT_LOADED.test(text) ? findings.schemaNotLoaded : findings.harnessErrors;
+    if (tool) counter[tool] = (counter[tool] ?? 0) + 1;
   }
   return findings;
 }
@@ -161,8 +165,10 @@ export function summarizePipeline(record) {
     for (const field of ["turns", "denials", "agentCalls", "agentErrors"]) if (Number.isInteger(findings[field]) && findings[field] >= 0) summary[field] = findings[field];
     if (Number.isFinite(findings.costUsd) && findings.costUsd >= 0) summary.costUsd = Math.round(findings.costUsd * 100) / 100;
     if (Array.isArray(findings.models)) summary.models = findings.models.filter(model => typeof model === "string" && MODEL.test(model));
-    if (findings.harnessErrors && typeof findings.harnessErrors === "object") {
-      summary.harnessErrors = Object.fromEntries(Object.entries(findings.harnessErrors).filter(([tool, count]) => TOOL.test(tool) && Number.isInteger(count) && count > 0));
+    for (const field of ["harnessErrors", "schemaNotLoaded"]) {
+      if (findings[field] && typeof findings[field] === "object") {
+        summary[field] = Object.fromEntries(Object.entries(findings[field]).filter(([tool, count]) => TOOL.test(tool) && Number.isInteger(count) && count > 0));
+      }
     }
   }
   if (Number.isInteger(record.stepRefusals) && record.stepRefusals >= 0) summary.stepRefusals = record.stepRefusals;

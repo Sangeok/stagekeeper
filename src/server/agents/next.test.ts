@@ -8,6 +8,8 @@ import { REFUSAL_WARN_AT, REVISION_MAX, type NextDeps, type Outcome, type Receip
 import { agentNext } from "./next";
 import { type NextInput } from "./next";
 
+const OUTCOME_RULE = "When this step's work is done, send its outcome with agent_next and follow each response until done: true. Report back only after that: the board records only what agent_next receives.";
+
 const DEV = `---
 name: dev
 tools: mcp__harness__agent_next
@@ -178,7 +180,7 @@ it("reuses one open AgentRun across Claude/Codex switches and adds echo only for
 function step(r: Awaited<ReturnType<typeof agentNext>>) {
   assert.ok(r.ok, r.ok ? "" : r.reason);
   assert.equal(r.item.done, false);
-  return r.item as { step: string; instruction: string; done: false; receipt: Receipt };
+  return r.item as { step: string; instruction: string; finish: string; done: false; receipt: Receipt };
 }
 function refused(r: Awaited<ReturnType<typeof agentNext>>) {
   assert.ok(!r.ok, "expected a refusal");
@@ -202,6 +204,19 @@ describe("agentNext — opening and resending", () => {
     assert.equal(s.step, "implement");
     assert.equal(s.instruction, "Implement. Read apps/web/CLAUDE.md.");
     assert.doesNotMatch(s.instruction, /Stub for|## step:|next:/);
+  });
+  it("every served step carries the outcome rule in finish and leaves the pinned instruction unchanged", async () => {
+    const h = harness({ board: { "FEAT-1": "planning" } });
+
+    const opened = step(await h.call(dev()));
+    const advanced = step(await h.call(dev({ outcome: "ok" })));
+    const resumed = step(await h.call(dev()));
+
+    for (const served of [opened, advanced, resumed]) {
+      assert.equal(served.finish, OUTCOME_RULE);
+      assert.doesNotMatch(served.instruction, /send its outcome with agent_next/);
+    }
+    assert.equal(resumed.instruction, advanced.instruction);
   });
   it("no outcome with an open run: the current step again, nothing recorded, no advance", async () => {
     const h = harness({ board: { "FEAT-1": "planning" } });
