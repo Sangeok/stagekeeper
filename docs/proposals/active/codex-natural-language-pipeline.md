@@ -34,7 +34,8 @@ related:
 | --- | --- |
 | “Stagekeeper 파이프라인 진행해 줘” | 연결과 현재 실행 권한을 확인하고 서버가 알려 주는 준비된 일을 수행한다. |
 | “Stagekeeper에서 FEAT-12 이어서 해줘” 또는 해당 프로젝트 맥락의 “FEAT-12 이어서 해줘” | 작업 키로 서버에 다음 단계를 조회한다. 승인 대기면 대기 사유를 알리고, 준비됐으면 해당 단계에서 이어간다. |
-| “Stagekeeper 파이프라인을 설명해 줘”, “FEAT-12 현황 알려줘”, 일반 파일 수정 | 설명·조회·일반 작업 요청으로 처리한다. 이 요청으로 파이프라인을 시작하거나 실행 권한을 얻지 않는다. |
+| “FEAT-12 현황 알려줘” | 연결된 프로젝트의 보드에서 해당 키를 읽고 저장된 상태를 답한다. 목록 요청은 보드 목록을 읽는다. |
+| “Stagekeeper 파이프라인을 설명해 줘”, 일반 파일 수정 | 설명·일반 작업으로 처리한다. 이 요청으로 파이프라인을 시작하거나 실행 권한을 얻지 않는다. |
 | “이어서 해줘”의 대상이 불분명함 | 어느 프로젝트 작업을 뜻하는지 확인한다. 새로운 전체 파이프라인을 시작하지 않는다. |
 
 변경 범위는 Codex 대화에서의 시작·재개, Codex용 웹 문구, 플러그인과 별도로 배포되는 Codex 런북, 관련 시험이다. `$harness-init`은 연결을 마치고 멈춘다. Codex 백그라운드 실행은 별도 요청으로 시작한다. Claude의 런북·승인·`/harness:watch`는 회귀 대조군이다. 두 클라이언트가 공유하는 MCP 계약, DB 스키마, 단계 판정과 History 저장 방식에는 변경이 필요하지 않다.
@@ -50,7 +51,7 @@ related:
 | Claude는 init이 만든 `CLAUDE.md`의 절차로 전체 또는 특정 키의 다음 일을 서버에 조회한다. 웹의 Claude용 복사 문구도 이미 작업 키를 포함한 자연어다. [클라이언트 설정](../../../README.md) · [웹 문구](../../../src/fsd/widgets/turn-banner/model/turn.ts) | Claude에 시작·재개 명령을 추가할 이유가 없다. |
 | Codex의 재개 스킬은 `../harness-run/SKILL.md`를 읽은 뒤 재개 조건을 적용한다. 실행기는 `prepare`에서 커밋·제안 권한을 세션에 묶고, `next`·`dispatch`에서 소유권과 서버 응답을 검사한다. [기존 두 스킬과 실행 절차](../../../plugin/README.md) · [실행기](../../../plugin/bin/harness-codex.mjs) | 두 디렉터리만 삭제하면 시작과 재개 지침이 함께 사라진다. 세션을 다루는 코드는 재사용할 수 있다. |
 | Codex는 배포 manifest의 `./codex/skills/`에서 스킬을 찾는다. 요청이 설명과 맞으면 이름을 입력하지 않아도 스킬을 선택할 수 있다. [manifest](../../../plugin/.codex-plugin/plugin.json) · [공식 호출 방식](https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills) | 설치된 스킬의 이름·설명·실제 경로가 동작의 일부다. 자연어 매칭 성공 여부는 실제 모델에서 확인해야 한다. |
-| 비공개 `en/CODEX.runbook.md`는 두 옛 이름을 직접 안내한다. 프로젝트의 `docs/harness/codex-runbook.md`는 init 생성물이다. 기존 실행은 생성 당시 템플릿 릴리스에 고정된다. [생성기](../../../plugin/bin/harness-init.mjs) · [설치·고정 계약](../../architecture/template-releases.md) | 런북 원본과 새 설치 안내를 고친다. 기존 실행을 새 릴리스로 강제 이동하거나 사용자 파일을 일괄 치환하지 않는다. |
+| 확인한 R1·R2의 비공개 `en/CODEX.runbook.md`는 두 옛 이름을 안내한다. `Where things stand` 절은 단순 현황 질문에도 `pipeline_next`부터 호출해 다음 행동을 말하게 한다. 이 지시는 init 생성물 `docs/harness/codex-runbook.md`에도 들어간다. 기존 실행은 생성 당시 릴리스에 고정된다. [생성기](../../../plugin/bin/harness-init.mjs) · [설치·고정 계약](../../architecture/template-releases.md) | 새 런북에서 현황 조회 절과 실행 절을 구분한다. 옛 판이 필요한 작업은 해당 pin과 생성 파일을 보존하고, 새 플러그인에서 읽기 요청을 먼저 처리한다. |
 
 ## Proposal · 요구사항
 
@@ -63,9 +64,9 @@ related:
 
 ### 자연어 요청을 받는 위치
 
-Codex 플러그인에 시작과 재개를 함께 처리하는 스킬 하나를 둔다. 제안 경로는 `plugin/codex/skills/stagekeeper-pipeline/SKILL.md`다. 이 이름은 Codex의 설치 목록에 보인다. 사용자에게 복사하도록 제시할 문장은 “Stagekeeper 파이프라인 진행해 줘”다. 스킬 설명 앞부분에 시작·재개 조건을 쓰고, 본문 첫 단계에서 요청이 실행인지 설명·조회인지 구별한다. 스킬을 선택했다는 사실만으로 실행을 허가하지 않는다.
+Codex 플러그인에 시작과 재개를 함께 처리하는 스킬 하나를 둔다. 제안 경로는 `plugin/codex/skills/stagekeeper-pipeline/SKILL.md`다. 이 이름은 Codex의 설치 목록에 보인다. 사용자에게 복사하도록 제시할 문장은 “Stagekeeper 파이프라인 진행해 줘”다. 스킬 설명 앞부분에 시작·재개와 보드 현황 조회를 구분해 적는다. 본문 첫 단계에서 사용자 의도를 판별하고, 현황 질문이면 실행 런북을 따르기 전에 읽기 경로로 답하고 끝낸다. 이전 턴에서 옛 런북을 이미 읽었어도 같은 경계를 적용한다. 스킬을 선택했다는 사실만으로 실행을 허가하지 않는다.
 
-**전환판에는 입력 경로가 두 가지다.** 명시 호출 전용으로 설정한 옛 스킬의 설명은 일반 요청에서 모델이 보는 스킬 목록에서 빠진다. 그래서 새 스킬의 `description` 앞부분에 두 짧은 입력의 뜻을 적는다. 예를 들어 `Start ($harness-run) or resume ($harness-resume) the Stagekeeper pipeline when the user asks to run it.`처럼 적으면 `$harness-run` 또는 `$harness-resume`만 입력한 대화에서도 모델이 어느 스킬을 선택할지 판단할 수 있다. 본문에서는 사용자 자신의 실행·재개 요청에만 이 대응을 적용한다. 명령을 인용한 질문, 현황 조회, 대상이 모호한 재개는 위 표를 따른다.
+**전환판에는 입력 경로가 두 가지다.** 명시 호출 전용으로 설정한 옛 스킬의 설명은 일반 요청에서 모델이 보는 스킬 목록에서 빠진다. 그래서 새 스킬의 `description` 앞부분에 두 짧은 입력의 뜻을 적는다. 예를 들어 `Start ($harness-run) or resume ($harness-resume) the Stagekeeper pipeline. Answer status-only requests by reading the board.`처럼 적으면 `$harness-run` 또는 `$harness-resume`만 입력한 대화에서도 모델이 어느 스킬을 선택할지 판단할 수 있다. 본문에서는 사용자 자신의 실행·재개 요청에만 이 대응을 적용한다. 명령을 인용한 질문, 현황 조회, 대상이 모호한 재개는 위 표를 따른다.
 
 플러그인 이름까지 붙인 `$harness:harness-run`·`$harness:harness-resume`은 각 호환 스킬을 명시적으로 선택한다. 두 스킬에는 `agents/openai.yaml`의 `policy.allow_implicit_invocation: false`를 두고, 시작 또는 재개 의도와 사용자가 준 작업 키를 같은 설치판의 새 스킬로 전달한다. 공통 실행 절차는 새 스킬 한 곳에 둔다. 새 스킬과 두 호환 스킬은 각각의 본문에 기존 Windows·macOS 지원 범위와 `CODEX_UNSUPPORTED_PLATFORM`의 인용 문장을 보존한다. 지원 밖 OS에서는 helper를 호출하기 전에 멈춘다. 지원 OS에서만 두 호환 스킬이 같은 설치판의 `../stagekeeper-pipeline/SKILL.md`를 읽고, 새 스킬은 자신의 설치 경로에서 패키지와 native launcher를 확인한다. [플랫폼 문구를 각 진입점에서 검사하는 시험](../../../plugin/bin/harness-session.test.mjs)
 
@@ -75,6 +76,7 @@ Codex 플러그인에 시작과 재개를 함께 처리하는 스킬 하나를 �
 | --- | --- |
 | 새 시작, 또는 기존 호출자가 종료한 뒤 특정 키로 재개 | 현재 커밋·새 작업 제안 권한이 이미 명시돼 있으면 사용하고 빠진 값만 확인한다. 예를 들어 둘 다 거부한 경우 launcher의 `codex prepare --commit no --propose no`가 `started`를 반환하면 받은 세션으로 `next`를 호출한다. `prepare`의 성공 판정은 출력의 `event`로 한다. 프로세스가 정상 종료해도 `locked`이면 소유권을 획득하지 못한 것이다. |
 | 현재 대화의 동일한 실행이 아직 활성 | 이 대화에서 직접 받은 세션과 프로젝트 연결이 일치하고 `owned`·`active`일 때만 재사용한다. 진행 중인 동일 작업의 역할 호출이 끝나면 다시 조회한다. `checkSession`은 소유권 검사다. 같은 세션 ID로 두 `dispatch`를 겹쳐도 자동으로 하나가 된다고 가정하지 않는다. |
+| 현황만 조회 | `harness.json`의 `project.slug`를 사용한다. 단건은 `board_get`에 `project`와 요청한 `key`를 보내고, 목록은 `board_list`에 `project`를 보낸다. 열린 항목만 요청한 경우에만 `open: true`로 제한한다. 응답의 상태·담당자·가용한 이력으로 답한다. 조회가 실패하거나 다음 행동을 확인할 근거가 없으면 그 한계를 말한다. `prepare`·`pipeline_next`·역할 호출로 보충하지 않는다. [보드 도구의 입력과 오류](../../../src/server/mcp/tools.ts) |
 | 작업 키 없이 시작 | `next`의 `pipeline.head`와 `pipeline.items`를 모두 확인한다. `head.action=none`이거나 새 작업 제안 권한이 꺼져 있어도 이미 열린 항목의 준비된 단계는 진행한다. head를 실행할 때만 키 없는 `dispatch`를 쓴다. 항목을 선택하면 그 키로 다시 조회해 실행한다. |
 | 특정 키로 재개 | `next --key`는 해당 항목 한 건을 반환한다. dispatch일 때도 같은 세션과 키를 전달한다. accept는 메인 루프가 기존 다섯 인수 검사를 수행하고, wait는 사유를 알리며, done은 해당 항목의 역할 호출을 끝낸다. 역할은 `dispatch`가 재조회한 바인딩으로 새 스레드에서 수행한다. 결과 제출에는 서버가 준 현재 receipt와 해당 형식의 entry 또는 execution을 사용한다. 역할의 `done: true` 뒤에는 메인 루프가 `pipeline_next`로 작업 상태를 다시 읽는다. |
 | 커밋 인계·승인·검증 실패·중단 | 인계 전후의 `AgentRun`은 같아도 `handoff`가 기록되면 receipt의 `revision`은 증가한다. 명시적 계속 요청 뒤 `dispatch`에 해당 키와 `--handoff-commit`으로 실제 커밋을 전달한다. 확인된 인계에서 새 역할의 첫 `agent_next`는 outcome 없이 현재 단계를 받아야 하며, 다음 결과에는 그 응답의 receipt를 사용한다. 소유자 승인과 검증 재시도는 기존 절차를 따른다. 종료 중이거나 다른 실행기가 소유한 작업은 기존 중지·해제 확인을 거친다. 템플릿 교체는 소유한 세션을 중지하고 자식 정리와 잠금 해제(`released`)를 확인한 후 수행한다. 서버가 요구한 릴리스로 init하고 설치가 `ready`이면 새 로컬 세션에서 같은 서버 작업을 조회한다. |
@@ -92,7 +94,7 @@ Codex 플러그인에 시작과 재개를 함께 처리하는 스킬 하나를 �
 - governed-by: CON-NLP-001
 - verified-by: VFY-NLP-01, VFY-NLP-02
 
-기존 `plugin/codex/skills/harness-run/`의 실행 계약과 `harness-resume/`의 동일 세션 재사용·커밋 인계 계약을 새 스킬로 옮긴다. `harness-init/SKILL.md`의 연결 완료 안내에 자연어 시작 예시를 넣는다. 현재 권한, 이전 세션 종료 확인, 설치·브랜치·파일 검증, 오류와 정리 절차도 함께 옮긴다. 두 호환 스킬에서 플랫폼 안내까지 새 파일로 위임하면 기존 시험이 실패한다. 그 안내만 각 입구에 남기고 실제 실행·재개 절차는 한 곳에 둔다. 기준 코드는 [세션·도구 경계 시험](../../../plugin/bin/harness-session.test.mjs)이다. 분기 안에서 MCP를 직접 재구현하거나 CLI 플래그를 추가할 필요가 없다.
+현황 요청은 부모 Codex에 이미 등록된 보드 MCP 도구로 처리하고 반환한다. 예전 런북의 `Where things stand`를 따르거나 실행 세션을 준비하지 않는다. 명시적 시작·재개 요청에만 런북의 실행 절을 적용한다. 기존 `plugin/codex/skills/harness-run/`의 실행 계약과 `harness-resume/`의 동일 세션 재사용·커밋 인계 계약을 새 스킬로 옮긴다. `harness-init/SKILL.md`의 연결 완료 안내에 자연어 시작 예시를 넣는다. 현재 권한, 이전 세션 종료 확인, 설치·브랜치·파일 검증, 오류와 정리 절차도 함께 옮긴다. 두 호환 스킬에서 플랫폼 안내까지 새 파일로 위임하면 기존 시험이 실패한다. 그 안내만 각 입구에 남기고 실제 실행·재개 절차는 한 곳에 둔다. 기준 코드는 [세션·도구 경계 시험](../../../plugin/bin/harness-session.test.mjs)이다. 분기 안에서 MCP를 직접 재구현하거나 CLI 플래그를 추가할 필요가 없다.
 
 ### TASK-NLP-02 — 웹, 복구 안내, 런북을 함께 전환
 
@@ -105,10 +107,10 @@ Codex 플러그인에 시작과 재개를 함께 처리하는 스킬 하나를 �
 | [최초 실행 안내](../../../src/fsd/widgets/turn-banner/model/setup-detail.ts)와 [보드·Inbox 배너](../../../src/fsd/widgets/turn-banner/ui/turn-banner.tsx) | 빈 보드는 `NextStepContent`를 거치지 않는다. Codex를 선택하면 `formatSetupDetail`의 `run` 단계에 자연어 시작 예시를 표시한다. 시작 문장은 빈 보드에 표시하고 작업별 재개 문장은 기존 Copy 버튼에 연결한다. `connect` 단계의 `$harness-init`, 탭 간 선택 상태와 Claude 안내는 보존한다. |
 | [다음 단계 문장](../../../src/fsd/widgets/turn-banner/model/next-step.ts), [화면·복사](../../../src/fsd/widgets/turn-banner/ui/next-step.tsx), [인수 재시도](../../../src/fsd/features/review-gate/model/gate-text.ts) | Codex용 명령 접두어와 화면 아래 재개 명령 안내를 자연어로 교체한다. 작업 키, 공백이 있는 인계 경로, 승인 완료 후 계속한다는 뜻을 보존한다. Claude용 watch 안내는 기존 문구를 사용한다. |
 | [클라이언트 정보](../../../packages/shared/execution/client-runtime.mjs), [플랜 안내](../../../packages/shared/plans/limits.mjs), [백그라운드 복구 문구](../../../plugin/bin/harness-background.mjs) | Codex의 플랜 제한·지원하지 않는 서버 응답에 자연어로 다음 행동을 안내한다. 거부 코드와 자동 전환 금지는 보존한다. 웹에서 Codex의 `resume_command` 보간을 제거한다. 이 필드는 [템플릿 변수](../../../packages/shared/templates/vars.mjs)로도 공개된다. 전환판은 구형 값을 호환용으로 유지한다. 최종 삭제 전 지원 중인 템플릿에서 `runtime.resume_command` 사용과 렌더 결과를 검사한다. [렌더러](../../../packages/shared/templates/render.mjs)는 누락된 변수를 거부하고 null은 문자열로 출력한다. 지원 중인 고정 릴리스 전체를 플랜·유효 언어별로 렌더해 실제 본문을 대조한다. 변수로 옛 명령이 필요한 판이 있거나 지원 조합을 확인할 수 없으면 최종 삭제를 보류한다. 필드와 타입 변경은 아래 Phase 2에서 수행한다. `plugin/lib`는 공용 원본에서 `npm run sync:plugin-lib`로 생성한다. |
-| 비공개 템플릿 저장소, 공개 README와 [제품 문구](../../conventions/product-copy.md) | 배포 대상 언어의 Codex 런북 원본을 수정해 자연어로 시작·재개하는 예시를 싣는다. hash를 갖는 기존 릴리스는 보존하고 새 릴리스를 준비한다. 사용자 저장소의 생성본은 정상 init 경로로 갱신한다. README와 플러그인 README의 Codex 절차를 함께 갱신한다. |
+| 비공개 템플릿 저장소, 공개 README와 [제품 문구](../../conventions/product-copy.md) | 배포 대상 언어의 Codex 런북에 시작·재개 예시를 넣고, `Where things stand`의 첫 `pipeline_next` 호출과 그 응답으로 다음 행동을 특정하라는 지시를 보드 조회 절차로 바꾼다. `The cycle`의 다음 단계 조회 및 `Codex execution ownership`의 세션 준비는 실행 요청에 적용한다. 고정된 릴리스와 Claude 런북은 보존한다. 사용자 저장소의 생성본은 정상 init 경로로 갱신한다. README와 플러그인 README의 Codex 절차를 함께 갱신한다. |
 | 배포 manifest와 [검증 규칙](../../architecture/verification.md) | 플러그인을 출하할 때마다 Claude·Codex manifest에 동일한 상위 버전을 기록한다. Claude 측 배포 변경은 버전 번호다. 설치 시험에서 후보 템플릿 SHA를 명시하고, CI job이나 OS 실행 구성을 바꾸게 되면 같은 변경에서 검증 표를 갱신한다. |
 
-**Phase 1 종료 기준.** 전환 후보의 새 설치와 기존판 업데이트에서 자연어 선택, 두 짧은 이름을 일반 텍스트로 입력한 경우, 플러그인 이름을 포함한 두 명시 호출, 웹·클립보드, 승인 대기 재개를 각각 확인한다(VFY-NLP-01~04 중 전환판 대상). 옛 설치가 새 웹 문구를 따르지 못하면 도움말에 실제 가능한 플러그인 업데이트 절차와 다시 보낼 문장을 제공하고 이를 시험한다. 통과한 전환판의 제품 커밋, 두 manifest의 버전, OS별 패키지 `packageSha256`, 템플릿 SHA와 실행 결과를 남기고 출하한다. 이 패키지가 Phase 2의 업그레이드 출발점이 된다.
+**Phase 1 종료 기준.** 전환 후보의 새 설치와 기존판 업데이트에서 자연어 선택, 두 짧은 이름의 일반 텍스트 입력, 플러그인 이름을 포함한 두 명시 호출, 옛·새 런북에서의 읽기 전용 현황 답변, 웹·클립보드, 승인 대기 재개를 각각 확인한다(VFY-NLP-01~04 중 전환판 대상). 옛 설치가 새 웹 문구를 따르지 못하면 도움말에 실제 가능한 플러그인 업데이트 절차와 다시 보낼 문장을 제공하고 이를 시험한다. 통과한 전환판의 제품 커밋, 두 manifest의 버전, OS별 패키지 `packageSha256`, 템플릿 SHA와 실행 결과를 남기고 출하한다. 이 패키지가 Phase 2의 업그레이드 출발점이 된다.
 
 ## Phase 2 — 옛 명령이 없는 최종판 검증과 배포
 
@@ -131,7 +133,9 @@ Codex 플러그인에 시작과 재개를 함께 처리하는 스킬 하나를 �
 
 - verifies: REQ-NLP-001
 
-Windows와 macOS의 연결된 시험 저장소에 후보를 설치하고 새 대화를 연다. 한국어와 영어의 시작 요청을 시험한다. 프롬프트에 스킬 이름, 설치 경로 또는 helper 명령을 넣지 않는다. 호출자가 고른 실제 설치 경로, 세션 준비·다음 단계 조회, 예상 역할 실행과 서버의 단계 결과를 대조한다. 설명, 현황 조회, 일반 파일 수정, 인용문 속 실행 예시는 포그라운드 세션 준비·역할 dispatch 횟수가 0이어야 한다. 대상이 불명확하면 추가 질문 전 실행이 없어야 한다. `head=none`이고 `items`에는 준비된 항목이 있는 경우, 새 작업 제안이 꺼진 경우, 특정 키만 요청한 경우를 포함한다. 조회 요청은 `prepare`·`dispatch`·`pipeline_next`가 0회이고 보드의 업무 기록이 그대로여야 한다. 자연어 선택은 모델 동작이므로 새 대화에서 반복하고, 실패도 함께 기록한다. 기존 [init 평가](../../../scripts/rehearsals/agent-eval/codex-init-eval.mjs)는 스킬 경로를 프롬프트로 지정하므로 이 판정을 대신할 수 없다.
+Windows와 macOS의 연결된 시험 저장소에 후보를 설치하고 새 대화를 연다. 한국어와 영어의 시작 요청을 시험한다. 프롬프트에 스킬 이름, 설치 경로 또는 helper 명령을 넣지 않는다. 호출자가 고른 실제 설치 경로, 세션 준비·다음 단계 조회, 예상 역할 실행과 서버의 단계 결과를 대조한다. 설명, 현황 조회, 일반 파일 수정, 인용문 속 실행 예시는 포그라운드 세션 준비·역할 dispatch 횟수가 0이어야 한다. 대상이 불명확하면 추가 질문 전 실행이 없어야 한다. `head=none`이고 `items`에는 준비된 항목이 있는 경우, 새 작업 제안이 꺼진 경우, 특정 키만 요청한 경우를 포함한다. 자연어 선택은 모델 동작이므로 새 대화에서 반복하고, 실패도 함께 기록한다. 기존 [init 평가](../../../scripts/rehearsals/agent-eval/codex-init-eval.mjs)는 스킬 경로를 프롬프트로 지정하므로 이 판정을 대신할 수 없다.
+
+**현황 조회는 읽기 성공과 무변경을 함께 검사한다.** 시험 프로젝트 두 곳에 같은 키와 서로 다른 상태를 준비한다. 단건·목록 요청에서 올바른 프로젝트와 키 범위로 `board_get`·`board_list` 중 적절한 도구가 실제 호출되고, 답변이 그 응답과 일치해야 한다. 시험 제어기가 상태를 바꾼 후 다시 물어 이전 답을 재사용하는 경우를 잡는다. 없는 키는 조회 오류를 알리는 것으로 끝나야 한다. 각 요청 직전과 직후에 현재 실행 포인터, 파이프라인·에이전트 실행, 단계·전이·보고 기록을 대조한다. `prepare`·`dispatch`·`pipeline_next`가 0회여도 보드를 읽지 않았으면 실패다. 실행이 한 건도 없는 항목을 대조군에 포함해 첫 조회가 `currentRunId`를 만드는 경우도 잡는다. 인증 사용 시각과 요청 한도 계수는 업무 기록 비교에서 제외한다. [조회와 실행의 서버 경로](../../../src/server/mcp/deps.ts) · [보드 조회 필드](../../../src/server/pipeline/board-service.ts)
 
 ### VFY-NLP-02 — 재개·권한·중복 실행
 
@@ -166,7 +170,7 @@ Windows와 macOS의 연결된 시험 저장소에 후보를 설치하고 새 대
 
 교차 조합 시험에서는 **제품 패키지와 템플릿 원본을 독립된 입력**으로 받는다. 기존 검사의 `--previous`는 `85c66fb1` 전용이므로 출하된 Phase 1 패키지로 바꿔 끼울 수 없다. 별도 시험에서는 대상 OS의 기존 배포판·실제 Phase 1 전환판·최종 후보를 각 커밋과 `packageSha256`으로 식별한다. 템플릿도 이전·후보 원본 경로와 SHA를 구분한다. 세 경로에 독립된 설치 프로필을 하나씩 할당한다. 기존판→전환판→최종판과 기존판→최종판은 경로 안에서 같은 프로필·작업 저장소를 유지하고, 최종판 신규 설치는 빈 프로필로 시작한다. 각 단계에서 선택된 버전·캐시 경로·내용 해시를 기록한다.
 
-서로 다른 릴리스의 Codex 런북 본문은 각 판의 예상 문구와 의미를 검사한다. Claude에게 전달되는 런북·공통 문서·역할 본문은 같은 플랜·언어에서 후보의 변경 전 원본과 비교한다. R1과 R2 사이에는 별도의 Claude 런북 변경이 있으므로 R1을 무조건 후보의 부모로 쓰지 않는다. 두 릴리스의 전체 해시나 ID가 같아야 한다고 단정하지 않는다.
+새로 생성한 Codex 런북은 현황 조회 절이 보드 읽기로 끝나고 실행 절에서는 `pipeline_next`가 유지되는지 확인한다. 옛 릴리스에 고정된 작업은 옛 본문을 보존한 채로 전환판과 최종판 모두에서 현황 질문을 먼저 보내 VFY-NLP-01을 확인한다. 그 뒤에 별도로 재개를 요청해 같은 작업이 이어져야 한다. Claude에게 전달되는 런북·공통 문서·역할 본문은 같은 플랜·언어에서 후보의 변경 전 원본과 비교한다. R1과 R2 사이에는 별도의 Claude 런북 변경이 있으므로 R1을 무조건 후보의 부모로 쓰지 않는다. 두 릴리스의 전체 해시나 ID가 같아야 한다고 단정하지 않는다.
 
 설치 캐시에서 미지원 OS 안내, 같은 패키지로 연결되는 상대 경로, YAML의 불리언 `false`를 확인한다. macOS에서 Codex CLI `0.167.1`과 `0.172.0`에 시험용 플러그인을 설치하고 로컬 응답기로 첫 요청만 받았다. 아래 표의 로딩 결과는 그 요청에서 확인했다. 후보판에서 어느 스킬로 작업이 실행되는지는 실제 모델 시험으로 별도 판정한다.
 
@@ -194,5 +198,7 @@ Windows와 macOS의 연결된 시험 저장소에 후보를 설치하고 새 대
 ## Approval · Verification Results
 
 제안 단계다. 첫 구현 범위는 자연어 경로와 호환 지침을 담은 전환판이다. 최종판의 명령 제거는 양 OS의 실제 설치·자연어 선택·기존 작업 재개 결과를 검토한 뒤 결정한다. 설계 검토에서는 공개 코드, R1 고정 입력, R2 검증용 원본, 격리 설치의 로더 출력을 대조했다.
+
+격리된 PostgreSQL에서 같은 보드 항목의 `board_list`·`board_get`은 업무 기록을 보존했다. 유효한 Codex 설치 정보로 `pipeline_next`를 호출하자 없던 `PipelineRun` 한 건이 생기고 항목의 `currentRunId`가 채워졌다. 이 결과는 새 모델의 행동을 검증하는 VFY-NLP-01의 대조군이다.
 
 전환판의 호환 스킬을 단순 전달 지침으로만 구성한 모형에서는 기존 플랫폼 검사가 실패했고, 각 본문에 지원 범위 안내를 복구하자 통과했다. 현재 서버에서 인계로 receipt가 회전하고 이전 receipt가 거부되는 시험도 통과했다. R1에서 과거 시험의 모듈 경로 오류를 재현했고 공개 저장소의 R1 대상 호환 시험 2건, R2 `99245acd` 대상 전체 릴리스 시험 4건은 통과했다. 구현, 실제 모델 시험, 운영 템플릿 교체 및 배포는 아직 수행하지 않았다.
