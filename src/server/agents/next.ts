@@ -19,6 +19,7 @@ export type Outcome = (typeof OUTCOMES)[number];
 export const NOTE_MAX = 500;
 export const REVISION_MAX = 2_147_483_647;
 export const REFUSAL_WARN_AT = 10;
+const STEP_OUTCOME_RULE = "When this step's work is done, send its outcome with agent_next and follow each response until done: true. Report back only after that: the board records only what agent_next receives.";
 const MAX_OPEN = 2;
 
 export const receiptSchema = z.object({ runId: z.string().min(1), revision: z.number().int().min(0).max(REVISION_MAX), stepId: z.string().min(1) });
@@ -28,7 +29,7 @@ export function isWellFormedReceipt(receipt: Receipt | undefined): receipt is Re
   return receiptSchema.safeParse(receipt).success;
 }
 export type NextInput = { agent: string; client?: Client; key?: string; outcome?: Outcome; note?: string; receipt?: Receipt; entry?: PipelineEntry; execution?: AgentExecutionContext; installation?: Installation; agentRunId?: string; stepId?: string };
-export type NextOutput = ({ step: string; instruction: string; receipt: Receipt; done: false } | { done: true; note?: string }) & { entry?: PipelineEntry; execution?: AgentExecutionContext; templateRelease?: TemplateMetadata; templateProtocol?: "template-release-v1"; agentRunId?: string; runtime?: ReturnType<typeof runtimeEcho> };
+export type NextOutput = ({ step: string; instruction: string; finish: string; receipt: Receipt; done: false } | { done: true; note?: string }) & { entry?: PipelineEntry; execution?: AgentExecutionContext; templateRelease?: TemplateMetadata; templateProtocol?: "template-release-v1"; agentRunId?: string; runtime?: ReturnType<typeof runtimeEcho> };
 export type Scope = { projectId: string; tokenId: string };
 export type RunRow = { id: string; stepId: string; revision: number; closedAt: Date | null };
 export type OutcomeCommit = {
@@ -118,7 +119,7 @@ async function agentNextInCursor(deps: NextDeps, scope: Scope, input: NextInput)
     const serve = async (run: RunRow, step: Step, prefix = ""): Promise<ServerResult<NextOutput>> => {
       const missing = await new Facts(deps, projectId, agent, key, false).unmet(step.requires);
       if (missing.length) return fail(`not open: step \`${step.id}\` opens when ${missing.join(" and ")}`);
-      return ok({ step: step.id, instruction: prefix + (agent === "work-assigner" ? "Assign work contract: first call assignment_context with runId set to receipt.runId from this response, not entry.runId. Copy its complete policy string verbatim into selectionDecision.policy, including every sentence; never shorten or paraphrase it. Follow that policy and compare every eligible alternative. comparisons must exclude the selected item; when it is the only eligible candidate, use an empty array []. Never invent evidence, urgency or dependencies. Call board_propose with assignmentRunId set to the same receipt.runId and selectionDecision={contextKey,policy,criterion,evidence:[{key,quote}],comparisons:[{key,reason}],readiness,assignmentReason,uncertainties:[]}. Quote the actual Source text. Assign only one item in this run, even where the step text below allows two. If facts are insufficient, record blocked with the missing information; do not register work. After registration finish agent_next without assigning again. Where the step text below differs from this contract, follow this contract.\n\n" : "") + step.body, done: false,
+      return ok({ step: step.id, instruction: prefix + (agent === "work-assigner" ? "Assign work contract: first call assignment_context with runId set to receipt.runId from this response, not entry.runId. Copy its complete policy string verbatim into selectionDecision.policy, including every sentence; never shorten or paraphrase it. Follow that policy and compare every eligible alternative. comparisons must exclude the selected item; when it is the only eligible candidate, use an empty array []. Never invent evidence, urgency or dependencies. Call board_propose with assignmentRunId set to the same receipt.runId and selectionDecision={contextKey,policy,criterion,evidence:[{key,quote}],comparisons:[{key,reason}],readiness,assignmentReason,uncertainties:[]}. Quote the actual Source text. Assign only one item in this run, even where the step text below allows two. If facts are insufficient, record blocked with the missing information; do not register work. After registration finish agent_next without assigning again. Where the step text below differs from this contract, follow this contract.\n\n" : "") + step.body, finish: STEP_OUTCOME_RULE, done: false,
         receipt: { runId: run.id, revision: run.revision, stepId: run.stepId } });
     };
     const finished = (): ServerResult<NextOutput> => ok({ done: true, note: `no open run for ${agent}${key ? ` on ${key}` : ""} — this run is finished, not necessarily the item. Call again without outcome to start the next step, or ask pipeline_next what is left.` });
