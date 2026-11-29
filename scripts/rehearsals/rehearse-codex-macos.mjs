@@ -15,6 +15,10 @@ const repository = fileURLToPath(new URL("../../", import.meta.url));
 const qaOrigin = "http://127.0.0.1:45442", browserPort = 45443;
 const lastJson = output => output.trim().split(/\r?\n/).reverse().map(line => { try { return JSON.parse(line); } catch { return null; } }).find(value => value !== null);
 
+export function codexBacklogSource() {
+  return BACKLOG_ITEM.source + " The independent implementation verifier restores the product file to the approved baseline. Use a module namespace import in tests and assert that slugWords exists inside test cases before calling it, so its absence produces an assertion failure rather than a module-load error.";
+}
+
 export function countResidentModelStarts(log) {
   let count = 0;
   for (const line of log.split(/\r?\n/).filter(Boolean)) {
@@ -186,7 +190,7 @@ async function main(args) {
       return row.id;
     });
     itemKey = await withPrisma(async db => {
-      const source = BACKLOG_ITEM.source + " The independent implementation verifier restores the product file to the approved baseline. Use a module namespace import in tests and assert that slugWords exists inside test cases before calling it, so its absence produces an assertion failure rather than a module-load error. Cover every ECMAScript whitespace and line-terminator code point as the only delimiter in a two-word input: one + delimiter + two with maxWords=1 must return one. Include U+0085, U+180E and U+200B as non-whitespace controls. Keep the existing limit, empty-input and punctuation cases.";
+      const source = codexBacklogSource();
       const added = await createBoardService(db).addBacklog(projectId, { ...BACKLOG_ITEM, source, addedBy: "owner", addedByRunId: null });
       assert.equal(added.ok, true, added.reason); return added.item.key;
     });
