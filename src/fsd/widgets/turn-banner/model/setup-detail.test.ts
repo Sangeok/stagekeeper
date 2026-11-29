@@ -12,7 +12,9 @@ it("selects the locked init guidance while preserving the server setup decision"
   for (const client of ["claude", "codex"] as const) {
     for (const step of turn.steps) {
       const detail = formatSetupDetail(step, client);
-      assert.equal(detail, step.key === "connect" ? copyLock(`turn-banner-connect-${client}`)[0] : step.detail);
+      if (step.key === "connect") assert.equal(detail, copyLock(`turn-banner-connect-${client}`)[0]);
+      else if (step.key === "run" && client === "codex") assert.ok(detail.includes("Start the Stagekeeper pipeline"));
+      else assert.equal(detail, step.detail);
     }
   }
   assert.deepEqual(turn, before);

@@ -47,6 +47,8 @@ jobs:
   acceptance:
     name: shared distribution (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
+    env:
+      FOREGROUND_TEMPLATES_SHA: 484c26bf8dac5273ee82f4d924d328170f726558
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
@@ -170,6 +172,16 @@ jobs:
           npm --prefix "$RUNNER_TEMP/shared-previous" run build
           npm run build
           node -e 'require("node:fs").renameSync("plugin/templates", require("node:path").join(process.env.RUNNER_TEMP,"shared-templates"))'
+      - name: Check out foreground candidate templates
+        if: steps.shared-inputs.outputs.ready == 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: Sangeok/harness-templates
+          ref: ${{ env.FOREGROUND_TEMPLATES_SHA }}
+          fetch-depth: 0
+          token: ${{ secrets.E2E_TEMPLATES_TOKEN }}
+          path: plugin/templates
+          persist-credentials: false
       - name: Validate shared distribution acceptance
         if: steps.shared-inputs.outputs.ready == 'true'
         shell: pwsh
@@ -177,7 +189,7 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:45432/stagekeeper_test_shared_distribution
           SMB_NATIVE_RUNTIME: ${{ runner.os == 'Windows' && format('{0}/stagekeeper-node-source/runtime', runner.temp) || format('{0}/plugin/runtime/macos/node', github.workspace) }}
         run: |
-          node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-shared-distribution.mjs --runtime $env:SMB_NATIVE_RUNTIME --templates (Join-Path $env:RUNNER_TEMP 'shared-templates') --previous (Join-Path $env:RUNNER_TEMP 'shared-previous') --evidence (Join-Path $env:RUNNER_TEMP 'shared-distribution-acceptance')
+          node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-shared-distribution.mjs --runtime $env:SMB_NATIVE_RUNTIME --templates (Join-Path $env:RUNNER_TEMP 'shared-templates') --previous (Join-Path $env:RUNNER_TEMP 'shared-previous') --evidence (Join-Path $env:RUNNER_TEMP 'shared-distribution-acceptance') --foreground-templates (Join-Path $env:GITHUB_WORKSPACE 'plugin/templates') --foreground-commit $env:FOREGROUND_TEMPLATES_SHA
           if ($LASTEXITCODE -ne 0) { throw 'Shared distribution acceptance failed' }
       - name: Stop shared acceptance database
         if: always() && steps.shared-inputs.outputs.ready == 'true'

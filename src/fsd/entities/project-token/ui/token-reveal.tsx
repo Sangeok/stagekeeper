@@ -45,7 +45,9 @@ export function TokenRevealView({ token, mcpUrl, client, onClientChange }: { tok
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium">1. Install the Stagekeeper plugin in {clientName}</p>
         <p className="text-xs text-quiet">
-          <Code>{initCommand}</Code> comes from the plugin. Install it once — it stays available in every repository.
+          {client === "codex"
+            ? <>If you have a Stagekeeper bundle for Windows or macOS, unpack it. Run both commands from the folder containing <Code>.claude-plugin/marketplace.json</Code>.</>
+            : <><Code>{initCommand}</Code> comes from the plugin. Install it once — it stays available in every repository.</>}
         </p>
         {(client === "claude" ? installCommands : codexInstallCommands).map((command) => (
           <div key={command} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
@@ -74,7 +76,7 @@ export function TokenRevealView({ token, mcpUrl, client, onClientChange }: { tok
         <p className="text-sm font-medium">4. Enter this in the {clientName} prompt</p>
         <CodeBlock>{initCommand}</CodeBlock>
         <p className="text-xs text-quiet">
-          {client === "claude" ? "This is a Claude Code slash command, not a terminal command. It connects the repository and tells you when to restart Claude Code." : "This is a Codex skill command. It connects the repository, checks the runtime, and prepares explicit run/resume."}
+          {client === "claude" ? "This is a Claude Code slash command, not a terminal command. It connects the repository and tells you when to restart Claude Code." : "This connects the repository and checks the runtime. Then ask Codex to start the Stagekeeper pipeline or continue an item by key."}
         </p>
         <p className="text-xs text-quiet">
           If it asks for the server address, give it this: <Code>{mcpUrl}</Code>

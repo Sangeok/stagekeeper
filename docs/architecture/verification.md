@@ -349,7 +349,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 템플릿 release 운영 | 공통 | | | `template-release/validate`, `template-release/deploy` | | |
 | 이동한 정책 계약 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `npm run test:policy-contracts`로 기존 core/GitHub의 서버·FSD 이동 사례를 실행. Linux는 test-web/server에서 같은 파일을 발견 |
 | 공유 모듈 배포와 경계 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `scripts/plugin-lib.test.mjs`, `scripts/lib/shared-module-graph.test.mjs`, `scripts/checks/verify-shared-boundaries.test.mjs`, `scripts/macos/package-plugin.test.mjs`, `scripts/windows/package-windows-plugin.test.mjs`. native package 사례는 해당 OS 결과를 구분 |
-| 공유 배포 실물 설치·서버 호환성 | OS별 | `shared-distribution-acceptance/acceptance` | `shared-distribution-acceptance/acceptance` | | | `scripts/rehearsals/rehearse-shared-distribution.mjs`: GitHub-hosted runner의 실제 Codex bundle 신규/update·캐시 inventory·이전 서버 교체·pin·pending·정리. private template 입력 step과 summary가 실제 PASS인 경우에만 인수 증거로 사용; 모델 호출 없음. 승격 필수 검사이며 PR이 아닌 실행은 template 입력이 없으면 실패 |
+| 공유 배포 실물 설치·서버 호환성 | OS별 | `shared-distribution-acceptance/acceptance` | `shared-distribution-acceptance/acceptance` | | | `scripts/rehearsals/rehearse-shared-distribution.mjs`: GitHub-hosted runner의 실제 Codex bundle 신규/update·캐시 inventory·포그라운드 스킬의 로더 경로·이전 서버 교체·pin·pending·정리. 고정된 과거 템플릿 비교와 별도로, 격리 DB에서 전환판 런북을 활성화한 뒤 이전 독립 역할의 receipt를 확인한다. 승인 대기 항목은 키로 재개해 같은 PipelineRun·entry·템플릿 고정을 유지하는지, 소유자 승인 후에는 단계가 한 번만 바뀌고 재조회에도 AgentRun이 하나인지 검사한다. 새 설치에서는 현황 조회와 실행기 호출 지침을 구분해 확인한다. private template 입력 step과 summary가 실제 PASS인 경우에만 인수 증거로 사용; 모델 호출 없음. 승격 필수 검사이며 PR이 아닌 실행은 template 입력이 없으면 실패 |
 <!-- ci-coverage:end -->
 
 `npm run verify:ci-coverage`(`npm run check`에 포함)가 `.github/workflows/`와 이 표를 대조한다.
@@ -878,6 +878,30 @@ parent 명령 sandbox의 중첩 Seatbelt·loopback 거부는 역할 backend의 �
 deny 정책을 바꾸지 않는다. 기본 Turbopack build가 host의 포트 bind 제한으로 실패한 경우
 그 실패를 보존하고 `node node_modules/next/dist/bin/next build --webpack` 결과를 별도로 기록한다.
 Webpack 성공이 기본 build 명령의 성공을 뜻하지 않는다.
+
+### Codex 대화에서 시작한 포그라운드 역할
+
+로그인된 시험 프로필에 후보 플러그인을 설치하고, 소유자가 계획 작성을 승인한 작업을
+일회용 프로젝트에 준비한다. `fixture_repo`에 해당 체크아웃의 절대 경로를 지정하고,
+이 프로젝트에 연결된 MCP와 토큰으로 새 대화를 연다.
+
+```sh
+codex --no-daemon -C "$fixture_repo" -s workspace-write -a on-request
+```
+
+“FEAT-12 이어서 진행해 줘”처럼 작업 키를 알려 준다. 시험에서 커밋과 새 작업 제안을
+허용하지 않으면, 계획을 인계할 때 이번 실행을 종료해 달라고 한다. 표시된 설치 경로,
+세션과 키를 확인하고 필요한 실행기 호출을 한 번씩 승인한다. 설치된 실행기가 호출한
+계획 역할의 `AgentRunStep`에 `handoff`가 수락되고, 계획 파일이 생성되고, `release`가
+`released`를 반환해 로컬 잠금이 사라졌는지 확인한다. 소유자가 시험 계획을 커밋한 후
+이어갈 때는 같은 `AgentRun`에서 다음 receipt가 수락되고 보드의 `planCommit`이 실제
+커밋과 일치하는지도 확인한다.
+
+이 시험의 부모 대화에는 위의 기본 권한 설정을 쓴다. `default_permissions`로 지정한
+root-deny 시험 프로필에서는 일회성 승인 후에도 실행기에 Seatbelt가 적용되어 하위 역할
+생성이 거부될 수 있다. 이 경우 승인 화면, 실행기의 실제 sandbox 상태, 서버의 역할·단계
+기록과 세션 반납 결과를 함께 확인한다. 호스트에서 직접 호출한 결과는 별도 대조군으로
+기록한다.
 
 ## Windows CI 런타임 재사용
 

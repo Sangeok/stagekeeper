@@ -246,13 +246,21 @@ Optional workspace fields: `knowledge` (a doc the dev agent reads before writing
 
 ### Codex (in verification)
 
-The Codex manifest (`plugin/.codex-plugin/plugin.json`) exposes `$harness-init`,
-`$harness-run`, and `$harness-resume`:
+If you have a Stagekeeper bundle for Windows or macOS, unpack it. Open a terminal in the
+folder containing `.claude-plugin/marketplace.json`. For the supplied `stagekeeper-local`
+marketplace, run:
 
 ```sh
-codex plugin marketplace add Sangeok/stagekeeper
+codex plugin marketplace add .
 codex plugin add harness@stagekeeper-local
 ```
+
+Open your project in Codex and run `$harness-init` to connect it. Then ask “Start the Stagekeeper pipeline” or “Continue the
+Stagekeeper pipeline for FEAT-12,” using your item's key. “What's the status of FEAT-12?”
+reads the board. If an older install does not recognize these requests, make the newer native bundle available in the same
+marketplace, run `codex plugin add harness@stagekeeper-local` again (use your marketplace
+name), and open a new session. The transition release also accepts
+the previous `$harness-run` and `$harness-resume` requests.
 
 `$harness-background` starts a separate resident run. It needs a native install bundle on
 macOS or Windows, and you start it explicitly.

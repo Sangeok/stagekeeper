@@ -13,7 +13,7 @@ portable root manifest는 두지 않는다. private 단계 본문은 패키지�
 | 역할 | 편집할 원본 | 소비·배포 경로 |
 | --- | --- | --- |
 | Claude 진입점 | `skills/init/`, `skills/watch/`, `skills/background/`의 `SKILL.md`와 해당 참조 문서 | `.claude-plugin/plugin.json`의 harness 플러그인에서 제공 |
-| Codex 진입점 | `codex/skills/harness-init/`, `harness-run/`, `harness-resume/`, `harness-background/`의 `SKILL.md`와 해당 참조 문서 | `.codex-plugin/plugin.json`의 `skills: ./codex/skills/`로 제공 |
+| Codex 진입점 | `codex/skills/harness-init/`, `stagekeeper-pipeline/`, `harness-background/`, 전환용 `harness-run/`·`harness-resume/`의 `SKILL.md`와 해당 참조 문서 | `.codex-plugin/plugin.json`의 `skills: ./codex/skills/`로 제공 |
 | 공통 verifier | `skills/reconciling-proposals-with-codebase/`의 전체 패키지 | Claude는 이 원본을 사용하고, Windows·macOS 패키징이 Codex 경로에 완전 복사 |
 | Codex verifier 배포 복사본 | 공통 verifier 원본에서 수정 | 설치 bundle의 `codex/skills/reconciling-proposals-with-codebase/`; source checkout에서 별도 원본으로 관리하지 않음 |
 | 실행 helper·runtime | `bin/`, `runtime/`의 해당 소유 모듈 | 두 클라이언트의 공통 처리와 클라이언트·OS별 어댑터. 스킬은 각 진입점의 실행 계약을 따름 |
@@ -74,8 +74,11 @@ resident는 scoped 파일/Git 도구와 Seatbelt snapshot 명령을 사용한다
 
 ## 초기화와 명시적 실행
 
-Codex 설치 명령은 `codex plugin marketplace add Sangeok/stagekeeper`,
-`codex plugin add harness@stagekeeper-local`이다. Codex에서 `$harness-init`을 실행한다.
+Windows 또는 macOS용으로 제공받은 번들의 압축을 풀고, `.claude-plugin/marketplace.json`이
+들어 있는 폴더에서 `codex plugin marketplace add .`를 실행한다.
+이름이 `stagekeeper-local`이면 `codex plugin add harness@stagekeeper-local`로 설치한다.
+같은 marketplace에 새 버전이 준비되면 add를 다시 실행하고 새 Codex 세션을 연다.
+저장소 연결은 `$harness-init`으로 진행한다.
 실제 로드된 SKILL 경로에서 plugin root를 찾으며 `CODEX_PLUGIN_ROOT`를 가정하지 않는다.
 owner가 제공한 완전한 검증 skill과 실제 winning loader가 필요하다.
 
@@ -85,8 +88,12 @@ owner가 제공한 완전한 검증 skill과 실제 winning loader가 필요하�
 양쪽 init은 공통 lock v1의 상대 client·외부 항목과 수정한 파일의 기존 hash를 보존한다.
 `--dry-run`은 쓰기·guard·등록을 하지 않는다. `files-written`과 MCP 연결, 실제 실행 준비 완료는 별도 상태다.
 
-`$harness-run` 또는 `$harness-resume`은 실행·commit·새 작업 정책을 확인하고
-`harness-codex.mjs prepare --commit yes|no --propose yes|no`로 foreground 소유권을 얻는다.
+연결한 저장소에서 “Stagekeeper 파이프라인 진행해 줘” 또는 “FEAT-12 이어서 해줘”라고 요청한다.
+`stagekeeper-pipeline` 스킬은 새 실행의 커밋·제안 권한을 확인하고
+`harness-codex.mjs prepare --commit yes|no --propose yes|no`로 포그라운드 세션을 연다.
+이미 현재 대화가 소유한 활성 세션은 저장한 권한으로 재사용한다. “FEAT-12 현황 알려줘”에는
+부모 MCP의 `project_get`으로 프로젝트 일치를 확인하고 `board_get` 또는 `board_list`로 답한다.
+전환판의 `$harness-run`과 `$harness-resume`은 같은 설치판의 스킬로 연결한다.
 helper의 `next --session <id> [--key <key>]`는 최신 client/hash를 보내 다시 조회하고,
 `dispatch --session <id> [--key <key>]`는 그 응답을 새 역할 thread에 연결한다.
 독립 verifier의 `--briefing` JSON은 plan-verifier면 `requiredVerificationPaths`만,

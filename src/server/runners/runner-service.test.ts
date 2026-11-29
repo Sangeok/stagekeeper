@@ -136,7 +136,7 @@ describe("Codex resident ownership", () => {
     assert.equal(db.state.runner, null);
     const result = await op(fakeDb({ plan: "free" }), startCodex());
     assert.ok(!result.ok && result.code === "PLAN_REQUIRED");
-    assert.match(result.reason, /\$harness-run.*\$harness-resume/);
+    assert.match(result.reason, /ask Codex to run the Stagekeeper pipeline/i);
     assert.doesNotMatch(result.reason, /Claude/);
   });
 });

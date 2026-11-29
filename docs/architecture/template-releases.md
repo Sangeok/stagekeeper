@@ -74,6 +74,13 @@ Claude Code 2.1.295 이상과 재시작이 필요하다. native 실패 차단 �
 PowerShell launcher로 같은 hook을 실행한다. source 설치는 기존 PATH Node 계약을 유지한다.
 다른 client 설치·로그인은 요구하지 않는다.
 
+Codex는 같은 플러그인 디렉터리의 `hooks/hooks.json`을 기본 탐색하므로
+`.codex-plugin/plugin.json`에 빈 훅 목록을 명시한다. 이 파일의 Claude용 작업 인자와
+조건은 Codex 훅 명령 형식과 다르다. Codex에서는 세션 helper와 역할 bridge가 진행
+호출의 설치 정보를 검사하고, 역할의 원본 Git 저장소 접근은 읽기 전용 도구와 파일 권한으로 제한한다.
+공유 배포 시험은 신규 설치와 업데이트에서 실제 Codex 로더에 등록된 훅을 확인한다.
+[Codex 플러그인 훅 등록 규칙](https://developers.openai.com/codex/hooks#plugin-bundled-hooks)
+
 ## 최초 이관과 복구
 
 `bootstrap-template-releases --snapshot <private absolute file>`은 전체 Template,
