@@ -1,7 +1,7 @@
 {
   "name": "harness",
   "description": "Stagekeeper pipeline run, resume and explicit background execution for Codex.",
-  "version": "0.6.22",
+  "version": "0.6.23",
   "skills": "./codex/skills/",
   "hooks": { "hooks": {} }
 }
