@@ -38,7 +38,7 @@ related:
 | 승인 후 구현 · 담당 개발 에이전트 | 승인된 계획에 따라 구현하고 보고 | Codex · 모델 A |
 | 최종 인수 · `main-loop` | 기존 인수 조건을 직접 확인 | Codex · 모델 A |
 
-대표 인수용 실행판은 `feature-scout → assign-work → plan → verify → implement → accept`이며 게이트는 `before-implement`다. 새 프로젝트의 기본 그래프와 구별한다. 등록 가능한 후보가 없는 상태와 하나의 담당 workspace에서 시작한다. 실제로 발굴한 후보를 배정해야 이후 항목의 계획·구현으로 이어진다. 이미 적격 후보가 있으면 발굴을 건너뛰는 기존 분기도 유지한다. [발굴·배정 실행](../../../src/server/pipeline/work-run.ts)
+대표 인수용 실행판은 `feature-scout → assign-work → plan → verify → implement → accept`이며 게이트는 `before-implement`다. 이 사례는 기존에 저장된 `feature-scout` 슬롯을 사용하는 Max 프로젝트에 해당한다. 현행 편집기에서 새로 추가하는 발굴 단계는 `discover-work`이고 담당자는 `work-discoverer`다. 두 역할에 같은 모델 선택 규칙을 적용한다. 적격 후보가 없고 발굴할 근거와 담당 workspace가 있는 상태에서 시작한다. 실제로 발굴한 후보를 배정해야 이후 항목의 계획·구현으로 이어진다. 이미 적격 후보가 있으면 발굴을 건너뛰는 기존 분기도 유지한다. [발굴·배정 실행](../../../src/server/pipeline/work-run.ts)
 
 ## Goal
 
@@ -50,13 +50,13 @@ related:
 
 ## Current State
 
-조사 기준은 `dev`의 `8f760f05`다. 아래는 해당 소스와 현재 계약에서 확인한 사실이다.
+초기 조사 기준은 `8f760f05`, 이번 재검증 기준은 `dev`의 `710c6b7f`다. 후자의 Codex 상주 메인 루프는 선택한 검증 경로 5에서 계획서의 변이 검사 표를 사용한다. 클라이언트 선택 후에도 검증자가 같은 제출 커밋과 그 계획서를 읽도록 한다. [검증 절차 변경과 템플릿 시험 기록](https://github.com/Sangeok/stagekeeper/pull/501)
 
 | 현재 동작 | 제안에 주는 제약 |
 |---|---|
 | 서버는 `scout → feature-scout`, `verify → plan-verifier`, `plan/implement → 항목 담당자`를 결정한다. `verify`에는 메인 루프의 자체 검토가 있고 `accept`는 메인 루프가 직접 수행한다. [역할 매핑](../../../packages/app-core/pipeline/pipeline.mjs) · [실행 지침](../../../src/server/pipeline/run-rules.ts) | 기존 역할·승인 흐름 위에 실행 클라이언트와 모델 선택을 추가한다. 단계 예외를 검증 횟수나 합격 조건에 연결하지 않는다. |
 | 저장한 정의를 펼쳐 실행판을 만들고, 실행은 판을 고정한다. 현재 `executionKey`의 입력은 노드·게이트·해당 선택 정책이다. 배정 전 프로젝트 실행과 배정 후 항목 실행은 별도다. [저장](../../../src/server/pipeline/save-definition.ts) · [실행 준비](../../../src/server/pipeline/run-request.ts) · [실행 계약](../../architecture/pipeline-execution.md) | 모델만 편집해도 오래된 Run 화면을 감지해야 한다. 발굴·배정·보드 진입을 거칠 때도 선택 근거를 보존한다. |
-| 양쪽 클라이언트는 실행 원장과 단계 영수증을 공유한다. 로컬 checkout의 활성 세션은 하나이며 수동 클라이언트 전환 시 기존 작업 종료를 확인한다. [프로토콜](../../architecture/protocol.md) · [세션 잠금](../../../plugin/runtime/local-session.mjs) · [기존 전환 절차](../../../plugin/codex/skills/stagekeeper-pipeline/SKILL.md) | `pipeline_next`의 기존 `client`는 호출자의 런북·설치 계약을 선택한다. 역할의 실행 대상과 메인 루프 소유자를 각각 표현해야 한다. |
+| 양쪽 클라이언트는 실행 원장과 단계 영수증을 공유한다. 같은 Git 공통 디렉터리를 사용하는 worktree들은 로컬 잠금 하나를 공유하며 수동 클라이언트 전환 시 기존 작업 종료를 확인한다. [프로토콜](../../architecture/protocol.md) · [세션 잠금](../../../plugin/runtime/local-session.mjs) · [기존 전환 절차](../../../plugin/codex/skills/stagekeeper-pipeline/SKILL.md) | `pipeline_next`의 기존 `client`는 호출자의 런북·설치 계약을 선택한다. 역할의 실행 대상과 메인 루프 소유자를 각각 표현해야 한다. |
 | Codex는 역할마다 독립 App Server thread와 역할 전용 MCP 연결을 사용한다. 현재 역할 설정과 thread 시작 코드에는 모델 선택값 전달이 없다. Claude 역할 파일은 템플릿에서 생성한다. [Codex 역할 설정](../../../plugin/runtime/codex-agent.mjs) · [역할 실행](../../../plugin/runtime/codex-thread.mjs) · [Claude 역할 생성](../../../plugin/runtime/claude-agent.mjs) | 설정을 웹에 저장하는 것과 실제 호출에 적용하는 것을 각각 검증한다. 역할 파일을 단계마다 다시 쓰는 방식은 같은 에이전트를 공유하는 계획·구현에 영향을 준다. |
 
 ## Scope
@@ -95,9 +95,11 @@ related:
 - `PipelineWorkRun`과 `PipelineRun` 모두를 포함한다. 배정 시 연결한 항목은 원 프로젝트 실행에서 고정한 기본 모델과 시작 클라이언트를 이어받는다. 유형별 Run rule이 별도 작업 파이프라인을 고르면 그 실행판의 역할 선택을 적용한다. 이때 진행 중인 메인 루프의 소유자는 유지하고, 전체 실행이 새 워크플로로 따로 시작될 때 새 메인 루프를 정한다. 현재 정의 저장은 미배정 실행을 닫으므로 모델만 편집한 경우를 구별한다. 모델 설정만 바뀌면 배정 전·후 모두 기존 선택을 유지하고, 그래프 변경으로 기존 규칙에 따라 미배정 실행을 닫고 다시 열면 새 실행으로 기록한다. [프로젝트 실행](../../../src/server/pipeline/work-run.ts) · [항목 실행](../../../src/server/pipeline/run-service.ts)
 - `pipeline_next`의 새 기능 협상에서 **호출 클라이언트**, **단계 대상**, **고정 설정의 출처**를 구별한다. `agent_next`와 결과 제출은 실제 역할 클라이언트의 설치·템플릿과 현재 entry를 검증한다. 설정은 승인·사용량·행위자 identity와 별도로 저장한다. 단계 진입마다 바뀌는 `entryId`를 편집 키로 쓰지 않고, 실행 이력에서는 run·entry·역할·시도를 결합한다. [현재 실행 조회](../../../src/server/pipeline/current-execution-query.ts) · [템플릿 릴리스](../../architecture/template-releases.md)
 
-**실행 생성·복구 지점.** `work-run.ts:projectWorkNext/startProjectWork`(자동·웹 시작), `board-service.ts`의 배정·직접 Run·`resetRun`, `run-service.ts:ensureRunIn`(지연 생성)이 같은 정책을 사용한다. `ensureRunnableVersion`의 초기 Default용 SQL, `loadPipelinesViewIn`의 읽기 전용 가상 Default와 필드 투영도 검사한다. 배정 부모 관계는 현재 `sourceWorkRunId`가 템플릿 선택 시에만 기록되므로, 모델 고정·이력의 부모 연결은 템플릿 릴리스 유무와 무관하게 확보한다. 같은 실행의 entry만 바뀌는 재개는 기존 고정값을 보존한다. 새 run을 만드는 재개는 이어받을 정책·출처·새 entry를 명시해 과거 시도와 섞이지 않게 한다. 설정 미리보기 GET으로 실행·시도 행을 만들지 않는다.
+**실행 생성·복구 지점.** `work-run.ts:projectWorkNext/startProjectWork`(자동·웹 시작), `board-service.ts`의 배정·직접 Run·`resetRun`, `run-service.ts:ensureRunIn`(지연 생성)이 같은 정책을 사용한다. `ensureRunnableVersion`의 초기 Default용 SQL, `loadPipelinesViewIn`의 읽기 전용 가상 Default와 필드 투영도 검사한다. 모델 이력은 새 항목 run과 배정한 work run 사이에 별도 관계를 저장한다. 같은 프로젝트에서 그 배정이 만든 두 run만 연결하고 항목 생성·선택 고정과 같은 트랜잭션에 기록한다. 기존 `PipelineRun.sourceWorkRunId`·`continuedFromRunId`는 템플릿 계보 필드다. legacy 행에 모델 이력을 위해 이 필드를 채우면 릴리스 최초 전환이 중단되고, 닫힌 부모에 pin이 없으면 DB도 자식만 고정하는 변경을 거부한다. 기존 값과 전환 검사를 보존한다. 발굴 근거는 후보의 `BacklogItem.addedByRunId → AgentRun.workRunId`로, 보드 배정은 별도 모델 이력 관계로 조회한다. [최초 전환 검사](../../../src/server/templates/bootstrap-service.ts) · [DB의 부모 검사](../../../prisma/migrations/20261103130000_template_execution_guard/migration.sql) 같은 실행의 entry만 바뀌는 재개는 기존 고정값을 보존한다. 새 run을 만드는 재개는 이어받을 정책·출처·새 entry를 명시해 과거 시도와 섞이지 않게 한다. 설정 미리보기 GET으로 실행·시도 행을 만들지 않는다.
 
 **역할 시작 전 파이프라인 교체.** 기존 `changePipeline`은 `proposed` 항목에서 같은 run ID로 버전·노드·entry를 교체하고 감사 이벤트를 쓴다. 소유자가 A에서 B로 교체하면 최초 프로젝트 기본값 스냅샷과 이미 결합된 메인 루프는 유지하고 B의 기본 역할 정책과 예외를 새 entry에 적용한다. 메인 루프가 아직 결합되지 않았다면 B의 메인 루프 선택을 적용한다. 이 전환은 기존 `AgentRun`뿐 아니라 예약·실행 중·종료 미확인 위임이 있어도 거절한다. `canChange` 표시, 변경 액션, 첫 위임 예약이 같은 조건을 사용한다. 위임과 교체가 경합하면 User → Project 잠금 안에서 먼저 처리된 한 쪽만 유효하다. 교체가 먼저면 A의 늦은 요청은 stale이고, 예약이 먼저면 A의 위임만 유효하다. [변경 서비스](../../../src/server/pipeline/board-service.ts) · [항목 변경 UI](../../../src/fsd/features/change-item-pipeline/)
+
+**부모·자식의 템플릿 확인.** 서버 run이 고정한 릴리스·언어는 같다. 같은 릴리스에서도 `installationFor`가 만드는 `clientSurfaceHash`는 클라이언트별로 다르다. 서버는 고정 릴리스에서 부모의 `pipeline_next`용 기대값과 실제 역할 클라이언트의 `agent_next`용 기대값을 각각 계산해 위임에 결합한다. 부모는 자기 설치로 조회하고, 자식의 최초 호출·재개·결과 제출은 역할용 기대값에 대조한다. 기존 Codex bridge의 응답 전체 일치 검사는 역할용 서버 메타데이터를 기준으로 유지한다. 자식의 로컬 설치 릴리스 ID가 달라도 기존 `compatibleInstallation`의 언어·프로토콜·해시가 맞으면 호환되며, 이때도 실행의 서버 pin은 그대로다. [클라이언트별 해시 생성](../../../src/server/templates/release-preparation.ts) · [설치 호환 판정](../../../packages/shared/templates/release-contract.mjs) · [역할 응답 검사](../../../plugin/runtime/codex-thread.mjs)
 
 **서버가 검증할 권한.** 설정 저장, 모델 재지정 및 재시도는 인증된 웹 소유자 액션에서 프로젝트 쓰기 권한을 다시 확인한다. 파이프라인 정의 편집에는 기존 플랜 검사를 적용한다. 재시도에는 현재 run·entry·시도의 예상 revision이 필요하다. 다른 프로젝트·소유자, 미선택·연결 해제 프로젝트 또는 오래된 요청이면 기록을 바꾸지 않는다. 행위자가 보낸 `client`, 역할명, 모델 문자열만으로 위임 권한을 부여할 수 없다. 실행기는 인증된 프로젝트·호출 자격·세션 및 현재 entry·역할과 결합된 짧은 수명의 위임 증명을 사용한다. 역할의 직접 MCP 요청에도 같은 트랜잭션에서 증명·권한·현재 상태를 확인한다. 메인 루프의 검증 기록 및 인수와 사람 전용 게이트는 각각 기존 권한 경로에서 처리한다.
 
@@ -111,13 +113,21 @@ related:
    같은 entry 안에서도 계획 재제출 후 독립 검증은 새 회차이고, 구현·QA 보고 커밋 후 재개는 같은 `AgentRun`의 남은 보고 단계다. 계획 회차는 제출 이벤트·커밋을, 도구 결과는 `receipt.runId/revision/stepId`를 대조한다. Codex의 `recordPlanReviewPass`와 발굴·감사 보고는 현재 `threadId`를 사용하므로, Claude 결과도 서버 위임 시도와 연결된 안정된 완료 ID로 한 번만 기록한다. 현재 서버는 Codex 호출자에게만 `codexHandoffView`로 `resume.agentRunId`·역할·entry를 붙인다. Claude 부모가 Codex 자식의 handoff를 받는 경우에도 관리 시도와 열린 AgentRun에서 같은 재개 정보를 조회해 부모에게 전달한다. 부모는 자기 설치·권한으로 응답을 읽고, 실제 커밋과 파일 해시를 확인한 뒤 대상 자식만 기존 AgentRun의 다음 보고 동작을 수행한다. [재개 응답 조합](../../../src/server/mcp/deps.ts) · [인계 조회](../../../src/server/pipeline/codex-handoff-query.ts) 모델 변경·전송 재시도가 세 번 연속 결함 보류 규칙을 초기화해서는 안 된다. [검증 회차](../../../plugin/runtime/plan-review-state.mjs) · [상주 역할의 보고·재개](../../../plugin/runtime/codex-main-loop-tools.mjs)
 5. 대기 원인을 설치 누락, 로그인 필요, 지정 모델 사용 불가, 역할 또는 실행기 버전 미지원, 실행 결과 미확인으로 구분한다. 원인을 해소하면 같은 선택으로 재시도한다. 소유자가 ‘이번 실행에만 다른 모델 사용’을 명시하면 해당 역할과 남은 재시도에만 예외를 기록한다. 프로젝트·워크플로 기본값과 과거 시도는 보존한다. 이미 실행했는지 불명확한 시도는 먼저 종료·기록을 확인한다.
 
+**발굴 단계의 호환 조건.** `addBacklog`와 `setAutomaticScout`는 항목 run 부분만 보면 배정 전의 명시적 `feature-scout`도 옛 독립 발굴로 오인할 수 있다. 현재 work run과 entry에 유효하게 묶인 역할은 그 단계의 권한과 고정된 모델로 계속 진행하게 한다. `autoScoutEnabled=false`일 때 옛 독립 역할은 기존대로 차단하고, 만료된 work entry도 거절한다. 폐기한 전역 스위치나 옛 역할의 새 슬롯 추가 메뉴를 되살릴 필요는 없다. [발굴 호환 규칙](../../architecture/protocol.md) · [자동 발굴 중지](../../../src/server/pipeline/automatic-scout.ts)
+
 **부수 효과가 먼저 발생한 경우.** `backlog_add`는 한 `AgentRun`에서 최대 세 건을 추가한다. 역할 실행 ID 하나로 모든 호출을 중복 처리하면 두 번째 정상 후보를 잃는다. 부수 효과마다 실행기가 보존한 호출 ID와 입력을 사용해 같은 호출의 재전송에는 같은 항목 키를 돌려주고, 정상적인 다음 후보는 별도로 반영한다. 관리 실행에서 `board_propose`, `plan_submit`, `report_submit`, `board_transition`, `agent_next`도 현재 역할에 허용된 동작인지 **쓰기 시점에** 검사한다. 파일·Git·DB는 서로 다른 저장소다. 커밋 뒤 응답을 잃으면 기존 파일·해시·커밋·영수증을 대조해 이어가고, 결과가 불명확하면 사람이 확인할 때까지 대기한다. [보드 쓰기](../../../src/server/pipeline/board-service.ts) · [결과 영수증](../../../src/server/agents/run-service.ts)
 
 ### 이력과 독립성
 
-- **INV-PCM-001** — 한 checkout에서 한 메인 루프만 진행권을 가진다. 자식에게 프로젝트 토큰 원문·owner 도구·메인 루프의 커밋 권한을 전달하지 않는다. 서버가 수행하던 역할·플랜·승인 검사를 모든 경로에 적용한다.
+- **INV-PCM-001** — 같은 Git 공통 디렉터리에서 한 메인 루프만 진행권을 가진다. 잠금 저장 위치는 `git rev-parse --git-common-dir`로 결정하고, 실행과 자식은 시작한 checkout의 실제 경로·프로젝트·설정·토큰 결합에 묶는다. 연결된 다른 worktree에서 같은 잠금이 보여도 기존 세션을 채택하거나 자식을 시작할 수 없다. 자식에게 프로젝트 토큰 원문·owner 도구·메인 루프의 커밋 권한을 전달하지 않는다. 서버가 수행하던 역할·플랜·승인 검사를 모든 경로에 적용한다.
 - **INV-PCM-002** — 워크플로별 예외는 지정된 슬롯과 시도에 묶인다. 재시도·같은 실행 재개 시 승인과 검증 영수증을 보존한다. 현재 계약상 새 실행으로 열리는 재검증은 별도 이력을 가진다.
 - **CON-PCM-001** — 모델 관측값은 CLI 또는 실행 프로토콜의 구조화된 응답에서 얻는다. 요청값이나 모델이 작성한 보고 문장으로 실제 모델을 채우지 않는다. 명시 모델의 선택을 해당 실행 경로가 보장할 수 없으면 지원 대상으로 노출하기 전에 실증한다. 정확한 ID는 동일 ID, 모델군은 해당 CLI가 그 실행에서 해석한 허용 모델 ID와 대조한다. 문자열 접두어만으로 모델군 일치를 판정하지 않는다. 명시 선택의 적용을 검증할 수 없는 조합은 역할 쓰기를 시작하기 전에 대기한다. 클라이언트 기본값 사용이나 이전 기록에서는 실제 ID가 없으면 ‘미확인’이 허용된다. 선택 정책을 고정해도 CLI의 기본 모델이나 모델군의 버전은 변할 수 있으므로 시도마다 관측 근거를 남긴다. 이력에는 모델 선택·결과와 식별에 필요한 값만 쓰고 대화·인증 정보는 수집하지 않는다.
+
+### 감시기에서 모델 대기를 처리하는 방법
+
+서버가 반환한 개요는 설치된 `actionableWork`의 검사를 거친 뒤 `watch`와 백그라운드 실행기에 전달된다. 현재 읽기 코드는 알 수 없는 항목 대기 사유가 하나만 있어도 개요 전체를 거부한다. 새 형식은 기능 협상 뒤에만 보낸다. 새 감시기는 모델 대기 행을 실행 대상에서 빼고 같은 응답의 정상 행은 계속 처리한다. 배정 전 `head` 대기와 항목별 대기를 각각 처리하고, 실행 가능한 작업이 없으면 추가 모델 호출 없이 폴링한다. 호스트의 `dirty/branch` 대기와 역할별 모델 대기를 구분한다. [개요 검사·작업 선별](../../../plugin/runtime/execution/watch.mjs) · [상주 실행 루프](../../../plugin/runtime/background.mjs)
+
+구형 감시기의 개요 응답에서는 미지원 관리 항목을 dispatch 목록에서 제외하고, 배정 전 미지원 작업은 구형이 읽는 `head.action=none`과 사유로 표시한다. 호환되는 다른 항목은 그대로 전달한다. 미지원 작업의 key 직접 조회·제출은 기동이나 지연 전진 전에 업데이트 필요로 거절하고, 소유자 화면에는 실제 대기를 표시한다. 새 감시기는 위임 정책 revision·검증 회차·기동을 새로 허가받은 시도의 revision을 작업 선택 결과와 `workSignature`에 보존한다. 같은 모델로 재시도해도 서버가 새 기동을 허가하면 이전 작업과 구별한다. 같은 폴링·요청 재전송·타임스탬프 변화에는 동일한 서명을 사용한다.
 
 ## Affected Files
 
@@ -127,8 +137,8 @@ related:
 | 정의·실행판·이력 | `packages/app-core/pipeline/pipeline.mjs`와 선언 `pipeline.d.mts`, `prisma/schema.prisma`와 추가형 migration, `src/server/pipeline/`의 `save-definition.ts`, `run-request.ts`, `run-service.ts`, `work-run.ts`, `board-service.ts`, `settings-service.ts`에서 합성·고정·명시적 워크플로 교체·재개를 처리한다. 소유자 쓰기는 `lock-pipeline.ts`의 User → Project 잠금 순서를 따른다. [앱 정책](../../../packages/app-core/pipeline/pipeline.mjs) · [서버](../../../src/server/pipeline/) |
 | 서버에서 플러그인이 실제 받는 응답 | `src/server/mcp/tools.ts` 입력과 `deps.ts` 출력, `agents/run-service.ts` 및 역할별 쓰기, `pipeline/run-rules.ts`의 항목 응답과 `work-run.ts`의 배정 전 응답, `packages/shared/execution`의 배포 계약을 함께 갱신한다. `/api/mcp`에서 key 지정 응답과 개요의 `head/items`를 모두 검사한다. 개요 조회는 다음 단계나 실행을 만들 수 있어 기능·설치 확인을 해당 변경보다 먼저 한다. [MCP 조합](../../../src/server/mcp/deps.ts) |
 | 역할 실행·배포 | `plugin/bin/harness-codex.mjs`와 `harness-background.mjs`, `plugin/runtime/`의 `codex-thread.mjs`, `codex-main-loop.mjs`, `codex-main-loop-tools.mjs`, `mcp-client.mjs`, `local-session.mjs`, `plan-review-state.mjs`를 확인한다. `scripts/plugin-lib.mjs`로 생성되는 `plugin/lib`, 양쪽 plugin manifest·OS 번들, 설치된 `.claude/agents/*.md`·`.codex/agents/*.toml`·런북과 실제 로드된 호출 경로를 검사한다. 배포 공용 스키마와 CLI가 보내는 필드가 같아야 한다. [설치 생성기](../../../plugin/bin/harness-init.mjs) · [번들 기준](../../architecture/verification.md) |
-| 대기·이력 화면 | 실행별 모델 대기는 `run-rules.ts`·`work-run.ts`에서 반환하고 `src/fsd/widgets/turn-banner`와 Run 패널에서 해당 항목 또는 배정 전 실행을 식별해 원인과 재시도를 제공한다. 호스트 전체의 `Runner.waitReason`은 현재 `dirty/branch`만 허용한다. 한 역할의 대기로 다른 준비된 항목을 가리지 않는다. [러너 입력 검사](../../../src/server/rest/runner-handler.ts) |
-| 배정 전 증거와 항목 이력 | `history-page.ts`는 보드 이벤트·보고서, `history-items.ts`는 보드 항목과 연결된 자료를 읽는다. 배정 전에 끝나거나 막힌 발굴에는 보드 행이 없으므로 작업 실행 ID로 조회하는 이력을 추가한다. 배정 뒤에는 부모 실행의 시도를 연결하고 중복 집계하지 않는다. `src/fsd/pages/project-history`의 읽기 모델·렌더링까지 연결해 새로고침 후에도 요청값·실제값·대기 사유를 확인한다. 기존 이력 기간·페이지 경계와 타 프로젝트 접근 제한을 적용한다. [이력 쿼리](../../../src/server/pipeline/history-items.ts) · [화면](../../../src/fsd/pages/project-history/) |
+| 대기·이력 화면 | 실행별 모델 대기는 `run-rules.ts`·`work-run.ts`에서 반환하고 `src/fsd/widgets/turn-banner`와 Run 패널에서 해당 항목 또는 배정 전 실행을 식별해 원인과 재시도를 제공한다. 호스트 전체의 `Runner.waitReason`은 현재 `dirty/branch`만 허용한다. 감시기는 `plugin/runtime/execution/watch.mjs`에서 개요를 검사·투영하고, `harness-watch.mjs`와 `background.mjs`가 그 결과로 기동과 반복 정지를 결정한다. [러너 입력 검사](../../../src/server/rest/runner-handler.ts) |
+| 배정 전 증거와 항목 이력 | `history-page.ts`는 보드 이벤트·보고서, `history-items.ts`는 보드 항목과 연결된 자료를 읽는다. 배정 전에 끝나거나 막힌 발굴에는 보드 행이 없으므로 작업 실행 ID로 조회하는 이력을 추가한다. 배정 뒤에는 템플릿 계보와 분리한 모델 이력 관계로 부모 실행의 시도를 연결하고 중복 집계하지 않는다. `src/fsd/pages/project-history`의 읽기 모델·렌더링까지 연결해 새로고침 후에도 요청값·실제값·대기 사유를 확인한다. 기존 이력 기간·페이지 경계와 타 프로젝트 접근 제한을 적용한다. [이력 쿼리](../../../src/server/pipeline/history-items.ts) · [화면](../../../src/fsd/pages/project-history/) |
 
 ## Safety Analysis
 
@@ -138,12 +148,12 @@ related:
 |---|---|
 | 새 서버 + 구형 플러그인 + 명시 선택이 있는 새 실행 | 서버가 기능 지원 확인을 요구한다. 옛 응답을 흉내 내서 역할을 전달하지 않는다. 직접 `agent_next` 및 상태 변경 경로도 동일 실행·위임 결합을 확인한다. |
 | 구형 서버 + 새 플러그인 | 모델 위임 계약 확인이 없으면 기존 실행 방식만 사용한다. 명시 선택을 받았다고 보고하지 않는다. |
-| 새 서버 + 새 플러그인 + 기존 실행 | 새 필드는 nullable로 추가한다. 이전 원장·열린 실행·승인·기존 모델 미확인 이력을 읽을 수 있어야 한다. 사용자가 지정한 새 기본 모델은 새 실행부터 적용한다. |
+| 새 서버 + 새 플러그인 + 기존 실행 | 새 필드는 nullable로 추가한다. 이전 원장·열린 실행·승인·기존 모델 미확인 이력을 읽을 수 있어야 한다. legacy → 최초 버전 고정에서도 닫힌 배정 부모와 열린 항목의 모델 이력은 유지하고 템플릿 계보는 기존 규칙대로 처리한다. 사용자가 지정한 새 기본 모델은 새 실행부터 적용한다. |
 | 단일 클라이언트만 연결 또는 모드·OS가 해당 역할을 지원하지 않음 | 준비된 단일 클라이언트 흐름은 계속 사용한다. 다른 클라이언트가 지정된 항목만 해당 단계에서 대기하고 이유를 표시한다. |
 
 새 계약이 필요한 실행은 설정값만 확인한 구형 호출자가 기존 경로로 단계 결과를 확정할 수 없어야 한다. 전경 클라이언트에 관리 세션이 없으면 먼저 단일 소유권을 확립한다. Claude 자식의 `client` 값은 Codex 부모가 보유한 서버 lease를 바꾸는 입력으로 사용하지 않는다.
 
-현재 설치판이 읽는 잠금 형식에 새 자식 상태를 저장하기 전에는 출시 판별 읽기·중지·회수 시험이 필요하다. Codex 전경은 서버 lease 없이 로컬 잠금을 쓰고 Codex 상주는 서버가 `resident/scoped` 조합을 요구한다. 새 시도 결합은 이 둘을 구분한다. 전경에 상주 lease를 요구하거나 구형 판이 살아 있는 자식을 무시하고 실행권을 얻는 설계는 인수에서 실패한다. [출시판 호환 시험](../../../plugin/bin/harness-released-readers.test.mjs)
+같은 공통 Git을 쓰는 연결 worktree와 별도 clone은 각각 로컬 잠금 공유·분리 사례다. 처음 작업 경로와 다른 곳에서 부모 세션의 역할 호출은 거절하되 이미 실행 중인 원래 작업은 보존한다. 현재 설치판이 읽는 잠금 형식에 새 자식 상태를 저장하기 전에는 출시 판별 읽기·중지·회수 시험이 필요하다. Codex 전경은 서버 lease 없이 로컬 잠금을 쓰고 Codex 상주는 서버가 `resident/scoped` 조합을 요구한다. 새 시도 결합은 이 둘을 구분한다. 전경에 상주 lease를 요구하거나 구형 판이 살아 있는 자식을 무시하고 실행권을 얻는 설계는 인수에서 실패한다. [출시판 호환 시험](../../../plugin/bin/harness-released-readers.test.mjs)
 
 ## Approval
 
@@ -153,7 +163,7 @@ related:
 
 ### Phase PCM1 — 두 클라이언트의 역할 실행 경계 실증
 
-- 한 PC의 격리된 checkout에서 Codex 메인 루프가 Claude 검증자를 호출하고, Claude 메인 루프가 Codex 역할을 호출하는 최소 경로를 시험한다. 두 번째 세션 소유권을 얻지 않고 기존 서버·설치·권한 경계를 유지해야 한다. 검증용 결과가 나오기 전에는 제품 설정을 노출하지 않는다.
+- 한 PC의 격리된 checkout에서 부모·자식별 템플릿 기대값을 확인하고 Codex 메인 루프가 Claude 검증자를 호출하고, Claude 메인 루프가 Codex 역할을 호출하는 최소 경로를 시험한다. 두 번째 세션 소유권을 얻지 않고 기존 서버·설치·권한 경계를 유지해야 한다. 검증용 결과가 나오기 전에는 제품 설정을 노출하지 않는다.
 - 실증 산출물은 OS·두 CLI 버전·전경/상주·부모/자식 방향별 한 행이다. 부모 잠금 및 해당 모드의 lease, 자식 시작/종료 ID, 역할 도구 범위, 모델 요청/관측 근거, 회사용 정책에 따른 대체 또는 확인 불가 결과를 기록한다. 확인한 조합만 PCM3 활성화 대상으로 넘긴다.
 - **BLK-PCM-01** — 교차 역할 호출에서 Claude와 Codex 각각의 실제 모델·종료를 어디까지 확인할 수 있는지, 특히 진행 중인 전경 대화의 모델이 다를 때 별도 문맥을 안전하게 열 수 있는지는 미실증이다. 플러그인 구현 담당자가 OS·실행 모드·CLI 버전별로 시작 방식, 명시 모델 적용 근거, 관측 불가 항목, 자식 종료 증거를 남긴다. 강제 모델 대체나 권한 격리를 판별할 수 없는 조합은 후속 활성화 대상에서 제외한다.
 - preserves: INV-PCM-001
@@ -161,14 +171,14 @@ related:
 
 ### Phase PCM2 — 설정 해석, 저장, 편집 및 실행판
 
-- 프로젝트·정의·실행·시도 데이터의 추가형 migration을 만든 뒤 저장과 읽기를 연결한다. 포함 정의와 Run rule, 배정 전·후, 웹·CLI 시작, 안정된 슬롯 ID와 부모 예외, 워크플로 교체와 첫 위임 예약의 경합을 시험한다. 미리보기와 실제 시작 결과가 일치하는지 확인하고 아직 미검증인 실행 경로는 활성화하지 않는다.
+- 프로젝트·정의·실행·시도 및 배정 부모의 모델 이력 관계를 추가형 migration으로 도입하고 legacy 템플릿 최초 전환을 확인한 뒤 저장과 읽기를 연결한다. 포함 정의와 Run rule, 배정 전·후, 웹·CLI 시작, 안정된 슬롯 ID와 부모 예외, 워크플로 교체와 첫 위임 예약의 경합을 시험한다. 미리보기와 실제 시작 결과가 일치하는지 확인하고 아직 미검증인 실행 경로는 활성화하지 않는다.
 - satisfies: REQ-PCM-001, REQ-PCM-002, REQ-PCM-003
 - preserves: INV-PCM-002
 - verified-by: VFY-PCM-01
 
 ### Phase PCM3 — 실제 위임, 복구, 이력과 출시
 
-- PCM1에서 입증한 조합에 PCM2의 고정 정책을 연결한다. 요청 중복, 인증 만료, 게이트 대기, 응답 유실, 실제 역할 클라이언트에 묶인 커밋 인계와 중단·재개를 시험한다. 혼합 실행 이력이 기록되고 지원 OS·모드별 실제 인수까지 통과한 조합을 배포한다.
+- PCM1에서 입증한 조합에 PCM2의 고정 정책을 연결한다. 요청 중복, 인증 만료, 게이트 대기, 응답 유실, 실제 역할 클라이언트에 묶인 커밋 인계와 중단·재개를 시험한다. 설치된 감시기에 대기와 실행 가능 항목을 섞은 응답을 전달해 선별·재개를 확인한다. 혼합 실행 이력이 기록되고 지원 OS·모드별 실제 인수까지 통과한 조합을 배포한다.
 - satisfies: REQ-PCM-004, REQ-PCM-005, REQ-PCM-006, REQ-PCM-007
 - preserves: INV-PCM-001, INV-PCM-002
 - governed-by: CON-PCM-001
@@ -185,13 +195,16 @@ related:
 ### VFY-PCM-02 — 교차 실행과 권한
 
 - verifies: REQ-PCM-004, REQ-PCM-005, REQ-PCM-007
-- 대표 인수는 실제 저장소의 발굴·계획 작성·독립 검증·사람 승인·구현·인수까지다. Codex로 시작해 검증만 Claude Code · Opus에 맡기고 Codex로 구현을 마친다. 사용자가 새 대화에 지시를 다시 쓸 필요가 없어야 한다. Max·빈 적격 후보·발굴 가능한 근거·담당 workspace·새 작업 제안 권한을 갖춘 fixture에서 시작해 같은 후보의 `sourceWorkRunId`, 배정에 사용한 `receipt.runId`, 항목 run과 게이트를 확인한다. 이미 적격 후보가 있는 대조군에서는 발굴 호출이 0회여야 한다. 반대 방향, 같은 클라이언트 내 모델 교체, 기존 단일 클라이언트, 시작 대화의 모델이 다른 경우도 확인한다.
+- 대표 인수는 실제 저장소의 발굴·계획 작성·독립 검증·사람 승인·구현·인수까지다. Codex로 시작해 검증만 Claude Code · Opus에 맡기고 Codex로 구현을 마친다. 사용자가 새 대화에 지시를 다시 쓸 필요가 없어야 한다. Max·빈 적격 후보·발굴 가능한 근거·담당 workspace·새 작업 제안 권한을 갖춘 fixture에서 시작해 기존 `feature-scout` 슬롯이 있는 정의를 준비한다. 후보를 생성한 `addedByRunId`와 그 발굴 역할의 `workRunId`, 배정자가 보낸 자기 `receipt.runId`, 배정 후 항목의 모델 이력 부모 및 게이트를 각각 확인한다. 별도 사례에서 일반 편집기의 `discover-work`와, 이전 자동 발굴이 꺼진 프로젝트의 명시 슬롯·독립 발굴을 대조한다. 이미 적격 후보가 있는 대조군에서는 발굴 호출이 0회여야 한다. 반대 방향, 같은 클라이언트 내 모델 교체, 기존 단일 클라이언트, 시작 대화의 모델이 다른 경우도 확인한다.
+- 부모·자식의 해시가 서로 다른 같은 pin에서 양방향의 첫 호출과 재개가 통과해야 한다. 역할 기대값 대신 부모 해시를 넣으면 거절하고, 역할의 공개 설치 내용이 같은 다른 로컬 릴리스는 기존 호환 규칙대로 수락한다.
 - 슬롯·역할·요청값·CLI에서 확인된 값으로 실행을 대조한다. 요청한 모델군의 실제 버전이 보이면 둘 다 기록한다. 로그인 누락·모델 거부·관측한 불일치·미지원 역할은 해당 단계에 대기하고, 임의 클라이언트의 역할 시작이나 게이트 통과는 0회여야 한다. 독립 검증자가 이전 결론이나 owner 도구를 받지 않았는지도 확인한다. Claude가 검증 중 결함을 찾은 경우에도 Codex가 기존 계획을 수정하고 같은 단계 설정으로 독립 검증을 재개해야 한다. 모델 대체나 필수 결과 누락이 있으면 독립 검증 통과로 기록할 수 없다. 같은 제출 회차를 다시 요청할 때 검증자 1회, 계획 수정 후 새 회차 1회, 결함이 세 번 연속이면 기존 보류, 보고 handoff 재개에는 중복 검증 0회를 각각 관찰한다. 역방향에서는 Claude 메인 루프 → Codex 개발 역할 → 커밋 인계 → Codex 역할 재개까지 실제로 진행한다. 재개 응답의 AgentRun ID·entry와 커밋·파일 근거를 원래 위임과 대조하고, Claude 부모의 클라이언트 식별을 그대로 확인한다.
 
 ### VFY-PCM-03 — 중단·재개와 출시 호환
 
 - verifies: REQ-PCM-005, REQ-PCM-006, REQ-PCM-007
 - 호출 직전 중단, 자식 실행 중 stop, 결과 저장 후 응답 유실, 이중 재시도, 이전 세션의 늦은 응답, 명시한 일회성 모델 변경을 시험한다. 같은 백로그 추가·산출물 작성·결과 제출이 반복되지 않고, 확인된 시도·대기 사유·재개 결과만 기록돼야 한다. 결과 미확인 시 자동 재기동하지 않는다. 한 시도에서 서로 다른 후보 둘을 등록하고 각 호출을 재전송해 후보 키가 둘인지 확인한다. 서로 다른 두 실행기가 같은 entry를 선점하거나 서로 다른 소유자 탭이 같은 시도를 재시도해도 자식은 하나만 시작한다. 발굴만 하고 배정되지 않은 실행도 이력에서 조회되고, 다음 항목이나 페이지에 중복되지 않아야 한다. 서로 다른 호스트의 후보 목록은 프로젝트에서 구별되고 다른 프로젝트에서는 볼 수 없어야 한다. 모델 변경은 소유자의 현재 entry에서만, 취소·만료된 위임 증명과 구형 직접 도구 요청은 쓰기 전에 거절돼야 한다.
+- `template-bootstrap.test.ts`·`template-release.test.ts`의 격리 DB에서 legacy 배정 부모를 닫고 그 항목을 열어 둔 채 최초 템플릿 전환을 실행한다. 모델 이력이 부모를 가리키고, 템플릿 부모 규칙·기존 영수증 전환이 유지되며 과거 행을 임의로 보정하지 않아야 한다.
+- 설치된 watch와 상주 실행기에 모델 대기 A와 즉시 실행 가능한 B를 함께 보낸다. B만 기동하고 A만 남으면 기동 0회, 승인된 재시도 뒤에는 A가 정확히 1회 기동해야 한다. 대기 응답을 감시기가 한 번도 읽지 못한 사이에 로그인을 복구해 같은 모델로 재시도를 승인해도 새 시도를 `stuck`으로 분류하지 않아야 한다. 완료된 재시도 요청을 재전송해도 revision과 기동 횟수는 그대로여야 한다. 구형 감시기도 B를 처리하며 A를 직접 시작할 수 없어야 한다. 연결 worktree에서 원 세션 ID를 사용한 dispatch는 거절되고 원 작업은 계속된다. 두 경로의 잠금 파일은 하나이고 별도 clone의 로컬 잠금 경로는 달라야 한다. 서버 lease가 필요한 모드에서는 별도 clone도 같은 프로젝트의 활성 lease를 존중해야 한다. [감시기 회귀 시험](../../../plugin/runtime/execution/watch.test.mjs) · [로컬 세션 시험](../../../plugin/bin/harness-session.test.mjs)
 - Windows·macOS에서 지원한다고 표시할 전경·백그라운드 조합을 각각 검증한다. 기존 출시판 읽기·잠금 시험과 신구 서버·플러그인 조합을 실행한다. mock 통과와 실제 두 CLI가 지정 모델로 실행한 증거를 구별해 보고한다.
 
 **검증 실행 조건.** 새 checkout에서는 저장소 루트에서 `npm ci`와 `npm run db:generate`를 먼저 실행한다. 서버 통합 시험은 로컬 일회용 PostgreSQL 18, 운영·개발 DB와 분리된 `stagekeeper_test_*` DB의 `TEST_DATABASE_URL`을 요구하며 자체 migration을 적용한다. private 템플릿 검증에는 후보 버전의 `HARNESS_RELEASE_SOURCE`가 필요하다. 이 값 없이 건너뛴 private 시험이나 합성 모델 응답을 실제 설치·교차 모델 인수의 통과로 세지 않는다.
@@ -203,6 +216,10 @@ related:
 **2026-11-29 문서 대조 결과.** 기준 소스 `8f760f05`에서 편집기를 실행한 결과, 모델 값만 변경하면 dirty가 `false`이고 저장 Zod 스키마가 그 필드를 제거했다. 중첩 자식의 두 번째 슬롯을 삭제·재삽입하면 기존 문자열과 펼친 그래프가 동일했다. 대표 그래프는 Max에서 유효했고 배정 전 두 슬롯과 배정 후 네 슬롯으로 나뉘었다. 이 관측을 VFY-PCM-01·02의 회귀 조건으로 삼는다.
 
 격리된 macOS 기준 코드에서 FSD·서버·공유 경계, 아키텍처, `check`, 제품·웹 시험, 빌드, PostgreSQL 18 통합 시험(185/185)을 실행했다. 소스 없는 템플릿 시험은 5건 모두 건너뛰었다. 접근 가능한 이전 비공개 템플릿 `99245ac`로 실행하면 4건 통과, 1건 실패였다. 해당 판에는 기준 코드가 요구하는 계획 검증자의 변이 검사 지침이 없다. 실제 후보 템플릿 원본과 공용 소스 조합으로 재검증해야 한다. 이는 이 문서 변경 전부터 있던 판 차이다.
+
+**재검증에서 추가로 확인한 결과.** `710c6b7f`에서 같은 템플릿 pin의 두 클라이언트 해시가 다르고, 새 대기 사유를 포함한 개요를 구형 감시기가 통째로 거부했다. 정책 revision만 다른 세 응답은 기존 서명에서 같은 작업으로 계산돼 `stuck`이 됐다. 연결된 두 worktree에서 잠금 디렉터리는 같고 시작 경로는 달랐다. 일회용 PostgreSQL에서 옛 자동 발굴을 껐을 때 명시한 배정 전 scout의 후보 추가가 거부됐고, 옛 실행에 `sourceWorkRunId`를 직접 채우면 최초 템플릿 전환이 거부되고 롤백됐다. 위 검증 항목은 각각의 재현과 정상 대조 사례를 포함한다.
+
+`710c6b7f`에서 런타임·감시기 64건 및 템플릿 준비 4건은 통과했다. 접근 가능한 이전 원본 `99245ac`에서는 비공개 템플릿 시험이 4/5였다. [PR #501](https://github.com/Sangeok/stagekeeper/pull/501)은 변경된 변이 검사 표 계약의 후보 원본 `1f36fc6`에서 5/5를 기록했다. 이 기록은 후보 판의 기존 시험 근거이며, 이 검토 환경에서 그 원본을 직접 재실행한 결과나 혼합 실행의 인수 증거는 아니다.
 
 제품 구현과 교차 실모델 인수는 실행 전이다. Codex CLI 0.172.0의 로컬 App Server 스키마에서 thread 시작 모델·응답과 모델 재지정 통지를, Claude Code 2.1.332의 도움말에서 모델 선택·구조화 출력 옵션을 확인했다. 이 근거로 실제 역할이 선택된 모델로 실행됐다고 판정할 수는 없다. PCM1은 두 CLI의 실효 모델, 권한 격리와 자식 종료를 확인해야 한다.
 
