@@ -879,6 +879,30 @@ deny 정책을 바꾸지 않는다. 기본 Turbopack build가 host의 포트 bin
 그 실패를 보존하고 `node node_modules/next/dist/bin/next build --webpack` 결과를 별도로 기록한다.
 Webpack 성공이 기본 build 명령의 성공을 뜻하지 않는다.
 
+### Codex 대화에서 시작한 포그라운드 역할
+
+로그인된 시험 프로필에 후보 플러그인을 설치하고, 소유자가 계획 작성을 승인한 작업을
+일회용 프로젝트에 준비한다. `fixture_repo`에 해당 체크아웃의 절대 경로를 지정하고,
+이 프로젝트에 연결된 MCP와 토큰으로 새 대화를 연다.
+
+```sh
+codex --no-daemon -C "$fixture_repo" -s workspace-write -a on-request
+```
+
+“FEAT-12 이어서 진행해 줘”처럼 작업 키를 알려 준다. 시험에서 커밋과 새 작업 제안을
+허용하지 않으면, 계획을 인계할 때 이번 실행을 종료해 달라고 한다. 표시된 설치 경로,
+세션과 키를 확인하고 필요한 실행기 호출을 한 번씩 승인한다. 설치된 실행기가 호출한
+계획 역할의 `AgentRunStep`에 `handoff`가 수락되고, 계획 파일이 생성되고, `release`가
+`released`를 반환해 로컬 잠금이 사라졌는지 확인한다. 소유자가 시험 계획을 커밋한 후
+이어갈 때는 같은 `AgentRun`에서 다음 receipt가 수락되고 보드의 `planCommit`이 실제
+커밋과 일치하는지도 확인한다.
+
+이 시험의 부모 대화에는 위의 기본 권한 설정을 쓴다. `default_permissions`로 지정한
+root-deny 시험 프로필에서는 일회성 승인 후에도 실행기에 Seatbelt가 적용되어 하위 역할
+생성이 거부될 수 있다. 이 경우 승인 화면, 실행기의 실제 sandbox 상태, 서버의 역할·단계
+기록과 세션 반납 결과를 함께 확인한다. 호스트에서 직접 호출한 결과는 별도 대조군으로
+기록한다.
+
 ## Windows CI 런타임 재사용
 
 `windows-role-runtime`은 `dev` push와, 이 job이 시험하는 제품 코드(`packages/shared`·`packages/app-core`·
