@@ -166,3 +166,20 @@ it("the private corpus has Claude Code invoke the verifier the plugin includes b
   assert.ok(verify);
   assert.match(verify.body, /harness:reconciling-proposals-with-codebase/);
 });
+
+it("the private corpus counts implementer mistakes as plan mutation defects in a served step the installation does not carry", { skip: !process.env.HARNESS_RELEASE_SOURCE }, () => {
+  const rows = readTemplateSources(process.env.HARNESS_RELEASE_SOURCE!).filter(entry => entry.lang === "en");
+  const body = rows.find(entry => entry.path === "agents/plan-verifier.md")?.body;
+  assert.ok(body);
+  const verify = splitTemplate(body).steps.find(step => step.id === "verify");
+  assert.ok(verify);
+  assert.match(verify.body, /Plant\s+the\s+mistakes\s+an\s+implementer\s+makes/);
+  assert.match(verify.body, /constant\s+taken\s+from\s+the\s+tested\s+inputs/);
+  assert.match(verify.body, /record\s+it\s+as\s+a\s+note,\s+not\s+a\s+defect/);
+  assert.match(verify.body, /name\s+the\s+class\s+of\s+input\s+the\s+tests\s+leave\s+out/);
+  for (const client of ["claude", "codex"] as const) {
+    const installed = releaseDeliverable(rows, "max", client).templates["agents/plan-verifier.md"];
+    assert.ok(installed, client);
+    assert.doesNotMatch(installed, /constant\s+taken\s+from\s+the\s+tested\s+inputs/, client);
+  }
+});

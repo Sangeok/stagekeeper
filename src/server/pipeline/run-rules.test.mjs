@@ -101,6 +101,13 @@ describe("decideNext (H.4)", () => {
     assert.doesNotMatch(HINT.verify, /report_submit/);
   });
 
+  it("the verify hint revises a defect's whole class and plants implementer mistakes, not constants from the tested inputs", () => {
+    assert.match(HINT.verify, /When a pass reports defects, revise for each defect's whole class/);
+    assert.match(HINT.verify, /every member of a stated set at every position the behavior distinguishes/);
+    assert.match(HINT.verify, /not only the input that showed it/);
+    assert.match(HINT.verify, /plant the mistakes an implementer makes, never a constant taken from the tested inputs/);
+  });
+
   it("product-copy.md §13 hint table holds exactly the HINT sentences", () => {
     const copy = readFileSync(new URL("../../../docs/conventions/product-copy.md", import.meta.url), "utf8");
     const lines = copy.slice(copy.indexOf("**Hints** —")).split(/\r?\n/);
