@@ -7,7 +7,7 @@ import { release } from "node:os";
 import { fileURLToPath } from "node:url";
 import { validateTestDatabase } from "../lib/test-database.mjs";
 import { parseToolResponse } from "../../plugin/runtime/execution/watch.mjs";
-import { verifyForegroundSkillLoading } from "./shared-foreground-skills.mjs";
+import { verifyForegroundPluginLoading } from "./shared-foreground-plugin.mjs";
 import { startSmokeServer } from "./support/smoke-server.mjs";
 import { ACCEPTANCE_CODEX_ARCHIVES, ACCEPTANCE_CODEX_VERSION, acceptanceClientEnvironment, distributionDigest,
   nativeBundleCommand, requireAcceptanceCi, selectedCodexCache, verifyInstalledBundle } from "./shared-distribution-contract.mjs";
@@ -275,7 +275,7 @@ console.log(JSON.stringify(value));`;
     assert.equal(lastJson(helper(installed, previous.repo, previous.env, "codex", ["complete-init"])).event, "connected");
     assert.deepEqual(await pinState(), pinned);
     assert.deepEqual(call(installed, previous, { name: "agent_next", args: role }).receipt, opened.receipt);
-    await verifyForegroundSkillLoading({ cli, env: updateEnv, repo: previous.repo, installed, pluginId });
+    await verifyForegroundPluginLoading({ cli, env: updateEnv, repo: previous.repo, installed, pluginId });
     passed("updated-cache-and-preserved-pins");
     if (options.foregroundTemplates) {
       stage = "foreground-template-release";
@@ -308,7 +308,7 @@ console.log(JSON.stringify(value));`;
     assert.equal(readdirSync(freshProfile).length, 0);
     const freshInstalled = install("fresh", freshEnv, freshProfile, newBundle, sourceCommit, true);
     const fresh = await connection("new-user", freshInstalled, freshEnv);
-    await verifyForegroundSkillLoading({ cli, env: freshEnv, repo: fresh.repo, installed: freshInstalled, pluginId });
+    await verifyForegroundPluginLoading({ cli, env: freshEnv, repo: fresh.repo, installed: freshInstalled, pluginId });
     if (summary.foregroundRelease) {
       const metadata = JSON.parse(readFileSync(path.join(fresh.repo, "docs/harness/codex-package.json"), "utf8"));
       assert.equal(metadata.installation.releaseId, summary.foregroundRelease.id);

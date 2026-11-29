@@ -4,7 +4,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { AppServer } from "../../plugin/runtime/codex-thread.mjs";
 
-export async function verifyForegroundSkillLoading({ cli, env, repo, installed, pluginId }) {
+export async function verifyForegroundPluginLoading({ cli, env, repo, installed, pluginId }) {
   const child = spawn(cli, ["app-server", "--stdio", "--strict-config"], { cwd: repo, env, windowsHide: true, stdio: "pipe" });
   const server = new AppServer(child);
   try {
@@ -28,6 +28,12 @@ export async function verifyForegroundSkillLoading({ cli, env, repo, installed, 
       assert.ok(reference, `Missing installed forwarding target for ${name}`);
       assert.equal(realpathSync.native(path.resolve(alias, reference[1])), realpathSync.native(path.join(directory, foreground, "SKILL.md")));
     }
+    const hookList = await server.request("hooks/list", { cwds: [repo] });
+    assert.equal(hookList.data.length, 1);
+    const [{ hooks, errors }] = hookList.data;
+    assert.deepEqual(errors, []);
+    assert.deepEqual(hooks.filter(hook => hook.pluginId === pluginId).map(hook => hook.key), [],
+      "Codex loaded Stagekeeper hooks intended for Claude Code");
   } finally {
     await server.close();
   }
