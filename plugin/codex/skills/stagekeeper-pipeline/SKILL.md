@@ -1,14 +1,19 @@
 ---
 name: stagekeeper-pipeline
-description: Start ($harness-run) or resume ($harness-resume) the Stagekeeper pipeline in Codex. Read the board for Stagekeeper status questions. Use for requests about running, continuing or checking Stagekeeper work.
+description: Start ($harness-run) or resume ($harness-resume) the Stagekeeper pipeline in Codex. Read the board for status questions. Ask which item to resume when the conversation leaves the target unclear.
 ---
 
-Use the user's request to choose the action. “Stagekeeper 파이프라인 진행해 줘” asks to start;
-“FEAT-12 이어서 해줘” in a Stagekeeper conversation asks to continue that item. A status
-question, including “FEAT-12 현황 알려줘”, takes the board inquiry path below. Treat quoted
-commands, explanations and ordinary repository work according to the user's actual request.
-If “continue” has no clear target, ask which work they mean before starting a session.
-A compatibility skill may forward the original request here; preserve its key and intent.
+“Stagekeeper 파이프라인 진행해 줘” requests a project-wide run. “FEAT-12 이어서 해줘”
+resumes that item. A continuation can also refer to an item or a whole-pipeline run
+already identified in this conversation. A compatibility skill forwards the same intent.
+
+In a new conversation, “Stagekeeper 작업을 이어서 해줘” identifies the project but leaves
+the item open. Ask “어느 작업 키를 이어갈까요?” and wait for the answer before reading
+the board or calling a helper. This applies even if commit and proposal permissions are
+already given. Use project-wide execution when the owner asks to run the whole pipeline.
+
+For “FEAT-12 현황 알려줘” use the board inquiry below. Handle quoted examples,
+explanations and ordinary repository work according to the user's actual request.
 
 On operating systems other than Windows or macOS, do not run a helper; say
 "Stagekeeper works with Codex on Windows and macOS. Other operating systems are not supported yet."
@@ -111,7 +116,10 @@ For a template wait, stop your owned session, settle children, and confirm relea
 running init for the server-requested release. Once the install is ready, prepare a new local
 session with current permission and re-query the same item. Preserve the server pin.
 Wait at gate/cap/handoff, failed QA or failed implementation verification and tell the owner
-what is actually pending. On macOS, impl-verifier is supported: dispatch creates its isolated
+what is pending. If the foreground session stays open while waiting, say that this
+conversation still holds it. When the owner asks to end the run, confirm release using
+the shutdown steps below before reporting that the checkout is available again.
+On macOS, impl-verifier is supported: dispatch creates its isolated
 verification copy from the current implementation report and preserves the owner's checkout.
 After an explicit owner retry, use `dispatch --retry-impl yes` with the current item/session;
 never retry a failed verifier automatically. For an owner-authorized retry at wait/qa, use
