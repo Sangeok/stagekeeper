@@ -5,7 +5,16 @@ import { runInNewContext } from "node:vm";
 import { EventEmitter } from "node:events";
 import ts from "typescript";
 import path from "node:path";
-import { assertIdleObservationGap, countResidentModelStarts, hasSuccessfulRoleRecord, parseMacosRehearsalArguments, pipelineDiagnostics } from "./rehearse-codex-macos.mjs";
+import { assertIdleObservationGap, codexBacklogSource, countResidentModelStarts, hasSuccessfulRoleRecord, parseMacosRehearsalArguments, pipelineDiagnostics } from "./rehearse-codex-macos.mjs";
+import { BACKLOG_ITEM } from "./pipeline/pipeline-smoke-steps.mjs";
+
+it("gives the Codex item the Claude scenario source plus only the implementation-verifier import rule", () => {
+  const source = codexBacklogSource();
+
+  assert.ok(source.startsWith(BACKLOG_ITEM.source + " "));
+  assert.equal(source.slice(BACKLOG_ITEM.source.length).trim(), "The independent implementation verifier restores the product file to the approved baseline. Use a module namespace import in tests and assert that slugWords exists inside test cases before calling it, so its absence produces an assertion failure rather than a module-load error.");
+  assert.doesNotMatch(source, /U\+0085|line-terminator|non-whitespace controls/);
+});
 
 const required = ["--package", path.resolve("package"), "--templates", path.resolve("templates"), "--work", path.resolve("evidence"), "--browser-cli", path.resolve("browser/cli.js")];
 
