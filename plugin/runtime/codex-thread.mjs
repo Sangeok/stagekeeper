@@ -32,8 +32,11 @@ export function rolePermissions(input, agent, key, scratch) {
   const root = input.binding.root, workspace = input.config.workspaces.find(ws => ws.agent === agent);
   const filesystem = { ":root": "deny", ...(["pm", "work-assigner"].includes(agent) ? {} : { ":minimal": "read" }), [root]: "read", [scratch]: "write", [path.join(homedir(), ".codex")]: "deny",
     [path.join(root, ".git")]: "read", [path.join(root, ".codex")]: "read", [path.join(root, ".claude")]: "deny" };
-  filesystem[path.dirname(gitRoot(root).directory)] = ["pm", "work-assigner"].includes(agent) ? "deny" : "read";
-  if (process.platform === "darwin") { filesystem[path.join(root, ".git")] = "deny"; filesystem[path.dirname(gitRoot(root).directory)] = "deny"; }
+  const runnerState = gitRoot(root).directory;
+  filesystem[path.dirname(runnerState)] = ["pm", "work-assigner"].includes(agent) ? "deny" : "read";
+  if (process.platform === "darwin") { filesystem[path.join(root, ".git")] = "deny"; filesystem[path.dirname(runnerState)] = "deny"; }
+  filesystem[runnerState] = "deny";
+  if (agent === "plan-verifier") filesystem[path.join(root, "docs/agents/main-loop")] = "deny";
   if (["pm", "work-assigner"].includes(agent)) { filesystem[root] = "deny"; filesystem[scratch] = "deny"; filesystem[path.join(root, ".codex")] = "deny"; }
   if (["qa-verifier", "impl-verifier"].includes(agent)) {
     if (!key || !/^[A-Za-z0-9_-]+$/.test(key)) throw new Error("Independent verification requires a safe item key");

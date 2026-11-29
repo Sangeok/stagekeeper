@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
-import { createRoleFiles } from "./role-files.mjs";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createRoleFiles, RoleFileInputError } from "./role-files.mjs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { it } from "node:test";
 import path from "node:path";
@@ -35,6 +36,165 @@ async function fixture(overrides = {}) {
   });
   return { tools, state, calls, roles, commits, records, controller, root, scratch };
 }
+
+async function reviewFixture(t, overrides = {}) {
+  const base = mkdtempSync(path.join(realpathSync.native(tmpdir()), "resident-plan-review-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const root = path.join(base, "repo"), scratch = path.join(base, "scratch");
+  mkdirSync(path.join(root, "docs/plans"), { recursive: true }); mkdirSync(scratch);
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe" }).trim();
+  git("init", "-q", "--initial-branch=fixture"); git("config", "user.name", "Test"); git("config", "user.email", "test@example.test"); git("config", "core.autocrlf", "false");
+  writeFileSync(path.join(root, "docs/plans/K-1.md"), "plan v1\n"); git("add", "."); git("commit", "-qm", "plan");
+  mkdirSync(path.join(root, ".git/harness"));
+  const calls = [], roles = [];
+  const state = { policy: { commit: true, propose: false }, failTransition: false, failPlanSubmit: false,
+    next: { key: "K-1", action: "dispatch", agent: "plan-verifier", format: "slots-v1", entry: { runId: "p", entryId: "e", slotId: "verify" } },
+    board: { id: "item-1", status: "in_review", planPath: "docs/plans/K-1.md", planCommit: git("rev-parse", "HEAD"), reports: [],
+      events: [{ id: "event-plan-1", from: "planning", to: "planning", note: "plan" }, { id: "event-enter-1", from: "planning", to: "in_review", note: null }] } };
+  let plans = 1;
+  const files = createRoleFiles({ ":root": "deny", [root]: "read", [scratch]: "write" }, "main-loop");
+  t.after(() => files.close());
+  const tools = await createMainLoopTools({ input: { binding: { root }, config: { project: { slug: "fixture" }, workspaces: [] } },
+    files: { lock: path.join(root, ".git/harness/watch.lock.json") }, session: "session", branch: "fixture", scratch, fileBroker: files, commandBroker: files,
+    lifecycle: {}, signal: new AbortController().signal, guard: async () => ({ policy: state.policy }) }, {
+    listTools: async () => names.map(name => ({ name })),
+    callTool: async (_input, name, args) => {
+      calls.push({ name, args });
+      if (name === "pipeline_next") return state.next;
+      if (name === "board_get") return state.board;
+      if (name === "plan_submit" && state.failPlanSubmit) { state.failPlanSubmit = false; throw new Error("plan_submit unavailable"); }
+      if (name === "plan_submit") { plans++; state.board = { ...state.board, planCommit: args.commit, events: [...state.board.events, { id: `event-plan-${plans}`, from: "in_review", to: "in_review", note: "plan" }] }; }
+      if (name === "report_submit") state.board = { ...state.board, reports: [...state.board.reports, { actor: args.actor, path: args.path, commit: args.commit }] };
+      if (name === "board_transition" && state.failTransition) { state.failTransition = false; throw new Error("transition unavailable"); }
+      return {};
+    },
+    dispatchFreshRole: async (...args) => { roles.push(args); return { event: "done", threadId: `pass-${roles.length}`, done: true, receipt: { receipt: { runId: "v" } }, report: `Defect ${roles.length}: a boundary is untested.` }; },
+    ...overrides,
+  });
+  const paths = ["Run every cited file and line"];
+  const revise = (text, hash) => { const source = path.join(scratch, `plan-${text.length}.md`); writeFileSync(source, text);
+    return tools.call("resident_plan_submit", { key: "K-1", source, expectedHash: hash ?? createHash("sha256").update(readFileSync(path.join(root, "docs/plans/K-1.md"))).digest("hex") }); };
+  return { tools, state, calls, roles, root, scratch, git, paths, revise, verify: () => tools.call("resident_dispatch", { key: "K-1", requiredVerificationPaths: paths }) };
+}
+
+it("records each finished plan-verifier pass and never verifies the same submitted plan twice", async t => {
+  const f = await reviewFixture(t);
+
+  const first = await f.verify();
+  const repeat = await f.verify();
+  await f.revise("plan v2\n");
+  const second = await f.verify();
+
+  assert.deepEqual(first.review, { passes: 1, limit: 3, currentPlanVerified: true, next: first.review.next });
+  assert.equal(repeat.event, "review-required"); assert.match(repeat.reason, /already finished a pass/);
+  assert.equal(second.review.passes, 2); assert.equal(f.roles.length, 2);
+  assert.deepEqual(f.roles[1][3].requiredVerificationPaths, f.paths);
+  const review = await f.tools.call("resident_plan_review", { key: "K-1" });
+  assert.deepEqual(review.passes.map(pass => pass.report), ["Defect 1: a boundary is untested.", "Defect 2: a boundary is untested."]);
+  assert.equal(f.git("status", "--porcelain"), "");
+});
+
+it("does not count an unfinished pass, so the same plan can be verified to completion", async t => {
+  let finished = false;
+  const f = await reviewFixture(t, { dispatchFreshRole: async () => { const done = finished; finished = true; return { event: done ? "done" : "paused", threadId: "pass", done, receipt: { receipt: { runId: "v" } }, report: "partial" }; } });
+
+  const paused = await f.verify();
+  const resumed = await f.verify();
+
+  assert.equal(paused.review, undefined); assert.equal(resumed.review.passes, 1);
+});
+
+it("revises the plan only from scratch, commits that file alone and records it with plan_submit", async t => {
+  const f = await reviewFixture(t), before = f.git("rev-parse", "HEAD");
+  await f.verify();
+
+  const outside = path.join(f.root, "docs/plans/K-1.md");
+  await assert.rejects(f.tools.call("resident_plan_submit", { key: "K-1", source: outside, expectedHash: "0".repeat(64) }), RoleFileInputError);
+  const unchanged = await f.revise("plan v1\n");
+  const submitted = await f.revise("plan v2\n");
+
+  assert.equal(unchanged.event, "review-required"); assert.match(unchanged.reason, /matches the submitted plan/);
+  assert.equal(submitted.event, "submitted"); assert.equal(submitted.commit, f.git("rev-parse", "HEAD"));
+  assert.equal(f.git("diff", "--name-only", before, "HEAD"), "docs/plans/K-1.md");
+  assert.deepEqual(f.calls.filter(call => call.name === "plan_submit").map(call => call.args), [{ key: "K-1", path: "docs/plans/K-1.md", commit: submitted.commit }]);
+  assert.equal(f.git("status", "--porcelain"), "");
+});
+
+it("submits an already committed revision after plan_submit failed instead of calling it unchanged", async t => {
+  const f = await reviewFixture(t);
+  await f.verify();
+  f.state.failPlanSubmit = true;
+
+  await assert.rejects(f.revise("plan v2\n"), /plan_submit unavailable/);
+  const committed = f.git("rev-parse", "HEAD");
+  const retried = await f.revise("plan v2\n");
+
+  assert.equal(retried.event, "submitted"); assert.equal(retried.commit, committed);
+  assert.equal(f.git("rev-parse", "HEAD"), committed); assert.equal(f.state.board.planCommit, committed);
+  assert.equal(f.git("status", "--porcelain"), "");
+});
+
+it("stops plan edits after three finished passes and points to validation or a hold", async t => {
+  const f = await reviewFixture(t);
+  await f.verify(); await f.revise("plan v2\n"); await f.verify(); await f.revise("plan v3\n"); await f.verify();
+  const head = f.git("rev-parse", "HEAD");
+
+  const edit = await f.revise("plan v4 longer\n");
+  const again = await f.verify();
+  const review = await f.tools.call("resident_plan_review", { key: "K-1" });
+
+  assert.equal(edit.event, "review-required"); assert.match(edit.reason, /Three independent passes/);
+  assert.equal(again.event, "review-required"); assert.equal(f.roles.length, 3);
+  assert.match(review.review.next, /no further plan edit.*validation_record.*board_transition/);
+  assert.equal(f.git("rev-parse", "HEAD"), head); assert.equal(readFileSync(path.join(f.root, "docs/plans/K-1.md"), "utf8"), "plan v3\n");
+});
+
+it("starts a new count when the item left review or was proposed again", async t => {
+  const f = await reviewFixture(t);
+  await f.verify(); await f.revise("plan v2\n"); await f.verify(); await f.revise("plan v3\n"); await f.verify();
+
+  f.state.board = { ...f.state.board, events: [...f.state.board.events, { id: "event-hold", from: "in_review", to: "on_hold" }, { id: "event-resume", from: "on_hold", to: "planning" },
+    { id: "event-plan-9", from: "planning", to: "planning", note: "plan" }, { id: "event-enter-2", from: "planning", to: "in_review" }] };
+  const resumed = await f.verify();
+  f.state.board = { ...f.state.board, id: "item-2", events: [{ id: "event-plan-10", from: "planning", to: "planning", note: "plan" }, { id: "event-enter-3", from: "planning", to: "in_review" }] };
+  const proposedAgain = await f.verify();
+
+  assert.equal(resumed.review.passes, 1); assert.equal(proposedAgain.review.passes, 1);
+});
+
+it("commits and submits the round log once before a hold and clears the review", async t => {
+  const f = await reviewFixture(t), hold = { key: "K-1", to: "on_hold", result: "Plan verification did not converge; see the round log." };
+  await f.verify(); await f.revise("plan v2\n"); await f.verify();
+  f.state.failTransition = true;
+
+  await assert.rejects(f.tools.call("board_transition", hold), /transition unavailable/);
+  await f.tools.call("board_transition", hold);
+
+  const reports = f.calls.filter(call => call.name === "report_submit");
+  assert.equal(reports.length, 1);
+  assert.deepEqual(reports[0].args, { key: "K-1", actor: "main-loop", path: "docs/agents/main-loop/K-1.md", commit: f.git("rev-parse", "HEAD") });
+  assert.equal(f.calls.filter(call => call.name === "board_transition").length, 2);
+  const log = readFileSync(path.join(f.root, "docs/agents/main-loop/K-1.md"), "utf8");
+  assert.match(log, /Pass 1 — plan [0-9a-f]{40}\n\nDefect 1/); assert.match(log, /Pass 2 — plan [0-9a-f]{40}\n\nDefect 2/);
+  assert.equal(f.git("status", "--porcelain"), "");
+  assert.equal((await f.tools.call("resident_plan_review", { key: "K-1" })).review.passes, 0);
+});
+
+it("answers review guidance and round-log writes at the verify node without closing the bridge", async t => {
+  const f = await reviewFixture(t); let refusals = 0;
+  await f.verify();
+  const bridge = await createMainLoopBridge(f.tools, new AbortController().signal, () => {}, () => { refusals++; });
+  t.after(() => bridge.close());
+  const invoke = (name, args) => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) }).then(response => response.json());
+
+  const repeat = await invoke("resident_dispatch", { key: "K-1", requiredVerificationPaths: f.paths });
+  const write = await invoke("role_file_write", { path: path.join(f.root, "docs/agents/main-loop/K-1.md"), content: "round notes", expectedHash: null });
+
+  assert.equal(JSON.parse(repeat.result.content[0].text).event, "review-required");
+  assert.deepEqual(JSON.parse(write.result.content[0].text).written, false);
+  assert.equal(existsSync(path.join(f.root, "docs/agents/main-loop/K-1.md")), false);
+  assert.equal(refusals, 0); assert.equal(f.roles.length, 1);
+});
 
 it("exposes only bounded main-loop tools and rejects owner, role cursor, identity and extra arguments", async () => {
   const f = await fixture();

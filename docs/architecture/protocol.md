@@ -303,7 +303,8 @@ token scope·파이프라인/receipt/usage identity를 유지한다. Codex foreg
 
 `codex-main-loop.mjs`는 공통 루프의 interrupt adapter다. cycle마다 fresh App Server와
 capability bridge를 만들고, 실제 runbook과 읽기 전용으로 복사한 완전한 verifier를 준다.
-`codex-main-loop-tools.mjs`는 현재 서버가 지정한 fresh 역할·read/verify·인수 기록만 열며
+`codex-main-loop-tools.mjs`는 현재 서버가 지정한 fresh 역할·read/verify·인수 기록과, 검증 노드의
+계획서 수정·제출(`resident_plan_submit`)·패스 기록(`resident_plan_review`)·보류 전 회차 기록만 열며
 owner·임의 shell·nested agent·push는 열지 않는다. `resident-commit.mjs`는 명시된 현재
 artifact byte/hash와 branch/HEAD를 확인하고, index lock·임시 index·ref 비교로 사용자의
 staging을 보존한다. hooks·filters는 실행하지 않는다. foreground 런북의 수동 진입·handoff
@@ -826,6 +827,8 @@ Windows에서는 `plugin/runtime/role-files.mjs`가 역할별 localhost MCP brid
 확인한 뒤 backend 호출에서 제거하며, 다른 값과 나머지 미허용 인자는 거부한다.
 `rolePermissions`의 동일한 절대 경로 정책을 사용하고 가장 구체적인 규칙을 적용한다.
 root deny, 외부/인증 경로 차단, 다른 workspace deny, Git·관리 파일 read-only를 유지한다.
+실행기 상태 폴더(`<git common dir>/harness`)는 모든 역할에서 deny이고, plan-verifier는
+`docs/agents/main-loop`도 읽지 못한다.
 관리 경로가 아직 없어도 쓰기를 거부하며 device/UNC/ADS·junction/symlink/hardlink 별칭을
 거부한다. 파일 쓰기는 현재 SHA-256 또는 신규 파일의 null을 요구하며 변경 시 거부한다.
 허용 경로의 잘못된 hash 형식은 `-32602`, 쓰기 전 읽은 현재 hash와의 불일치는

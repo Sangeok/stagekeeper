@@ -143,6 +143,23 @@ dispatch·`in_review` 항목의 `on_hold`에만 노출한다. 사유는 150자 �
 planning 복귀와 구현 승인은 소유자에게 남는다. 실패한 검토를 준비 목록에서 제거해
 다음 모델 cycle에서 같은 검토가 무한 반복되지 않게 한다.
 
+검증 노드(현재 `plan-verifier` dispatch·`in_review`·`planPath`가 `docs/plans/<KEY>.md`)에서
+resident 메인 루프는 Claude 메인 루프와 같은 수정 회차를 밟는다. 저장소에 직접 쓰지는 않는다.
+
+- `resident_plan_submit`: 모델이 scratch에 쓴 새 계획서 전체를 그 계획서 한 파일에 hash 확인 후 쓰고,
+  그 파일만 커밋한 뒤 `plan_submit`으로 기록한다. 커밋이 거부되면 원래 내용을 되돌린다.
+- `resident_plan_review`: 이번 검토 회차에 끝난 plan-verifier 패스와 보고, 다음 행동을 돌려준다.
+- 끝난 패스는 실행기 상태 `<git common dir>/harness/plan-review/<KEY>.json`에 남긴다.
+  - 회차는 보드 행 id와 다른 상태에서 `in_review`로 들어온 마지막 이벤트 id로 구분한다.
+  - 마지막 "plan" 이벤트 뒤에 끝난 패스가 있으면 다시 dispatch하지 않는다(서버의 `validation_record` 조건과 같다).
+  - 끝난 패스가 3개면 계획서를 더 고치지 않는다. 다음 행동은 `validation_record` 또는 `on_hold`다.
+- 이 안내들은 오류가 아니라 정상 결과로 돌려준다. bridge를 닫지 않으며 `tool-refused`로 기록되지 않는다.
+  검증 노드에서 회차 기록 경로에 쓰려는 요청도 쓰지 않고 안내만 돌려준다.
+- 보류(`on_hold`) 직전에는 도구가 이번 회차의 패스를 `docs/agents/main-loop/<KEY>.md`에 회차 표지와 함께
+  덧붙여 커밋하고, 메인 루프 보고로 한 번 제출한다. 보류 뒤에는 기록을 지운다.
+- 이전 패스의 보고는 메인 루프에게만 간다. 역할은 실행기 상태 폴더를 읽지 못하고,
+  plan-verifier는 `docs/agents/main-loop`도 읽지 못한다. plan-verifier briefing은 검증 경로 목록뿐이다.
+
 MCP SDK의 입력 검증 거부는 JSON-RPC `-32602`와 SDK의 정확한 plaintext 형식을 구분해
 안전한 schema 오류로 전달한다. 원문 입력·거부 문구는 반사하지 않는다. `agent_next` note의
 상한은 실제 tools/list에서 읽고 receipt 불일치는 현재 단계를 다시 읽어 정정하게 한다.
