@@ -219,10 +219,13 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
       const scope = document.getElementById(id)!;
       const radio = [...scope.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(field => field.parentElement?.textContent?.trim() === client)!;
       radio.click(); await tick();
+      const copiedInstall: string[] = [];
       for (const button of buttons(scope).filter(button => /^(Copy|Copied)$/.test(button.textContent ?? ""))) {
         const displayed = button.previousElementSibling?.textContent;
         button.click(); await tick(); check(controls.writes.at(-1) === displayed, `${id}: copy differs from display`); controls.finishCopy(true); await tick();
+        if (displayed?.startsWith("codex plugin ")) copiedInstall.push(displayed);
       }
+      if (client === "Codex" && id !== "next") check(copiedInstall.join("\n") === "codex plugin marketplace add .\ncodex plugin add harness@stagekeeper-local", `${id}: native bundle installation commands differ`);
       if (client === "Codex") { check(!scope.textContent?.includes("harness:watch"), "Codex watch"); if (id === "next") check(scope.textContent?.includes("Commit docs/A.md"), "handoff prerequisite lost"); }
     }
     check(document.querySelector("#ho")?.textContent?.includes("Claude Code"), "owner token changed");

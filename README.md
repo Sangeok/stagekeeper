@@ -246,15 +246,16 @@ Optional workspace fields: `knowledge` (a doc the dev agent reads before writing
 
 ### Codex (in verification)
 
-Use the packaged marketplace containing the native bundle for your platform. For a local
-marketplace named `stagekeeper-local`, install it and run `$harness-init` in the repository:
+If you have a Stagekeeper bundle for Windows or macOS, unpack it. Open a terminal in the
+folder containing `.claude-plugin/marketplace.json`. For the supplied `stagekeeper-local`
+marketplace, run:
 
 ```sh
-codex plugin marketplace add /path/to/packaged-marketplace
+codex plugin marketplace add .
 codex plugin add harness@stagekeeper-local
 ```
 
-In the connected repository, ask Codex “Start the Stagekeeper pipeline” or “Continue the
+Open your project in Codex and run `$harness-init` to connect it. Then ask “Start the Stagekeeper pipeline” or “Continue the
 Stagekeeper pipeline for FEAT-12,” using your item's key. “What's the status of FEAT-12?”
 reads the board. If an older install does not recognize these requests, make the newer native bundle available in the same
 marketplace, run `codex plugin add harness@stagekeeper-local` again (use your marketplace

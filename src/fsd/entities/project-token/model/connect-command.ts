@@ -1,4 +1,4 @@
-import { PLUGIN_ID, PLUGIN_MARKETPLACE } from "@/fsd/shared/config/plugin-install";
+import { PLUGIN_ID } from "@/fsd/shared/config/plugin-install";
 
 export type ShellKind = "powershell" | "posix" | "gitbash";
 
@@ -41,7 +41,7 @@ export function profileLine(token: string, variable: string = AGENT_TOKEN_VARIAB
 }
 
 export const codexInstallCommands: readonly string[] = [
-  `codex plugin marketplace add ${PLUGIN_MARKETPLACE}`,
+  "codex plugin marketplace add .",
   `codex plugin add ${PLUGIN_ID}`,
 ];
 

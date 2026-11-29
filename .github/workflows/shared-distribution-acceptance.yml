@@ -48,7 +48,7 @@ jobs:
     name: shared distribution (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     env:
-      FOREGROUND_TEMPLATES_SHA: d86fd6d2dd3bfb816169c8776f4f274a5853f3bd
+      FOREGROUND_TEMPLATES_SHA: 484c26bf8dac5273ee82f4d924d328170f726558
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
@@ -178,7 +178,7 @@ jobs:
         with:
           repository: Sangeok/harness-templates
           ref: ${{ env.FOREGROUND_TEMPLATES_SHA }}
-          fetch-depth: 2
+          fetch-depth: 0
           token: ${{ secrets.E2E_TEMPLATES_TOKEN }}
           path: plugin/templates
           persist-credentials: false

@@ -74,7 +74,8 @@ resident는 scoped 파일/Git 도구와 Seatbelt snapshot 명령을 사용한다
 
 ## 초기화와 명시적 실행
 
-native bundle이 들어 있는 marketplace 폴더를 `codex plugin marketplace add <경로>`로 등록한다.
+Windows 또는 macOS용으로 제공받은 번들의 압축을 풀고, `.claude-plugin/marketplace.json`이
+들어 있는 폴더에서 `codex plugin marketplace add .`를 실행한다.
 이름이 `stagekeeper-local`이면 `codex plugin add harness@stagekeeper-local`로 설치한다.
 같은 marketplace에 새 버전이 준비되면 add를 다시 실행하고 새 Codex 세션을 연다.
 저장소 연결은 `$harness-init`으로 진행한다.

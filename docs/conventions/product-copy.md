@@ -1759,14 +1759,14 @@ Codex는 `$harness-init`으로 연결한다. 빈 보드는 “Start the Stagekee
 > This is the only time the token is shown. Stagekeeper stores a hash, not the token.
 > This token stays valid until you revoke it or its chosen expiry is reached. Restarting a terminal or Codex does not expire it.
 > **1. Install the Stagekeeper plugin in Codex**
-> `$harness-init` comes from the plugin. Install it once — it stays available in every repository.
-> `codex plugin marketplace add Sangeok/stagekeeper`
+> If you have a Stagekeeper bundle for Windows or macOS, unpack it. Run both commands from the folder containing `.claude-plugin/marketplace.json`.
+> `codex plugin marketplace add .`
 > `codex plugin add harness@stagekeeper-local`
 > Already installed? `codex plugin list` shows `harness`.
 > **3. Start Codex in this repository**
 > **4. Enter this in the Codex prompt**
 > `$harness-init`
-> This is a Codex skill command. It connects the repository, checks the runtime, and prepares explicit run/resume.
+> This connects the repository and checks the runtime. Then ask Codex to start the Stagekeeper pipeline or continue an item by key.
 > If it asks for the server address, give it this: `http://…/api/mcp`
 <!-- /copy-lock -->
 

@@ -28,7 +28,11 @@ it("renders actual Codex install/init guidance while preserving token scope and 
     const html = renderToStaticMarkup(createElement(TokenRevealView, { token, mcpUrl: MCP_URL, client: "codex", onClientChange: () => {} }));
     const text = visibleText(html);
     assertLocked(["token-reveal-codex", token.startsWith("hu_") ? "token-reveal-codex-user" : "token-reveal-codex-project"], html);
-    assert.match(text, /codex plugin marketplace add Sangeok\/stagekeeper/); assert.match(text, /codex plugin add harness@stagekeeper-local/);
+    assert.match(text, /Windows or macOS/);
+    assert.match(text, /\.claude-plugin\/marketplace\.json/);
+    assert.match(text, /codex plugin marketplace add \./);
+    assert.match(text, /codex plugin add harness@stagekeeper-local/);
+    assert.doesNotMatch(text, /codex plugin marketplace add Sangeok\/stagekeeper/);
     assert.match(text, /\$harness-init/); assert.match(text, /Start Codex/); assert.doesNotMatch(text, /harness:watch|automatic.*watch/);
     assert.equal(text.includes("Save the token once for this machine"), token.startsWith("hu_"));
   }

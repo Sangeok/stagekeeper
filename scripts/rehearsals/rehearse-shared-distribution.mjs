@@ -15,7 +15,8 @@ import { ACCEPTANCE_CODEX_ARCHIVES, ACCEPTANCE_CODEX_VERSION, acceptanceClientEn
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const previousCommit = "85c66fb1d9e02c3d9416710240cbfca3f0023939";
 const templateCommit = "8ccb37a4ab91de527e6a23caa6d415c7cdc6f215";
-const marketplaceName = "stagekeeper-shared-acceptance";
+const foregroundTemplateBase = "99245acd018d26a7c1238f34323951159c41d954";
+const marketplaceName = "stagekeeper-local";
 const pluginId = "harness@" + marketplaceName;
 
 export function distributionArguments(args) {
@@ -138,6 +139,7 @@ async function main() {
   }
   function passed(name) { summary.checks.push(name); save(); console.log(JSON.stringify({ stage: name, result: "pass" })); }
   const { withPrisma } = await import("../lib/prisma.ts");
+  const { openWaitingItem, verifyApprovedResume } = await import("./shared-foreground-resume.mjs");
   const { createFixtureUser } = await import("./support/smoke-database.ts");
   const { createRepository } = await import("./support/repository-fixture.ts");
   const { newToken } = await import("../../src/server/tokens/api.ts");
@@ -186,10 +188,10 @@ async function main() {
     summary.package = verifyInstalledBundle({ bundle: newBundle, installed: newBundle, commit: sourceCommit });
     const marketplace = path.join(work, "marketplace"), packageRoot = path.join(marketplace, "plugin");
     mkdirSync(path.join(marketplace, ".claude-plugin"), { recursive: true });
-    writeFileSync(path.join(marketplace, ".claude-plugin/marketplace.json"), JSON.stringify({ name: marketplaceName, owner: { name: "Sangeok" }, plugins: [{ name: "harness", source: "./plugin" }] }));
+    cpSync(path.join(repository, ".claude-plugin/marketplace.json"), path.join(marketplace, ".claude-plugin/marketplace.json"));
     cpSync(oldBundle, packageRoot, { recursive: true });
     function install(label, environment, profileDirectory, bundle, commit, addMarketplace) {
-      if (addMarketplace) command(`${label}-marketplace`, cli, ["plugin", "marketplace", "add", marketplace, "--json"], { env: environment });
+      if (addMarketplace) command(`${label}-marketplace`, cli, ["plugin", "marketplace", "add", ".", "--json"], { cwd: marketplace, env: environment });
       const added = lastJson(command(`${label}-install`, cli, ["plugin", "add", pluginId, "--json"], { env: environment }));
       const listing = lastJson(command(`${label}-list`, cli, ["plugin", "list", "--marketplace", marketplaceName, "--json"], { env: environment }));
       const installed = selectedCodexCache({ added, listing, pluginId, profile: profileDirectory });
@@ -217,6 +219,25 @@ await bootstrapSmokeTemplates({databaseUrl:process.env.DATABASE_URL,run,work:pro
     function helper(bundle, repo, environment, task, args, expected = 0) {
       const invocation = nativeBundleCommand(bundle, task, [...args, "--root", repo]);
       return command(`${task}-${++sequence}`, invocation.file, invocation.args, { cwd: repo, env: environment, expected });
+    }
+    async function withForegroundSession(bundle, connected, action) {
+      const codex = args => lastJson(helper(bundle, connected.repo, connected.env, "codex", args));
+      const started = codex(["prepare", "--commit", "no", "--propose", "no"]);
+      assert.equal(started.event, "started");
+      const session = started.session;
+      sessions.push({ bundle, connected, session });
+      try {
+        return await action(key => {
+          const result = codex(["next", "--session", session, "--key", key]);
+          assert.equal(result.event, "next");
+          assert.equal(result.session, session);
+          return result.pipeline;
+        });
+      } finally {
+        assert.equal(codex(["stop", "--session", session]).event, "stopping");
+        assert.equal(codex(["release", "--session", session]).event, "released");
+        sessions.pop();
+      }
     }
     async function connection(label, bundle, environment) {
       const directory = path.join(work, label); mkdirSync(directory);
@@ -249,6 +270,7 @@ console.log(JSON.stringify(value));`;
     summary.pinObservation = { done: opened.done, receipt: Boolean(opened.receipt), release: Boolean(opened.templateRelease), instruction: typeof opened.instruction === "string" };
     assert.equal(opened.done, false); assert.ok(opened.receipt && opened.templateRelease && typeof opened.instruction === "string");
     const projectRow = await db(client => client.project.findUniqueOrThrow({ where: { slug: previous.project.slug } }));
+    const waitingItem = await withForegroundSession(oldInstalled, previous, next => openWaitingItem({ db, projectId: projectRow.id, next }));
     const pinState = () => db(client => client.agentRun.findMany({ where: { projectId: projectRow.id }, orderBy: { id: "asc" },
       select: { id: true, agent: true, stepId: true, revision: true, templateReleaseId: true, templateLanguage: true, templatePinOrigin: true, closedAt: true,
         steps: { orderBy: { id: "asc" }, select: { id: true, stepId: true, outcome: true, accepted: true } } } }));
@@ -284,7 +306,8 @@ console.log(JSON.stringify(value));`;
       assert.equal(git(root, ["rev-parse", "HEAD"]), commit);
       assert.equal(git(root, ["status", "--porcelain", "--untracked-files=all"]), "");
       const parent = git(root, ["rev-parse", "HEAD^"]);
-      const changed = git(root, ["diff", "--name-only", parent, commit]).split("\n");
+      git(root, ["merge-base", "--is-ancestor", foregroundTemplateBase, commit]);
+      const changed = git(root, ["diff", "--name-only", foregroundTemplateBase, commit]).split("\n");
       assert.ok(changed.length > 0 && changed.every(file => /^[^/]+\/CODEX\.runbook\.md$/.test(file)), "Foreground release changed another template");
       const { readTemplateSources } = await import("../templates/template-seed-query.ts");
       const { publishTemplateRelease, activateTemplateRelease } = await import("../../src/server/templates/api.ts");
@@ -302,9 +325,16 @@ console.log(JSON.stringify(value));`;
       assert.deepEqual(continued.templateRelease, opened.templateRelease);
       assert.deepEqual(await pinState(), pinned);
       assert.deepEqual(managedBytes(previous.repo), beforeForegroundRelease);
-      summary.foregroundRelease = { commit, parent, id: published.item.releaseId };
+      assert.notEqual(published.item.releaseId, waitingItem.board.run.templateReleaseId);
+      summary.foregroundRelease = { commit, parent, comparisonBase: foregroundTemplateBase, id: published.item.releaseId };
       passed("foreground-release-preserves-older-run");
     }
+    summary.foregroundResume = await withForegroundSession(installed, previous, next => verifyApprovedResume({
+      db, userId, checkpoint: waitingItem, next,
+      readRole: ({ agent, key, entry, execution, agentRunId }) => call(installed, previous,
+        { name: "agent_next", args: { agent, key, entry, execution, agentRunId } }),
+    }));
+    passed("keyed-resume-preserves-run-and-advances-once-after-approval");
     assert.equal(readdirSync(freshProfile).length, 0);
     const freshInstalled = install("fresh", freshEnv, freshProfile, newBundle, sourceCommit, true);
     const fresh = await connection("new-user", freshInstalled, freshEnv);
@@ -316,7 +346,9 @@ console.log(JSON.stringify(value));`;
       const inquiry = /^## Where things stand\r?\n([\s\S]*?)(?=^## )/m.exec(runbook)?.[1] ?? "";
       for (const tool of ["project_get", "board_get", "board_list"]) assert.ok(inquiry.includes("mcp__harness__" + tool), "Missing board inquiry tool");
       assert.ok(!inquiry.includes("mcp__harness__pipeline_next"), "Board inquiry advances the pipeline");
-      assert.ok(/^## The cycle[^\n]*\n(?:(?!^## )[\s\S])*?mcp__harness__pipeline_next/m.test(runbook), "Execution cycle lost its next action");
+      const cycle = /^## The cycle[^\n]*\n([\s\S]*?)(?=^## )/m.exec(runbook)?.[1] ?? "";
+      assert.ok(cycle.includes("`next --session <id>`") && cycle.includes("`next --session <id> --key <KEY>`"), "Execution cycle lost its foreground helper calls");
+      assert.doesNotMatch(cycle, /(?:mcp__harness__)?pipeline_next\s*\(/, "Execution cycle calls the pipeline directly");
       passed("foreground-release-installed-in-fresh-checkout");
     }
     passed("empty-cache-real-init-and-mcp");
