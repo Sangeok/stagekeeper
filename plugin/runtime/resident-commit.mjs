@@ -68,6 +68,46 @@ export function recordResidentRoleReport({ root, branch, agent, threadId, report
   } finally { broker.close(); }
 }
 
+export function commitResidentPlanRevision({ root, branch, key, planPath, baseCommit, content, expectedHash }) {
+  if (!/^[A-Za-z0-9_-]+$/.test(key ?? "") || planPath !== `docs/plans/${key}.md` || !/^[a-f0-9]{40}$/.test(baseCommit ?? "")) throw new Error("The current submitted plan is required");
+  if (typeof content !== "string" || !content.trim() || Buffer.byteLength(content) > 1024 * 1024) throw new ResidentCommitInputError("The revised plan must be nonempty text of at most 1 MiB.");
+  if (residentGit(root, ["symbolic-ref", "--short", "HEAD"]) !== branch) throw new Error("Resident branch changed");
+  try { residentGit(root, ["merge-base", "--is-ancestor", baseCommit, "HEAD"]); } catch { throw new Error("The submitted plan commit is not in the resident branch history"); }
+  const target = safeTarget(root, planPath), broker = createRoleFiles({ ":root": "deny", [root]: "read", [target]: "write" }, "main-loop");
+  try {
+    const previous = readFileSync(target, "utf8");
+    const written = broker.call("role_file_write", { path: target, content, expectedHash });
+    try {
+      return commitSelectedArtifacts({ root, branch, files: [{ path: planPath, hash: written.hash }], artifact: planPath, permitted: name => name === planPath, label: key, operation: "plan revision" });
+    } catch (error) {
+      broker.call("role_file_write", { path: target, content: previous, expectedHash: written.hash });
+      throw error;
+    }
+  } finally { broker.close(); }
+}
+
+export function recordResidentPlanReviewRound({ root, branch, key, round, passes }) {
+  if (!/^[A-Za-z0-9_-]+$/.test(key ?? "") || !round || !Array.isArray(passes) || passes.length === 0) throw new Error("A recorded plan review round is required");
+  if (residentGit(root, ["symbolic-ref", "--short", "HEAD"]) !== branch) throw new Error("Resident branch changed");
+  const artifact = `docs/agents/main-loop/${key}.md`, target = safeTarget(root, artifact);
+  const marker = `<!-- harness:plan-review-round:${round.item}:${round.entered} -->`, endMarker = `<!-- harness:plan-review-round-end:${round.item}:${round.entered} -->`;
+  const broker = createRoleFiles({ ":root": "deny", [root]: "read", [target]: "write" }, "main-loop");
+  try {
+    broker.resolveRead(target);
+    const present = existsSync(target), previous = present ? readFileSync(target, "utf8") : "";
+    const start = previous.indexOf(marker);
+    if (start >= 0 && previous.indexOf(endMarker, start) < 0) throw new Error("The recorded plan review round changed; preserve the owner's log");
+    const section = passes.map((pass, index) => `### Pass ${index + 1} — plan ${pass.planCommit}\n\n${pass.report.trim()}${pass.truncated ? "\n\n(Report truncated.)" : ""}\n`).join("\n");
+    const content = start >= 0 ? previous
+      : `${previous}${previous && !previous.endsWith("\n") ? "\n" : ""}\n${marker}\n## Plan review held — ${new Date().toISOString()}\n\nThe review was held after ${passes.length} independent plan-verifier ${passes.length === 1 ? "pass" : "passes"}.\n\n${section}${endMarker}\n`;
+    if (Buffer.byteLength(content) > 1024 * 1024) throw new Error("The round log would exceed 1 MiB");
+    const hash = start >= 0
+      ? createHash("sha256").update(readFileSync(target)).digest("hex")
+      : broker.call("role_file_write", { path: target, content, expectedHash: present ? createHash("sha256").update(previous).digest("hex") : null }).hash;
+    return commitSelectedArtifacts({ root, branch, files: [{ path: artifact, hash }], artifact, permitted: name => name === artifact, label: key, operation: "plan review round" });
+  } finally { broker.close(); }
+}
+
 function commitSelectedArtifacts({ root, branch, files, artifact, permitted, label, operation }) {
   const prepared = files.map(file => {
     if (typeof file.path !== "string" || file.path.includes("\\") || !permitted(file.path) || !/^[a-f0-9]{64}$/.test(file.hash ?? "")) throw new Error("Commit path or hash refused");

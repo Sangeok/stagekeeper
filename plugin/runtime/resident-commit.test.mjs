@@ -7,7 +7,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { it } from "node:test";
-import { commitResidentArtifacts, recordResidentRoleReport, ResidentCommitInputError } from "./resident-commit.mjs";
+import { commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlanReviewRound, recordResidentRoleReport, ResidentCommitInputError } from "./resident-commit.mjs";
 import { createMainLoopBridge } from "./codex-main-loop.mjs";
 
 function fixture(t) {
@@ -39,6 +39,48 @@ it("records completed audit reports once, commits only their fixed log and prese
   const edited = readFileSync(target, "utf8");
   assert.throws(() => recordResidentRoleReport(input), /owner's log/);
   assert.equal(readFileSync(target, "utf8"), edited); assert.equal(f.git("rev-parse", "HEAD"), first.commit);
+});
+
+it("commits only a revised plan, and leaves the plan and HEAD unchanged when the write or commit is refused", t => {
+  const f = fixture(t), plan = f.write("docs/plans/K-1.md", "plan v1\n");
+  f.git("add", "."); f.git("commit", "-qm", "plan");
+  const base = f.git("rev-parse", "HEAD"), target = path.join(f.root, plan.path);
+  const revise = overrides => commitResidentPlanRevision({ root: f.root, branch: "fixture", key: "K-1", planPath: plan.path, baseCommit: base, content: "plan v2\n", expectedHash: plan.hash, ...overrides });
+
+  assert.throws(() => revise({ expectedHash: "0".repeat(64) }), /revision differs/);
+  assert.throws(() => revise({ baseCommit: "f".repeat(40) }), /branch history/);
+  assert.throws(() => revise({ planPath: "docs/plans/K-2.md" }), /current submitted plan/);
+  f.write("src/staged.mjs", "staged\n"); f.git("add", "src/staged.mjs");
+  assert.throws(() => revise({}), /staged work/);
+  assert.equal(readFileSync(target, "utf8"), "plan v1\n"); assert.equal(f.git("rev-parse", "HEAD"), base);
+  f.git("reset", "-q", "src/staged.mjs"); rmSync(path.join(f.root, "src/staged.mjs"));
+
+  const revised = revise({});
+  assert.notEqual(revised.commit, base);
+  assert.equal(f.git("diff", "--name-only", base, revised.commit), plan.path);
+  assert.equal(f.git("show", `${revised.commit}:${plan.path}`), "plan v2");
+  assert.equal(f.git("status", "--porcelain"), "");
+});
+
+it("writes a held review round once after the owner's text and commits only the round log", t => {
+  const f = fixture(t), log = "docs/agents/main-loop/K-1.md";
+  f.write(log, "Owner notes\n"); f.git("add", "."); f.git("commit", "-qm", "notes");
+  const before = f.git("rev-parse", "HEAD"), round = { item: "item-1", entered: "event-1", plan: "event-2" };
+  const passes = [{ planCommit: "a".repeat(40), report: "Defect: boundary untested.", truncated: false }, { planCommit: "b".repeat(40), report: "Defect: second gap.", truncated: true }];
+  const input = { root: f.root, branch: "fixture", key: "K-1", round, passes };
+
+  const first = recordResidentPlanReviewRound(input);
+  const body = readFileSync(path.join(f.root, log), "utf8");
+  assert.equal(f.git("diff", "--name-only", before, first.commit), log);
+  assert.ok(body.startsWith("Owner notes\n"));
+  assert.match(body, /held after 2 independent plan-verifier passes/);
+  assert.match(body, new RegExp(`Pass 1 — plan ${"a".repeat(40)}\\n\\nDefect: boundary untested\\.`));
+  assert.match(body, /Defect: second gap\.\n\n\(Report truncated\.\)/);
+  assert.equal(recordResidentPlanReviewRound(input).commit, first.commit);
+  assert.equal(readFileSync(path.join(f.root, log), "utf8"), body); assert.equal(f.git("status", "--porcelain"), "");
+
+  writeFileSync(path.join(f.root, log), body.replace("<!-- harness:plan-review-round-end:item-1:event-1 -->", ""));
+  assert.throws(() => recordResidentPlanReviewRound(input), /owner's log/);
 });
 
 it("returns a correctable artifact path error through HTTP without modifying Git, then accepts relative paths", async t => {

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { callTool, listTools } from "./mcp-client.mjs";
 import { dispatchFreshRole } from "./codex-thread.mjs";
@@ -7,10 +7,12 @@ import { dispatchBinding } from "../bin/harness-codex.mjs";
 import { confirmCommitHandoff } from "./commit-handoff.mjs";
 import { safeTarget } from "./file-ownership.mjs";
 import { createRoleGit, roleGitTool } from "./role-git.mjs";
-import { commitResidentArtifacts, recordResidentRoleReport, residentGit } from "./resident-commit.mjs";
+import { commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlanReviewRound, recordResidentRoleReport, residentGit } from "./resident-commit.mjs";
 import { residentRoleReportPath } from "./report-artifacts.mjs";
 import { verifierTarget, RoleBriefingInputError } from "./verifier-dispatch.mjs";
 import { createQaBrowser } from "./qa-browser.mjs";
+import { RoleFileInputError } from "./role-files.mjs";
+import { PLAN_REVIEW_LIMIT, clearPlanReview, planReviewSummary, readPlanReview, recordPlanReviewPass, reviewRound } from "./plan-review-state.mjs";
 
 const DOMAIN = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
 const keySchema = { type: "string", pattern: "^[A-Za-z0-9_-]+$" };
@@ -24,13 +26,19 @@ const LOCAL = [
     { key: keySchema, files: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", properties: { path: { type: "string", description: "Repository-relative file path with forward slashes, for example docs/plans/K-1.md; never an absolute path." }, hash: { type: "string", pattern: "^[a-f0-9]{64}$" } }, required: ["path", "hash"], additionalProperties: false } } }, ["key", "files"]),
   tool("resident_git", roleGitTool.description + " Supply the current item key; paths are absolute regular file paths, never a repository directory. The helper already checked the clean tree and owned branch before this cycle started.",
     { key: keySchema, ...roleGitTool.inputSchema.properties }, ["key", "operation"]),
+  tool("resident_plan_review", "During a current plan review (pipeline_next dispatches plan-verifier for this in_review item), return this review round's finished plan-verifier passes, their reports and the next permitted step. Call it first at the verify node. The reports are for you only: never put them in a plan-verifier briefing.",
+    { key: keySchema }, ["key"]),
+  tool("resident_plan_submit", "During a current plan review, replace the item's plan with the complete revised text you wrote to a file under the supplied scratch path, commit only that plan file and record the new commit with plan_submit. expectedHash is the current plan file hash from role_file_read. Refused without a write after three finished passes in this review or when the text is unchanged.",
+    { key: keySchema, source: { type: "string", description: "Absolute path of the revised plan file under the supplied scratch directory." }, expectedHash: { type: "string", pattern: "^[a-f0-9]{64}$" } }, ["key", "source", "expectedHash"]),
 ];
+const ROUND_LOG_NOTE = "Not written. During plan review the resident tools write the round log docs/agents/main-loop/<key>.md when the item is held; keep your own notes under the supplied scratch path.";
 const validKey = key => typeof key === "string" && /^[A-Za-z0-9_-]+$/.test(key);
 const digest = value => createHash("sha256").update(value.replaceAll("\r\n", "\n")).digest("hex");
 
 export async function createMainLoopTools(context, operations = {}) {
   const { input, files, session, branch, scratch, fileBroker, commandBroker, guard, lifecycle, signal } = context;
-  const runtime = { callTool, listTools, dispatchFreshRole, commitResidentArtifacts, recordResidentRoleReport, createRoleGit, verifierTarget, createQaBrowser, ...operations };
+  const runtime = { callTool, listTools, dispatchFreshRole, commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlanReviewRound, recordResidentRoleReport, createRoleGit, verifierTarget, createQaBrowser, ...operations };
+  const reviews = () => path.join(path.dirname(files.lock), "plan-review");
   let qaObservation = null;
   const domain = (await runtime.listTools(input)).filter(value => DOMAIN.includes(value.name));
   if (domain.length !== DOMAIN.length || new Set(domain.map(value => value.name)).size !== DOMAIN.length) throw new Error("Main-loop domain inventory incomplete");
@@ -50,6 +58,22 @@ export async function createMainLoopTools(context, operations = {}) {
     const value = await request("pipeline_next", key === undefined ? {} : { key });
     return key === undefined ? value.head : value;
   };
+  const reviewing = (next, board, key) => next.action === "dispatch" && next.agent === "plan-verifier" && board.status === "in_review" && board.planPath === `docs/plans/${key}.md`;
+  const reviewNode = async key => {
+    if (!validKey(key)) throw new Error("Safe item key required");
+    const next = await nextFor(key), board = await request("board_get", { key });
+    const round = reviewing(next, board, key) ? reviewRound(board) : null;
+    return { next, board, round, passes: round ? readPlanReview(reviews(), key, round) : [] };
+  };
+  const scratchSource = source => {
+    const refuse = () => new RoleFileInputError("source must be an absolute path of a regular file under the supplied scratch directory. Write the complete revised plan there first.");
+    if (typeof source !== "string" || !path.isAbsolute(source)) throw refuse();
+    let resolved;
+    try { resolved = realpathSync.native(source); } catch { throw refuse(); }
+    const relative = path.relative(realpathSync.native(scratch), resolved), stat = lstatSync(resolved);
+    if (!relative || relative.startsWith("..") || path.isAbsolute(relative) || !stat.isFile() || stat.size > 1024 * 1024) throw refuse();
+    return readFileSync(resolved, "utf8");
+  };
 
   async function dispatch(args, allowReportResume = true) {
     const owned = await guard({ remote: true });
@@ -62,8 +86,9 @@ export async function createMainLoopTools(context, operations = {}) {
     if (!next.key && !owned.policy.propose) throw new Error("New work is disabled");
     const binding = dispatchBinding(next, input.config.workspaces);
     if (handoff) binding.commitHandoff = handoff;
+    let board = null;
     if (binding.key) {
-      const board = await request("board_get", { key: binding.key });
+      board = await request("board_get", { key: binding.key });
       binding.planPath = board.planPath; binding.planCommit = board.planCommit;
       if (["qa-verifier", "impl-verifier"].includes(binding.agent)) {
         const target = runtime.verifierTarget(input.binding.root, board, binding.key);
@@ -74,6 +99,13 @@ export async function createMainLoopTools(context, operations = {}) {
           if (!qaObservation || qaObservation.key !== binding.key || qaObservation.targetCommit !== target.targetCommit) throw new Error("Observe the current QA test build with resident_qa_environment before dispatch");
           binding.qaBriefing = { targetCommit: target.targetCommit, testBuildIdentity: qaObservation.testBuildIdentity };
         }
+      }
+    }
+    const round = binding.agent === "plan-verifier" && board && reviewing(next, board, binding.key) ? reviewRound(board) : null;
+    if (round) {
+      const passes = readPlanReview(reviews(), binding.key, round);
+      if (passes.some(pass => pass.planEvent === round.plan)) {
+        return { event: "review-required", reason: "plan-verifier already finished a pass on the submitted plan; it is not verified again unless the plan changes.", review: planReviewSummary(passes, round) };
       }
     }
     if (binding.agent === "plan-verifier") {
@@ -112,7 +144,10 @@ export async function createMainLoopTools(context, operations = {}) {
       recordedReport = runtime.recordResidentRoleReport({ root: input.binding.root, branch, agent: binding.agent,
         threadId: result.threadId, report: result.report, commitPermission: current.policy.commit });
     }
-    return { event: result.event, threadId: result.threadId, done: result.done, receipt: result.receipt?.receipt ?? null, report: result.report, ...(recordedReport ? { recordedReport } : {}) };
+    const review = round && result.done && typeof result.threadId === "string"
+      ? planReviewSummary(recordPlanReviewPass(reviews(), binding.key, round, { planCommit: board.planCommit, threadId: result.threadId, report: result.report }), round)
+      : null;
+    return { event: result.event, threadId: result.threadId, done: result.done, receipt: result.receipt?.receipt ?? null, report: result.report, ...(recordedReport ? { recordedReport } : {}), ...(review ? { review } : {}) };
   }
 
   return { tools: inventory, async call(name, original = {}) {
@@ -153,6 +188,36 @@ export async function createMainLoopTools(context, operations = {}) {
       await guard({ remote: true });
       return runtime.commitResidentArtifacts({ root: input.binding.root, branch, key: args.key, next, board, workspaces: input.config.workspaces, files: args.files });
     }
+    if (name === "resident_plan_review") {
+      const node = await reviewNode(args.key);
+      if (!node.round) return { event: "not-reviewing", next: node.next };
+      return { event: "review", key: args.key, planCommit: node.board.planCommit, review: planReviewSummary(node.passes, node.round),
+        passes: node.passes.map(pass => ({ planCommit: pass.planCommit, report: pass.report, truncated: pass.truncated })) };
+    }
+    if (name === "resident_plan_submit") {
+      const owned = await guard({ remote: true });
+      if (!owned.policy.commit) throw new Error("Commit permission required");
+      const node = await reviewNode(args.key);
+      if (!node.round) return { event: "not-reviewing", next: node.next };
+      if (node.passes.length >= PLAN_REVIEW_LIMIT) {
+        return { event: "review-required", reason: "Three independent passes finished in this review; the plan is not edited again.", review: planReviewSummary(node.passes, node.round) };
+      }
+      const content = scratchSource(args.source), same = (a, b) => a.replaceAll("\r\n", "\n") === b.replaceAll("\r\n", "\n");
+      const submitted = residentGit(input.binding.root, ["show", `${node.board.planCommit}:${node.board.planPath}`], { raw: true });
+      if (same(submitted, content)) {
+        return { event: "review-required", reason: "The revised text matches the submitted plan; nothing was written or submitted.", review: planReviewSummary(node.passes, node.round) };
+      }
+      await guard({ remote: true });
+      const head = residentGit(input.binding.root, ["rev-parse", "HEAD"]);
+      const pending = head !== node.board.planCommit && same(residentGit(input.binding.root, ["show", `${head}:${node.board.planPath}`], { raw: true }), content)
+        && same(readFileSync(safeTarget(input.binding.root, node.board.planPath), "utf8"), content);
+      if (pending) residentGit(input.binding.root, ["merge-base", "--is-ancestor", node.board.planCommit, head]);
+      const committed = pending ? { commit: head } : runtime.commitResidentPlanRevision({ root: input.binding.root, branch, key: args.key, planPath: node.board.planPath,
+        baseCommit: node.board.planCommit, content, expectedHash: args.expectedHash });
+      await request("plan_submit", { key: args.key, path: node.board.planPath, commit: committed.commit });
+      return { event: "submitted", key: args.key, planPath: node.board.planPath, commit: committed.commit,
+        review: { ...planReviewSummary(node.passes, null), next: "Run your own round on the revised plan, then dispatch plan-verifier." } };
+    }
     if (name === "resident_git") {
       const { key, ...query } = args;
       if (!validKey(key)) throw new Error("Safe item key required");
@@ -166,7 +231,18 @@ export async function createMainLoopTools(context, operations = {}) {
         || typeof args.result !== "string" || !args.result.trim() || args.result.length > 150) throw new Error("Only a bounded plan-review hold with a reason is permitted");
       const next = await nextFor(args.key), board = await request("board_get", { key: args.key });
       if (next.action !== "dispatch" || next.agent !== "plan-verifier" || board.status !== "in_review") throw new Error("Only the current plan-verifier review may be put on hold");
-      return request(name, args);
+      const round = reviewing(next, board, args.key) ? reviewRound(board) : null, passes = round ? readPlanReview(reviews(), args.key, round) : [];
+      if (passes.length) {
+        const owned = await guard({ remote: true });
+        if (!owned.policy.commit) throw new Error("Commit permission required");
+        const recorded = runtime.recordResidentPlanReviewRound({ root: input.binding.root, branch, key: args.key, round, passes });
+        if (!(board.reports ?? []).some(report => report.actor === "main-loop" && report.path === recorded.path && report.commit === recorded.commit)) {
+          await request("report_submit", { key: args.key, actor: "main-loop", path: recorded.path, commit: recorded.commit });
+        }
+      }
+      const held = await request(name, args);
+      clearPlanReview(reviews(), args.key);
+      return held;
     }
     if (["report_submit", "acceptance_fail"].includes(name)) {
       if (!validKey(args.key) || (name === "report_submit" && args.actor !== "main-loop")) throw new Error("Main-loop acceptance only");
@@ -184,7 +260,9 @@ export async function createMainLoopTools(context, operations = {}) {
       if (!validKey(args.key)) throw new Error("Safe item key required");
       const board = await request("board_get", { key: args.key });
       if (board.status !== "in_review") throw new Error("Current plan review required");
-      return request(name, args);
+      const recorded = await request(name, args);
+      clearPlanReview(reviews(), args.key);
+      return recorded;
     }
     if (DOMAIN.includes(name)) return request(name, args);
     if (!commandBroker.tools.some(value => value.name === name)) throw new Error("Main-loop tool refused");
@@ -193,7 +271,10 @@ export async function createMainLoopTools(context, operations = {}) {
       const inScratch = path.relative(scratch, args.path ?? "");
       if (inScratch.startsWith("..") || path.isAbsolute(inScratch)) {
         const match = /^docs\/agents\/main-loop\/([A-Za-z0-9_-]+)\.md$/.exec(relative);
-        if (!match || (await nextFor(match[1])).action !== "accept") throw new Error("Only the current acceptance report may be written");
+        if (!match) throw new Error("Only the current acceptance report may be written");
+        const next = await nextFor(match[1]);
+        if (next.action === "dispatch" && next.agent === "plan-verifier") return { written: false, reason: ROUND_LOG_NOTE.replace("<key>", match[1]) };
+        if (next.action !== "accept") throw new Error("Only the current acceptance report may be written");
       }
       await guard({ remote: true });
     }
