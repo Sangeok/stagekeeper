@@ -21,7 +21,7 @@ async function fixture(t, options = {}) {
   const owned = readState(files); owned.lock.mode = "resident"; atomicWrite(files.lock, guardLegacyReclaim(owned.lock));
   mkdirSync(path.join(root, "docs/harness"), { recursive: true });
   const verifier = { path: "fixture/SKILL.md", checksum: "fixture" }; writeFileSync(path.join(root, "docs/harness/codex-package.json"), JSON.stringify({ verifier }));
-  const startedTurn = deferred(), records = [], servers = [], counts = { file: 0, fileClosed: 0, bridge: 0, bridgeClosed: 0, spawned: 0, interrupted: 0, closed: 0, tools: 0 };
+  const startedTurn = deferred(), records = [], servers = [], threadStarts = [], counts ={ file: 0, fileClosed: 0, bridge: 0, bridgeClosed: 0, spawned: 0, interrupted: 0, closed: 0, tools: 0 };
   let policyRefusal;
   const fail = at => { if (options.fail === at) throw new Error("Injected " + at); };
   const runtime = {
@@ -37,11 +37,11 @@ async function fixture(t, options = {}) {
     createAppServer: () => {
       const server = { closed: false, listeners: new Set(),
         emit(status = "completed") { for (const listener of this.listeners) listener({ method: "turn/completed", params: { threadId: "thread-" + servers.length, turn: { id: "turn", status } } }); },
-        request: async function (method) {
+        request: async function (method, params) {
           if (method === "initialize") { fail("initialize"); return {}; }
           if (method === "config/read") return { config: {} };
           if (method === "skills/list") return { data: [] };
-          if (method === "thread/start") { fail("thread"); return { thread: { id: "thread-" + servers.length } }; }
+          if (method === "thread/start") { fail("thread"); threadStarts.push(params); return { thread: { id: "thread-" + servers.length } }; }
           if (method === "turn/start") { startedTurn.resolve(); if (options.startGate) await options.startGate.promise; return { turn: { id: "turn" } }; }
           if (method === "turn/interrupt") { counts.interrupted++; this.emit(options.interruptStatus ?? "interrupted"); return {}; }
           throw new Error("Unexpected method " + method);
@@ -52,8 +52,24 @@ async function fixture(t, options = {}) {
   };
   const execution = createCodexExecution({ input: { binding, config: { project: { slug: "test" }, workspaces: [] } }, files, session: started.session, branch: "fixture",
     beat: async () => ({ kind: "ok", paused: false, stop: null }), record: event => records.push(event) }, runtime);
-  return { execution, counts, records, servers, files, startedTurn, git, refusePolicy: () => policyRefusal() };
+  return { execution, counts, records, servers, threadStarts, files, startedTurn, git, refusePolicy: () => policyRefusal() };
 }
+
+it("tells the main loop to run its own round like plan-verifier before every plan-verifier dispatch", async t => {
+  const f = await fixture(t);
+  const cycle = f.execution.start({ generation: 1 });
+  while (!f.records.some(value => value.event === "model-start")) await new Promise(resolve => setImmediate(resolve));
+  f.servers.at(-1).emit();
+  await cycle.done;
+
+  const instructions = f.threadStarts[0].developerInstructions;
+  assert.match(instructions, /run each selected path the way plan-verifier would/);
+  assert.match(instructions, /For path 5, build a scratch harness that plants the mistakes an implementer makes against every stated behavior/);
+  assert.match(instructions, /never a constant taken from the tested inputs/);
+  assert.match(instructions, /Your own round is the main loop's step, not a role's work\. Dispatch plan-verifier only when your round finds nothing\./);
+  assert.match(instructions, /After a pass that reports defects, revise the plan that way, run your own round again on the revised plan, and dispatch plan-verifier only when it finds nothing\./);
+  assert.doesNotMatch(instructions, /revise the plan that way and dispatch plan-verifier again/);
+});
 
 it("starts fresh serial native contexts and settles each child before the next generation", async t => {
   const f = await fixture(t);
