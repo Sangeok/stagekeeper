@@ -391,6 +391,22 @@ it("omits parent credentials and restricts workspace, readonly and foreign paths
   assert.throws(() => rolePermissions(input, "web-dev", "../../escape", path.join(f.root, "scratch")));
 });
 
+it("keeps runner state from every role and the main-loop round log from plan-verifier", async () => {
+  const f = fixture(), scratch = path.join(f.root, "scratch");
+  mkdirSync(scratch); mkdirSync(path.join(f.location.directory, "plan-review"), { recursive: true }); mkdirSync(path.join(f.root, "docs/agents/main-loop"), { recursive: true });
+  const state = path.join(f.location.directory, "plan-review/A.json"), roundLog = path.join(f.root, "docs/agents/main-loop/A.md"), plan = path.join(f.root, "plan.md");
+  writeFileSync(state, "{}"); writeFileSync(roundLog, "Defect list"); writeFileSync(plan, "plan");
+  const input = { binding: f.binding, config: { workspaces: [{ agent: "web-dev", path: "src/web" }] } };
+  const verifier = createRoleFiles(rolePermissions(input, "plan-verifier", "A", scratch), "plan-verifier");
+  const developer = createRoleFiles(rolePermissions(input, "web-dev", "A", scratch), "web-dev");
+  try {
+    assert.equal(verifier.call("role_file_read", { path: plan }).text, "plan");
+    for (const target of [state, roundLog]) assert.throws(() => verifier.call("role_file_read", { path: target }), /permission refused/);
+    assert.throws(() => developer.call("role_file_read", { path: state }), /permission refused/);
+    assert.equal(developer.call("role_file_read", { path: roundLog }).text, "Defect list");
+  } finally { await verifier.close(); await developer.close(); }
+});
+
 it("refuses modified role policies including owner tools, duplicate sections and nested agents", () => {
   const body = `---\nname: doc-auditor\ndescription: Audit\ntools: Read, ${ROLE_TOOLS["doc-auditor"].map(name => "mcp__harness__" + name).join(", ")}\n---\n${RUNTIME_MARKER}\nUse the current server step.`;
   const managed = renderCodexRole(body, "doc-auditor");

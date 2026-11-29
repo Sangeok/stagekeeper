@@ -3,7 +3,7 @@ status: "pending"
 stage: "blocked"
 proposal-size: "standard"
 created-at: "2026-11-18"
-updated-at: "2026-11-19"
+updated-at: "2026-11-29"
 approved-by: "user"
 approved-at: "2026-11-19"
 approval-scope: "후보 84d8016 전체 인수, 비공개 대상 변경 PR 병합, 무모델 검사, 유료 워크플로 최대 4회·재시도 0회. 필수 실패 또는 후보 변경 시 후속 유료 실행 중단. 공개 truncate 종료까지 다른 dev 병합 보류 가능."
@@ -22,6 +22,7 @@ related:
   - "docs/test-reports/completed/2026-11-19-cvo3-client-acceptance-84d8016.md"
   - "docs/test-reports/completed/2026-11-19-cvo3-codex-eval-462f25e.md"
   - "docs/test-reports/completed/2026-11-19-cvo3-codex-eval-e764270.md"
+  - "docs/test-reports/completed/2026-11-29-cvo3-codex-e00082a.md"
 ---
 
 # CVO3 상세 실행 계획 — 동일 후보의 native·클라이언트 인수
@@ -33,6 +34,8 @@ related:
 **후속 후보 `462f25e`의 macOS Codex 한정 검증도 FAIL이다.** 신규 설치·업데이트는 통과했다. 실제 eval의 `dry-run-only` 3회차에서 도우미가 종료 코드 0과 완료 문구를 반환했으나, 같은 셸 호출에 대상 경로 확인이 포함돼 단독 명령 판정에서 실패했다. 유료 eval 1회, 재시도 0회로 종료했다. [후속 검증 보고서](../../test-reports/completed/2026-11-19-cvo3-codex-eval-462f25e.md)
 
 **후보 `e764270`의 macOS Codex 한정 판정은 FAIL이다.** 신규·업데이트 설치는 같은 SHA의 두 번째 무모델 실행에서 통과했다. 유료 eval 1회에서 쓰기 대조군과 첫 dry-run이 통과했지만, 두 번째 dry-run의 대상 확인 구문과 절대경로 호출을 평가기가 인정하지 않았다. 유료 재시도는 0회다. [후보 e764270 보고서](../../test-reports/completed/2026-11-19-cvo3-codex-eval-e764270.md)
+
+**후보 `e00082a`의 macOS Codex 판정은 FAIL이다.** 이 후보에는 e764270 뒤에 dry-run 판정을 고친 `60244f4`·`871fbd0`이 들어 있다. 신규·업데이트 설치, 실제 Codex eval 10/10, 공개 Claude eval은 통과했다. 실제 Codex 파이프라인은 같은 SHA에서 2회 모두 plan-verifier 검증 노드에서 멈췄다. 원인은 백그라운드 메인 루프가 결함이 나온 계획을 고치지도 보류하지도 못하는 기존 결함이다([#494](https://github.com/Sangeok/stagekeeper/issues/494)). 그 결함을 고치고 첫 계획의 결함을 처리할 경로를 정하기 전에는, T18의 통과 여부가 첫 계획에 결함이 있느냐에 달려 있다. 유료 Codex 실행은 eval 1회와 파이프라인 2회(재실행 1회 포함)다. [후보 e00082a 보고서](../../test-reports/completed/2026-11-29-cvo3-codex-e00082a.md)
 
 ## 후보와 현재 증거
 
