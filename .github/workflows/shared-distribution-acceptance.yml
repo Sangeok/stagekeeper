@@ -153,6 +153,12 @@ jobs:
           token: ${{ secrets.E2E_TEMPLATES_TOKEN }}
           path: plugin/templates
           persist-credentials: false
+      - name: Prepare the previous checkout for the database upgrade
+        if: steps.shared-inputs.outputs.ready == 'true'
+        shell: bash
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/shared-previous" 85c66fb1d9e02c3d9416710240cbfca3f0023939
+          npm --prefix "$RUNNER_TEMP/shared-previous" ci --no-audit --no-fund
       - name: Prepare shared acceptance database
         if: steps.shared-inputs.outputs.ready == 'true'
         uses: ./.github/actions/smoke-database
@@ -160,6 +166,7 @@ jobs:
           pg-package: ${{ matrix.pg }}
           port: '45432'
           database: stagekeeper_test_shared_distribution
+          migration-directory: ${{ runner.temp }}/shared-previous
       - name: Prepare previous and candidate server builds
         if: steps.shared-inputs.outputs.ready == 'true'
         shell: bash
@@ -167,8 +174,6 @@ jobs:
           DATABASE_URL: postgresql://postgres@127.0.0.1:45432/stagekeeper_test_shared_distribution
         run: |
           set -e
-          git worktree add --detach "$RUNNER_TEMP/shared-previous" 85c66fb1d9e02c3d9416710240cbfca3f0023939
-          npm --prefix "$RUNNER_TEMP/shared-previous" ci --no-audit --no-fund
           npm --prefix "$RUNNER_TEMP/shared-previous" run build
           npm run build
           node -e 'require("node:fs").renameSync("plugin/templates", require("node:path").join(process.env.RUNNER_TEMP,"shared-templates"))'
