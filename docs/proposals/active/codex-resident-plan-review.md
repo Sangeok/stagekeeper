@@ -15,7 +15,7 @@ owners: ["user:Sangeok"]
 related:
   - "https://github.com/Sangeok/stagekeeper/issues/494"
   - "docs/test-reports/completed/2026-11-29-cvo3-codex-e00082a.md"
-  - "docs/proposals/active/ci-verification-code-organization-phase-cvo3.md"
+  - "docs/proposals/completed/2026-12-01-ci-verification-code-organization-phase-cvo3.md"
   - "docs/proposals/completed/2026-11-11-codex-resident-runner-plan.md"
   - "docs/architecture/macos-runtime.md"
   - "docs/architecture/protocol.md"

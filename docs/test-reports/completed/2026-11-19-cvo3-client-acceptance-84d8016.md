@@ -12,7 +12,7 @@ last-executed-at: "2026-11-19T04:40:07Z"
 tested-revision: "84d801654128e2f02e3f607463cbfcdac02b817c"
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/ci-verification-code-organization-phase-cvo3.md"
+  - "docs/proposals/completed/2026-12-01-ci-verification-code-organization-phase-cvo3.md"
   - "docs/proposals/active/ci-verification-code-organization.md"
   - "docs/test-reports/completed/2026-11-19-cvo3-client-acceptance-report.md"
 primary-area: "ci/client-acceptance"
@@ -22,7 +22,7 @@ observed-environments:
   - "dev | native runtime 및 공유 배포 | macOS 15 Intel | CI"
   - "private dev | Codex CLI | macOS ARM64 전용 러너 | CI"
 test-summary: "fail: 필수 17개 중 통과 10개, 실패 1개, 미실행 6개"
-follow-up: ["docs/proposals/active/ci-verification-code-organization-phase-cvo3.md", "docs/proposals/active/dual-client-ci-parity.md"]
+follow-up: ["docs/proposals/completed/2026-12-01-ci-verification-code-organization-phase-cvo3.md", "docs/proposals/active/dual-client-ci-parity.md"]
 ---
 
 # CVO3 후보 84d8016 클라이언트 인수
@@ -33,7 +33,7 @@ follow-up: ["docs/proposals/active/ci-verification-code-organization-phase-cvo3.
 
 ## Scope and Criteria
 
-REQ-CVO-007은 하나의 후보에서 VFY-CVO-08의 native·작업 트리 검사, VFY-CVO-09의 실제 설치, VFY-CVO-10의 실제 모델 평가 및 시나리오별 파이프라인을 모두 요구한다. T01–T18 중 T05는 보조 증거이며 나머지 17개를 필수 항목으로 집계한다. 별도 schema 2 수집기는 설치물·출처·정리가 공통 증거 계약까지 충족하는지 따로 판정한다. [CVO3 상세 실행 계획](../../proposals/active/ci-verification-code-organization-phase-cvo3.md)
+REQ-CVO-007은 하나의 후보에서 VFY-CVO-08의 native·작업 트리 검사, VFY-CVO-09의 실제 설치, VFY-CVO-10의 실제 모델 평가 및 시나리오별 파이프라인을 모두 요구한다. T01–T18 중 T05는 보조 증거이며 나머지 17개를 필수 항목으로 집계한다. 별도 schema 2 수집기는 설치물·출처·정리가 공통 증거 계약까지 충족하는지 따로 판정한다. [CVO3 상세 실행 계획](../../proposals/completed/2026-12-01-ci-verification-code-organization-phase-cvo3.md)
 
 ## Test Target
 
