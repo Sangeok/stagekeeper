@@ -240,7 +240,11 @@ related:
 
 **2026-11-30 구현 검증.** macOS arm64에서 실제 Codex와 Claude Code를 양방향으로 호출했다. 각 방향의 부모와 자식이 허용된 도구를 한 번씩 호출하고 종료했으며, Codex는 `gpt-6.2-sol`, Claude Code의 `opus`는 `claude-opus-5-5`로 관측됐다. 재현 명령은 `node scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs --run-models gpt-6.2-sol opus`다. 이 명령은 로그인된 두 CLI로 실제 모델을 호출한다.
 
-별도 일회용 PostgreSQL·서버·설치 번들과 합성 프로젝트를 사용해 실제 Codex 발굴, 후보 배정, 개발 역할의 계획 파일 작성, 커밋 인계와 같은 역할의 재개를 확인했다. 전체 출시 인수에는 Windows, 백그라운드와 후보 비공개 템플릿 조합의 별도 증거가 필요하다. 관리형 실행 기능은 기본 비활성으로 배포한다.
+일회용 PostgreSQL·서버·설치 번들과 합성 프로젝트에서 Codex가 후보를 발굴하고 배정한 뒤, 개발 역할이 계획 파일을 커밋 인계하고 같은 항목을 재개했다. 메인 루프의 사전 점검과 Claude Code 독립 검증을 거쳐 시험용 소유자가 승인 게이트를 열었다. 이후 Codex가 소스와 테스트를 커밋했다. 계획과 구현의 테스트 경로가 다른 대조 사례에서는 최종 인수가 1번 검사에서 보류됐다.
+
+경로를 일치시킨 별도 합성 프로젝트에서는 같은 entry에서 최종 인수를 한 번 재시도해 완료했다. 현재 `HEAD`를 가리키는 전체 SHA를 관리형 Git 도구가 받아들이도록 수정한 뒤 기존 계획·검증·사람 승인·구현 커밋을 재사용했다. 서버 기록과 Git을 대조해 동일 항목의 발굴·배정 계보, Claude 독립 검증 1회, 사람 승인 후 Codex 구현, 개발 보고와 최종 인수 보고의 커밋 및 실행 종료 이벤트를 확인했다. `scripts/rehearsals/pipeline/verify-role-model-workflow.ts`는 격리 DB와 checkout에서 이 조건을 다시 검사하며, 인수가 보류된 대조 사례는 거절했다.
+
+macOS의 Codex 백그라운드 실행기로도 실제 발굴과 배정 시도를 시작했다. 서버가 resident lease와 관측 모델을 기록했고, 종료 후 checkout의 실행권이 반납됐다. 제품·웹·아키텍처·서버 시험, PostgreSQL 18 통합 시험 186건과 프로덕션 빌드를 실행했다. Windows 실모델, 양쪽 클라이언트의 모든 상주 조합, 비공개 후보 템플릿 조합은 출시 전 남은 검증 범위다. 현재 GitHub 계정으로 후보 템플릿 저장소를 조회할 수 없어, 관련 템플릿 시험 5건을 건너뛰었다. 관리형 실행 기능의 배포 기본값은 `off`다.
 
 ## Risks and Rollback
 
