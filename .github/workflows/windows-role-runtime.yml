@@ -110,7 +110,7 @@ jobs:
       - name: Validate background runner job launcher
         shell: pwsh
         run: |
-          node --test plugin/bin/harness-background-windows.test.mjs plugin/bin/harness-background.test.mjs plugin/bin/harness-background-loop.test.mjs
+          node --test plugin/bin/harness-background-windows.test.mjs plugin/bin/harness-background.test.mjs plugin/bin/harness-background-loop.test.mjs plugin/runtime/model-process.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Background runner acceptance failed' }
       - name: Validate Codex role dispatch ownership
         shell: pwsh

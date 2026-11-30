@@ -59,3 +59,37 @@ it("pipes Unicode and long instructions to a Windows model and stops its entire 
   assert.ok(stopped(), "The model's descendant survived the Windows job");
   assert.equal(existsSync(row.file), false);
 });
+
+it("exchanges two small Windows model messages while stdin stays open", windows, async () => {
+  const cwd = mkdtempSync(path.join(realpathSync(tmpdir()), "model exchange "));
+  const program = [
+    'const stream = require("node:readline").createInterface({ input: process.stdin });',
+    'stream.on("line", line => console.log("reply:" + line));',
+    'console.log("ready");',
+  ].join("\n");
+  const { child, cleanup } = openModelProcess(process.execPath, ["-e", program], { cwd, env: childEnvironment() });
+  const closed = once(child, "close");
+  const lines = createInterface({ input: child.stdout });
+  const replies = lines[Symbol.asyncIterator]();
+  async function expectLine(expected, timeout) {
+    let timer;
+    try {
+      const result = await Promise.race([replies.next(), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Timed out waiting for " + expected)), timeout);
+      })]);
+      assert.deepEqual(result, { done: false, value: expected });
+    } finally { clearTimeout(timer); }
+  }
+  try {
+    await expectLine("ready", 30000);
+    for (const message of ["initialize", "두 번째"]) {
+      child.stdin.write(message + "\n");
+      await expectLine("reply:" + message, 5000);
+    }
+    child.stdin.end();
+    assert.equal((await closed)[0], 0);
+  } finally {
+    child.kill(); await closed; lines.close(); cleanup();
+    rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
