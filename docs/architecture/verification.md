@@ -664,8 +664,9 @@ artifact 업로드를 정한다. 도구와 CI 연결의 경계는 이 방식으�
 현재 checkout의 init·pipeline·Codex·shared-distribution 소비자는 `support/`의 명령·DB·
 template·repository 준비와 `client-init/`의 Claude 연결 구현을 직접 사용한다.
 시나리오별 구현과 짝 테스트는 담당 폴더에 둔다. 내부 호출은 구현을 직접 참조한다.
-기존 모듈·CLI·listener 경로는 외부 호출을 위해 유지한다. 구 `scripts/rehearsals/gate-record.mjs`는
-기록 Action의 호환 진입점이다. 외부 소비자의 전환을 확인하기 전까지 유지한다.
+옮기기 전의 모듈·CLI·listener 경로 8개는 호환 파일로 남아 있다. 2026-11-30 확인에서 이 저장소와
+private CI 모두 이 경로를 부르지 않았다. 삭제 여부와 시점은 따로 정한다. 구 `scripts/rehearsals/gate-record.mjs`는
+기록 Action의 호환 진입점이다.
 기존 init CLI는 명시적 export와 실행·정리 조립을 유지한다. shared-distribution의
 `previous-seed`는 이전 checkout에서 실행하므로 그 판의 기존 init import를 유지한다.
 검사기는 이 예외의 cwd와 문자열을 확인하며 현재 코드의 CLI 역참조·지원 모듈 순환·
@@ -687,6 +688,27 @@ IPC에는 연결 없이 ENOENT를 돌려 주어 loader 준비와 제품 side eff
 이 시험은 부모 프로세스에서 설치된 `tsx/cjs/api`로 실제 TypeScript 구현을 읽으므로
 tsx를 미리 주입하는 `test:scripts`와 일반 Node의 `test:architecture` 모두에서 실행된다.
 Node의 strip-only 모드에 의존하거나 시험을 탐색 대상에서 제외하지 않는다.
+
+### 다른 커밋과 저장소가 부르는 경로
+
+아래 경로는 같은 commit이 아닌 코드가 부른다. 경로를 옮기거나 지우거나 export·인자를 바꾸면
+부르는 쪽도 함께 고친다. 목록을 링크로 적어 경로가 사라지면 문서 검사가 실패한다.
+2026-11-30에 이 저장소와 private CI의 기본 branch를 읽어 확인했다.
+
+| 경로 | 부르는 쪽 | 방식 |
+| --- | --- | --- |
+| [`scripts/rehearsals/rehearse-client-init-smoke.ts`](../../scripts/rehearsals/rehearse-client-init-smoke.ts) | shared-distribution 인수의 `previous-seed` | 이전 판 checkout에서 `Run`, `seedTemplates`, `bootstrapSmokeTemplates`를 import한다. 이전 판 고정 commit을 올리면 그 판에도 이 export가 있어야 한다 |
+| [`scripts/macos/package-plugin.mjs`](../../scripts/macos/package-plugin.mjs), [`scripts/windows/package-windows-plugin.mjs`](../../scripts/windows/package-windows-plugin.mjs) | shared-distribution 인수, private CI | 이전 판과 후보 checkout에서 각각 실행한다. private CI는 macOS 판만 쓴다 |
+| [`.github/actions/post-merge-auto-fix/fix.mjs`](../../.github/actions/post-merge-auto-fix/fix.mjs) | post-merge-auto-fix workflow | 도구 commit의 이 파일이 실패한 commit의 checkout에서 실패한 테스트 파일을 `node --test <파일>`로 실행한다. 고정 경로가 아니라 이 실행 형태가 계약이다 |
+| [`scripts/macos/build-runtime.mjs`](../../scripts/macos/build-runtime.mjs) | private CI | 실행한다 |
+| [`scripts/rehearsals/prepare-codex-macos-database.mjs`](../../scripts/rehearsals/prepare-codex-macos-database.mjs) | private CI | 실행한다 |
+| [`scripts/rehearsals/rehearse-codex-macos.mjs`](../../scripts/rehearsals/rehearse-codex-macos.mjs) | private CI | `--import ./tests/server/register-server-only.mjs --import tsx`로 실행한다 |
+| [`tests/server/register-server-only.mjs`](../../tests/server/register-server-only.mjs) | private CI | 위 리허설의 loader로 쓴다 |
+| [`scripts/rehearsals/client-ci-contract.mjs`](../../scripts/rehearsals/client-ci-contract.mjs) | private CI | 고정 commit에서 `git show`로 내용을 확인한 뒤 import한다 |
+
+private CI는 [`Sangeok/stagekeeper-codex-ci`](https://github.com/Sangeok/stagekeeper-codex-ci)이고
+이 저장소의 commit을 고정해 실행한다. 경로를 바꿔도 그 고정 commit을 올릴 때에야 실패가 드러난다.
+그래서 위 경로를 바꾸는 PR에는 private CI의 수정 필요를 적는다.
 
 ### 책임별 위치와 명령
 
