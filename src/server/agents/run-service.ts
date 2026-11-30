@@ -1,3 +1,4 @@
+import { ModelExecutionRejection, readModelReplayIn, recordModelResultIn, requireModelToolIn } from "@/server/pipeline/api";
 import { selectTemplateReleaseForRunIn, assertTemplateInstallationIn, templatePinFrom } from "@/server/pipeline/api";
 import type { TemplatePin, TemplateMetadata } from "@/server/pipeline/contracts";
 import { TemplateExecutionRejection } from "@/server/pipeline/api";
@@ -27,6 +28,8 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
         await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${owner.ownerUserId} FOR UPDATE`;
         const access = await readProjectAccessIn(tx, projectId);
         if (!access.available) return { ok: false, reason: access.reason };
+        const replay = await readModelReplayIn(tx, projectId);
+        if (replay) return replay.result as unknown as ServerResult<NextOutput>;
         const roster = (await tx.workspace.findMany({ where: { projectId }, select: { agent: true } })).map((r) => r.agent);
         if (!allowsAgent(access.plan, input.agent, roster)) return { ok: false, reason: `agent is not on the ${access.plan} plan` };
         const channel = await tx.templateChannel.findUniqueOrThrow({ where: { id: "default" } });
@@ -80,6 +83,7 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
           const item = await tx.boardItem.findFirst({ where: { projectId, discardedAt: null, backlogItem: { key } }, orderBy: { proposedOn: "desc" }, include: { run: { include: { version: true } } } });
           if (item?.run?.version.format !== null && item?.run?.version.format !== undefined) throw new StaleCursor();
         }
+        const authorized = await requireModelToolIn(tx, projectId, closedTerminal);
         const binding = { pipelineNode: legacy?.node ?? null, pipelineRunId: workRun ? null : entry?.runId ?? null, pipelineEntryId: workRun ? null : entry?.entryId ?? null, workRunId: workRun?.id ?? null, workEntryId: workRun ? entry?.entryId ?? null : null };
         const where = { projectId, agent: input.agent, key, ...binding };
         let open = await tx.agentRun.findFirst({ where: { ...where, closedAt: null }, orderBy: { openedAt: "desc" } });
@@ -152,14 +156,16 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
         };
         const result = await work(deps);
         if (outcomeRollback) throw new CursorRollback(result.ok ? stale() : result);
-        return result.ok && (entry || versioned) ? { ok: true, item: { ...result.item,
+        const response = result.ok && (entry || versioned) ? { ok: true as const, item: { ...result.item,
           ...(input.entry ? { entry: input.entry } : {}), ...(input.execution ? { execution: input.execution } : {}),
           ...(templateRelease ? { templateRelease, templateProtocol: "template-release-v1" as const } : {}), agentRunId: selectedId } } : result;
+        if (response.ok) await recordModelResultIn(tx, authorized, response);
+        return response;
       }, { timeout: CURSOR_TRANSACTION_TIMEOUT_MS });
     } catch (error) {
       if (error instanceof CursorRollback) return error.result;
       if (error instanceof StaleCursor) return stale();
-      if (error instanceof TemplateExecutionRejection) return { ok: false, reason: error.message };
+      if (error instanceof TemplateExecutionRejection || error instanceof ModelExecutionRejection) return { ok: false, reason: error.message };
       throw error;
     }
   };

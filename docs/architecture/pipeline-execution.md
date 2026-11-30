@@ -93,3 +93,13 @@ QA와 구현 검증은 현재 실행의 구현 보고가 없으면 이 입력 �
 배포 전에 migration과 Prisma 생성을 적용하고 플러그인 0.5.33 이상으로 업데이트한 뒤 init을 다시 실행한다.
 기존 private 템플릿을 호환 어댑터로 읽어 새 실행자의 스텁과 단계에 연결한다. 옛 PM/Scout 식별자는
 기존 실행 이력과 구형 템플릿을 읽기 위한 호환 경로에만 남는다.
+
+## 클라이언트와 모델 선택
+
+서버의 `STAGEKEEPER_MODEL_ROUTING=on`은 파이프라인 편집기의 **Project model defaults**와 **Workflow and role models**를 연다. 기본 배포값은 `off`다. 실행할 checkout에서 사용하는 클라이언트를 각각 초기화하면 해당 호스트의 모델 목록과 관측 시각을 동기화한다. 목록을 다시 받을 때는 설치된 런처의 `models --client codex` 또는 `models --client claude`를 사용한다.
+
+프로젝트에서 Claude Code와 Codex 기본 모델을 따로 정한다. 워크플로 기본값은 메인 루프와 설정을 상속하는 단계에 적용된다. 단계에서 클라이언트만 지정하면 그 클라이언트의 프로젝트 기본 모델을 사용한다. 예를 들어 워크플로 기본값을 Codex로 두고 **Independent plan verifier**에서 Claude Code와 Opus를 고르면, Codex가 발굴·계획 사전 점검·구현을 맡고 Claude Code가 독립 검증을 맡는다. 승인 게이트는 소유자가 연다.
+
+Run을 시작하면 모델 설정을 고정한다. History의 **Models**에서 배정 전 작업을 포함해 요청·관측 모델, 단계, 역할, 호스트, 실패 사유를 조회한다. 종료가 확인된 실패를 재시도할 때 그 시도에만 다른 모델을 지정할 수 있다. 종료를 확인하지 못한 호출은 다음 실행을 보류한다. 로컬 실행기는 저장한 작업 ID로 이미 확인된 서버 응답을 회수한다. 자식 설치가 필요하면 세션을 종료·반납한 뒤 해당 클라이언트를 초기화하고 같은 checkout에서 재개한다.
+
+관리형 실행기의 로컬 대상은 macOS arm64다. 다른 플랫폼에서도 저장된 설정과 이력은 조회할 수 있다. 전체 출시 인수의 진행 상황은 [단계별 모델 제안의 검증 결과](../proposals/active/pipeline-role-client-models.md#verification-results)에 기록한다.

@@ -96,6 +96,7 @@ Client Component 의존 그래프에 들어갈 수 없다. FSD 파일이라는 �
 | --- | --- | --- |
 | `configuration/workspaces.mjs` | universal | `validateWorkspaceSemantics` |
 | `execution/client-runtime.mjs` | universal | `CLIENTS`, `RUNTIME_PROTOCOL`, `RUNTIME_MARKER`, `parseClient`, `clientRuntime`, `runtimeEcho` |
+| `execution/model-selection.mjs` | universal | `MODEL_ROUTING_PROTOCOL`, `isModelId`, `isModelTarget`, `resolveModelTarget` |
 | `execution/runner-contract.mjs` | universal | `RUNNER_MODES`, `RUNNER_WAIT_REASONS`, `RUNNER_PERMISSIONS`, `RUNNER_STOP_REASONS`, `RUNNER_AUTOSTART_STATES`, `RUNNER_SIGNIN_CODES`, `RUNNER_HOST_MAX`, `RUNNER_BRANCH_MAX`, `RUNNER_RESULT_MAX`, `RUNNER_LOG_MAX`, `limitedResult`, `limitedUntil`, `runnerTimestamp` |
 | `github/repo-url.mjs` | universal | `SEGMENT`, `parseRepoUrl` |
 | `plans/limits.mjs` | universal | `PLANS`, `DEFAULT_PLAN`, `UNLIMITED`, `RESIDENT_RUNNER_PLAN_GATE`, `CODEX_RESIDENT_RUNNER_PLAN_GATE`, `REPORT_AGENTS`, `LIMITS`, `isPlan`, `limitsFor`, `withinLimit`, `capReason` |

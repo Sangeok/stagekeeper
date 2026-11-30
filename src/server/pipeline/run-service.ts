@@ -1,3 +1,6 @@
+import { pinModels, storedPolicy, storedRouting, managedModelSnapshot, needsModelRunner, ManagedRunnerRequired } from "./model-routing";
+import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
+import type { Definition, GraphInput } from "@harness/app-core/pipeline/pipeline.mjs";
 import { selectTemplateReleaseForRunIn, assertTemplateInstallationIn, type TemplateMetadata, type TemplateRunContext } from "./template-selection";
 import { randomUUID } from "node:crypto";
 import { BOUNDARY, SLOT_FORMAT, PROJECT_AGENTS, slotAgent, dispatcherFor, isItemNode, cursorForStatus, defaultGraph, isGateId, sequence, expand, validateGraph, itemGraph, DEFAULT_SELECTION_POLICY } from "@harness/app-core/pipeline/pipeline.mjs";
@@ -17,7 +20,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 export type Graph = { nodes: string[]; gates: string[] };
 export type PipelineEntry = { runId: string; entryId: string; slotId: string };
 export type GateEntry = { runId: string; entryId: string };
-export type PipelineRunRow = { templateReleaseId?: string | null; templateLanguage?: string | null; templatePinnedAt?: Date | null; templatePinOrigin?: string | null; legacyEvidence?: Prisma.JsonValue | null; templateMetadata?: TemplateMetadata; id: string; node: string; entryId: string | null; enteredAt: Date; closedAt: Date | null; version: { id: string; version: number; format: string | null; nodes: string[]; gates: string[] } };
+export type PipelineRunRow = { templateReleaseId?: string | null; templateLanguage?: string | null; templatePinnedAt?: Date | null; templatePinOrigin?: string | null; legacyEvidence?: Prisma.JsonValue | null; templateMetadata?: TemplateMetadata; id: string; node: string; entryId: string | null; enteredAt: Date; closedAt: Date | null; version: { id: string; version: number; format: string | null; nodes: string[]; gates: string[]; modelRouting?: Prisma.JsonValue } };
 export type PipelineFacts = { status: string; validation: string | null; accepted: boolean; approvedGates: string[]; closedAgents: string[]; format: string | null; slotComplete: boolean; implementationComplete: boolean; qaComplete?: boolean; implVerifyComplete?: boolean };
 
 export const DEFAULT_PIPELINE_NAME = "Default";
@@ -28,9 +31,9 @@ export const defaultPipelineIdOf = (projectId: string): string => `default_${pro
 
 export type PipelineView = {
   id: string; name: string; isDefault: boolean;
-  definition: { steps: string[]; gates: string[]; selectionPolicy?: string };
+  definition: Definition;
   saved: { version: number; createdAt: Date } | null;
-  runnable: { nodes: string[]; gates: string[]; format: string | null; selectionPolicy?: string | null } | null;
+  runnable: (GraphInput & { nodes: string[]; gates: string[]; format: string | null }) | null;
 };
 export type PipelinesView = { pipelines: PipelineView[]; rules: Record<string, string>; autoProposeEnabled: boolean };
 export type PipelineChangeView = { fromName: string; toName: string };
@@ -91,7 +94,7 @@ export async function loadPipelinesViewIn(tx: Prisma.TransactionClient, projectI
   const versions = await tx.pipelineVersion.findMany({
     where: { projectId, pipelineId: { in: rows.map(row => row.id) } },
     orderBy: { version: "desc" }, distinct: ["pipelineId"],
-    select: { pipelineId: true, nodes: true, gates: true, format: true, selectionPolicy: true },
+    select: { pipelineId: true, nodes: true, gates: true, format: true, selectionPolicy: true, modelRouting: true },
   });
   const versionByPipeline = new Map(versions.map(version => [version.pipelineId, version]));
   const rules = await tx.pipelineRule.findMany({ where: { projectId }, select: { type: true, pipelineId: true } });
@@ -110,8 +113,8 @@ export async function loadPipelinesViewIn(tx: Prisma.TransactionClient, projectI
     if (row.id === defaultId && !version) throw new Error("Default pipeline has no runnable version.");
     if (version && version.format !== null && version.format !== SLOT_FORMAT) throw new Error("Unsupported pipeline format; update the compatible bundle.");
     return { id: row.id, name: row.name, isDefault: row.id === defaultId,
-      definition: { steps: definition.steps, gates: definition.gates, ...(definition.selectionPolicy ? { selectionPolicy: definition.selectionPolicy } : {}) }, saved: { version: definition.version, createdAt: definition.createdAt },
-      runnable: version && validateGraph(version, plan).ok ? { nodes: version.nodes, gates: version.gates, format: version.format, selectionPolicy: version.selectionPolicy } : null };
+      definition: { steps: definition.steps, gates: definition.gates, ...storedPolicy(definition.modelPolicy, definition.steps, row.id), ...(definition.selectionPolicy ? { selectionPolicy: definition.selectionPolicy } : {}) }, saved: { version: definition.version, createdAt: definition.createdAt },
+      runnable: version && validateGraph(version, plan).ok ? { nodes: version.nodes, gates: version.gates, format: version.format, selectionPolicy: version.selectionPolicy, ...storedRouting(version.modelRouting) } : null };
   });
   if (!pipelines.some(row => row.id === defaultId)) pipelines.unshift(virtual());
   const definitions = Object.fromEntries(pipelines.map(pipeline => [pipeline.id, pipeline.definition]));
@@ -137,10 +140,12 @@ export async function loadItemPipelineView(client: PrismaClient, projectId: stri
     events: { where: { note: { startsWith: "pipeline-completed:" } }, orderBy: { at: "desc" }, take: 1, select: { note: true, at: true } },
   } });
   const run = row?.run;
+  const hasAttempt = row?.status === "proposed" && run?.closedAt === null && !run.agentRuns.length
+    && await client.modelAttempt.findFirst({ where: { projectId, runId: run.id }, select: { id: true } });
   const completed = !!run && row?.events.some(event => event.note === `pipeline-completed:${run.id}` && event.at >= run.enteredAt);
   return { pipelineId: run?.version.pipelineId ?? null, name: run?.version.pipeline?.name ?? DEFAULT_PIPELINE_NAME,
     runState: run ? (run.closedAt ? (completed ? "completed" : "closed") : "running") : null,
-    canChange: !!row && row.discardedAt === null && row.status === "proposed" && !!run && run.closedAt === null && run.version.format === SLOT_FORMAT && run.agentRuns.length === 0 };
+    canChange: !!row && row.discardedAt === null && row.status === "proposed" && !!run && run.closedAt === null && run.version.format === SLOT_FORMAT && run.agentRuns.length === 0 && !hasAttempt };
 }
 
 export async function loadPipelineChanges(client: PrismaClient, projectId: string, notes: readonly (string | null)[]): Promise<Record<string, PipelineChangeView>> {
@@ -167,17 +172,23 @@ export async function ensureRunIn(tx: Prisma.TransactionClient, projectId: strin
     ? await tx.pipelineRun.findUnique({ where: { id: item.currentRunId, boardItemId }, include: { version: true } })
     : await tx.pipelineRun.findFirst({ where: { boardItemId }, orderBy: { createdAt: "desc" }, include: { version: true } });
   if (found) {
+    if (context.modelAware === false && managedModelSnapshot(found.modelSnapshot)) throw new ManagedRunnerRequired();
     const pin = (!found.closedAt && context.requireInstallation) || found.templateReleaseId ? await selectTemplateReleaseForRunIn(tx, { projectId, parentRunId: found.id, context }) : null;
     const templateMetadata = pin ? await assertTemplateInstallationIn(tx, projectId, pin, context) : undefined;
     if (!item.currentRunId) await tx.boardItem.update({ where: { id: boardItemId }, data: { currentRunId: found.id, updatedAt: item.updatedAt } });
     return templateMetadata ? { ...found, templateMetadata } : found;
+  }
+  if (context.modelAware === false) {
+    const view = await loadPipelinesViewIn(tx, projectId);
+    const chosen = view.pipelines.find(pipeline => pipelineId ? pipeline.id === pipelineId : pipeline.isDefault);
+    if (chosen && await needsModelRunner(tx, projectId, storedRouting(chosen.runnable?.modelRouting as Prisma.JsonValue | undefined).modelRouting)) throw new ManagedRunnerRequired();
   }
   const version = pipelineId ? await ensureExecutionVersion(tx, projectId, pipelineId) : await ensureRunnableVersion(tx, projectId);
   const graph: Graph = itemGraph(version);
   const node = (fresh ? sequence(graph)[0] : cursorForStatus(graph, status)) ?? sequence(graph)[0];
   const pin = await selectTemplateReleaseForRunIn(tx, { projectId, context });
   const templateMetadata = pin ? await assertTemplateInstallationIn(tx, projectId, pin, context) : undefined;
-  const run = await tx.pipelineRun.create({ data: { ...pin, boardItemId, versionId: version.id, node, entryId: version.format === SLOT_FORMAT ? randomUUID() : null }, include: { version: true } });
+  const run = await tx.pipelineRun.create({ data: { ...pin, ...await pinModels(tx, projectId, version), boardItemId, versionId: version.id, node, entryId: version.format === SLOT_FORMAT ? randomUUID() : null }, include: { version: true } });
   await tx.boardItem.update({ where: { id: boardItemId }, data: { currentRunId: run.id, updatedAt: item.updatedAt } });
   return templateMetadata ? { ...run, templateMetadata } : run;
 }
@@ -194,7 +205,8 @@ export async function ensureExecutionVersion(tx: Prisma.TransactionClient, proje
   const latest = await tx.pipelineVersion.findFirst({ where: { projectId, pipelineId }, orderBy: { version: "desc" } });
   if (latest?.format === SLOT_FORMAT && JSON.stringify(latest.nodes) === JSON.stringify(composed.graph.nodes)
     && JSON.stringify([...latest.gates].sort()) === JSON.stringify([...composed.graph.gates].sort())
-    && (latest.selectionPolicy ?? DEFAULT_SELECTION_POLICY) === (composed.graph.selectionPolicy ?? DEFAULT_SELECTION_POLICY)) return latest;
+    && (latest.selectionPolicy ?? DEFAULT_SELECTION_POLICY) === (composed.graph.selectionPolicy ?? DEFAULT_SELECTION_POLICY)
+    && routingIdentity(latest.modelRouting) === routingIdentity(composed.graph.modelRouting)) return latest;
   return tx.pipelineVersion.create({ data: { projectId, pipelineId, version: await nextPipelineVersion(tx, projectId),
     ...composed.graph, format: SLOT_FORMAT, createdBy: "pipeline" } });
 }

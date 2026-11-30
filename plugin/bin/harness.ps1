@@ -1,5 +1,5 @@
 param(
-  [Parameter(Mandatory=$true, Position=0)][ValidateSet('init','codex','session','watch','background','template-guard','commit-guard')][string]$Task,
+  [Parameter(Mandatory=$true, Position=0)][ValidateSet('init','models','managed-step','codex','session','watch','background','template-guard','commit-guard')][string]$Task,
   [Parameter(ValueFromRemainingArguments=$true)][string[]]$Arguments
 )
 $ErrorActionPreference = 'Stop'
@@ -33,7 +33,7 @@ if (Test-Path -LiteralPath $runtimePath) {
   }
   $nodePath = $node.Source
 }
-$entry = Join-Path $PSScriptRoot (@{init='harness-init.mjs';codex='harness-codex.mjs';session='harness-session.mjs';watch='harness-watch.mjs';background='harness-background.mjs';'template-guard'='harness-template-guard.mjs';'commit-guard'='harness-commit-guard.mjs'}[$Task])
+$entry = Join-Path $PSScriptRoot (@{init='harness-init.mjs';models='harness-models.mjs';'managed-step'='harness-managed-step.mjs';codex='harness-codex.mjs';session='harness-session.mjs';watch='harness-watch.mjs';background='harness-background.mjs';'template-guard'='harness-template-guard.mjs';'commit-guard'='harness-commit-guard.mjs'}[$Task])
 if ($Task -in 'template-guard','commit-guard') {
   $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
   [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)

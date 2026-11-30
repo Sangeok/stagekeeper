@@ -1,3 +1,4 @@
+import { MODEL_ROUTING_PROTOCOL } from "../lib/execution/model-selection.mjs";
 import os from "node:os";
 import { RUNNER_HOST_MAX } from "../lib/execution/runner-contract.mjs";
 
@@ -11,6 +12,10 @@ const nextBeat = (value) => Number.isInteger(value) && value > 0
 export function runnerHost() {
   const name = os.hostname().trim().slice(0, RUNNER_HOST_MAX);
   return name.length > 0 ? name : "unknown";
+}
+
+export function modelCaller(session, client, mode) {
+  return { protocol: MODEL_ROUTING_PROTOCOL, client, session, mode, host: runnerHost(), action: "advice" };
 }
 
 function retryAfter(header) {

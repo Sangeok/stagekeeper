@@ -1,3 +1,5 @@
+import { readModelReplayIn, recordModelResultIn, requireModelToolIn } from "./model-execution";
+import { pinModels, projectModels } from "./model-routing";
 import { selectTemplateReleaseForRunIn, TemplateInstallationRequired, type TemplateRunContext } from "./template-selection";
 import { randomUUID } from "node:crypto";
 import { allowsSessionApprovals, capError } from "@harness/app-core/plans/entitlement.mjs";
@@ -59,8 +61,12 @@ async function inProjectTransaction<Result>(projectId: string, work: (tx: Prisma
     await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${projectId} FOR UPDATE`;
     const access = await readProjectAccessIn(tx, projectId);
     if (!access.available) throw new BoardRejection(access.reason);
+    const replay = await readModelReplayIn(tx, projectId);
+    if (replay) return replay.result as Result;
+    const authorized = await requireModelToolIn(tx, projectId);
     const result = await work(tx);
     if (isRejection(result)) throw new BoardRejection(result.reason);
+    await recordModelResultIn(tx, authorized, result);
     return result;
   }, { timeout: BOARD_TRANSACTION_TIMEOUT_MS, ...options }).catch(rethrowPipelineConflict);
 }
@@ -76,7 +82,7 @@ async function addBacklog(projectId: string, input: {
       }, select: { id: true, agent: true, pipelineRunId: true, pipelineEntryId: true, workRunId: true, workEntryId: true, workRun: true, project: { select: { autoScoutEnabled: true } } } });
       if (!run) return fail("backlog_add needs an open feature-scout run");
       if (run.workRun && (run.workRun.closedAt || run.workEntryId !== run.workRun.entryId)) return fail("This Discover work run is no longer current.");
-      if (run.agent === "feature-scout" && run.pipelineRunId === null && run.pipelineEntryId === null && !run.project.autoScoutEnabled
+      if (run.agent === "feature-scout" && run.pipelineRunId === null && run.pipelineEntryId === null && run.workRunId === null && run.workEntryId === null && !run.project.autoScoutEnabled
         && !await hasActiveLegacyScoutSlot(tx, projectId)) return fail(AUTO_SCOUT_DISABLED_REASON);
     }
     const plan = await readProjectPlanIn(tx, projectId);
@@ -149,7 +155,8 @@ async function changePipeline(projectId: string, input: { key: string; pipelineI
     const run = await tx.pipelineRun.findUnique({ where: { id: row.currentRunId ?? "" }, include: { version: true } });
     if (!run) throw new BoardRejection(PIPELINE_CHANGE_UNAVAILABLE);
     if (run.closedAt || run.version.format !== SLOT_FORMAT) throw new BoardRejection(PIPELINE_CHANGE_UNAVAILABLE);
-    if (await tx.agentRun.findFirst({ where: { pipelineRunId: run.id }, select: { id: true } })) throw new BoardRejection(PIPELINE_CHANGE_UNAVAILABLE);
+    if (await tx.agentRun.findFirst({ where: { pipelineRunId: run.id }, select: { id: true } })
+      || await tx.modelAttempt.findFirst({ where: { projectId, runId: run.id }, select: { id: true } })) throw new BoardRejection(PIPELINE_CHANGE_UNAVAILABLE);
     const unrunnable = await runnableReason(tx, projectId, input.pipelineId);
     if (unrunnable !== null) throw new BoardRejection(unrunnable);
     const version = await ensureRunnableVersion(tx, projectId, input.pipelineId);
@@ -161,7 +168,7 @@ async function changePipeline(projectId: string, input: { key: string; pipelineI
     if (claimed.count !== 1) throw new BoardRejection("stale");
     const graph: Graph = itemGraph(version);
     await tx.pipelineRun.update({ where: { id: run.id }, data: {
-      versionId: version.id, node: sequence(graph)[0], entryId: version.format === SLOT_FORMAT ? randomUUID() : null, enteredAt: new Date(), closedAt: null,
+      ...await pinModels(tx, projectId, version, run.modelSnapshot), versionId: version.id, node: sequence(graph)[0], entryId: version.format === SLOT_FORMAT ? randomUUID() : null, enteredAt: new Date(), closedAt: null,
     } });
     await tx.transitionEvent.create({ data: {
       boardItemId: row.id, from: row.status, to: row.status, actor: "human", actorId: input.userId, channel: "web",
@@ -338,7 +345,7 @@ async function propose(projectId: string, input: { key: string; agent: string; r
 }
 
 async function proposeIn(tx: Prisma.TransactionClient, projectId: string, input: { key: string; agent: string; reason: string; pipelineId?: string; assignmentRunId?: string; selectionDecision?: SelectionDecision }, by: Proposer, options: { direct?: boolean } = {}) {
-    let assignment: { id: string; versionId: string } | null = null;
+    let assignment: { id: string; versionId: string; modelSnapshot: Prisma.JsonValue; modelOwnerClient: string | null; modelOwnerModel: string | null } | null = null;
     const backlog = await tx.backlogItem.findUnique({ where: { projectId_key: { projectId, key: input.key } } });
     const roster = (await tx.workspace.findMany({ where: { projectId }, select: { agent: true } })).map((w) => w.agent);
     const latest = await latestBoardRows(projectId, tx);
@@ -381,7 +388,7 @@ async function proposeIn(tx: Prisma.TransactionClient, projectId: string, input:
     });
     if (assignment && executionVersion) {
       const selection = await selectTemplateReleaseForRunIn(tx, { projectId, parentWorkRunId: assignment.id, context });
-      const run = await tx.pipelineRun.create({ data: { ...selection, ...(selection ? { sourceWorkRunId: assignment.id } : {}), boardItemId: item.id, versionId: executionVersion.id, node: sequence(graph)[0], entryId: randomUUID() } });
+      const run = await tx.pipelineRun.create({ data: { ...selection, ...await pinModels(tx, projectId, executionVersion, assignment.modelSnapshot), modelWorkRunId: assignment.id, modelOwnerClient: assignment.modelOwnerClient, modelOwnerModel: assignment.modelOwnerModel, ...(selection ? { sourceWorkRunId: assignment.id } : {}), boardItemId: item.id, versionId: executionVersion.id, node: sequence(graph)[0], entryId: randomUUID() } });
       await tx.boardItem.update({ where: { id: item.id }, data: { currentRunId: run.id } });
       await tx.pipelineWorkRun.update({ where: { id: assignment.id }, data: { assignedBoardItemId: item.id } });
     } else await ensureRunIn(tx, projectId, item.id, "proposed", true, pipelineId, context);
@@ -400,7 +407,7 @@ async function startPipeline(projectId: string, userId: string, input: StartPipe
     const owner = await tx.project.findFirst({ where: { id: projectId, ownerUserId: userId }, select: { id: true } });
     if (!owner) throw new BoardRejection("Project not found.");
     const graph = await readExecutionGraph(tx, projectId, input.pipelineId, await readProjectPlanIn(tx, projectId));
-    if (executionKey(graph) !== input.graphKey) throw new BoardRejection("The pipeline changed. Reopen Run to review the latest steps.");
+    if (executionKey(graph, (await projectModels(tx, projectId)).defaults) !== input.graphKey) throw new BoardRejection("The pipeline changed. Reopen Run to review the latest steps.");
     if (input.targetKind === "backlog") {
       const backlog = await tx.backlogItem.findFirst({ where: { id: input.targetId, projectId, removedAt: null }, select: { key: true } });
       if (!backlog) throw new BoardRejection("This backlog item is no longer available.");
@@ -422,7 +429,7 @@ async function startPipeline(projectId: string, userId: string, input: StartPipe
     if (reason) throw new BoardRejection(reason);
     if (graph.nodes.includes("accept") && target.acceptedAt) throw new BoardRejection("This work is already accepted. Choose a pipeline without Accept to check it again.");
     const version = await ensureExecutionVersion(tx, projectId, input.pipelineId);
-    const run = await tx.pipelineRun.create({ data: { ...await selectTemplateReleaseForRunIn(tx, { projectId, context }), boardItemId: target.id, versionId: version.id, startedBy: userId,
+    const run = await tx.pipelineRun.create({ data: { ...await selectTemplateReleaseForRunIn(tx, { projectId, context }), ...await pinModels(tx, projectId, version), boardItemId: target.id, versionId: version.id, startedBy: userId,
       inputReportId: graph.nodes.includes("implement") ? null : report?.id, node: sequence(itemGraph(graph))[0], entryId: randomUUID() } });
     await claim(tx, target, { currentRunId: run.id, ...(graph.nodes.includes("verify") ? { validation: null } : {}) });
     await tx.transitionEvent.create({ data: { boardItemId: target.id, from: target.status, to: target.status, actor: "human", actorId: userId, channel: "web", note: `pipeline-started:${run.id}:${graph.name}` } });
@@ -746,7 +753,7 @@ async function resetRun(tx: Db, projectId: string, key: string, status: string) 
     const nextNode = cursorForStatus(version, status);
     if (nextNode === null || !sequence(version).includes(nextNode)) throw new BoardRejection("Choose a pipeline that supports reopening this work.");
     await closeRun(tx, row.id);
-    const resumed = await tx.pipelineRun.create({ data: { ...selection, ...(selection && !historicalRestart ? { continuedFromRunId: run.id } : {}), boardItemId: row.id, versionId: version.id, node: nextNode, entryId: version.format === SLOT_FORMAT ? randomUUID() : null } });
+    const resumed = await tx.pipelineRun.create({ data: { ...selection, ...await pinModels(tx, projectId, version, stored.modelSnapshot), modelWorkRunId: stored.modelWorkRunId, modelOwnerClient: stored.modelOwnerClient, modelOwnerModel: stored.modelOwnerModel, ...(selection && !historicalRestart ? { continuedFromRunId: run.id } : {}), boardItemId: row.id, versionId: version.id, node: nextNode, entryId: version.format === SLOT_FORMAT ? randomUUID() : null } });
     await tx.boardItem.update({ where: { id: row.id }, data: { currentRunId: resumed.id, updatedAt: row.updatedAt } });
     if (historicalRestart) await tx.transitionEvent.create({ data: { boardItemId: row.id, from: row.status, to: row.status, actor: "pipeline", note: `template-restart:${run.id}:${resumed.id}` } });
     return;

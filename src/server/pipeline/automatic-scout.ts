@@ -26,7 +26,7 @@ export async function setAutomaticScout(client: PrismaClient, input: ScoutSettin
     await tx.project.update({ where: { id: input.projectId }, data: { autoScoutEnabled: input.enabled } });
     if (!input.enabled && !await hasActiveLegacyScoutSlot(tx, input.projectId)) {
       await tx.agentRun.updateMany({
-        where: { projectId: input.projectId, agent: "feature-scout", key: null, pipelineRunId: null, pipelineEntryId: null, closedAt: null },
+        where: { projectId: input.projectId, agent: "feature-scout", key: null, pipelineRunId: null, pipelineEntryId: null, workRunId: null, workEntryId: null, closedAt: null },
         data: { closedAt: new Date() },
       });
     }

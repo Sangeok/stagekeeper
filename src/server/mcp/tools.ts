@@ -1,3 +1,5 @@
+import { modelControlSchema, modelProofSchema, withModelTool } from "@/server/pipeline/api";
+import type { ModelControl } from "@/server/pipeline/contracts";
 import { templateInstallationSchema } from "@/server/templates/api";
 import type { Installation } from "@harness/shared/templates/release-contract.mjs";
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -56,7 +58,7 @@ export type ToolDeps = {
   failAcceptance(projectId: string, input: { key: string; checks: number[]; note: string; path?: string; commit?: string }, actorRef: string): Promise<ServerResult<unknown>>;
   recordValidation(projectId: string, input: { key: string; text: string }, actorRef: string): Promise<ServerResult<unknown>>;
   agentNext(projectId: string, tokenId: string, input: NextInput): Promise<ServerResult<NextOutput>>;
-  pipelineNext(projectId: string, key: string | undefined, runbook?: string, client?: Client, installation?: Installation): Promise<ServerResult<unknown>>;
+  pipelineNext(projectId: string, key: string | undefined, runbook?: string, client?: Client, installation?: Installation, model?: { control: ModelControl; tokenId: string }): Promise<ServerResult<unknown>>;
   access(projectId: string): Promise<ProjectAccess>;
   projectFor(slug: string, userId: string): Promise<string | null>;
 };
@@ -97,7 +99,7 @@ async function scope(args: { project?: unknown }, ctx: Ctx, deps: ToolDeps): Pro
 
 const workspace = z.object({ id: z.string(), path: z.string(), agent: z.string(), verify: z.array(z.string()), knowledge: z.string().nullable(), readOnly: z.array(z.string()) });
 
-const project = { project: z.string().optional().describe("Project slug from harness.json project.slug. Required on every call with a user token (hu_); ignored for a project token (hs_). Keep the same project on resume and outcome calls.") };
+const project = { modelProof: modelProofSchema.optional(), project: z.string().optional().describe("Project slug from harness.json project.slug. Required on every call with a user token (hu_); ignored for a project token (hs_). Keep the same project on resume and outcome calls.") };
 
 export function registerTools(server: McpServer, deps: ToolDeps) {
   server.registerTool("project_get", { description: "Project, roster, and workspaces.", inputSchema: z.object({ ...project }) }, async (args, ctx: Ctx) => {
@@ -130,7 +132,7 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     if (!s.ok) return fail(s.reason);
     const unavailable = await guardUnavailable(deps, s.projectId);
     if (unavailable) return unavailable;
-    return unwrap(await deps.backlogAdd(s.projectId, args));
+    return unwrap(await withModelTool(s, "backlog_add", args, () => deps.backlogAdd(s.projectId, args)));
   });
   server.registerTool("backlog_list", { description: "Backlog items with each item's latest board status.", inputSchema: z.object({ ...project, includeRemoved: z.boolean().optional() }) }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);
@@ -186,7 +188,7 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     const { projectId, actorRef } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
-    return unwrap(await deps.propose(projectId, args, actorRef));
+    return unwrap(await withModelTool(s, "board_propose", args, () => deps.propose(projectId, args, actorRef)));
   });
   server.registerTool("board_transition", { description: "Agent transitions only: planning, in_review or implementing → on_hold (result required). in_review → on_hold parks work whose plan verification stopped converging. Implementation completion belongs to the pipeline. plan_submit already crosses planning → in_review, so that call is no longer needed; asking for the status the item is already in succeeds without recording anything. Gates are not here.", inputSchema: z.object({ ...project, key: z.string(), to: z.string(), result: z.string().optional() }) }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);
@@ -194,7 +196,7 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     const { projectId, actorRef } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
-    return unwrap(await deps.transition(projectId, args, actorRef));
+    return unwrap(await withModelTool(s, "board_transition", args, () => deps.transition(projectId, args, actorRef)));
   });
   server.registerTool("plan_submit", { description: "Record where the plan is (path and commit) and move the item to in_review, in one transaction. Only in planning or in_review — re-call after review edits so the approved commit is recorded; a re-call from in_review records the commit and moves nothing. Optional type (feat, fix, refactor, docs) fills an empty type or revises an agent-set type; an owner-set type is preserved (typeKept: owner when it differs).", inputSchema: z.object({ ...project, key: z.string(), path: z.string(), commit: z.string(), type: z.enum(ITEM_TYPES).optional() }) }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);
@@ -202,7 +204,7 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     const { projectId, actorRef } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
-    return unwrap(await deps.submitPlan(projectId, args, actorRef));
+    return unwrap(await withModelTool(s, "plan_submit", args, () => deps.submitPlan(projectId, args, actorRef)));
   });
   server.registerTool("report_submit", { description: "Record where an actor's report is (docs/agents/<actor>/<KEY>.md, commit). QA additionally requires runId and qa {verdict, targetCommit, baseUrl, scenarios:[{id,status,expected,actual,evidence:[]}]}. impl-verifier additionally requires runId. Only in in_review, implementing, or done. In done, a main-loop report is the acceptance record; once validation_record moves the item on, the board takes no other main-loop report.", inputSchema: z.object({ ...project, key: z.string(), actor: z.string(), path: z.string(), commit: z.string(), runId: z.string().optional(), qa: z.unknown().optional() }) }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);
@@ -210,7 +212,7 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     const { projectId, actorRef } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
-    return unwrap(await deps.submitReport(projectId, args, actorRef));
+    return unwrap(await withModelTool(s, "report_submit", args, () => deps.submitReport(projectId, args, actorRef)));
   });
   server.registerTool("validation_record", { description: "main-loop: record a clean validation pass. Only in in_review, 150 characters or fewer, and only after a plan-verifier pass is on record for the current plan. Once this record moves the item on, the board takes no main-loop report until the acceptance in done.", inputSchema: z.object({ ...project, key: z.string(), text: z.string() }) }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);
@@ -218,7 +220,7 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     const { projectId, actorRef } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
-    return unwrap(await deps.recordValidation(projectId, args, actorRef));
+    return unwrap(await withModelTool(s, "validation_record", args, () => deps.recordValidation(projectId, args, actorRef)));
   });
   server.registerTool("acceptance_fail", {
     description: "main-loop: record a failed acceptance at the accept node — the failed checks (1–5, the runbook's five acceptance checks) and a note of 150 characters or fewer; a committed write-up's path and commit are optional, together. The item then waits for the owner, who runs acceptance again or reopens it on the item page. Don't run the checks again until pipeline_next answers accept.",
@@ -228,14 +230,15 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     if (!s.ok) return fail(s.reason);
     const unavailable = await guardUnavailable(deps, s.projectId);
     if (unavailable) return unavailable;
-    return unwrap(await deps.failAcceptance(s.projectId, args, s.actorRef));
+    return unwrap(await withModelTool(s, "acceptance_fail", args, () => deps.failAcceptance(s.projectId, args, s.actorRef)));
   });
-  server.registerTool("pipeline_next", { description: "Next thing to do — for one item (key) or for every open item (no key): dispatch an agent, wait at a gate or for the owner (including failed acceptance), accept, or done. Advances the pipeline cursor where the graph allows. Without a key the answer also carries a runbook field when the runbook version you pass (or, without one, the version the last init reported) is older than the current template.", inputSchema: z.object({ ...project, client: z.enum(["claude", "codex"]).optional(), key: z.string().optional(), runbook: z.string().optional(), installation: templateInstallationSchema.optional() }) }, async (args, ctx: Ctx) => {
+  server.registerTool("pipeline_next", { description: "Next thing to do — for one item (key) or for every open item (no key): dispatch an agent, wait at a gate or for the owner (including failed acceptance), accept, or done. Advances the pipeline cursor where the graph allows. Without a key the answer also carries a runbook field when the runbook version you pass (or, without one, the version the last init reported) is older than the current template.", inputSchema: z.object({ ...project, client: z.enum(["claude", "codex"]).optional(), key: z.string().optional(), runbook: z.string().optional(), modelControl: modelControlSchema.optional(), installation: templateInstallationSchema.optional() }) }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);
     if (!s.ok) return fail(s.reason);
     const { projectId } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
+    if (args.modelControl) return unwrap(await deps.pipelineNext(projectId, args.key, args.runbook, args.client, args.installation, { control: args.modelControl, tokenId: s.tokenId }));
     return unwrap(await deps.pipelineNext(projectId, args.key, args.runbook, args.client, args.installation));
   });
   server.registerTool("agent_next", { description: "Your next step. Call without outcome to (re)read the current step; with outcome ok | blocked | failed to finish it and get the next one, or handoff to record a commit handoff and stay on the step. Every outcome requires the receipt { runId, revision, stepId } returned with the current step. Send it unchanged; stale receipts require a fresh read without outcome. Repeat until done: true. A refusal says which board state opens the step.", inputSchema: z.object({ installation: templateInstallationSchema.optional(), execution: executionSchema.optional(), agent: z.string(), client: z.enum(["claude", "codex"]).optional(), key: z.string().optional(), entry: z.object({ runId: z.string().min(1), entryId: z.string().min(1), slotId: z.string().min(1) }).optional(), agentRunId: z.string().optional(), stepId: z.string().optional(), outcome: z.enum(OUTCOMES).optional(), note: z.string().max(NOTE_MAX).optional(), receipt: receiptSchema.optional(), ...project }) }, async (args, ctx: Ctx) => {
@@ -244,6 +247,6 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     const { projectId, tokenId } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
-    return unwrap(await deps.agentNext(projectId, tokenId, args));
+    return unwrap(await withModelTool(s, "agent_next", args, () => deps.agentNext(projectId, tokenId, args)));
   });
 }

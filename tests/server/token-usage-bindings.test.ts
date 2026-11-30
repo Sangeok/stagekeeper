@@ -54,7 +54,7 @@ function fixture(options: { revoked?: boolean; unknown?: boolean; unavailable?: 
       projectForUser: (slug: string, userId: string) => projectForUser(slug, userId, prisma as never),
     },
     "@/server/agents/api": { createNextDeps: () => ({}) },
-    "@/server/pipeline/api": { createBoardService: () => ({}) },
+    "@/server/pipeline/api": { createBoardService: () => ({}), modelRoutingEnabled: () => false },
       "./views": {}, "./owner-gate": { createOwnerGate: () => async () => ({}) },
     "@/server/mcp/api": {}, "@/server/rest/api": { restFailureResponse },
     "@/fsd/shared/routes/project": { projectPath: (slug: string) => `/p/${slug}` },

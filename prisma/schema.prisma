@@ -47,6 +47,11 @@ model Project {
   commandIssue Int?
   runbookVersion String?
   autoScoutEnabled Boolean     @default(true)
+  claudeModel String?
+  codexModel String?
+  modelRevision Int @default(0)
+  modelCatalogs ModelCatalog[]
+  modelAttempts ModelAttempt[]
   autoProposeEnabled Boolean   @default(true)
   defaultPipelineId String?
   workPipelineId String?
@@ -417,6 +422,7 @@ model PipelineVersion {
   gates      String[]
   format     String?
   selectionPolicy String?
+  modelRouting Json?
   createdAt  DateTime  @default(now())
   createdBy  String
   project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -434,6 +440,12 @@ model PipelineRun {
   templatePinOrigin String?
   templateRelease TemplateRelease? @relation(fields: [templateReleaseId], references: [id], onDelete: Restrict)
   sourceWorkRunId String?
+  modelWorkRunId String?
+  modelWorkRun PipelineWorkRun? @relation("ModelAssignment", fields: [modelWorkRunId], references: [id], onDelete: NoAction)
+  modelSnapshot Json?
+  modelOwnerClient String?
+  modelOwnerModel String?
+  @@index([modelWorkRunId])
   sourceWorkRun PipelineWorkRun? @relation(fields: [sourceWorkRunId], references: [id], onDelete: NoAction)
   continuedFromRunId String?
   continuedFromRun PipelineRun? @relation("TemplateContinuation", fields: [continuedFromRunId], references: [id], onDelete: NoAction)
@@ -463,6 +475,10 @@ model PipelineWorkRun {
   templatePinOrigin String?
   templateRelease TemplateRelease? @relation(fields: [templateReleaseId], references: [id], onDelete: Restrict)
   assignedRuns PipelineRun[]
+  modelAssignments PipelineRun[] @relation("ModelAssignment")
+  modelSnapshot Json?
+  modelOwnerClient String?
+  modelOwnerModel String?
   id String @id @default(cuid())
   projectId String
   versionId String
@@ -492,6 +508,7 @@ model Pipeline {
   definitions PipelineDefinition[]
   versions    PipelineVersion[]
   rules       PipelineRule[]
+  modelSlots  PipelineModelSlot[]
   @@index([projectId, archivedAt])
 }
 
@@ -502,6 +519,7 @@ model PipelineDefinition {
   steps      String[]
   gates      String[]
   selectionPolicy String?
+  modelPolicy Json?
   createdAt  DateTime @default(now())
   createdBy  String
   pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
@@ -571,4 +589,71 @@ model GitHubWebhookDelivery {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+
+model ModelCatalog {
+  projectId String
+  host String
+  client String
+  models String[]
+  aliases Json?
+  observedAt DateTime @default(now())
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@id([projectId, host, client])
+}
+
+model ModelAttempt {
+  id String @id
+  projectId String
+  requestId String
+  tokenId String
+  proofHash String
+  session String
+  host String
+  ownerClient String
+  ownerMode String
+  runKind String
+  runId String
+  entryId String
+  slot String
+  itemKey String?
+  actor String
+  round String
+  client String
+  requestedModel String?
+  retryModel String?
+  observedModel String?
+  state String
+  revision Int @default(0)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  endedAt DateTime?
+  reason String?
+  parentId String?
+  parent ModelAttempt? @relation("ExecutionChildren", fields: [parentId], references: [id], onDelete: NoAction)
+  children ModelAttempt[] @relation("ExecutionChildren")
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  writes ModelWriteReceipt[]
+  @@unique([projectId, requestId])
+  @@index([projectId, runId, entryId, actor, round])
+  @@index([projectId, createdAt, id])
+}
+
+model ModelWriteReceipt {
+  attemptId String
+  callId String
+  inputHash String
+  result Json
+  attempt ModelAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  @@id([attemptId, callId])
+}
+
+model PipelineModelSlot {
+  id String @id
+  pipelineId String
+  step String
+  retiredAt DateTime?
+  pipeline Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  @@index([pipelineId])
 }

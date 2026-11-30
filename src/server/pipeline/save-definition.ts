@@ -1,6 +1,8 @@
+import { checkCatalogChoices, modelRoutingEnabled, storeSlotIdentities } from "./model-routing";
+import { routingIdentity, validModelPolicy } from "@harness/app-core/pipeline/model-policy.mjs";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { DEFAULT_SELECTION_POLICY, recompose, SLOT_FORMAT, validateDefinition } from "@harness/app-core/pipeline/pipeline.mjs";
+import { DEFAULT_SELECTION_POLICY, recompose, usersOf, SLOT_FORMAT, validateDefinition } from "@harness/app-core/pipeline/pipeline.mjs";
 import type { Definition, GraphInput } from "@harness/app-core/pipeline/pipeline.mjs";
 import { PipelineRejection, requirePipelineEdit, withPipelineWrite } from "./lock-pipeline";
 import { ensureDefaultPipeline, ensureRunnableVersion, loadPipelinesViewIn, nextPipelineVersion, PIPELINE_NOT_FOUND } from "./run-service";
@@ -27,6 +29,7 @@ function sameGraph(before: GraphInput & { format: string | null }, after: GraphI
   return before.format === SLOT_FORMAT && before.nodes.length === after.nodes.length
     && before.nodes.every((node, index) => node === after.nodes[index])
     && (before.selectionPolicy ?? DEFAULT_SELECTION_POLICY) === (after.selectionPolicy ?? DEFAULT_SELECTION_POLICY)
+    && routingIdentity(before.modelRouting) === routingIdentity(after.modelRouting)
     && new Set(before.gates).size === new Set(after.gates).size
     && after.gates.every(gate => before.gates.includes(gate));
 }
@@ -48,8 +51,20 @@ export async function savePipelineDefinition(client: PrismaClient, input: SaveIn
       const valid = validateDefinition(input.definition, plan);
       if (!valid.ok) throw new PipelineRejection(valid.reason);
       const changedId = input.pipelineId ?? "draft:new";
+      if (input.definition.modelPolicy && !validModelPolicy(input.definition.modelPolicy, input.definition.steps, changedId)) throw new PipelineRejection("Invalid workflow model settings.");
       const definitions: Record<string, Definition> = Object.create(null);
       for (const pipeline of view.pipelines) definitions[pipeline.id] = pipeline.definition;
+      const policy = input.definition.modelPolicy;
+      const parents = usersOf(changedId, definitions);
+      if (!policy && (current?.definition.modelPolicy || parents.some(id => definitions[id].modelPolicy))) {
+        throw new PipelineRejection("Reload the editor to preserve saved model settings.");
+      }
+      if (policy) {
+        if (!modelRoutingEnabled()) throw new PipelineRejection("Managed model editing is paused.");
+        const choices = [policy.workflow, ...Object.values(policy.overrides)].filter(choice => choice !== null);
+        const prior = new Set([current?.definition.modelPolicy?.workflow, ...Object.values(current?.definition.modelPolicy?.overrides ?? {})].map(routingIdentity));
+        await checkCatalogChoices(tx, input.projectId, choices.filter(choice => !prior.has(routingIdentity(choice))));
+      }
       definitions[changedId] = input.definition;
       const mustRun = view.pipelines.filter(pipeline => pipeline.isDefault || Object.values(view.rules).includes(pipeline.id)).map(pipeline => pipeline.id);
       const composed = recompose(changedId, definitions, mustRun, plan);
@@ -72,18 +87,21 @@ export async function savePipelineDefinition(client: PrismaClient, input: SaveIn
       }
       const pipelineId = input.pipelineId ?? randomUUID();
       if (input.pipelineId === null) await tx.pipeline.create({ data: { id: pipelineId, projectId: input.projectId, name, createdBy: input.userId } });
+      if (policy) await storeSlotIdentities(tx, pipelineId, policy);
       const definitionVersion = input.expectedVersion + 1;
       await tx.pipelineDefinition.create({ data: { pipelineId, version: definitionVersion, ...input.definition, createdBy: input.userId } });
       for (const write of writes) {
         await tx.pipelineVersion.create({ data: {
           projectId: input.projectId, pipelineId: write.id === changedId ? pipelineId : write.id,
-          version: version++, nodes: write.graph.nodes, gates: write.graph.gates, selectionPolicy: write.graph.selectionPolicy, format: SLOT_FORMAT, createdBy: input.userId,
+          version: version++, nodes: write.graph.nodes, gates: write.graph.gates, selectionPolicy: write.graph.selectionPolicy, modelRouting: write.graph.modelRouting, format: SLOT_FORMAT, createdBy: input.userId,
         } });
       }
       const affectedIds = [...new Set([pipelineId, ...Object.keys(composed.runnable)])];
       const active = await tx.pipelineWorkRun.findMany({ where: { projectId: input.projectId, closedAt: null, assignedBoardItemId: null, version: { pipelineId: { in: affectedIds } } }, select: { id: true } });
       const workRunIds = active.map(run => run.id);
-      if (workRunIds.length) {
+      const modelOnly = current && routingIdentity({ ...current.definition, modelPolicy: null }) === routingIdentity({ ...input.definition, modelPolicy: null })
+        && routingIdentity(current.definition.modelPolicy) !== routingIdentity(input.definition.modelPolicy);
+      if (workRunIds.length && !modelOnly) {
         await tx.agentRun.updateMany({ where: { workRunId: { in: workRunIds }, closedAt: null }, data: { closedAt: new Date() } });
         await tx.pipelineWorkRun.updateMany({ where: { id: { in: workRunIds } }, data: { closedAt: new Date(), waitReason: "The pipeline changed. The next cycle uses the saved definition." } });
       }

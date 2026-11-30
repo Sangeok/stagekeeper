@@ -11,6 +11,8 @@ import { renderTemplate } from "../lib/templates/render.mjs";
 import { runbookVersion, codexRunbookVersion } from "../lib/templates/runbook.mjs";
 import { parseClient, RUNTIME_PROTOCOL } from "../lib/execution/client-runtime.mjs";
 import { validateCodexBundle } from "../lib/templates/codex-bundle.mjs";
+import { syncModelCatalog } from "../runtime/model-catalog.mjs";
+import { MODEL_ROUTING_PROTOCOL } from "../lib/execution/model-selection.mjs";
 import { renderClaudeRole } from "../runtime/claude-agent.mjs";
 import { renderCodexRole, verifierPackage } from "../runtime/codex-agent.mjs";
 import { acquireInitGuard, atomicWrite, safeTarget, writeGenerated } from "../runtime/file-ownership.mjs";
@@ -275,6 +277,7 @@ async function init() {
   }
   for (const name of Object.keys(targets)) safeTarget(ROOT, name);
   progress.phase = "planned";
+  let catalogAdvertised = false;
   const releaseGuard = DRY ? () => {} : await acquireInitGuard(ROOT);
   try {
 
@@ -380,9 +383,13 @@ async function init() {
   nextLock.clients[CLIENT].state = "ready";
   atomicWrite(lockPath, JSON.stringify(nextLock, null, 2) + "\n");
   progress.phase = "ready";
+  catalogAdvertised = res.headers.get("X-Stagekeeper-Model-Routing") === MODEL_ROUTING_PROTOCOL;
   console.log(`ready: ${CLIENT} · release ${installation.releaseId} · language ${lang}`);
   } finally { releaseGuard(); }
-
+  if (catalogAdvertised) {
+    try { const result = await syncModelCatalog({ root: ROOT, server: SERVER, client: CLIENT }); console.log(`models: ${CLIENT} · ${result.models.length} available`); }
+    catch { console.log(`Model catalog pending. Run the models helper with --client ${CLIENT} after signing in.`); }
+  }
 }
 
 try { await init(); }

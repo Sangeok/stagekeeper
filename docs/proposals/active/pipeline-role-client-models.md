@@ -1,11 +1,11 @@
 ---
 status: "pending"
-stage: "awaiting-approval"
+stage: "approved"
 proposal-size: "standard"
 created-at: "2026-11-29"
-approved-by: null
-approved-at: null
-approval-scope: null
+approved-by: "user:Sangeok"
+approved-at: "2026-11-30"
+approval-scope: "제안서에 따른 실제 코드 수정과 로컬 검증."
 completed-at: null
 verification-summary: null
 closed-at: null
@@ -166,7 +166,7 @@ related:
 
 ## Approval
 
-구현 승인 대기. 아래 첫 실증 결과로 지원할 실행 모드와 모델 식별 수준을 확정한다. 이 문서의 작성·검사는 실제 모델 호출이나 제품 기능의 검증 결과와 구분한다.
+첫 실증 결과로 지원할 실행 모드와 모델 식별 수준을 확정한다. 이 문서의 작성·검사는 실제 모델 호출이나 제품 기능의 검증 결과와 구분한다.
 
 ## Execution Plan
 
@@ -236,7 +236,11 @@ related:
 
 `710c6b7f`에서 런타임·감시기 64건 및 템플릿 준비 4건은 통과했다. 접근 가능한 이전 원본 `99245ac`에서는 비공개 템플릿 시험이 4/5였다. [PR #501](https://github.com/Sangeok/stagekeeper/pull/501)은 변경된 변이 검사 표 계약의 후보 원본 `1f36fc6`에서 5/5를 기록했다. 이 기록은 후보 판의 기존 시험 근거이며, 이 검토 환경에서 그 원본을 직접 재실행한 결과나 혼합 실행의 인수 증거는 아니다.
 
-제품 구현과 교차 실모델 인수는 실행 전이다. Codex CLI 0.172.0의 로컬 App Server 스키마에서 thread 시작 모델·응답과 모델 재지정 통지를, Claude Code 2.1.332의 도움말에서 모델 선택·구조화 출력 옵션을 확인했다. 이 근거로 실제 역할이 선택된 모델로 실행됐다고 판정할 수는 없다. PCM1은 두 CLI의 실효 모델, 권한 격리와 자식 종료를 확인해야 한다.
+제안 검토 시점에는 제품 구현과 교차 실모델 인수를 실행하기 전이었다. Codex CLI 0.172.0의 로컬 App Server 스키마에서 thread 시작 모델·응답과 모델 재지정 통지를, Claude Code 2.1.332의 도움말에서 모델 선택·구조화 출력 옵션을 확인했다. 이 근거로 실제 역할이 선택된 모델로 실행됐다고 판정할 수는 없다. PCM1은 두 CLI의 실효 모델, 권한 격리와 자식 종료를 확인해야 한다.
+
+**2026-11-30 구현 검증.** macOS arm64에서 실제 Codex와 Claude Code를 양방향으로 호출했다. 각 방향의 부모와 자식이 허용된 도구를 한 번씩 호출하고 종료했으며, Codex는 `gpt-6.2-sol`, Claude Code의 `opus`는 `claude-opus-5-5`로 관측됐다. 재현 명령은 `node scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs --run-models gpt-6.2-sol opus`다. 이 명령은 로그인된 두 CLI로 실제 모델을 호출한다.
+
+별도 일회용 PostgreSQL·서버·설치 번들과 합성 프로젝트를 사용해 실제 Codex 발굴, 후보 배정, 개발 역할의 계획 파일 작성, 커밋 인계와 같은 역할의 재개를 확인했다. 전체 출시 인수에는 Windows, 백그라운드와 후보 비공개 템플릿 조합의 별도 증거가 필요하다. 관리형 실행 기능은 기본 비활성으로 배포한다.
 
 ## Risks and Rollback
 

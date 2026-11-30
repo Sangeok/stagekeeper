@@ -1,0 +1,100 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { readFileSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createMainLoopBridge } from "./codex-main-loop.mjs";
+import { createMainLoopTools } from "./codex-main-loop-tools.mjs";
+import { stageVerifierPackage } from "./codex-thread.mjs";
+import { verifierPackage } from "./codex-agent.mjs";
+import { modelCaller } from "./runner-client.mjs";
+import { callIdentity, recoverModelAttempts, withModelAttempt } from "./model-attempt.mjs";
+import { runIsolatedModelTurn } from "./model-transport.mjs";
+import { checkSession, gitRoot, registerChild, settleChild } from "./local-session.mjs";
+import { createRoleFiles } from "./role-files.mjs";
+import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
+import { callTool } from "./mcp-client.mjs";
+import { readInstalledTemplate } from "./template-installation.mjs";
+import { residentGit } from "./resident-commit.mjs";
+
+export async function runManagedPipelineStep(input, files, session, target, signal = AbortSignal.timeout(30 * 60_000), record = () => {}) {
+  const root = input.binding.root, branch = residentGit(root, ["symbolic-ref", "--short", "HEAD"]);
+  const owner = await checkSession(files, session, input.binding);
+  const caller = modelCaller(session, input.client, owner.mode === "resident" ? "resident" : "foreground");
+  const connection = { ...input, modelCaller: caller };
+  await recoverModelAttempts(connection, files);
+  return withModelAttempt({ input: connection, files, session, target, actor: "main-loop" }, async parent => {
+    if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("This installation needs a qualified macOS arm64 runtime.");
+    const scratch = mkdtempSync(path.join(realpathSync(tmpdir()), "stagekeeper-main-loop-"));
+    const grant = new AsyncLocalStorage();
+    let broker, bridge, refusal;
+    try {
+      readInstalledTemplate(root, parent.client);
+      const installed = parent.client === "codex" ? verifierPackage() : verifierPackage(fileURLToPath(new URL("../skills/reconciling-proposals-with-codebase/", import.meta.url)));
+      if (parent.client === "codex") {
+        const expected = JSON.parse(readFileSync(path.join(root, "docs/harness/codex-package.json"), "utf8")).verifier;
+        if (installed.path !== expected.path || installed.checksum !== expected.checksum) throw new Error("Installed verifier changed.");
+      }
+      const verifier = stageVerifierPackage(installed, scratch);
+      const permissions = { ":root": "deny", ":minimal": "read", [root]: "read", [scratch]: "write", [path.dirname(verifier.path)]: "read",
+        [path.join(root, ".git")]: "deny", [path.dirname(gitRoot(root).directory)]: "deny", [path.join(root, ".codex")]: "deny", [path.join(root, ".claude")]: "deny", [path.join(homedir(), ".codex")]: "deny" };
+      if (target.key) permissions[path.join(root, "docs/agents/main-loop", target.key + ".md")] = "write";
+      const fileBroker = createRoleFiles(permissions, "main-loop");
+      broker = fileBroker;
+      const guard = async () => {
+        signal.throwIfAborted();
+        const state = await checkSession(files, session, input.binding);
+        if (state.event !== "owned" || state.lifecycle !== "active" || state.client !== caller.client || state.policy.commit !== owner.policy.commit
+          || state.policy.propose !== owner.policy.propose || residentGit(root, ["symbolic-ref", "--short", "HEAD"]) !== branch) throw new Error("Execution ownership changed.");
+        return state;
+      };
+      const lifecycle = { onSpawn: child => registerChild(files, session, input.binding, child), onSettled: child => settleChild(files, session, child), beforeActivate: guard };
+      const native = installedRoleRuntime(); await verifyRoleRuntime(native, lifecycle);
+      broker = await createRoleCommandBackend({ root, scratch, agent: "main-loop", fileBroker, runtime: native }, lifecycle);
+      const scopedCall = async (requested, name, args, innerSignal) => {
+        await guard();
+        if (requested.modelProof) return callTool(requested, name, args, innerSignal);
+        if (args.key != null && args.key !== target.key) throw new Error("This turn belongs to another item.");
+        if (name === "pipeline_next") {
+          const raw = await callTool(connection, name, target.key ? { key: target.key } : {}, innerSignal);
+          const next = target.key ? raw : raw.head;
+          if (next?.modelTarget?.entry?.entryId !== target.entry.entryId || next.modelTarget.entry.runId !== target.entry.runId) {
+            return args.key === undefined ? { head: { action: "none", reason: "Step advanced." }, items: [] } : { key: target.key, action: "done" };
+          }
+          if (args.key === undefined && target.key) return { head: { action: "none", reason: "Continue the current item." }, items: [next] };
+          return target.key ? next : { ...raw, items: [] };
+        }
+        const proof = grant.getStore();
+        if (!proof) throw new Error("A bound model tool call is required.");
+        return callTool({ ...connection, modelWrites: parent.write, modelProof: { ...proof, callId: callIdentity(proof.callId + "/" + name) } }, name, args, innerSignal);
+      };
+      const operations = await createMainLoopTools({ input: connection, files, session, branch, scratch, fileBroker, commandBroker: broker, guard,
+        lifecycle, signal, record, parentAttempt: parent }, { callTool: scopedCall });
+      const delegateOnly = ["work-assigner","work-discoverer","pm","feature-scout","doc-auditor"].includes(target.agent);
+      const exposed = delegateOnly ? operations.tools.filter(tool => tool.name === "resident_dispatch") : operations.tools;
+      const tools = { tools: exposed, async call(name, args = {}, message) {
+        if (!exposed.some(tool => tool.name === name)) throw new Error("Tool not available for this entry.");
+        const proof = await parent.authorize(name, args, message);
+        if (!proof) return { event: "step-advanced", reason: "The assigned entry has ended. Finish this turn." };
+        if (args.key != null && args.key !== target.key || name === "resident_dispatch" && (args.key ?? null) !== target.key) throw new Error("This turn belongs to another item.");
+        return grant.run(proof, () => operations.call(name, args));
+      } };
+      const turnAbort = new AbortController();
+      bridge = await createMainLoopBridge(tools, signal, event => {
+        if (event.event === "tool-refused") refusal = new Error(`Managed tool ${event.name} refused: ${event.reason}`);
+        record(event);
+      }, () => turnAbort.abort());
+      const instructions = readFileSync(path.join(root, parent.client === "codex" ? "docs/harness/codex-runbook.md" : "CLAUDE.md"), "utf8");
+      const result = await runIsolatedModelTurn({ ...parent, cwd: scratch, url: bridge.url, tools: tools.tools.map(tool => tool.name), timeoutMs: 30 * 60000,
+        instructions: (delegateOnly ? "You coordinate one assigned project role. Call resident_dispatch exactly once with the given item key, omitting key when the provided key is null. After the role returns, report its result and end the turn." : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. For verify, use resident_plan_review and do your own round before dispatching the independent verifier. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop after the current entry changes or waits. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate."),
+        prompt: JSON.stringify({ project: input.config.project.slug, repository: root, scratch, verifierPath: verifier.path, entry: target.entry, key: target.key, policy: owner.policy }),
+        signal: AbortSignal.any([signal, turnAbort.signal]), onSpawn: lifecycle.onSpawn, onSettled: lifecycle.onSettled, onTurn: parent.started, onTerminal: parent.settled });
+      await guard();
+      const view = await callTool(connection, "pipeline_next", target.key ? { key: target.key } : {}, signal);
+      const next = target.key ? view : view.head;
+      const sameEntry = next?.modelTarget?.entry.runId === target.entry.runId && next.modelTarget.entry.entryId === target.entry.entryId;
+      if (sameEntry && ["dispatch", "accept"].includes(next.action)) throw new Error("The selected main loop finished without completing its assigned step.");
+      return { ...result, done: !sameEntry };
+    } catch (error) { throw refusal ?? error; } finally { try { await bridge?.close(); } finally { await broker?.close(); rmSync(scratch, { recursive: true, force: true }); } }
+  });
+}

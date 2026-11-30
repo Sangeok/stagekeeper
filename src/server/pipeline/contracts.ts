@@ -13,3 +13,4 @@ export type ExecutionFacts = {
 };
 export type { TemplatePin, TemplateMetadata, TemplateRunContext } from "./template-selection";
 export type AgentExecutionContext = { kind: "legacy"; runId: string; node: string } | { kind: "standalone" };
+export type { ModelControl } from "./model-execution";
