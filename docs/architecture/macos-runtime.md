@@ -146,8 +146,11 @@ planning 복귀와 구현 승인은 소유자에게 남는다. 실패한 검토�
 검증 노드(현재 `plan-verifier` dispatch·`in_review`·`planPath`가 `docs/plans/<KEY>.md`)에서
 resident 메인 루프는 Claude 메인 루프와 같은 수정 회차를 밟는다. 저장소에 직접 쓰지는 않는다.
 지시문은 plan-verifier를 부르기 전과 결함 패스 뒤 계획서를 고칠 때마다 자기 검토를 요구한다.
-자기 검토는 고른 검증 경로를 plan-verifier처럼 scratch와 일회용 snapshot에서 돌리고, 5번은
-구현자가 할 실수(시험 입력의 상수에 맞춘 것은 제외)를 심는 scratch harness로 돌린다.
+자기 검토는 고른 검증 경로를 plan-verifier처럼 scratch와 일회용 snapshot에서 돌린다. 5번은
+계획서 Tests 절의 돌연변이 표로 돌린다. 행은 원문 문장과 Covered 동작, 열은 구현자의 실수 여섯 가지이고,
+칸마다 대표 돌연변이 하나와 그것을 죽이는 시험(또는 해당 없는 이유)을 적는다. 시험 입력의 상수에 맞춘
+돌연변이는 쓰지 않는다. 표의 돌연변이가 모두 죽을 때만 plan-verifier를 부른다. plan-verifier는 표가 있으면
+빠진 행·빈 칸·종류 불일치·살아남은 표의 돌연변이만 결함으로 센다.
 메인 루프 자신의 단계이므로 역할의 일을 대신하지 말라는 규칙과 부딪히지 않는다.
 
 - `resident_plan_submit`: 모델이 scratch에 쓴 새 계획서 전체를 그 계획서 한 파일에 hash 확인 후 쓰고,

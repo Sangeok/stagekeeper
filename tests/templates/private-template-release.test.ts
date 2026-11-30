@@ -167,13 +167,16 @@ it("the private corpus has Claude Code invoke the verifier the plugin includes b
   assert.match(verify.body, /harness:reconciling-proposals-with-codebase/);
 });
 
-it("the private corpus counts implementer mistakes as plan mutation defects in a served step the installation does not carry", { skip: !process.env.HARNESS_RELEASE_SOURCE }, () => {
+it("the private corpus bounds plan mutation defects to six implementer mistakes and the plan's mutation table in a served step the installation does not carry", { skip: !process.env.HARNESS_RELEASE_SOURCE }, () => {
   const rows = readTemplateSources(process.env.HARNESS_RELEASE_SOURCE!).filter(entry => entry.lang === "en");
   const body = rows.find(entry => entry.path === "agents/plan-verifier.md")?.body;
   assert.ok(body);
   const verify = splitTemplate(body).steps.find(step => step.id === "verify");
   assert.ok(verify);
-  assert.match(verify.body, /Plant\s+the\s+mistakes\s+an\s+implementer\s+makes/);
+  assert.match(verify.body, /Plant\s+only\s+these\s+kinds\s+of\s+implementer\s+mistake/);
+  assert.match(verify.body, /two\s+steps\s+swapped,\s+or\s+a\s+step\s+applied\s+per\s+part\s+instead\s+of\s+once;\s+a\s+wrong\s+operator\s+or\s+built-in/);
+  assert.match(verify.body, /When\s+the\s+plan\s+has\s+a\s+mutation\s+table/);
+  assert.match(verify.body, /Another\s+mutant\s+in\s+a\s+cell\s+the\s+table\s+already\s+covers/);
   assert.match(verify.body, /constant\s+taken\s+from\s+the\s+tested\s+inputs/);
   assert.match(verify.body, /record\s+it\s+as\s+a\s+note,\s+not\s+a\s+defect/);
   assert.match(verify.body, /name\s+the\s+class\s+of\s+input\s+the\s+tests\s+leave\s+out/);

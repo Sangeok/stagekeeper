@@ -55,7 +55,7 @@ async function fixture(t, options = {}) {
   return { execution, counts, records, servers, threadStarts, files, startedTurn, git, refusePolicy: () => policyRefusal() };
 }
 
-it("tells the main loop to run its own round like plan-verifier before every plan-verifier dispatch", async t => {
+it("tells the main loop to keep and run a mutation table in its own round before every plan-verifier dispatch", async t => {
   const f = await fixture(t);
   const cycle = f.execution.start({ generation: 1 });
   while (!f.records.some(value => value.event === "model-start")) await new Promise(resolve => setImmediate(resolve));
@@ -64,9 +64,11 @@ it("tells the main loop to run its own round like plan-verifier before every pla
 
   const instructions = f.threadStarts[0].developerInstructions;
   assert.match(instructions, /run each selected path the way plan-verifier would/);
-  assert.match(instructions, /For path 5, build a scratch harness that plants the mistakes an implementer makes against every stated behavior/);
-  assert.match(instructions, /never a constant taken from the tested inputs/);
-  assert.match(instructions, /Your own round is the main loop's step, not a role's work\. Dispatch plan-verifier only when your round finds nothing\./);
+  assert.match(instructions, /For path 5, keep a mutation table in the plan's Tests section: one row per Source sentence and per Covered behavior, one column per kind of implementer mistake/);
+  assert.match(instructions, /two steps swapped, or a step applied per part instead of once; a wrong operator or built-in/);
+  assert.match(instructions, /in each cell one mutant and the test that kills it, or why that kind does not apply/);
+  assert.match(instructions, /Never key a mutant to a constant taken from the tested inputs\. Run every listed mutant in a scratch harness\./);
+  assert.match(instructions, /Your own round is the main loop's step, not a role's work\. Dispatch plan-verifier only when every listed mutant dies and your round finds nothing else\./);
   assert.match(instructions, /After a pass that reports defects, revise the plan that way, run your own round again on the revised plan, and dispatch plan-verifier only when it finds nothing\./);
   assert.doesNotMatch(instructions, /revise the plan that way and dispatch plan-verifier again/);
 });
