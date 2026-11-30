@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { RESIDENT_RUNNER_PLAN_GATE, CODEX_RESIDENT_RUNNER_PLAN_GATE } from "../lib/plans/limits.mjs";
 import { parseBearer } from "../lib/tokens/format.mjs";
+import { claudeExecutable } from "../runtime/model-process.mjs";
 import { runManagedPipelineStep } from "../runtime/managed-main-loop.mjs";
 import { modelCaller } from "../runtime/runner-client.mjs";
 import { actionableWork } from "../runtime/execution/watch.mjs";
@@ -163,12 +164,8 @@ function pushUrlRemotes(root) {
 function claudeCommand() {
   const fake = process.env.STAGEKEEPER_TEST_CLAUDE;
   if (fake) return { command: process.execPath, prefix: [fake] };
-  if (process.platform !== "win32") return { command: "claude", prefix: [] };
-  for (const directory of (process.env.PATH ?? "").split(";").filter(Boolean)) {
-    const candidate = path.join(directory.replace(/^"|"$/g, ""), "claude.exe");
-    if (existsSync(candidate)) return { command: candidate, prefix: [] };
-  }
-  refuse("no-claude");
+  try { return { command: claudeExecutable(), prefix: [] }; }
+  catch (error) { if (error.code !== "ENOENT") throw error; refuse("no-claude"); }
 }
 
 const powershell = () => path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");

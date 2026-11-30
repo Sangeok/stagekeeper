@@ -8,8 +8,8 @@ Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell
 $pluginPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $runtimePath = Join-Path $pluginPath 'runtime/windows/node'
 $packagingFailure = 'Stagekeeper Windows package is missing or invalid. Report a packaging failure; do not install Node or WSL as a workaround.'
-$codexCall = $Task -eq 'codex'
-for ($i = 0; $i -lt $Arguments.Count - 1; $i++) { if ($Arguments[$i] -eq '--client' -and $Arguments[$i + 1] -eq 'codex') { $codexCall = $true } }
+$needsBundledNode = $Task -in 'codex','managed-step'
+for ($i = 0; $i -lt $Arguments.Count - 1; $i++) { if ($Arguments[$i] -eq '--client' -and $Arguments[$i + 1] -eq 'codex') { $needsBundledNode = $true } }
 if (Test-Path -LiteralPath $runtimePath) {
   $nodePath = Join-Path $runtimePath 'node.exe'
   try {
@@ -22,7 +22,7 @@ if (Test-Path -LiteralPath $runtimePath) {
     [Console]::Error.WriteLine($packagingFailure)
     exit 1
   }
-} elseif ($codexCall) {
+} elseif ($needsBundledNode) {
   [Console]::Error.WriteLine($packagingFailure)
   exit 1
 } else {

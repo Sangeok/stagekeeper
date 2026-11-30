@@ -22,6 +22,8 @@ on:
       - packages/app-core/**
       - plugin/bin/**
       - plugin/runtime/**
+      - tests/plugin/**
+      - scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs
       - plugin/lib/**
       - scripts/windows/package-windows-plugin.mjs
       - scripts/windows/package-windows-plugin.test.mjs
@@ -152,6 +154,7 @@ jobs:
         env:
           STAGEKEEPER_RELEASED_READERS: required
         run: |
+          $env:STAGEKEEPER_MANAGED_TEST_RUNTIME = "$env:RUNNER_TEMP/stagekeeper-node-source/runtime"
           node --test --test-concurrency=1 "packages/shared/**/*.test.mjs" "packages/app-core/**/*.test.mjs" "plugin/bin/*.test.mjs" "plugin/runtime/**/*.test.mjs"
           if ($LASTEXITCODE -ne 0) { throw 'Product test suite failed on Windows' }
       - name: Build full project inside network-denied Windows role

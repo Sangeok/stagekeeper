@@ -28,13 +28,12 @@ import { roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
 import { implementationGitTool, prepareImplementationCopy } from "./implementation-copy.mjs";
 export { codexExecutable } from "./codex-executable.mjs";
 
-export function rolePermissions(input, agent, key, scratch) {
+export function rolePermissions(input, agent, key, scratch, managed = false) {
   const root = input.binding.root, workspace = input.config.workspaces.find(ws => ws.agent === agent);
   const filesystem = { ":root": "deny", ...(["pm", "work-assigner"].includes(agent) ? {} : { ":minimal": "read" }), [root]: "read", [scratch]: "write", [path.join(homedir(), ".codex")]: "deny",
     [path.join(root, ".git")]: "read", [path.join(root, ".codex")]: "read", [path.join(root, ".claude")]: "deny" };
   const runnerState = gitRoot(root).directory;
   filesystem[path.dirname(runnerState)] = ["pm", "work-assigner"].includes(agent) ? "deny" : "read";
-  if (process.platform === "darwin") { filesystem[path.join(root, ".git")] = "deny"; filesystem[path.dirname(runnerState)] = "deny"; }
   filesystem[runnerState] = "deny";
   if (agent === "plan-verifier") filesystem[path.join(root, "docs/agents/main-loop")] = "deny";
   if (["pm", "work-assigner"].includes(agent)) { filesystem[root] = "deny"; filesystem[scratch] = "deny"; filesystem[path.join(root, ".codex")] = "deny"; }
@@ -54,6 +53,10 @@ export function rolePermissions(input, agent, key, scratch) {
     for (const scope of workspace.readOnly ?? []) filesystem[scope === "." ? root : safeTarget(root, scope)] = "read";
     for (const file of ["harness.json", "harness.lock.json", "CLAUDE.md", ".mcp.json", "docs/harness", "docs/plans/template.md", "docs/plans/verification-paths.md"]) filesystem[safeTarget(root, file)] = "read";
     filesystem[path.join(root, ".codex")] = "read";
+  }
+  if (managed || process.platform === "darwin") {
+    filesystem[path.join(root, ".git")] = "deny";
+    filesystem[path.dirname(runnerState)] = "deny";
   }
   return filesystem;
 }
@@ -317,7 +320,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
   const abortRole = () => { void interrupt()?.catch(() => {}); };
   runtime.signal?.addEventListener("abort", abortRole, { once: true });
   try {
-    const scratch = mkdtempSync(path.join(realpathSync(tmpdir()), "harness-role-")), filesystem = rolePermissions(input, dispatch.agent, dispatch.key, scratch);
+    const scratch = mkdtempSync(path.join(realpathSync(tmpdir()), "harness-role-")), filesystem = rolePermissions(input, dispatch.agent, dispatch.key, scratch, Boolean(operations.modelAttempt));
     if (reportOnly) filesystem[safeTarget(input.binding.root, dispatch.commitHandoff.path)] = "read";
     const roleVerifier = dispatch.agent === "plan-verifier" ? stageVerifierPackage(verifier, scratch) : null;
     if (roleVerifier) filesystem[path.dirname(roleVerifier.path)] = "read";
@@ -326,7 +329,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     fileBroker = nativeFileBroker;
     let nativeRuntime = null;
     if (nativeFiles && !reportOnly && !["pm", "work-assigner", "qa-verifier"].includes(dispatch.agent)) {
-      try { nativeRuntime = runtime.installedRoleRuntime(); } catch (error) { if (error.code !== "ENOENT" || process.platform === "darwin") throw error; }
+      try { nativeRuntime = runtime.installedRoleRuntime(); } catch (error) { if (operations.modelAttempt || error.code !== "ENOENT" || process.platform === "darwin") throw error; }
     }
     const commandLifecycle = { onSpawn: identity => registerChild(files, session, input.binding, identity), onSettled: identity => settleChild(files, session, identity),
       beforeActivate: async () => { runtime.signal?.throwIfAborted(); const state = await runtime.checkSession(files, session, input.binding); if (state.event !== "owned" || state.lifecycle !== "active") throw new Error("Native command owner no longer active"); } };

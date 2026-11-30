@@ -955,6 +955,8 @@ source만 바꾼 PR에서는 실행하지 않는다. 그런 변경의 LPAC 전�
 범위 격리를 유지하고 `pull_request_target`에서 PR 코드를 실행해 공유 캐시를 만들지 않는다.
 
 검증과 child-process smoke를 통과한 런타임은 후속 프로젝트 테스트 전에 캐시한다.
+Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTIME`으로 준비한 런타임 경로를 전달한다. macOS job은 `STAGEKEEPER_MACOS_RUNTIME_REQUIRED=1`로 준비한 번들 런타임을 사용한다. [관리형 단계 시험](../../plugin/bin/harness-managed-step.test.mjs)은 Windows x64·macOS arm64에서 해당 런타임을 포함한 번들을 만들고 설치 런처로 `managed-step`을 호출한다. 격리된 `npm test`의 출력, 요청 모델, 서버 종료 통지 및 세션 반납을 확인한다. [양방향 전송 시험](../../plugin/runtime/model-transport.test.mjs)은 모델 대역으로 Codex와 Claude 사이의 도구 호출과 종료를 검사한다. Windows에서는 PowerShell 표준 입출력, 긴 지시문, Job Object의 하위 프로세스 종료도 검사한다. 실모델 전송 시험은 두 클라이언트에 로그인한 호스트에서 `node scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs --run-models <Codex 모델 ID> <Claude 모델 ID 또는 별칭>`으로 실행한다.
+
 실제 Windows 역할 명령·파일 격리·readlink·IPC 회귀와 네트워크가 차단된 전체 프로젝트
 빌드는 캐시 여부와 관계없이 매번 실행한다. 의존성을 설치한 뒤에는 `npm test`의 대상 묶음
 전체(`packages/shared`, `packages/app-core`, `plugin/bin`, `plugin/runtime`)를 macOS와 같이 한 파일씩

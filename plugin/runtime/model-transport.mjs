@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { claudeExecutable, openModelProcess } from "./model-process.mjs";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { isDeepStrictEqual } from "node:util";
@@ -26,8 +26,8 @@ function scopedCodexConfig(cwd, url, tools) {
 }
 
 async function codexServer(cli, config, options, callback) {
-  const child = spawn(cli.executable, [...cli.prefix, ...config.flatMap(value => ["-c", value]), "app-server", "--stdio", "--strict-config"], {
-    cwd: options.cwd, env: { ...childEnvironment(), HARNESS_ROLE_CAPABILITY: randomUUID() }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
+  const { child, cleanup } = openModelProcess(cli.executable, [...cli.prefix, ...config.flatMap(value => ["-c", value]), "app-server", "--stdio", "--strict-config"], {
+    cwd: options.cwd, env: { ...childEnvironment(), HARNESS_ROLE_CAPABILITY: randomUUID() },
   });
   const server = new AppServer(child);
   const identity = { pid: child.pid, nonce: randomUUID() };
@@ -49,13 +49,14 @@ async function codexServer(cli, config, options, callback) {
     clearTimeout(killTimer);
     options.signal.removeEventListener("abort", stop);
     await server.close();
-    if (registered && (!options.isSettled || options.isSettled())) await options.onSettled?.(identity);
+    try { if (registered && (!options.isSettled || options.isSettled())) await options.onSettled?.(identity); }
+    finally { cleanup(); }
   }
 }
 
-async function codexTurn(options) {
+async function codexTurn(options, cli) {
   const { cwd, url, tools, model, signal } = options;
-  const cli = codexExecutable(), config = scopedCodexConfig(cwd, url, tools);
+  const config = scopedCodexConfig(cwd, url, tools);
   const inherited = await codexServer(cli, config, options, async server => {
     const { config: base } = await server.request("config/read", { cwd, includeLayers: false });
     return inheritedPolicyOverrides(base, url, tools, 900);
@@ -111,17 +112,17 @@ async function codexTurn(options) {
   });
 }
 
-async function claudeTurn(options) {
+async function claudeTurn(options, cli) {
   const { cwd, tools, model, signal } = options;
   const names = tools.map(name => "mcp__harness__" + name);
   const sessionId = randomUUID(), initId = randomUUID();
   const args = ["-p", "--restricted", "--setting-sources", "", "--settings", '{"disableAllHooks":true}', "--strict-mcp-config",
     "--mcp-config", JSON.stringify({ mcpServers: { harness: { type: "http", url: options.url } } }),
     "--tools", "", "--allowedTools", ...names, "--no-session-persistence", "--disable-slash-commands",
-    "--permission-mode", "dontAsk", "--permission-prompts", "none", "--system-prompt", options.instructions,
+    "--permission-mode", "dontAsk", "--permission-prompts", "none",
     "--session-id", sessionId, ...(model ? ["--model", model] : []), "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"];
-  const child = spawn(process.platform === "win32" ? "claude.exe" : "claude", args, {
-    cwd, env: { ...childEnvironment(), ...Object.fromEntries(["USER", "LOGNAME", "TMPDIR", "LANG"].filter(key => process.env[key]).map(key => [key, process.env[key]])) }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
+  const { child, cleanup } = openModelProcess(cli.executable, [...cli.prefix, ...args], {
+    cwd, env: { ...childEnvironment(), ...Object.fromEntries(["USER", "LOGNAME", "TMPDIR", "LANG"].filter(key => process.env[key]).map(key => [key, process.env[key]])) }, systemPrompt: options.instructions,
   });
   child.stderr.resume();
   child.stdin.on("error", () => child.kill());
@@ -182,16 +183,22 @@ async function claudeTurn(options) {
     if (child.exitCode === null && child.signalCode === null) child.kill();
     await closed;
     lines.close();
-    if (registered && (!initialized || terminal)) await options.onSettled?.(identity);
+    try { if (registered && (!initialized || terminal)) await options.onSettled?.(identity); }
+    finally { cleanup(); }
   }
 }
 
-export async function runIsolatedModelTurn(options) {
+function resolveModelClient(client) {
+  return client === "codex" ? codexExecutable() : { executable: claudeExecutable(), prefix: [] };
+}
+
+export async function runIsolatedModelTurn(options, resolveClient = resolveModelClient) {
   if (!["claude", "codex"].includes(options.client) || (options.model !== null && !isModelId(options.model))) throw modelError("Invalid client or model.");
   const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]) : AbortSignal.timeout(options.timeoutMs);
   signal.throwIfAborted();
   const input = { ...options, signal };
-  return options.client === "claude" ? claudeTurn(input) : codexTurn(input);
+  const cli = resolveClient(options.client);
+  return options.client === "claude" ? claudeTurn(input, cli) : codexTurn(input, cli);
 }
 
 export async function discoverCodexModels(cwd, signal = AbortSignal.timeout(20000)) {

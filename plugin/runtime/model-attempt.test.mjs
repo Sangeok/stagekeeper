@@ -1,3 +1,4 @@
+import { createClaudeToolEvidence } from "./claude-tool-evidence.mjs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { sendModelWrite } from "./model-attempt.mjs";
@@ -32,4 +33,19 @@ it("settles a direct refusal and never retransmits after cancellation", async ()
     () => { clears++; }, () => false), /Stopped/);
   assert.equal(clears, 1);
   assert.equal(sends, 1);
+});
+
+it("matches an early Claude tool request only to its stream evidence and consumes it once", async () => {
+  const evidence = createClaudeToolEvidence();
+  const first = evidence.consume("one", "tool", { key: "A" });
+  evidence.announce("one", "tool", { key: "A" });
+  await first;
+  assert.throws(() => evidence.announce("one", "tool", { key: "A" }));
+  await assert.rejects(evidence.consume("one", "tool", { key: "A" }));
+  evidence.announce("two", "tool", { key: "A" });
+  await assert.rejects(evidence.consume("two", "tool", { key: "B" }));
+  const stopped = evidence.consume("three", "tool", {});
+  evidence.close();
+  await assert.rejects(stopped);
+  assert.throws(() => evidence.announce("three", "tool", {}));
 });

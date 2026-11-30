@@ -250,6 +250,10 @@ macOS의 Codex 백그라운드 실행기로도 실제 발굴과 배정 시도를
 
 macOS arm64에서 통합 후보를 패키징하고, 일회용 PostgreSQL·HTTP 서버와 합성 프로젝트를 최종 인수 단계에서 시작했다. 개발 보고 커밋 `3ac82a52a597`과 이후 HEAD `22764f4ec998`의 같은 파일에 서로 다른 식별값을 넣었다. 설치된 런처로 시작한 실제 Codex `gpt-6.2-sol`의 인수 커밋 `25b41af737bd`에는 원래 식별값만 담겼다. 서버에 같은 항목의 수락과 실행 종료 이벤트, 인수 시도 1회가 기록됐다. [회귀 시험](../../../plugin/runtime/codex-main-loop-tools.test.mjs) · [Git 읽기 범위](../../architecture/macos-runtime.md)
 
+**Windows x64 관리형 실행.** 설치한 Windows 번들의 `harness.ps1 managed-step`은 지정된 클라이언트를 Job Object 안에서 실행한다. 표준 입출력으로 모델 선택과 도구 호출을 확인하고, 명령은 번들의 LPAC 런타임을 거친다. [번들 진입점 시험](../../../plugin/bin/harness-managed-step.test.mjs)은 대역 Codex, 테스트 서버 및 패키징한 네이티브 런타임으로 이 경로를 검사한다. [양방향 전송 시험](../../../plugin/runtime/model-transport.test.mjs)과 [Windows 프로세스 시험](../../../plugin/runtime/model-process.test.mjs)은 호출 방향, 실제 표준 입출력, 긴 지시문, 취소 뒤 하위 프로세스 종료를 맡는다.
+
+macOS arm64에서 번들 진입점 시험이 통과했고, 로그인된 Codex `gpt-6.2-sol`과 Claude Code `claude-opus-5-5`가 양방향 전송 시험을 통과했다. [기준 dev의 Windows 런타임 CI](https://github.com/Sangeok/stagekeeper/actions/runs/46346396199)가 생성한 x64 런타임으로 아카이브 SHA-256 및 런타임 파일 해시를 확인하고 Windows 후보 번들을 패키징했다. 이 변경의 Windows 호스트 실행과 Windows 실모델 워크플로 인수는 미확인이다. 기능의 기본 배포값은 `off`다.
+
 ## Risks and Rollback
 
 가장 큰 위험은 실제 CLI가 다른 모델을 선택했는데 성공으로 기록하거나, 중단된 역할을 두 번 실행하는 것이다. 공개 전에 단계별 위임을 비활성화할 수 있게 하고, 문제가 생기면 새 계약이 필요한 정의의 편집과 실행을 먼저 제한한다. 여기에는 프로젝트 기본값으로 특정 모델을 고정한 단일 클라이언트 실행도 포함된다. 구형 서버는 이 제한을 스스로 해석하지 못하므로 웹·자동·MCP 진입을 지원 서버에서 계속 처리하거나, 영향을 받는 프로젝트의 해당 쓰기·실행 경로를 배포 경계에서 차단한 뒤 되돌린다. 보호할 수 없으면 호환 서버를 유지한다. 진행 중인 항목은 현재 entry와 시도를 보존하고 종료를 확인한 뒤 복구한다. 기존 형식으로 온전히 표현되는 설정과 실행만 구형 서버에 맡긴다. 추가한 열·정의·이력은 보존한다. 출시되는 플러그인 파일이 바뀌면 두 manifest 버전 및 배포 계약을 함께 갱신한다.

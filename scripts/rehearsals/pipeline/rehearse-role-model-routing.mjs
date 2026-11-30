@@ -7,12 +7,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gitRoot, startSession, checkSession, requestStop, releaseSession, registerChild, settleChild, stateFiles } from "../../../plugin/runtime/local-session.mjs";
 import { runIsolatedModelTurn } from "../../../plugin/runtime/model-transport.mjs";
+import { createClaudeToolEvidence } from "../../../plugin/runtime/claude-tool-evidence.mjs";
 import { isModelId } from "../../../packages/shared/execution/model-selection.mjs";
 
 async function fixtureBridge(name, client, perform) {
   const capability = randomUUID();
   let model = null, calls = 0, failure = null;
-  const pending = new Set(), allowed = new Map();
+  const pending = new Set(), evidence = createClaudeToolEvidence();
   async function handle(req, res) {
     if (req.url !== "/" + capability || req.method !== "POST") { res.writeHead(404).end(); return; }
     let id = null;
@@ -31,8 +32,8 @@ async function fixtureBridge(name, client, perform) {
       if (message.method === "initialize") result = { protocolVersion: message.params.protocolVersion, serverInfo: { name: "fixture", version: "1" }, capabilities: { tools: {} } };
       else if (message.method === "tools/list") result = { tools: [{ name, description: name === "dispatch_role" ? "Run the assigned independent reviewer." : "Read the assigned synthetic plan.", inputSchema: { type: "object", properties: {}, additionalProperties: false } }] };
       else if (message.method === "tools/call") {
+        if (client === "claude") await evidence.consume(message.params._meta?.["claudecode/toolUseId"], "mcp__harness__" + message.params.name, message.params.arguments ?? {});
         if (!model || message.params.name !== name || Object.keys(message.params.arguments ?? {}).length || calls !== 0) throw new Error();
-        if (client === "claude" && !allowed.delete(message.params._meta?.["claudecode/toolUseId"])) throw new Error();
         calls++;
         result = { content: [{ type: "text", text: await perform() }] };
       } else throw new Error();
@@ -47,8 +48,8 @@ async function fixtureBridge(name, client, perform) {
     url: `http://127.0.0.1:${server.address().port}/${capability}`,
     tools: [name],
     admit(value) { model = value; },
-    admitTool(id, tool, input) { if (tool === "mcp__harness__" + name && Object.keys(input ?? {}).length === 0) allowed.set(id, true); },
-    revoke() { model = null; allowed.clear(); },
+    admitTool(id, tool, input) { evidence.announce(id, tool, input); },
+    revoke() { model = null; evidence.close(); },
     calls: () => calls, failure: () => failure,
     async close() {
       model = null; server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
@@ -57,7 +58,7 @@ async function fixtureBridge(name, client, perform) {
   };
 }
 
-async function qualify(ownerClient, models) {
+export async function rehearseRoleModelRouting(ownerClient, models, resolveClient) {
   const childClient = ownerClient === "claude" ? "codex" : "claude";
   const root = mkdtempSync(path.join(realpathSync(tmpdir()), "stagekeeper-model-routing-"));
   const cwd = path.join(root, "empty"); mkdirSync(cwd);
@@ -78,13 +79,13 @@ async function qualify(ownerClient, models) {
   const parent = await fixtureBridge("dispatch_role", ownerClient, async () => {
     await checkOwner();
     childResult = await runIsolatedModelTurn({ ...options, ...child, client: childClient, model: models[childClient],
-      instructions: "You are an independent synthetic plan reviewer. Use only your one tool.", prompt: "Call read_plan once and return the exact value." });
+      instructions: "You are an independent synthetic plan reviewer. Use only your one tool.", prompt: "Call read_plan once and return the exact value." }, resolveClient);
     if (child.calls() !== 1 || !childResult.report.includes(value)) throw new Error("Missing role result.");
     return childResult.report;
   });
   try {
     const result = await runIsolatedModelTurn({ ...options, ...parent, client: ownerClient, model: models[ownerClient],
-      instructions: "You coordinate a synthetic test. Only dispatch the assigned role.", prompt: "Call dispatch_role once and return the exact value it reports." });
+      instructions: "You coordinate a synthetic test. Only dispatch the assigned role.", prompt: "Call dispatch_role once and return the exact value it reports." }, resolveClient);
     if (parent.calls() !== 1 || !result.report.includes(value) || children.size) throw new Error(parent.failure() ?? child.failure() ?? `Incomplete isolated role handoff (parent calls ${parent.calls()}, role calls ${child.calls()}, active children ${children.size}).`);
     await checkOwner();
     return { os: process.platform, mode: "foreground-fixture", ownerClient, ownerModel: result.model,
@@ -104,7 +105,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.error("Usage: node scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs --run-models <codex-model> <claude-model>"); process.exitCode = 2;
   } else {
     for (const client of ["codex", "claude"]) {
-      try { console.log(JSON.stringify(await qualify(client, { codex, claude }))); }
+      try { console.log(JSON.stringify(await rehearseRoleModelRouting(client, { codex, claude }))); }
       catch (error) { console.error(JSON.stringify({ ownerClient: client, qualified: false, reason: error.message })); process.exitCode = 1; }
     }
   }

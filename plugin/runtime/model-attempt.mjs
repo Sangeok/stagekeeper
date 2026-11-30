@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { MODEL_ROUTING_PROTOCOL, isModelTarget } from "../lib/execution/model-selection.mjs";
 import { atomicWrite, readState, requireOwnership, withGuard, checkSession } from "./local-session.mjs";
 import { callTool, McpDomainError, McpInputError } from "./mcp-client.mjs";
+import { createClaudeToolEvidence } from "./claude-tool-evidence.mjs";
 import { modelCaller } from "./runner-client.mjs";
 import { safeTarget } from "./file-ownership.mjs";
 
@@ -105,7 +106,7 @@ export async function withModelAttempt({ input, files, session, target, actor, p
   });
   let reserved = false, acknowledged = false, started = false, terminal = false;
   let observed = null, permitted = false, revoked = false;
-  const admittedTools = new Map();
+  const toolEvidence = createClaudeToolEvidence();
   try {
     const reservation = await control("reserve");
     acknowledged = true;
@@ -131,17 +132,13 @@ export async function withModelAttempt({ input, files, session, target, actor, p
         observed = actual; permitted = true;
       },
       admitTool(id, name, args) {
-        if (typeof id !== "string" || !permitted || admittedTools.size >= 100) throw new Error("Model tool evidence is unavailable.");
-        admittedTools.set(id, { name, args });
+        if (!permitted || revoked) throw new Error("Model tool evidence is unavailable.");
+        toolEvidence.announce(id, name, args);
       },
-      revoke() { permitted = false; revoked = true; admittedTools.clear(); },
+      revoke() { permitted = false; revoked = true; toolEvidence.close(); },
       async authorize(name, args, message) {
+        if (client === "claude") await toolEvidence.consume(message.params._meta?.["claudecode/toolUseId"], "mcp__harness__" + name, args);
         if (!permitted || !observed || revoked || record.pendingWrite) throw new Error("Model selection has not been confirmed.");
-        if (client === "claude") {
-          const id = message.params._meta?.["claudecode/toolUseId"], claim = admittedTools.get(id);
-          if (!claim || claim.name !== "mcp__harness__" + name || !isDeepStrictEqual(claim.args, args)) throw new Error("Model tool evidence differs.");
-          admittedTools.delete(id);
-        }
         const terminalOutcome = name === "agent_next" && ["ok", "failed", "blocked"].includes(args.outcome);
         if (!terminalOutcome && name !== "pipeline_next") {
           const checked = await control("check");

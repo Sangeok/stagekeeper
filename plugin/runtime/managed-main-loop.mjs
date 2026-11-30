@@ -9,6 +9,7 @@ import { stageVerifierPackage } from "./codex-thread.mjs";
 import { verifierPackage } from "./codex-agent.mjs";
 import { modelCaller } from "./runner-client.mjs";
 import { callIdentity, recoverModelAttempts, withModelAttempt } from "./model-attempt.mjs";
+import { supportsManagedModelHost } from "./codex-platform.mjs";
 import { runIsolatedModelTurn } from "./model-transport.mjs";
 import { checkSession, gitRoot, registerChild, settleChild } from "./local-session.mjs";
 import { createRoleFiles } from "./role-files.mjs";
@@ -24,7 +25,7 @@ export async function runManagedPipelineStep(input, files, session, target, sign
   const connection = { ...input, modelCaller: caller };
   await recoverModelAttempts(connection, files);
   return withModelAttempt({ input: connection, files, session, target, actor: "main-loop" }, async parent => {
-    if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("This installation needs a qualified macOS arm64 runtime.");
+    if (!supportsManagedModelHost()) throw new Error("Managed model execution needs a Windows x64 or macOS arm64 Stagekeeper bundle.");
     const scratch = mkdtempSync(path.join(realpathSync(tmpdir()), "stagekeeper-main-loop-"));
     const grant = new AsyncLocalStorage();
     let broker, bridge, refusal;

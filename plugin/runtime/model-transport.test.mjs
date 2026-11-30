@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { rehearseRoleModelRouting } from "../../scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs";
+import { supportsManagedModelHost } from "./codex-platform.mjs";
+
+it("accepts the bundled Windows x64 and macOS arm64 managed runtimes", () => {
+  assert.equal(supportsManagedModelHost("win32", "x64"), true);
+  assert.equal(supportsManagedModelHost("darwin", "arm64"), true);
+  assert.equal(supportsManagedModelHost("win32", "ia32"), false);
+  assert.equal(supportsManagedModelHost("darwin", "x64"), false);
+  assert.equal(supportsManagedModelHost("linux", "x64"), false);
+});
+
+for (const owner of ["codex", "claude"]) {
+  it(`routes a ${owner} managed turn to the other client and settles both native processes`, { timeout: 130000 }, async () => {
+    const fixture = fileURLToPath(new URL("../../tests/plugin/model-client-fixture.mjs", import.meta.url));
+    const result = await rehearseRoleModelRouting(owner, { claude: "fixture-claude", codex: "fixture-codex" },
+      client => ({ executable: process.execPath, prefix: [fixture, client] }));
+    const models = { claude: "fixture-claude-version", codex: "fixture-codex" };
+    assert.equal(result.roleClient, owner === "codex" ? "claude" : "codex");
+    assert.deepEqual([result.ownerModel, result.roleModel], [models[owner], models[result.roleClient]]);
+    assert.deepEqual([result.parentCalls, result.roleCalls, result.settled], [1, 1, true]);
+  });
+}

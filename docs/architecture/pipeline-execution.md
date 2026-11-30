@@ -102,4 +102,6 @@ QA와 구현 검증은 현재 실행의 구현 보고가 없으면 이 입력 �
 
 Run을 시작하면 모델 설정을 고정한다. History의 **Models**에서 배정 전 작업을 포함해 요청·관측 모델, 단계, 역할, 호스트, 실패 사유를 조회한다. 종료가 확인된 실패를 재시도할 때 그 시도에만 다른 모델을 지정할 수 있다. 종료를 확인하지 못한 호출은 다음 실행을 보류한다. 로컬 실행기는 저장한 작업 ID로 이미 확인된 서버 응답을 회수한다. 자식 설치가 필요하면 세션을 종료·반납한 뒤 해당 클라이언트를 초기화하고 같은 checkout에서 재개한다.
 
-관리형 실행기의 로컬 대상은 macOS arm64다. 다른 플랫폼에서도 저장된 설정과 이력은 조회할 수 있다. 전체 출시 인수의 진행 상황은 [단계별 모델 제안의 검증 결과](../proposals/active/pipeline-role-client-models.md#verification-results)에 기록한다.
+관리형 실행기는 Windows x64 번들의 LPAC 런타임과 macOS arm64 번들의 Seatbelt 런타임을 사용한다. Windows에서는 사용할 클라이언트에 로그인하고 Codex CLI와 네이티브 Claude Code(`claude.exe`)를 PATH에 둔다. 설치한 번들의 `bin/harness.ps1`로 `models --client codex`와 `models --client claude`를 실행하면 각 클라이언트의 후보 목록을 갱신할 수 있다. 모델 실행과 중지는 같은 워크플로 세션에서 처리한다. Windows에서 관리형 실행기를 거치는 선택적 `impl-verifier` 단계에는 [기존 역할 제한](./impl-verifier.md)이 적용된다.
+
+Windows 역할 런타임 CI는 설치된 번들의 PowerShell 진입점으로 관리형 모델 단계를 실행하고 실제 격리 환경에서 명령 결과를 확인한다. 이 시험은 클라이언트와 서버 대역을 사용한다. 로그인된 두 CLI의 실모델 인수 결과는 [단계별 모델 제안의 검증 기록](../proposals/active/pipeline-role-client-models.md#verification-results)에서 확인할 수 있다.
