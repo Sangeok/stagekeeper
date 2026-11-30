@@ -14,7 +14,7 @@ import { ACCEPTANCE_CODEX_ARCHIVES, ACCEPTANCE_CODEX_VERSION, acceptanceClientEn
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const previousCommit = "85c66fb1d9e02c3d9416710240cbfca3f0023939";
-const templateCommit = "8ccb37a4ab91de527e6a23caa6d415c7cdc6f215";
+const templateCommit = "7b3370fa27df1a5702b80eb0cb8962cbde70a154";
 const foregroundTemplateBase = "99245acd018d26a7c1238f34323951159c41d954";
 const marketplaceName = "stagekeeper-local";
 const pluginId = "harness@" + marketplaceName;

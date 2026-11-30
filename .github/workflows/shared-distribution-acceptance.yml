@@ -149,7 +149,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: Sangeok/harness-templates
-          ref: 8ccb37a4ab91de527e6a23caa6d415c7cdc6f215
+          ref: 7b3370fa27df1a5702b80eb0cb8962cbde70a154
           token: ${{ secrets.E2E_TEMPLATES_TOKEN }}
           path: plugin/templates
           persist-credentials: false
