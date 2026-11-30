@@ -37,7 +37,7 @@ async function fixture(overrides = {}) {
   return { tools, state, calls, roles, commits, records, controller, root, scratch };
 }
 
-async function reviewFixture(t, overrides = {}) {
+async function reviewFixture(t, overrides = {}, parentAttempt) {
   const base = mkdtempSync(path.join(realpathSync.native(tmpdir()), "resident-plan-review-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const root = path.join(base, "repo"), scratch = path.join(base, "scratch");
@@ -56,7 +56,7 @@ async function reviewFixture(t, overrides = {}) {
   t.after(() => files.close());
   const tools = await createMainLoopTools({ input: { binding: { root }, config: { project: { slug: "fixture" }, workspaces: [] } },
     files: { lock: path.join(root, ".git/harness/watch.lock.json") }, session: "session", branch: "fixture", scratch, fileBroker: files, commandBroker: files,
-    lifecycle: {}, signal: new AbortController().signal, guard: async () => ({ policy: state.policy }) }, {
+    lifecycle: {}, signal: new AbortController().signal, parentAttempt, guard: async () => ({ policy: state.policy }) }, {
     listTools: async () => names.map(name => ({ name })),
     callTool: async (_input, name, args) => {
       calls.push({ name, args });
@@ -90,6 +90,38 @@ it("binds resident_git to the plan commit and the item's recorded report commits
   assert.equal(readers[0].planCommit, "a".repeat(40));
   assert.deepEqual(readers[0].reportCommits, [{ commit: report.commit, path: report.path }]);
   assert.ok(f.calls.some(call => call.name === "board_get" && call.args.key === "K-1"));
+});
+
+it("reads a managed acceptance report from its recorded commit after HEAD advances", async t => {
+  const f = await reviewFixture(t, {}, { client: "codex" });
+  f.state.next = { key: "K-1", action: "accept", node: "accept" };
+  f.state.board.status = "done";
+  const report = "docs/agents/app-dev/K-1.md";
+  const file = path.join(f.root, report);
+  const plan = path.join(f.root, f.state.board.planPath);
+  const show = (ref, target) => f.tools.call("resident_git", { key: "K-1", operation: "show", ref, paths: [target] });
+
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "implementation evidence\n");
+  f.git("add", report);
+  f.git("commit", "-qm", "Record implementation evidence");
+  const recorded = f.git("rev-parse", "HEAD");
+  f.state.board.reports = [{ actor: "app-dev", path: report, commit: recorded }];
+  writeFileSync(file, "newer working evidence\n");
+  f.git("commit", "-qam", "Advance HEAD");
+  const head = f.git("rev-parse", "HEAD");
+
+  const historical = await show(recorded, file);
+  assert.equal(historical.head, head);
+  assert.equal(historical.ref, recorded);
+  assert.equal(historical.output, "implementation evidence\n");
+  await assert.rejects(show(recorded, plan), /Git report path differs/);
+  assert.equal((await show(head, file)).output, "newer working evidence\n");
+  assert.equal((await show(f.state.board.planCommit, plan)).output, "plan v1\n");
+  await assert.rejects(show("b".repeat(40), file), RoleGitInputError);
+  f.state.board.reports.push({ actor: "app-dev", path: report, commit: head });
+  await assert.rejects(show(head, plan), /Git report path differs/);
+  assert.equal((await show("HEAD", plan)).output, "plan v1\n");
 });
 
 it("records each finished plan-verifier pass and never verifies the same submitted plan twice", async t => {

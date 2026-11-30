@@ -222,12 +222,9 @@ export async function createMainLoopTools(context, operations = {}) {
       const { key, ...query } = args;
       if (!validKey(key)) throw new Error("Safe item key required");
       const board = await request("board_get", { key });
-      if (context.parentAttempt && query.ref !== undefined && query.ref !== "HEAD" && query.ref !== board.planCommit) {
-        if (query.ref === residentGit(input.binding.root, ["rev-parse", "HEAD"])) query.ref = "HEAD";
-        else throw new RoleFileInputError("The permitted refs for this entry are HEAD and the approved plan commit. Use HEAD for current committed files and record any unavailable historical evidence.");
-      }
       const reader = runtime.createRoleGit({ root: input.binding.root, agent: "main-loop", fileBroker,
-        backend: commandBroker, planCommit: board.planCommit, reportCommits: recordedReportCommits(board.reports), commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
+        backend: commandBroker, planCommit: board.planCommit, reportCommits: recordedReportCommits(board.reports),
+        allowHeadCommit: Boolean(context.parentAttempt), commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
       return reader.call("role_git_read", query, signal);
     }
     if (name === "board_transition") {
