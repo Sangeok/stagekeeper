@@ -523,6 +523,12 @@ payload 비교에서 출하 변경이 발견되면 완료를 중단하고 원인
 - impact: 단위 시험·wrapper 존재만으로 private native/model 인수가 통과했다고 주장할 수 없다.
 - unblock requirement: CVO3 시작 시 실제 소비 경로와 candidate SHA/template/package tuple,
   사용할 runner와 허용된 실행 범위를 확인하고 결과를 이 문서 또는 후속 인수 기록에 연결한다.
+- consumer evidence (2026-11-30): private CI HEAD `c577765`(고정 source `710c6b7`)의
+  `scripts/run-codex-ci.mjs`와 `scripts/init-evidence.mjs`는 이 저장소의 경로 6개만 부른다.
+  CVO2가 남긴 호환 경로 8개는 부르지 않는다. Sangeok 계정 저장소의 기본 branch 코드 검색에서도
+  다른 소비자는 없었다. 경로 목록은
+  [다른 커밋과 저장소가 부르는 경로](../../architecture/verification.md#다른-커밋과-저장소가-부르는-경로)에 둔다.
+  runner·로그인·실행 범위의 확인은 남아 있다.
 - owner: 해당 private CI 실행 책임자. 이번 문서 작성자가 가용성을 가정하지 않는다.
 - stop condition: 환경·실행 범위가 없거나 기존 shim으로 계약을 보존할 수 없으면 해당 실제 인수를
   멈추고 미실행으로 남긴다. CVO1/2의 문서화·안전한 코드 작업을 자동으로 막지는 않는다.
