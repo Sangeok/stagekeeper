@@ -26,7 +26,7 @@ export async function runManagedPipelineStep(input, files, session, target, sign
   await recoverModelAttempts(connection, files);
   return withModelAttempt({ input: connection, files, session, target, actor: "main-loop" }, async parent => {
     if (!supportsManagedModelHost()) throw new Error("Managed model execution needs a Windows x64 or macOS arm64 Stagekeeper bundle.");
-    const scratch = mkdtempSync(path.join(realpathSync(tmpdir()), "stagekeeper-main-loop-"));
+    const scratch = mkdtempSync(path.join(realpathSync.native(tmpdir()), "stagekeeper-main-loop-"));
     const grant = new AsyncLocalStorage();
     let broker, bridge, refusal;
     try {

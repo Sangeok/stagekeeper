@@ -320,7 +320,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
   const abortRole = () => { void interrupt()?.catch(() => {}); };
   runtime.signal?.addEventListener("abort", abortRole, { once: true });
   try {
-    const scratch = mkdtempSync(path.join(realpathSync(tmpdir()), "harness-role-")), filesystem = rolePermissions(input, dispatch.agent, dispatch.key, scratch, Boolean(operations.modelAttempt));
+    const scratch = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-role-")), filesystem = rolePermissions(input, dispatch.agent, dispatch.key, scratch, Boolean(operations.modelAttempt));
     if (reportOnly) filesystem[safeTarget(input.binding.root, dispatch.commitHandoff.path)] = "read";
     const roleVerifier = dispatch.agent === "plan-verifier" ? stageVerifierPackage(verifier, scratch) : null;
     if (roleVerifier) filesystem[path.dirname(roleVerifier.path)] = "read";

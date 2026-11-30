@@ -41,7 +41,7 @@ it("runs the Codex fixture and a native snapshot command through the installed m
   skip: !runtime || !supportsManagedModelHost(), timeout: 300000,
 }, async t => {
   const windows = process.platform === "win32";
-  const base = mkdtempSync(path.join(realpathSync(tmpdir()), "stagekeeper managed bundle "));
+  const base = mkdtempSync(path.join(realpathSync.native(tmpdir()), "stagekeeper managed bundle "));
   let server, files, session;
   t.after(async () => {
     if (server?.listening) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
@@ -106,8 +106,9 @@ it("runs the Codex fixture and a native snapshot command through the installed m
   });
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   const url = "http://127.0.0.1:" + server.address().port, hash = text => createHash("sha256").update(text).digest("hex");
-  files = stateFiles(gitRoot(root).directory);
-  const binding = { root, server: url, project: "fixture", tokenHash: hash(token), configHash: hash(config) };
+  const checkout = gitRoot(root);
+  files = stateFiles(checkout.directory);
+  const binding = { root: checkout.root, server: url, project: "fixture", tokenHash: hash(token), configHash: hash(config) };
   ({ session } = await startSession(files, binding, { client: "codex", commit: false, propose: false }));
   const env = { ...childEnvironment(), HARNESS_TOKEN: token, HARNESS_SERVER: url };
   const pathKey = Object.keys(env).find(key => key.toUpperCase() === "PATH");
