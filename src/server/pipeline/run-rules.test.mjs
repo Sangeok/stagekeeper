@@ -101,11 +101,14 @@ describe("decideNext (H.4)", () => {
     assert.doesNotMatch(HINT.verify, /report_submit/);
   });
 
-  it("the verify hint revises a defect's whole class and plants implementer mistakes, not constants from the tested inputs", () => {
+  it("the verify hint revises a defect's whole class and keeps a mutation table of implementer mistakes for path 5", () => {
     assert.match(HINT.verify, /When a pass reports defects, revise for each defect's whole class/);
     assert.match(HINT.verify, /every member of a stated set at every position the behavior distinguishes/);
     assert.match(HINT.verify, /not only the input that showed it/);
-    assert.match(HINT.verify, /plant the mistakes an implementer makes, never a constant taken from the tested inputs/);
+    assert.match(HINT.verify, /For path 5, keep a mutation table in the plan's Tests section: one row per Source sentence and per Covered behavior, one column per kind of implementer mistake/);
+    assert.match(HINT.verify, /two steps swapped, or a step applied per part instead of once; a wrong operator or built-in/);
+    assert.match(HINT.verify, /in each cell one mutant and the test that kills it, or why that kind does not apply/);
+    assert.match(HINT.verify, /Never key a mutant to a constant taken from the tested inputs\. Run every listed mutant in your own round and dispatch plan-verifier only when all of them die\./);
   });
 
   it("product-copy.md §13 hint table holds exactly the HINT sentences", () => {
