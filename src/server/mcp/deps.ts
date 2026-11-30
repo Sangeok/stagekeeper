@@ -1,6 +1,6 @@
+import { modelCommand, readModelAdvice, ManagedRunnerRequired, modelRoutingEnabled } from "@/server/pipeline/api";
 import { runtimeEcho } from "@harness/shared/execution/client-runtime.mjs";
 import { TemplateInstallationRequired, TemplateExecutionRejection } from "@/server/pipeline/api";
-import type { PipelineNext } from "@/server/pipeline/contracts";
 import { historyCutoff } from "@harness/app-core/plans/entitlement.mjs";
 import "server-only";
 import { recordTokenUsage } from "@/server/tokens/api.server";
@@ -56,14 +56,15 @@ export function createToolDeps(prisma: PrismaClient): ToolDeps {
     failAcceptance: (projectId, input, actorRef) => board.failAcceptance(projectId, input, actorRef),
     recordValidation: (projectId, input, actorRef) => board.recordValidation(projectId, input, actorRef),
     agentNext: (projectId, tokenId, input) => agentNext(prismaNextDeps, { projectId, tokenId }, input),
-    pipelineNext: async (projectId, key, runbook, client, installation) => {
+    pipelineNext: async (projectId, key, runbook, client, installation, model) => {
+      if (model && model.control.action !== "advice") return modelCommand(prisma, projectId, model.tokenId, model.control);
       try {
       const mode = (await prisma.templateChannel.findUniqueOrThrow({ where: { id: "default" } })).mode;
       const versioned = mode === "versioned";
       if (mode !== "legacy" && !versioned) return { ok: false, reason: "Unsupported template channel mode" };
       if (versioned && !installation) return { ok: false, reason: "Template installation metadata required; update the plugin and run init" };
       if (!versioned && installation) return { ok: false, reason: "Template release protocol is not active" };
-      const context = { client, installation, requireInstallation: true };
+      const context = { client, installation, requireInstallation: true, modelAware: Boolean(model && modelRoutingEnabled()) };
       const executionBoard = createBoardService(prisma, context);
       let runtime = client === "codex" && versioned ? runtimeEcho() : undefined;
       if (client === "codex" && !versioned) {
@@ -73,28 +74,50 @@ export function createToolDeps(prisma: PrismaClient): ToolDeps {
         if (error) return { ok: false, reason: error };
         runtime = bundle.item.runtime;
       }
-      const itemNext = async (itemKey: string): Promise<PipelineNext> => {
+      const itemNext = async (itemKey: string) => {
         try {
+          const previous = await readModelAdvice(prisma, projectId, itemKey, client, model?.control.host);
+          if (previous && !context.modelAware) return null;
           const advanced = await executionBoard.advancePipeline(projectId, itemKey);
           if (advanced && !advanced.ok) throw new TemplateExecutionRejection(advanced.reason);
           const next = await nextFor(prisma, projectId, itemKey, context);
-          return client === "codex" ? await codexHandoffView(prisma, projectId, next) : next;
+          const target = await readModelAdvice(prisma, projectId, itemKey, client, model?.control.host);
+          if (target && !context.modelAware) return null;
+          const advice = client === "codex" || target ? await codexHandoffView(prisma, projectId, next) : next;
+          if (target?.wait && (advice.action === "dispatch" || advice.action === "accept" || (advice.action === "wait" && advice.on === "handoff"))) return { key: itemKey, node: advice.node, version: advice.version, action: "wait", on: "model", reason: target.wait.reason, modelTarget: target };
+          return target ? { ...advice, modelTarget: target } : advice;
         } catch (error) {
+          if (error instanceof ManagedRunnerRequired) return null;
           if (!(error instanceof TemplateInstallationRequired)) throw error;
           const current = await prisma.boardItem.findFirst({ where: { projectId, discardedAt: null, backlogItem: { key: itemKey } }, orderBy: { proposedOn: "desc" }, select: { run: { select: { node: true, version: { select: { version: true } } } } } });
           return { key: itemKey, node: current?.run?.node ?? null, version: current?.run?.version.version ?? null,
             action: "wait", on: "template", reason: error.message, templateRelease: error.templateRelease, templateProtocol: "template-release-v1" };
         }
       };
-      if (key !== undefined) return { ok: true, item: { ...await itemNext(key), ...(versioned ? { templateProtocol: "template-release-v1" } : {}), ...(runtime ? { runtime } : {}) } };
+      if (key !== undefined) {
+        const next = await itemNext(key);
+        if (!next) return { ok: false, reason: "This step requires a model-aware Stagekeeper runner." };
+        return { ok: true, item: { ...next, ...(versioned ? { templateProtocol: "template-release-v1" } : {}), ...(runtime ? { runtime } : {}) } };
+      }
       const openOnly = true;
       const open = await board.latestBoard(projectId, openOnly);
       const keys = [...new Set([...open.map((r) => r.backlogItem.key), ...(await board.walkingKeys(projectId))])];
       const items = [];
       for (const key of keys) {
-        items.push(await itemNext(key));
+        const step = await itemNext(key); if (step) items.push(step);
       }
-      const head = await headFor(prisma, projectId, context);
+      const pending = await readModelAdvice(prisma, projectId, undefined, client, model?.control.host);
+      let rawHead;
+      try {
+        rawHead = pending && !context.modelAware ? null : await headFor(prisma, projectId, context);
+      } catch (error) {
+        if (!(error instanceof ManagedRunnerRequired)) throw error;
+        rawHead = null;
+      }
+      const headTarget = await readModelAdvice(prisma, projectId, undefined, client, model?.control.host);
+      const head = headTarget && (!context.modelAware || headTarget.wait)
+        ? { action: "none", reason: headTarget.wait?.reason ?? "This step requires a model-aware Stagekeeper runner.", ...(model ? { modelTarget: headTarget } : {}) }
+        : rawHead && headTarget ? { ...rawHead, modelTarget: headTarget } : rawHead ?? { action: "none", reason: "No ready work." };
       const stale = versioned || client === "codex" ? false : await runbookStale(projectId, prisma, runbook);
       return { ok: true as const, item: { head, items, ...(versioned ? { templateProtocol: "template-release-v1" } : {}), ...(runtime ? { runtime } : {}), ...(stale ? { runbook: { stale: true as const, note: RUNBOOK_STALE_NOTE } } : {}) } };
       } catch (error) {

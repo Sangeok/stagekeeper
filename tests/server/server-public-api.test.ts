@@ -31,7 +31,7 @@ it("runtime aggregate APIs forward exactly their intended bindings without creat
   const cases: { path: string; owners: Record<string, string[]> }[] = [
     { path: "pipeline", owners: { "./board": ["addBacklog", "updateBacklog", "removeBacklog", "backlogWithStatus", "latestBoard", "latestBoardWithEvents", "latestRowFor", "getWithHistory", "hasHistoryBefore", "projectHistory", "projectHistoryItems", "hasProjectHistoryBefore", "currentRoundIds", "propose", "changePipeline", "transition", "discard", "gate", "retryAcceptance"] } },
     { path: "usage", owners: { "./account-usage": ["accountUsage"], "./request-rate": ["limitAccountRequest", "limitProjectRequest"] } },
-    { path: "rest", owners: { "./project-identity": ["projectIdentityFor"], "./templates": ["templatesFor"], "./runbook": ["recordRunbook"], "./project-registration": ["registerProject"], "./runner": ["runnerRequest"] } },
+    { path: "rest", owners: { "./project-identity": ["projectIdentityFor"], "./templates": ["templatesFor"], "./runbook": ["recordRunbook"], "./project-registration": ["registerProject"], "./runner": ["runnerRequest", "publishModelCatalog"] } },
     { path: "mcp", owners: { "./deps": ["prismaToolDeps", "verifyProjectToken"], "./owner-deps": ["prismaOwnerToolDeps", "verifyOwnerToken"] } },
   ];
   for (const { path, owners } of cases) {

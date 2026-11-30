@@ -13,6 +13,7 @@ import { PipelineRail, type SavePipelineAction } from "./pipeline-rail";
 import { PipelineRulesPanel } from "./pipeline-rules-panel";
 import { PipelineRunPanel } from "./pipeline-run-panel";
 import type { PipelineRunActions } from "../model/run-pipeline-input";
+import { ProjectModelDefaults, type ProjectModelSettings, type SaveModels } from "./pipeline-model-settings";
 import type { PipelineSnapshot } from "../model/rail-state";
 
 export type PipelineSettingsActions = {
@@ -25,11 +26,11 @@ type Props = {
   projectId: string; pipelines: PipelineSnapshot[]; rules: Record<string, string>;
   now: Date; plan: string; roster: string[]; editable: boolean; unavailableReason?: string;
   save: SavePipelineAction; actions: PipelineSettingsActions; runActions?: PipelineRunActions; canRun?: boolean;
-  targetKey?: string;
+  targetKey?: string; modelSettings?: ProjectModelSettings; saveModels?: SaveModels;
 };
 type Panel = { kind: "closed" } | { kind: "rules" } | { kind: "run"; pipelineId: string; name: string };
 
-export function PipelineList({ projectId, pipelines, rules, now, plan, roster, editable, unavailableReason, save, actions, runActions, canRun = editable, targetKey }: Props) {
+export function PipelineList({ projectId, pipelines, rules, now, plan, roster, editable, unavailableReason, save, actions, runActions, canRun = editable, targetKey, modelSettings, saveModels }: Props) {
   const router = useRouter();
   const defaultPipeline = pipelines.find(pipeline => pipeline.isDefault)!;
   const ruleCount = Object.keys(rules).length;
@@ -79,6 +80,7 @@ export function PipelineList({ projectId, pipelines, rules, now, plan, roster, e
       <p className="text-sm text-quiet">Default selection: <span className="font-medium text-ink">{defaultPipeline.name}</span> · {ruleCount ? `${ruleCount} type override${ruleCount === 1 ? "" : "s"}` : "All types"}</p>
       <Button size="sm" variant="quiet" disabled={busy} onClick={() => setPanel({ kind: "rules" })}>Run rules</Button>
     </div>
+    {modelSettings && saveModels && <ProjectModelDefaults key={modelSettings.revision} settings={modelSettings} save={saveModels} editable={canRun && !busy} />}
     {targetKey ? <p className="text-sm">Choose a pipeline to run on <strong>{targetKey}</strong>.</p> : null}
     {view.kind === "catalog" ? <section className="flex min-w-0 flex-col gap-4" aria-label="Pipelines">
       <div className="flex items-center justify-between gap-3"><h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">All pipelines</h2>
@@ -115,7 +117,7 @@ export function PipelineList({ projectId, pipelines, rules, now, plan, roster, e
         {users.length ? <p className="text-xs text-quiet">Used in: {users.map((pipeline, index) => <span key={pipeline.id}>{index ? ", " : ""}<button type="button" className="underline underline-offset-2" disabled={busy} onClick={() => select(pipeline.id)}>{pipeline.name}</button></span>)}</p> : null}
         <PipelineRail key={`${projectId}:${selected ?? "new"}`} pipelineId={selected} name={draftName}
           definition={current?.definition ?? { steps: [], gates: [] }} expectedVersion={current?.saved?.version ?? 0}
-          pipelines={pipelines} rules={rules} plan={plan} roster={roster} editable={editable && !pending && !unknown}
+          pipelines={pipelines} rules={rules} plan={plan} roster={roster} modelSettings={modelSettings} editable={editable && !pending && !unknown}
           unavailableReason={unavailableReason} save={save} onSelect={select} onDirtyChange={setDirty} onBusyChange={setRailBusy}
           onSaved={id => { setDirty(false); setDraftName(""); if (view.kind === "new") { setWaitingFor(id); navigation.replace({ kind: "pipeline", id }); } router.refresh(); }} />
       </> : <p className="text-sm text-quiet">{waitingFor === selected ? "Loading saved pipeline…" : "This pipeline is no longer available. Choose another pipeline or return to the list."}</p>}

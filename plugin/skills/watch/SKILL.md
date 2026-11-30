@@ -38,7 +38,7 @@ files under it:
   `runtime/mcp-client.mjs`, `runtime/runner-client.mjs`, `runtime/file-ownership.mjs`,
   `runtime/state-diagnostics.mjs`, `runtime/macos-recovery.mjs`, `runtime/macos-runtime.mjs`,
   `runtime/macos/sandbox.mjs`, `runtime/execution/watch.mjs`, `lib/execution/runner-contract.mjs`,
-  `lib/execution/client-runtime.mjs`, `runtime/configuration/harness-config.mjs`,
+  `lib/execution/client-runtime.mjs`, `lib/execution/model-selection.mjs`, `runtime/configuration/harness-config.mjs`,
   `lib/configuration/workspaces.mjs`, `lib/tokens/format.mjs`, `lib/templates/runbook.mjs`,
   `lib/templates/codex-bundle.mjs`, `lib/templates/template-boundary.mjs`,
   `lib/plans/limits.mjs` and `runtime/qa/config.mjs`, `lib/qa/validation.mjs`
@@ -146,7 +146,9 @@ run `/harness:init`; follow `pipeline_next`'s order meanwhile.
 
 Preserve `installation`, `templateRelease`, and each exact `entry` or legacy `execution` in role briefings and resumes. A template wait is not dispatchable; install its requested release with init and fetch fresh advice. The native MCP hook supplies the verified local installation tuple without replacing the parent execution.
 
-Follow all fresh ready items and the permitted head using the current runbook:
+For each ready item or head carrying `modelTarget` in the poller's work event, use the installed `managed-step` helper with the saved checkout, `--session <owned id> --client claude`, and the item key if present. It runs the selected model and returns a completion or wait. Recheck the same owned session and fetch fresh advice after each managed step. Keep human gates pending.
+
+Follow all other fresh ready items and the permitted head using the current runbook:
 
 - `propose:no` skips only the overview head's pm/feature-scout. Continue
   feature-scout slots belonging to items. For project-level slot agents, omit

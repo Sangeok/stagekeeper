@@ -1,3 +1,4 @@
+import { slotPath, validModelPolicy } from "./model-policy.mjs";
 import { limitsFor } from "../../shared/plans/limits.mjs";
 
 export const NODE_KINDS = ["propose", "discover-work", "assign-work", "plan", "verify", "implement", "impl-verify", "qa", "accept", "doc-audit", "scout"];
@@ -239,22 +240,42 @@ export function expand(pipelineId, definitions, path = []) {
   if (!Object.hasOwn(definitions, pipelineId)) return fail(pipelineId, missing);
   const active = new Set(path);
   if (active.has(pipelineId)) return fail(pipelineId, loop);
-  const frameOf = (id, junction) => ({ id, junction, index: 0, nodes: [], gates: new Set(), seen: new Set() });
+  const collectRouting = Object.values(definitions).some(value => value.modelPolicy != null);
+  const frameOf = (id, junction) => ({ id, junction, index: 0, nodes: [], gates: new Set(), seen: new Set(), roles: new Map(), managed: false });
   const stack = [frameOf(pipelineId, false)];
   active.add(pipelineId);
   while (stack.length > 0) {
     const frame = stack[stack.length - 1];
     const definition = definitions[frame.id];
+    if (frame.index === 0 && definition.modelPolicy != null && !validModelPolicy(definition.modelPolicy, definition.steps, frame.id)) return fail(frame.id, "Invalid workflow model policy.");
     if (frame.index === definition.steps.length) {
       stack.pop();
       active.delete(frame.id);
       const graph = { nodes: frame.nodes, gates: [...frame.gates] };
+      const modelPolicy = definition.modelPolicy;
+      if (modelPolicy != null) {
+        const choices = new Map(Object.entries(modelPolicy.overrides));
+        for (const [node, slot] of frame.roles) {
+          if (!choices.has(slot.path)) continue;
+          if (!dispatcherFor(node, "dev")) return fail(frame.id, "Only a delegated role can select a model.");
+          slot.target = choices.get(slot.path);
+          choices.delete(slot.path);
+        }
+        if (choices.size) return fail(frame.id, "A model override refers to a removed step. Clear it before saving.");
+        frame.managed = true;
+      }
       if (stack.length === 0) {
+        if (frame.managed) graph.modelRouting = { workflow: modelPolicy?.workflow ?? null, roles: Object.fromEntries(frame.roles) };
         const policy = frame.policy ?? definitions[pipelineId].selectionPolicy;
         return { ok: true, graph: policy ? { ...graph, selectionPolicy: policy } : graph };
       }
       const parent = stack[stack.length - 1];
       if (frame.policy) parent.policy = frame.policy;
+      parent.managed ||= frame.managed;
+      if (collectRouting) {
+        const prefix = slotPath(definitions[parent.id], parent.id, refStep(frame.id));
+        for (const [node, slot] of frame.roles) parent.roles.set(node, { path: prefix + "/" + slot.path, target: slot.target });
+      }
       if (frame.junction) parent.gates.add(gateId(frame.nodes[0]));
       for (const node of frame.nodes) {
         if (parent.seen.has(node)) return fail(parent.id, "a node appears twice");
@@ -272,6 +293,7 @@ export function expand(pipelineId, definitions, path = []) {
       frame.seen.add(step);
       if (gated) frame.gates.add(gateId(step));
       frame.nodes.push(step);
+      if (collectRouting) frame.roles.set(step, { path: slotPath(definition, frame.id, step), target: null });
       continue;
     }
     const id = refId(step);

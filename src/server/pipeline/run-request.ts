@@ -1,3 +1,7 @@
+import { projectModels } from "./model-routing";
+import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
+import type { PipelineModelRouting } from "@harness/app-core/pipeline/model-policy.mjs";
+import { resolveModelTarget, type ModelTarget, type ModelDefaults } from "@harness/shared/execution/model-selection.mjs";
 import { createHash } from "node:crypto";
 import { DEFAULT_SELECTION_POLICY, expand, workPrefix } from "@harness/app-core/pipeline/pipeline.mjs";
 import type { GraphInput } from "@harness/app-core/pipeline/pipeline.mjs";
@@ -9,14 +13,22 @@ import { loadPipelinesViewIn, PIPELINE_NOT_FOUND } from "./run-service";
 import { PipelineRejection } from "./lock-pipeline";
 
 export type RunTarget = { id: string; kind: "backlog" | "board"; key: string; title: string; agent: string | null; updatedAt: string | null; reason: string | null };
-export type RunPreparation = { pipelineId: string; name: string; graphKey: string; nodes: string[]; gates: string[]; agents: string[]; targets: RunTarget[]; projectRun?: { id: string; pipelineName: string; entryId: string; node: string; reason: string | null; closed: boolean }; canStartWithoutWork: boolean };
+export type RunPreparation = { modelPreview?: { step: string; source: string; targets: ModelTarget[] }[]; pipelineId: string; name: string; graphKey: string; nodes: string[]; gates: string[]; agents: string[]; targets: RunTarget[]; projectRun?: { id: string; pipelineName: string; entryId: string; node: string; reason: string | null; closed: boolean }; canStartWithoutWork: boolean };
 export type StartPipelineInput = { pipelineId: string; graphKey: string; targetId: string; targetKind: "backlog" | "board"; agent: string; expectedUpdatedAt: string | null };
 
-export function executionKey(graph: GraphInput): string {
-  return createHash("sha256").update(JSON.stringify([graph.nodes, [...graph.gates].sort(), graph.nodes.includes("assign-work") ? graph.selectionPolicy ?? DEFAULT_SELECTION_POLICY : null])).digest("hex");
+export function executionKey(graph: Omit<GraphInput, "modelRouting"> & { modelRouting?: PipelineModelRouting }, defaults?: ModelDefaults): string {
+  const fields: unknown[] = [graph.nodes, [...graph.gates].sort(), graph.nodes.includes("assign-work") ? graph.selectionPolicy ?? DEFAULT_SELECTION_POLICY : null];
+  const workflow = graph.modelRouting?.workflow;
+  const clients = new Set<keyof ModelDefaults>();
+  if (!workflow) { clients.add("claude"); clients.add("codex"); }
+  else if (!workflow.model) clients.add(workflow.client);
+  for (const slot of Object.values(graph.modelRouting?.roles ?? {})) if (slot.target && !slot.target.model) clients.add(slot.target.client);
+  const relevant = Object.fromEntries([...clients].filter(client => defaults?.[client]).map(client => [client, defaults?.[client]]));
+  if (graph.modelRouting || Object.keys(relevant).length) fields.push(routingIdentity([graph.modelRouting ?? null, relevant]));
+  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
 
-export async function readExecutionGraph(tx: Prisma.TransactionClient, projectId: string, pipelineId: string, plan: string): Promise<{ name: string; nodes: string[]; gates: string[]; selectionPolicy?: string }> {
+export async function readExecutionGraph(tx: Prisma.TransactionClient, projectId: string, pipelineId: string, plan: string): Promise<{ name: string; nodes: string[]; gates: string[]; selectionPolicy?: string; modelRouting?: PipelineModelRouting }> {
   const view = await loadPipelinesViewIn(tx, projectId);
   const pipeline = view.pipelines.find(candidate => candidate.id === pipelineId);
   if (!pipeline) throw new PipelineRejection(PIPELINE_NOT_FOUND);
@@ -51,7 +63,16 @@ export async function preparePipelineRun(db: PrismaClient, projectId: string, us
           reason: pipelineInputReason(graph, { status: "proposed", active: false, hasPlan: false, hasValidation: false, hasImplementation: false }) });
       }
       const workRun = await tx.pipelineWorkRun.findFirst({ where: { projectId, OR: [{ closedAt: null }, { version: { pipelineId } }] }, orderBy: [{ closedAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }], include: { version: { select: { pipeline: { select: { name: true } } } } } });
-      return { ok: true, item: { canStartWithoutWork: workPrefix(graph).nodes.length > 0, ...(workRun ? { projectRun: { id: workRun.id, pipelineName: workRun.version.pipeline.name, entryId: workRun.entryId, node: workRun.node, reason: workRun.waitReason, closed: workRun.closedAt !== null } } : {}), pipelineId, name: graph.name, graphKey: executionKey(graph), nodes: graph.nodes, gates: graph.gates, agents, targets } };
+      const defaults = (await projectModels(tx, projectId)).defaults;
+      const workflow = graph.modelRouting?.workflow;
+      const configured = workflow || defaults.codex || defaults.claude || Object.values(graph.modelRouting?.roles ?? {}).some(slot => slot.target);
+      const modelPreview = configured ? ["main-loop", ...graph.nodes.filter(node => node !== "accept")].map(step => {
+        const slot = graph.modelRouting?.roles[step]?.target;
+        const choices = resolveModelTarget("claude", defaults, workflow, slot);
+        const other = resolveModelTarget("codex", defaults, workflow, slot);
+        return { step, source: slot ? "Step" : workflow ? "Workflow" : "Starting client", targets: choices.client === other.client ? [choices] : [choices, other] };
+      }) : undefined;
+      return { ok: true, item: { ...(modelPreview ? { modelPreview } : {}), canStartWithoutWork: workPrefix(graph).nodes.length > 0, ...(workRun ? { projectRun: { id: workRun.id, pipelineName: workRun.version.pipeline.name, entryId: workRun.entryId, node: workRun.node, reason: workRun.waitReason, closed: workRun.closedAt !== null } } : {}), pipelineId, name: graph.name, graphKey: executionKey(graph, defaults), nodes: graph.nodes, gates: graph.gates, agents, targets } };
     }, READ_OPTIONS);
   } catch (error) {
     if (error instanceof PipelineRejection) return { ok: false, reason: error.message };

@@ -44,7 +44,7 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
           if (closing) throw new Error("Cycle closed");
           const name = message.params?.name, started = Date.now();
           try {
-            const value = await tools.call(name, message.params?.arguments);
+            const value = await tools.call(name, message.params?.arguments, message);
             signal.throwIfAborted();
             record({ event: "tool-settled", name, milliseconds: Date.now() - started });
             return value;

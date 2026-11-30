@@ -13,11 +13,13 @@ import { beginPipelineSave, createPipelineDraft, discardPipelineDraft, finishPip
 import { addNode, addSlot, check, hasUngatedRunnable, insertRef, isProjectSlot, moveSlot, insertGate, removeGate, removeNode, preview, swapTail, type CompositionContext, type PipelineSnapshot, type Step } from "../model/rail-state";
 import { findInsertionConflicts, type InsertionConflicts } from "../model/insertion-conflicts";
 
+import { WorkflowModels, type ProjectModelSettings, editableModelPolicy } from "./pipeline-model-settings";
+
 export type SavePipelineAction = (input: SavePipelineInput) => Promise<SavePipelineResult>;
 type Props = {
   pipelineId: string | null; name?: string; definition: Definition; expectedVersion?: number;
   pipelines: PipelineSnapshot[]; rules: Record<string, string>; plan: string; roster: string[];
-  editable: boolean; save: SavePipelineAction; unavailableReason?: string;
+  modelSettings?: ProjectModelSettings; editable: boolean; save: SavePipelineAction; unavailableReason?: string;
   onSelect?: (id: string) => void; onDirtyChange?: (dirty: boolean) => void;
   onBusyChange?: (busy: boolean) => void; onSaved?: (id: string) => void;
 };
@@ -28,8 +30,9 @@ type Move = {
 };
 type EdgeMenuState = { kind: "closed" } | { kind: "open"; before: string | null; inspectedPipelineId?: string };
 
-export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0, pipelines, rules, plan, roster, editable, save, unavailableReason, onSelect, onDirtyChange, onBusyChange, onSaved }: Props) {
-  const [editor, setEditor] = useState(() => createPipelineDraft({ definition, version: expectedVersion }));
+export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0, pipelines, rules, plan, roster, editable, save, unavailableReason, onSelect, onDirtyChange, onBusyChange, onSaved, modelSettings }: Props) {
+  const initial = (value: Definition): Definition => modelSettings ? { ...value, modelPolicy: editableModelPolicy(pipelineId ?? "draft:new", value) } : value;
+  const [editor, setEditor] = useState(() => createPipelineDraft({ definition: initial(definition), version: expectedVersion }));
   const [edgeMenu, setEdgeMenu] = useState<EdgeMenuState>({ kind: "closed" });
   const [expanded, setExpanded] = useState(false);
   const [confirmingNoGate, setConfirmingNoGate] = useState(false);
@@ -49,7 +52,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   const [seen, setSeen] = useState({ fingerprint, inputKey });
   if (seen.inputKey !== inputKey) {
     setSeen({ fingerprint, inputKey });
-    setEditor(current => receivePipelineSnapshot(current, { definition, version: expectedVersion }));
+    setEditor(current => receivePipelineSnapshot(current, { definition: initial(definition), version: expectedVersion }));
     setEdgeMenu({ kind: "closed" });
     setConfirmingNoGate(false);
     if (dirty && seen.fingerprint !== fingerprint) setExternalChange(true);
@@ -141,6 +144,8 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
     return block.ok ? gateTooltip(gateId(block.graph.nodes[0])) : block.reason;
   };
   return <div className="flex flex-col gap-4">
+    {modelSettings && <WorkflowModels id={id} definition={draftDefinition} definitions={draftDefinitions} settings={modelSettings} disabled={!canEdit}
+      onEdit={value => applyIfValid(check(value, plan, context))} />}
     <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={expanded} onChange={event => setExpanded(event.target.checked)} />Show expanded</label>
     <div className="flex items-stretch gap-2 overflow-x-auto p-1">
       {draftDefinition.steps.map(kind => {

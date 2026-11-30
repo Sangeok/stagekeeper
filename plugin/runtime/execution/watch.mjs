@@ -1,3 +1,4 @@
+import { MODEL_ROUTING_PROTOCOL, isModelTarget } from "../../lib/execution/model-selection.mjs";
 export const STUCK_AFTER = 3;
 
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -90,8 +91,21 @@ function validateExecution(value, node) {
   if (node !== undefined && value.kind === "legacy") requireValue(value.node === node);
 }
 
+function validateModelTarget(target, node, key) {
+  requireValue(object(target) && target.protocol === MODEL_ROUTING_PROTOCOL && ["item","work"].includes(target.kind)
+    && isModelTarget(target.owner) && isModelTarget(target.role) && Number.isSafeInteger(target.revision) && target.revision >= 0
+    && target.key === key);
+  validateEntry(target.entry, node);
+  if (target.roleTemplateRelease) validateTemplateMetadata(target.roleTemplateRelease);
+}
+
 function validateItem(item) {
   requireValue(object(item) && text(item.key));
+  if (item.modelTarget !== undefined) validateModelTarget(item.modelTarget, item.node, item.key);
+  if (item.action === "wait" && item.on === "model") {
+    requireValue(item.modelTarget?.wait && text(item.reason));
+    return;
+  }
   if (item.templateRelease !== undefined) validateTemplateMetadata(item.templateRelease);
   if (item.templateProtocol !== undefined) { requireValue(item.templateProtocol === "template-release-v1"); validateTemplateMetadata(item.templateRelease); }
   requireValue(!(item.entry !== undefined && item.execution !== undefined));
@@ -157,6 +171,7 @@ export function actionableWork(overview, policy) {
   requireValue(object(overview) && object(overview.head) && Array.isArray(overview.items));
   requireValue(object(policy) && typeof policy.propose === "boolean" && typeof policy.commit === "boolean");
   const head = overview.head;
+  if (head.modelTarget !== undefined) validateModelTarget(head.modelTarget, head.entry?.slotId, null);
   if (head.templateRelease !== undefined) validateTemplateMetadata(head.templateRelease);
   if (head.templateProtocol !== undefined) { requireValue(head.templateProtocol === "template-release-v1"); validateTemplateMetadata(head.templateRelease); }
   requireValue(!(head.entry !== undefined && head.execution !== undefined));
@@ -170,12 +185,18 @@ export function actionableWork(overview, policy) {
     && overview.runbook.stale === true && typeof overview.runbook.note === "string");
   const keys = new Set();
   const items = [];
-  for (const item of overview.items) {
-    validateItem(item);
+  for (const row of overview.items) {
+    validateItem(row);
+    let item = row;
+    if (policy.commit && row.modelTarget && row.action === "wait" && row.on === "handoff" && row.resume) {
+      item = { ...row, ...row.resume, action: "dispatch", hint: row.note ?? "" };
+      validateItem(item);
+    }
     requireValue(!keys.has(item.key));
     keys.add(item.key);
     if (item.action === "dispatch" || item.action === "accept") items.push({
       key: item.key, node: item.node, version: item.version, action: item.action,
+      ...(item.modelTarget ? { modelTarget: item.modelTarget } : {}),
       agent: item.action === "dispatch" ? item.agent : null,
       format: item.action === "dispatch" ? item.format : null,
       ...(item.execution ? { execution: item.execution } : {}),
@@ -186,7 +207,7 @@ export function actionableWork(overview, policy) {
     });
   }
   return {
-    items, head: policy.propose && head.action === "dispatch" ? { agent: head.agent, ...(head.entry ? { entry: head.entry } : {}), ...(head.execution ? { execution: head.execution } : {}), ...(head.templateRelease ? { templateRelease: head.templateRelease } : {}) } : null,
+    items, head: policy.propose && head.action === "dispatch" ? { agent: head.agent, ...(head.modelTarget ? { modelTarget: head.modelTarget } : {}), ...(head.entry ? { entry: head.entry } : {}), ...(head.execution ? { execution: head.execution } : {}), ...(head.templateRelease ? { templateRelease: head.templateRelease } : {}) } : null,
     runbookStale: overview.runbook?.stale === true,
   };
 }
@@ -198,9 +219,9 @@ export function hasWork(work) {
 export function workSignature(work) {
   if (!hasWork(work)) return null;
   const tuples = work.items.map((item) => [item.key, item.node, item.version, item.action, item.agent,
-    item.format, item.entry?.runId ?? null, item.entry?.entryId ?? null, item.entry?.slotId ?? null, executionSignature(item.execution), templateSignature(item.templateRelease)]);
+    item.format, item.entry?.runId ?? null, item.entry?.entryId ?? null, item.entry?.slotId ?? null, executionSignature(item.execution), templateSignature(item.templateRelease), ...(item.modelTarget ? [modelSignature(item.modelTarget)] : [])]);
   tuples.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  return JSON.stringify([tuples, work.head?.agent ?? null, work.head?.entry ? [work.head.entry.runId, work.head.entry.entryId, work.head.entry.slotId] : null, executionSignature(work.head?.execution), templateSignature(work.head?.templateRelease)]);
+  return JSON.stringify([tuples, work.head?.agent ?? null, work.head?.entry ? [work.head.entry.runId, work.head.entry.entryId, work.head.entry.slotId] : null, executionSignature(work.head?.execution), templateSignature(work.head?.templateRelease), ...(work.head?.modelTarget ? [modelSignature(work.head.modelTarget)] : [])]);
 }
 
 export function nextWatchState(state, signature) {
@@ -215,4 +236,10 @@ function executionSignature(value) {
 
 function templateSignature(value) {
   return value ? [value.id, value.schemaVersion, value.protocol, value.language, value.clientSurfaceHash] : null;
+}
+
+
+function modelSignature(target) {
+  return [target.kind, target.entry.runId, target.entry.entryId, target.entry.slotId,
+    target.owner.client, target.owner.model, target.role.client, target.role.model, target.revision, target.round ?? null];
 }

@@ -116,7 +116,7 @@ export async function createMainLoopTools(context, operations = {}) {
     } else if (args.requiredVerificationPaths != null) throw new RoleBriefingInputError(`requiredVerificationPaths is only for plan-verifier. The current role is ${binding.agent}; omit requiredVerificationPaths or pass null and retry with the same key. No role run started.`);
     await guard({ remote: true });
     const result = await runtime.dispatchFreshRole(input, files, session, binding, {
-      signal, record: context.record, checkSession: async () => guard({ allowPaused: true }),
+      signal, parentAttempt: context.parentAttempt, record: context.record, checkSession: async () => guard({ allowPaused: true }),
       callTool: async (target, name, values, roleSignal) => {
         await guard({ remote: true });
         const value = await runtime.callTool(target, name, values, roleSignal ? AbortSignal.any([signal, roleSignal]) : signal);
@@ -158,7 +158,7 @@ export async function createMainLoopTools(context, operations = {}) {
       if (args.project !== input.config.project.slug) throw new Error("Main-loop project mismatch");
       delete args.project;
     }
-    if (Object.hasOwn(args, "client") && args.client !== "codex") throw new Error("Main-loop client mismatch");
+    if (Object.hasOwn(args, "client") && args.client !== (input.client ?? "codex")) throw new Error("Main-loop client mismatch");
     await guard();
     const local = LOCAL.find(value => value.name === name);
     if (local && (Object.keys(args).some(key => !Object.hasOwn(local.inputSchema.properties, key))
@@ -222,6 +222,10 @@ export async function createMainLoopTools(context, operations = {}) {
       const { key, ...query } = args;
       if (!validKey(key)) throw new Error("Safe item key required");
       const board = await request("board_get", { key });
+      if (context.parentAttempt && query.ref !== undefined && query.ref !== "HEAD" && query.ref !== board.planCommit) {
+        if (query.ref === residentGit(input.binding.root, ["rev-parse", "HEAD"])) query.ref = "HEAD";
+        else throw new RoleFileInputError("The permitted refs for this entry are HEAD and the approved plan commit. Use HEAD for current committed files and record any unavailable historical evidence.");
+      }
       const reader = runtime.createRoleGit({ root: input.binding.root, agent: "main-loop", fileBroker,
         backend: commandBroker, planCommit: board.planCommit, reportCommits: recordedReportCommits(board.reports), commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
       return reader.call("role_git_read", query, signal);

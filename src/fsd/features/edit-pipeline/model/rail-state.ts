@@ -20,13 +20,21 @@ export function normalizeSlots(definition: Definition): Definition {
     if (agent === "work-discoverer") return id.replace(/^work-discoverer/, "discover-work");
     return agent !== null && PROJECT_AGENTS.includes(agent) && !id.includes("#") ? agent : id;
   };
-  return { ...definition, steps: definition.steps.map(normalize), gates: definition.gates.map(id => gateId(normalize(gateKind(id) ?? id))) };
+  const mappedSlots = definition.modelPolicy && Object.fromEntries(Object.entries(definition.modelPolicy.slots).map(([id, value]) => [normalize(id), value]));
+  return { ...definition, ...(mappedSlots && definition.modelPolicy ? { modelPolicy: { ...definition.modelPolicy, slots: mappedSlots } } : {}), steps: definition.steps.map(normalize), gates: definition.gates.map(id => gateId(normalize(gateKind(id) ?? id))) };
 }
 export function preview(definition: Definition, plan: string, context: CompositionContext): Recompose {
   const definitions = Object.assign(Object.create(null), context.definitions, { [context.pipelineId]: definition });
   return recompose(context.pipelineId, definitions, context.mustRun, plan);
 }
 export function check(definition: Definition, plan: string, context?: CompositionContext): Step {
+  if (definition.modelPolicy) {
+    const policy = definition.modelPolicy;
+    const removed = Object.entries(policy.slots).filter(([step]) => !definition.steps.includes(step)).map(([, id]) => id);
+    const slots = Object.fromEntries(definition.steps.map(step => [step, policy.slots[step] ?? crypto.randomUUID()]));
+    const overrides = Object.fromEntries(Object.entries(policy.overrides).filter(([path]) => !removed.includes(path.split("/")[0])));
+    definition = { ...definition, modelPolicy: { ...policy, slots, overrides } };
+  }
   const valid = validateDefinition(definition, plan);
   if (!valid.ok) return valid;
   if (context) {

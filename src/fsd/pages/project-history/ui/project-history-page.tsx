@@ -14,6 +14,7 @@ export function ProjectHistoryPage(props: ProjectHistoryProps): ReactElement {
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3">
         <h1 className="text-xl font-semibold tracking-tight">History</h1>
         <nav aria-label="History view" className="flex gap-4 text-sm">
+          <Link href={'/p/' + encodeURIComponent(slug) + '/history?mode=models'}>Models</Link>
           {([ ["items", "Items"], ["events", "Events"] ] as const).map(([id, label]) => (
             <Link key={id} href={historyHref(slug, { mode: id })} aria-current={mode === id ? "page" : undefined}
               className={cn("border-b-2 border-transparent pb-1 text-quiet hover:text-ink", mode === id && "border-ink font-medium text-ink")}>

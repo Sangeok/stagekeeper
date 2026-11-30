@@ -15,8 +15,8 @@ it("loads saved pipelines and relations without overlapping Prisma driver querie
     User: { id: "owner" },
     Subscription: { id: "subscription", userId: "owner", plan: "pro" },
     Pipeline: { id: "pipeline", projectId: "project", name: "Feature", createdBy: "test", createdAt: createdAt.toISOString(), archivedAt: null },
-    PipelineDefinition: { selectionPolicy: null, id: "definition", pipelineId: "pipeline", version: 2, steps: ["plan", "implement", "accept"], gates: [], createdAt: createdAt.toISOString(), createdBy: "test" },
-    PipelineVersion: { id: "version", projectId: "project", pipelineId: "pipeline", version: 2, nodes: ["plan", "implement", "accept"], gates: [], format: "slots-v1", selectionPolicy: null, createdAt: createdAt.toISOString(), createdBy: "test" },
+    PipelineDefinition: { modelPolicy: null, selectionPolicy: null, id: "definition", pipelineId: "pipeline", version: 2, steps: ["plan", "implement", "accept"], gates: [], createdAt: createdAt.toISOString(), createdBy: "test" },
+    PipelineVersion: { modelRouting: null, id: "version", projectId: "project", pipelineId: "pipeline", version: 2, nodes: ["plan", "implement", "accept"], gates: [], format: "slots-v1", selectionPolicy: null, createdAt: createdAt.toISOString(), createdBy: "test" },
     PipelineRule: { id: "rule", projectId: "project", type: "feature", pipelineId: "pipeline" },
   };
   const columnType = { integer: 0, boolean: 5, text: 7, dateTime: 10, textArray: 71 } as const;
