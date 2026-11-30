@@ -3,7 +3,7 @@ status: "pending"
 stage: "blocked"
 proposal-size: "standard"
 created-at: "2026-11-18"
-updated-at: "2026-11-29"
+updated-at: "2026-11-30"
 approved-by: "user"
 approved-at: "2026-11-19"
 approval-scope: "후보 84d8016 전체 인수, 비공개 대상 변경 PR 병합, 무모델 검사, 유료 워크플로 최대 4회·재시도 0회. 필수 실패 또는 후보 변경 시 후속 유료 실행 중단. 공개 truncate 종료까지 다른 dev 병합 보류 가능."
@@ -37,6 +37,31 @@ related:
 
 **후보 `e00082a`의 macOS Codex 판정은 FAIL이다.** 이 후보에는 e764270 뒤에 dry-run 판정을 고친 `60244f4`·`871fbd0`이 들어 있다. 신규·업데이트 설치, 실제 Codex eval 10/10, 공개 Claude eval은 통과했다. 실제 Codex 파이프라인은 같은 SHA에서 2회 모두 plan-verifier 검증 노드에서 멈췄다. 원인은 백그라운드 메인 루프가 결함이 나온 계획을 고치지도 보류하지도 못하는 기존 결함이다([#494](https://github.com/Sangeok/stagekeeper/issues/494)). 그 결함을 고치고 첫 계획의 결함을 처리할 경로를 정하기 전에는, T18의 통과 여부가 첫 계획에 결함이 있느냐에 달려 있다. 유료 Codex 실행은 eval 1회와 파이프라인 2회(재실행 1회 포함)다. [후보 e00082a 보고서](../../test-reports/completed/2026-11-29-cvo3-codex-e00082a.md)
 
+**후보 `5faf73f`(템플릿 R4 `7b3370f`)의 macOS Codex 파이프라인 단계는 PASS다.** 비공개 실행 [`46369192527`](https://github.com/Sangeok/stagekeeper-codex-ci/actions/runs/46369192527)이 배정부터 완료까지 13단계와 소유자 승인 3개를 모두 지났다.
+
+- plan-verifier는 1회였다.
+- 역할 실행 8개가 모두 닫혔다.
+- 단계 거부는 0건이다.
+- 도구 거부 12건은 모두 스스로 고칠 수 있는 입력 오류였다(없는 경로, 형식 오류). 그래서 `reviewRequired`의 검토 판정은 문제없음이다.
+
+이 후보에서는 신규·업데이트 설치와 eval을 돌리지 않았다. 따라서 이 결과만으로 CVO3 후보 판정을 완료하지 않는다.
+
+#494 수정(`be4b854`) 뒤 같은 날 파이프라인을 9회 실행했다. 실행마다 다른 약점이 드러났고, 각각 고친 뒤 다음 실행에서 확인했다.
+
+| 실행 | 원본 / 템플릿 | 멈춘 곳과 원인 | 이후 수정 |
+| --- | --- | --- | --- |
+| `46229184323` | `be4b854` / R1 | 검증 3회 뒤 보류: 시험 값에 맞춘 돌연변이와 좁은 수정 | #498, 템플릿 `4299679` |
+| `46258623237` | `9e11a9b` / `4299679` | 검증 3회 뒤 보류: 메인 루프의 자기 검토가 짧음 | #499 |
+| `46263251942` | `461c701` / `4299679` | 검증 3회 뒤 보류: 유니코드 요구가 늘린 빈틈 | #500 |
+| `46267087798` | `8f760f0` / `4299679` | 검증 3회 뒤 보류: 검증자가 매번 다른 대표 돌연변이를 고름 | #501, R3 `1f36fc6` |
+| `46272550771` | `710c6b7` / R3 | **통과**(검증 1회) | — |
+| `46337971503` | `dfc4142` / R3 | 수락 단계: `resident_git`이 보고 커밋을 거부([#506](https://github.com/Sangeok/stagekeeper/issues/506)) | #507 |
+| `46346611320` | `3755df9` / R3 | `before-scout`: work-assigner의 `report` 단계에 배정 계약이 붙어 실행이 열린 채 남음 | #508 |
+| `46356275898` | `b515a48` / R3 | 검증 3회 뒤 보류: 표의 분류 실수를 결함으로 셈 | R4 `7b3370f`, #510 |
+| `46369192527` | `5faf73f` / R4 | **통과**(검증 1회) | — |
+
+`5faf73f`은 2026-11-30에 `main`으로 승격했고, R4는 같은 날 운영에 활성화했다. 같은 커밋의 공개 승격 검사(`client-init-smoke`, `agent-eval`, R4를 쓴 `pipeline-smoke`, 공유 배포)는 모두 통과했다. `pipeline-smoke` Windows의 `agent_next` 거부 1건은 이번 변경과 무관하다고 확인했고, [#513](https://github.com/Sangeok/stagekeeper/issues/513)에서 따로 다룬다.
+
 ## 후보와 현재 증거
 
 | 구분 | 조회 결과(11월 18일 기준, 재확인 날짜 별도 표기) | 실행 시 처리 |
@@ -64,7 +89,7 @@ related:
 | 고정할 입력 | 실제 공급원과 대조 방법 |
 | --- | --- |
 | 소스·실행 출처 | run의 `headSha`로 실행을 찾은 뒤, 서버를 빌드한 checkout SHA와 설치 요약의 `pluginCommit`을 각각 승인한 후보 SHA와 대조한다. source-copy eval처럼 서버가 비해당인 행은 해당 계약을 따른다. workflow repo/ref/SHA, client·OS·architecture·버전은 별도로 기록한다. private workflow SHA는 public 제품 SHA와 용도가 다르다. |
-| 템플릿·평가 사례 | 공개 shared-distribution의 고정 template은 `8ccb37a4ab91de527e6a23caa6d415c7cdc6f215`다. Claude init은 `template_commit`, pipeline은 `templates-ref`에 승인된 전체 SHA를 주고 실제 checkout/요약과 대조한다. source-copy Claude eval은 후보의 `plugin/evals`와 control/gate 사례를 사용한다. schema 2로 판정할 때는 `fixtureCommit`과 실행한 복사본의 `copySha256`이 필요하다. server/template은 `not-applicable:source-copy-eval`로 기록한다. |
+| 템플릿·평가 사례 | 공개 shared-distribution의 고정 template은 운영 R4와 같은 `7b3370fa27df1a5702b80eb0cb8962cbde70a154`다(2026-11-30 갱신, 이전 R1 `8ccb37a`). Claude init은 `template_commit`, pipeline은 `templates-ref`에 승인된 전체 SHA를 주고 실제 checkout/요약과 대조한다. source-copy Claude eval은 후보의 `plugin/evals`와 control/gate 사례를 사용한다. schema 2로 판정할 때는 `fixtureCommit`과 실행한 복사본의 `copySha256`이 필요하다. server/template은 `not-applicable:source-copy-eval`로 기록한다. |
 | 실행한 설치물 | 공개 Claude init·pipeline의 `github-branch` 설치에서 `pluginCommit`은 marketplace clone의 HEAD다. `installPlugin`은 버전별 캐시에 generator가 있는지 확인하고 그 경로를 실행에 넘긴다. 기존 게이트 결과에는 이 SHA·채널·플러그인 버전을 기록한다. schema 2의 `payloadSha256`은 같은 실행에서 확인한 설치 내용의 해시여야 한다. 공개 요약에는 이 필드가 없으므로 별도 근거가 없으면 schema 2 설치물 일치는 미확인으로 남긴다. source 채널의 package/runtime/verifier 해시 세 필드에는 `not-applicable:source-channel`을 쓴다. bundle은 세 해시와 설치 후 inventory를 대조한다. [설치 구현](../../../scripts/rehearsals/client-init/claude-connection.ts) · [판정 계약](../../../scripts/rehearsals/client-ci-contract.mjs) |
 | 업데이트의 이전 버전 | Claude update 전 `git ls-remote origin refs/heads/main`으로 기대하는 이전 SHA를 기록한다. Windows와 macOS의 `Resolve the previous release`는 각각 `main`을 fetch하므로 두 `summary_*.previousCommit`을 이 값과 따로 대조한다. 하나라도 다르면 해당 행을 보류하고 서로 다른 이전 버전의 결과를 한 쌍으로 합산하지 않는다. public shared-distribution의 previous는 `85c66fb1d9e02c3d9416710240cbfca3f0023939`에서 재생성한 fixture다. private update는 그 실행이 사용한 이전 bundle과 해시를 따로 확인한다. |
 | 실행 승인 | 공개 무모델 게이트, private init, 실제 모델 eval/pipeline의 실행 주체·시나리오·동시 사용 제한·허용 시간/사용량·private 결과 검토 권한을 구분한다. 승인되지 않은 모델 행은 `미실행`으로 둔다. |
