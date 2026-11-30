@@ -1,14 +1,14 @@
 ---
-status: "pending"
-stage: "blocked"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-11-18"
-updated-at: "2026-11-30"
+updated-at: "2026-12-01"
 approved-by: "user"
 approved-at: "2026-11-19"
 approval-scope: "후보 84d8016 전체 인수, 비공개 대상 변경 PR 병합, 무모델 검사, 유료 워크플로 최대 4회·재시도 0회. 필수 실패 또는 후보 변경 시 후속 유료 실행 중단. 공개 truncate 종료까지 다른 dev 병합 보류 가능."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-01"
+verification-summary: "후보 5faf73f(플러그인 0.6.25, 템플릿 R4)에서 필수 17개 모두 PASS. 보고서 docs/test-reports/completed/2026-12-01-cvo3-client-acceptance-5faf73f.md"
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -27,7 +27,16 @@ related:
 
 # CVO3 상세 실행 계획 — 동일 후보의 native·클라이언트 인수
 
-**완료 목표.** CVO2에서 옮긴 코드로 기존 Windows·macOS 런타임, Claude 및 macOS Codex 설치·평가·파이프라인이 종전 합격 조건을 충족하는지 같은 소스 후보에서 입증한다. 완료 요건은 [상위 SDD의 REQ-CVO-007](./ci-verification-code-organization.md#req-cvo-007-실제-실행-검증의-동등성)이다. 요구사항·불변조건·제약·VFY는 상위 SDD가 소유하며, 이 문서는 CVO3 실행 작업 네 개와 결과 기록 방식을 소유한다.
+**완료 목표.** CVO2에서 옮긴 코드로 기존 Windows·macOS 런타임, Claude 및 macOS Codex 설치·평가·파이프라인이 종전 합격 조건을 충족하는지 같은 소스 후보에서 입증한다. 완료 요건은 [상위 SDD의 REQ-CVO-007](../active/ci-verification-code-organization.md#req-cvo-007-실제-실행-검증의-동등성)이다. 요구사항·불변조건·제약·VFY는 상위 SDD가 소유하며, 이 문서는 CVO3 실행 작업 네 개와 결과 기록 방식을 소유한다.
+
+**후보 `5faf73f`의 인수 결과는 PASS다. CVO3를 완료한다.** 필수 17개(T01–T04, T06–T18)가 모두 같은 후보에서 통과했다. 보조 증거인 T05 공유 배포도 통과했다.
+
+- 이 커밋은 2026-11-30 `main`으로 승격됐다. 플러그인은 0.6.25이고, 운영 템플릿은 R4 `7b3370f`이다.
+- 공개 파이프라인의 도구 거부 두 건(#512, #516)은 기록을 검토해 원인을 확인했다.
+- 시험 데이터 정리는 모든 실행에서 확인했다.
+- 판정은 기존 게이트의 행동 판정이다. schema 2 수집기로 입증한 범위는 없다.
+
+[후보 5faf73f 보고서](../../test-reports/completed/2026-12-01-cvo3-client-acceptance-5faf73f.md)
 
 **후보 `84d8016`의 인수 결과는 FAIL이다.** 필수 17개 중 10개 통과, 1개 실패, 6개 미실행이다. private Codex의 첫 `dry-run-only`에서 모델이 설치된 native dry-run을 실행하지 않았다. 승인된 중단 조건에 따라 유료 워크플로는 1회 사용했고, 나머지 3회는 미사용으로 마감했다. [후보 84d8016 보고서](../../test-reports/completed/2026-11-19-cvo3-client-acceptance-84d8016.md) · [이전 후보 a2acd9a 보고서](../../test-reports/completed/2026-11-19-cvo3-client-acceptance-report.md)
 
@@ -66,12 +75,12 @@ related:
 
 | 구분 | 조회 결과(11월 18일 기준, 재확인 날짜 별도 표기) | 실행 시 처리 |
 | --- | --- | --- |
-| CVO2 병합 기준 | PR #380의 `dev` 병합 SHA는 `634f70d39b4cc69e7f5c11031fcf71afe0e4b3ac`다. PR head `6043398`의 검사는 CVO2 회귀 기록으로 보존돼 있다. | 이 SHA는 CVO2 회귀의 기준이다. PR head에서 수행한 검사는 그 head의 기록으로 보존한다. [CVO2 기록](./ci-verification-code-organization-phase-cvo2.md) · [PR #380](https://github.com/Sangeok/stagekeeper/pull/380) |
+| CVO2 병합 기준 | PR #380의 `dev` 병합 SHA는 `634f70d39b4cc69e7f5c11031fcf71afe0e4b3ac`다. PR head `6043398`의 검사는 CVO2 회귀 기록으로 보존돼 있다. | 이 SHA는 CVO2 회귀의 기준이다. PR head에서 수행한 검사는 그 head의 기록으로 보존한다. [CVO2 기록](../active/ci-verification-code-organization-phase-cvo2.md) · [PR #380](https://github.com/Sangeok/stagekeeper/pull/380) |
 | 병합 SHA의 native | Windows는 실제 LPAC 파일 거부, 새 snapshot의 preflight·test/build 두 사례가 skip 없이 통과했고 offline build도 성공했다. macOS Intel의 runtime과 offline build도 성공했다. macOS ARM의 runtime과 `check/task-worktrees`는 러너를 배정받지 못해 실행 단계 0개로 취소됐다. | 이 SHA의 VFY-CVO-08에는 ARM 두 job이 남았다. 이를 복구해도 같은 SHA의 공개 클라이언트 인수까지 완료되지는 않는다. [Windows native job](https://github.com/Sangeok/stagekeeper/actions/runs/44312783867/job/134830960068) · [macOS](https://github.com/Sangeok/stagekeeper/actions/runs/44312784163) · [check](https://github.com/Sangeok/stagekeeper/actions/runs/44312783918) |
 | 병합 SHA의 공유 배포 | 세 job의 실제 인수 step과 `summary.json` 3개를 확인했다. 각각 후보·이전·template SHA 일치, 검사 7개, `result=pass`, 모델 호출 0, server/DB 정리 통과·정리 오류 0이다. 후보/이전 package에 package/runtime/verifier SHA256이 기록돼 있다. | 이 SHA를 유지할 때 공개 Codex bundle 설치 보조 증거로 재사용할 수 있다. run `44312784013` attempt 1의 artifact ID는 Windows `14430882746`, ARM `14432401225`, Intel `14431721210`이다. private 모델 결과는 별도 항목이다. [공유 배포 실행](https://github.com/Sangeok/stagekeeper/actions/runs/44312784013) |
 | 계획 기준과 후보 변경 | 이후 #381과 #382가 병합됐다. 문서를 작성한 `dev`는 `373dcca19143a1612969fcc94f50069643efa328`이다. #382는 공유 배포의 필수 입력과 승격 규칙을 바꿨다. 11월 19일 재확인 결과 이 SHA의 push CI 네 개가 모두 성공했다. | 2026-11-18 재조회에서 `634f70d`의 공개 Actions 실행은 위 push 워크플로 4개뿐이었다. `client-init-smoke`, `agent-eval`, `pipeline-smoke` 실행이 없고 `--ref dev`는 이미 다른 SHA를 가리킨다. **전체 CVO3 인수를 위해서는 실행 시점의 dev SHA를 먼저 승인받는 경로를 권고한다.** 새 후보에서 모든 행을 다시 산정한다. [PR #381](https://github.com/Sangeok/stagekeeper/pull/381) · [PR #382](https://github.com/Sangeok/stagekeeper/pull/382) |
 | `373dcca`의 공유 배포 · 11월 19일 | run `44323638605`는 시도 2에서 완료됐다. 각 `summary.json`의 생성 시도와 artifact ID는 Windows `1 / 14435213598`, Intel `1 / 14435928944`, ARM `2 / 14439465557`이다. 세 요약 모두 같은 후보·이전 판·템플릿 SHA를 가리키고 검사 7개, `pass`, 모델 호출 0, 정리 오류 0을 기록했다. | 이 SHA가 승인되면 원래 job과 artifact를 연결해 재사용한다. 시도 2의 job 목록에 다시 나타난 Windows·Intel은 한 번씩만 집계한다. [공유 배포 실행](https://github.com/Sangeok/stagekeeper/actions/runs/44323638605) |
-| 모델·private 증거 | 조회 시 공개 원장 #319에서 위 두 전체 SHA에 해당하는 행을 찾지 못했다. 공개 저장소에는 private Mac wrapper·수집기 계약과 과거 pin이 기록돼 있다. 이번 조회 계정에서 private 저장소를 직접 확인할 수 없었다. | private 최신 pin·로그인 유효성·러너 가용성·기존 모델 결과는 미확인이다. 소유자가 제공한 검토 가능한 실행 출처를 확보할 때까지 해당 행을 차단으로 둔다. [원장 #319](https://github.com/Sangeok/stagekeeper/issues/319) · [private CI 조사 기록](./dual-client-ci-parity.md#재검토에서-확인한-private-ci) |
+| 모델·private 증거 | 조회 시 공개 원장 #319에서 위 두 전체 SHA에 해당하는 행을 찾지 못했다. 공개 저장소에는 private Mac wrapper·수집기 계약과 과거 pin이 기록돼 있다. 이번 조회 계정에서 private 저장소를 직접 확인할 수 없었다. | private 최신 pin·로그인 유효성·러너 가용성·기존 모델 결과는 미확인이다. 소유자가 제공한 검토 가능한 실행 출처를 확보할 때까지 해당 행을 차단으로 둔다. [원장 #319](https://github.com/Sangeok/stagekeeper/issues/319) · [private CI 조사 기록](../active/dual-client-ci-parity.md#재검토에서-확인한-private-ci) |
 
 **승격 정책과 단계 완료.** 최신 `AGENTS.md`에서 모델 없는 공유 배포는 승격 필수 검사다. 이 workflow에는 `record` job이 없다. Codex 모델 결과의 신뢰된 행이 없으면 승격 보고에 미검증으로 남기며 #319에 미검증 행을 쓰지 않는다. 반면 CVO3의 VFY-CVO-10은 기존 private macOS Codex 모델 인수를 포함한다. 그 결과가 없으면 CVO3 전체도 미완료다. 이번 단계의 산출물은 인수 기록이며 `main` 승격은 별도 결정이다. [저장소 운영 규칙](../../../AGENTS.md) · [현재 검증 계약](../../architecture/verification.md)
 
@@ -84,7 +93,7 @@ related:
 - governed-by: CON-CVO-002, CON-CVO-004, CON-CVO-006
 - verified-by: VFY-CVO-08, VFY-CVO-09, VFY-CVO-10
 
-공개 CI 실행 책임자가 아래 입력표를 먼저 채운다. private CI 책임자는 검토된 private workflow revision, 실제 caller·명령, `ci-target.json`의 source/previous/template pin, 신뢰된 Mac ARM64 러너와 전용 인증의 사용 가능 여부를 확인한다. 기존 CLI·호환 경로로 후보를 지정할 수 있어야 한다. pin 변경이나 runner 신규 구성이 필요하면 소유 작업에 넘기고 해당 행에서 멈춘다. DCPR의 신규 hosted 인증 설비와 Windows Codex 모델 지원은 이 단계의 구현 범위 밖이다. [dual-client 계획](./dual-client-ci-parity.md) · [호환 진입점 계약](./ci-verification-code-organization.md#con-cvo-004-외부-소비자-호환)
+공개 CI 실행 책임자가 아래 입력표를 먼저 채운다. private CI 책임자는 검토된 private workflow revision, 실제 caller·명령, `ci-target.json`의 source/previous/template pin, 신뢰된 Mac ARM64 러너와 전용 인증의 사용 가능 여부를 확인한다. 기존 CLI·호환 경로로 후보를 지정할 수 있어야 한다. pin 변경이나 runner 신규 구성이 필요하면 소유 작업에 넘기고 해당 행에서 멈춘다. DCPR의 신규 hosted 인증 설비와 Windows Codex 모델 지원은 이 단계의 구현 범위 밖이다. [dual-client 계획](../active/dual-client-ci-parity.md) · [호환 진입점 계약](../active/ci-verification-code-organization.md#con-cvo-004-외부-소비자-호환)
 
 | 고정할 입력 | 실제 공급원과 대조 방법 |
 | --- | --- |
@@ -113,7 +122,7 @@ related:
 | VFY-CVO-08 · macOS ARM64·Intel | `macos-runtime-contracts/contracts`의 두 runner 각각에서 native 권한·자식 소유권, 서버 생명주기, 제품 시험과 offline build를 확인한다. PR·push에서 필수인 `probe-seatbelt-containment`와 `probe-sandbox-identity`의 step 결과를 확인한다. 재귀 추적·launchd·coalition 조사 세 단계는 `workflow_dispatch` 전용이므로 push의 `skipped`는 ‘이 이벤트에 해당 없음’으로 기록한다. 실제 병합 SHA의 [Intel push job](https://github.com/Sangeok/stagekeeper/actions/runs/44312784163/job/134830961424)에서도 두 필수 probe와 빌드는 통과하고 세 조사는 건너뛰었다. `check/task-worktrees`는 Windows x64·macOS ARM64 두 job을 확인한다. required runtime/released-reader와 직렬화 설정을 유지하며 필수 사례의 skip은 미통과다. [macOS workflow](../../../.github/workflows/macos-runtime-contracts.yml) · [check workflow](../../../.github/workflows/check.yml) |
 | VFY-CVO-09 · 공개 Claude | `client-init-smoke`의 Windows x64·macOS ARM64에서 각각 `new-user`, `update` 네 leg를 모두 확인한다. 양쪽에서 후보 설치와 기대 에이전트 파일, MCP 연결, fixture 정리 및 제품 init 모델 호출 0을 확인한다. 신규는 첫 연결 뒤 `rerun-unchanged`(재생성 후 Git 변경 0)와 Pro 전환·동기화, update는 이전 판 연결 후 `mcp-unchanged`, `update-dry-run`, `update-generate`, `update-sync`가 통과해야 한다. 소유자가 수정한 파일을 넣어 보존·거부를 확인하는 사례는 아래 Codex 공유 배포 행에 기록한다. leg별 `summary_*`와 실제 smoke step을 대조한다. [설치 workflow](../../../.github/workflows/client-init-smoke.yml) · [init 리허설](../../../scripts/rehearsals/rehearse-client-init-smoke.ts) |
 | 공개 Codex 공유 배포 보조 증거 | 세 runner의 `shared-distribution-<runner>` artifact와 job 결론을 함께 읽는다. candidate·previous bundle, 빈 cache 신규 설치, 이전/현재 서버와 연결·pin 보존, 수정 파일 처리, 세션 정리를 본다. PR의 입력 skip, 과거 push의 job 결론만으로는 인정하지 않는다. 이 증거는 private init 및 모델 행과 별도로 기록한다. [워크플로](../../../.github/workflows/shared-distribution-acceptance.yml) · [배포 리허설](../../../scripts/rehearsals/rehearse-shared-distribution.mjs) |
-| VFY-CVO-09 · private macOS Codex | 신뢰된 private wrapper에서 `--phase init` 신규와 `--previous-package` update를 실제 설치된 bundle로 확인한다. native helper의 `complete-init`이 `connected`를 반환하는지, dry-run 전후 관리 파일이 같은지, 기존 `CLAUDE.md`·MCP/Claude 설정·`harness.json` 내용과 자원 정리·모델 호출 0이 보존되는지 판정한다. wrapper가 별도 인증 smoke를 수행하면 호출량을 분리한다. private 단일 init 수집기는 attempt 2 이상을 거부한다. 첫 시도에도 문서화된 producer는 보관한 workspace를 `preserved`, 관측하지 않은 update의 `pins-preserved`를 `fail`로 남긴다. 기존 init 동작의 관측 결과를 기록하되, schema 2에서는 각각 `cleanup-incomplete`, `incomplete-checks`를 미충족으로 남긴다. private 담당자가 현재 revision에서 새 증거를 확인한 항목만 갱신한다. [private init 수집 결과](./dual-client-ci-parity.md#init-evidence-follow-up--2026-11-16) [macOS 진입점](../../../scripts/rehearsals/rehearse-codex-macos.mjs) · [private 수집기 운영 계약](../../architecture/verification.md) |
+| VFY-CVO-09 · private macOS Codex | 신뢰된 private wrapper에서 `--phase init` 신규와 `--previous-package` update를 실제 설치된 bundle로 확인한다. native helper의 `complete-init`이 `connected`를 반환하는지, dry-run 전후 관리 파일이 같은지, 기존 `CLAUDE.md`·MCP/Claude 설정·`harness.json` 내용과 자원 정리·모델 호출 0이 보존되는지 판정한다. wrapper가 별도 인증 smoke를 수행하면 호출량을 분리한다. private 단일 init 수집기는 attempt 2 이상을 거부한다. 첫 시도에도 문서화된 producer는 보관한 workspace를 `preserved`, 관측하지 않은 update의 `pins-preserved`를 `fail`로 남긴다. 기존 init 동작의 관측 결과를 기록하되, schema 2에서는 각각 `cleanup-incomplete`, `incomplete-checks`를 미충족으로 남긴다. private 담당자가 현재 revision에서 새 증거를 확인한 항목만 갱신한다. [private init 수집 결과](../active/dual-client-ci-parity.md#init-evidence-follow-up--2026-11-16) [macOS 진입점](../../../scripts/rehearsals/rehearse-codex-macos.mjs) · [private 수집기 운영 계약](../../architecture/verification.md) |
 
 CVO2 병합 SHA 자체의 native 미확인 항목까지 해소하도록 승인받은 경우에만 그 SHA에서 `gh run rerun --job 134830960294`와 `gh run rerun --job 134830960738`을 사용한다. 먼저 최신 attempt를 다시 조회해 이미 성공했거나 실행 중이면 그 결과를 사용한다. 새 후보에서는 그 후보의 job ID를 사용한다. 공유 배포 run이 없으면 승인된 후보와 `dev`가 일치할 때 `gh workflow run shared-distribution-acceptance.yml --ref dev`를 사용하고 세 leg와 artifact를 다시 확인한다.
 
