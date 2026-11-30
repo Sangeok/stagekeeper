@@ -321,6 +321,18 @@ describe("agentNext — work-assigner contract", () => {
     assert.match(s.instruction, /Assign only one item in this run, even where the step text below allows two\./);
     assert.match(s.instruction, /Where the step text below differs from this contract, follow this contract\.\n\nPick at most two items\./);
   });
+
+  it("serves the report step without the assignment contract, so the run can end without reading assignment_context again", async () => {
+    const h = harness({ templates: { "agents/work-assigner.md": "---\nname: work-assigner\n---\nStub.\n\n## step:start\nPick at most two items.\nnext: report\n\n## step:report\nEnd with the summary.\nnext: done\n" } });
+    const start = step(await h.call({ agent: "work-assigner" }));
+    assert.match(start.instruction, /^Assign work contract:/);
+
+    const report = step(await h.call({ agent: "work-assigner", outcome: "ok" }));
+
+    assert.equal(report.step, "report");
+    assert.doesNotMatch(report.instruction, /Assign work contract|assignment_context|board_propose/);
+    assert.match(report.instruction, /^End with the summary\./);
+  });
 });
 
 describe("agentNext — handoff", () => {
