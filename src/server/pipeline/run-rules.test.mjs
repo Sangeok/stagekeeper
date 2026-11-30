@@ -121,6 +121,12 @@ describe("decideNext (H.4)", () => {
     assert.deepEqual(table, HINT);
   });
 
+  it("the implement hint has the briefing carry the step rule instead of the role's later steps", () => {
+    assert.match(HINT.implement, /add this sentence verbatim: "Do only the step agent_next returns; the next step comes from agent_next\."/);
+    assert.match(HINT.implement, /Describe none of the role's work, not even what to commit or submit/);
+    assert.doesNotMatch(HINT.implement, /report_submit|submits a report|verify\/ok/);
+  });
+
   it("the propose hint leaves the pick count to pm and the server", () => {
     assert.doesNotMatch(HINT.propose, /\b(one|two|1|2)\b/);
   });
