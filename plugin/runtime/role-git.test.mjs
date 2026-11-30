@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { createRoleFiles } from "./role-files.mjs";
-import { createRoleGit, nativeGitExecutable, RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
+import { createRoleGit, nativeGitExecutable, recordedReportCommits, RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 
 const temporary = realpathSync(tmpdir()), digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const host = { skip: process.env.STAGEKEEPER_ROLE_SNAPSHOT === "1" };
@@ -54,6 +54,24 @@ it("reads a confirmed handoff commit after HEAD moves and restricts that ref to 
     await assert.rejects(broker.call("role_git_read", { operation: "show", ref: commit, paths: [f.file] }), /handoff path/);
     await assert.rejects(broker.call("role_git_read", { operation: "show", ref: f.head, paths: [file] }), /selection/);
   } finally { await broker.close(); }
+});
+
+it("reads a recorded report commit after HEAD moves and keeps that ref fatal for any other path", host, async t => {
+  const f = fixture(t), name = "docs/agents/app-dev/A.md", file = path.join(f.root, name);
+  mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, "Implementation report\n");
+  f.git("add", "."); f.git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "report");
+  const commit = f.git("rev-parse", "HEAD");
+  writeFileSync(file, "Implementation report\nLater section\n"); f.git("add", "."); f.git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "later");
+  const reports = recordedReportCommits([{ actor: "app-dev", path: name, commit }, { actor: "qa-verifier", path: "docs/qa/A.md", commit }, { actor: "dev", path: name, commit: "not-a-commit" }]);
+  assert.deepEqual(reports, [{ commit, path: name }]);
+  const broker = createRoleGit({ root: f.root, agent: "main-loop", fileBroker: f.files, reportCommits: reports });
+  try {
+    const result = await broker.call("role_git_read", { operation: "show", ref: commit, paths: [file] });
+    assert.equal(result.output, "Implementation report\n"); assert.equal(result.ref, commit);
+    await assert.rejects(broker.call("role_git_read", { operation: "show", ref: commit, paths: [f.file] }), error => /report path/.test(error.message) && !(error instanceof RoleGitInputError));
+    await assert.rejects(broker.call("role_git_read", { operation: "show", ref: f.head, paths: [file] }), error => /selection/.test(error.message) && !(error instanceof RoleGitInputError));
+  } finally { await broker.close(); }
+  assert.throws(() => createRoleGit({ root: f.root, agent: "main-loop", fileBroker: f.files, reportCommits: [{ commit, path: "src/code.txt" }] }), /Bound report commit/);
 });
 
 it("reads HEAD and scoped committed/current bytes without changing the original index or metadata", host, async t => {

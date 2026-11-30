@@ -6,7 +6,7 @@ import { dispatchFreshRole } from "./codex-thread.mjs";
 import { dispatchBinding } from "../bin/harness-codex.mjs";
 import { confirmCommitHandoff } from "./commit-handoff.mjs";
 import { safeTarget } from "./file-ownership.mjs";
-import { createRoleGit, roleGitTool } from "./role-git.mjs";
+import { createRoleGit, recordedReportCommits, roleGitTool } from "./role-git.mjs";
 import { commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlanReviewRound, recordResidentRoleReport, residentGit } from "./resident-commit.mjs";
 import { residentRoleReportPath } from "./report-artifacts.mjs";
 import { verifierTarget, RoleBriefingInputError } from "./verifier-dispatch.mjs";
@@ -223,7 +223,7 @@ export async function createMainLoopTools(context, operations = {}) {
       if (!validKey(key)) throw new Error("Safe item key required");
       const board = await request("board_get", { key });
       const reader = runtime.createRoleGit({ root: input.binding.root, agent: "main-loop", fileBroker,
-        backend: commandBroker, planCommit: board.planCommit, commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
+        backend: commandBroker, planCommit: board.planCommit, reportCommits: recordedReportCommits(board.reports), commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
       return reader.call("role_git_read", query, signal);
     }
     if (name === "board_transition") {

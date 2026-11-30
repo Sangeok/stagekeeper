@@ -71,6 +71,7 @@ it("tells the main loop to keep and run a mutation table in its own round before
   assert.match(instructions, /Your own round is the main loop's step, not a role's work\. Dispatch plan-verifier only when every listed mutant dies and your round finds nothing else\./);
   assert.match(instructions, /After a pass that reports defects, revise the plan that way, run your own round again on the revised plan, and dispatch plan-verifier only when it finds nothing\./);
   assert.doesNotMatch(instructions, /revise the plan that way and dispatch plan-verifier again/);
+  assert.match(instructions, /Use resident_git for HEAD, approved-plan and recorded report evidence; a report commit opens only its recorded path\./);
 });
 
 it("starts fresh serial native contexts and settles each child before the next generation", async t => {
