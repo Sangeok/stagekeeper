@@ -52,10 +52,10 @@ it("actual action preserves authority, accepts fragments and revalidates success
   assert.deepEqual(refreshes, [["/(app)/p/[slug]", "layout"]]);
 });
 
-if (process.env.RDC_CHECK_ACTION_MANIFEST === "true") it("fresh build exposes ten live pipeline Actions without legacy automation or private draft exports", () => {
+if (process.env.RDC_CHECK_ACTION_MANIFEST === "true") it("fresh build exposes the live pipeline Actions without legacy automation or private draft exports", () => {
   const actions = {
     "edit-pipeline.server.ts": ["savePipeline"],
-    "pipeline-settings.server.ts": ["archivePipelineAction", "renamePipelineAction", "setDefaultPipelineAction", "setPipelineRuleAction"],
+    "pipeline-settings.server.ts": ["archivePipelineAction", "renamePipelineAction", "setDefaultPipelineAction", "setPipelineRuleAction", "saveProjectModelsAction"],
     "run-pipeline.server.ts": ["prepareRunAction", "startRunAction", "startProjectRunAction", "stopProjectRunAction", "approveProjectGateAction"],
   };
   for (const [file, names] of Object.entries(actions)) assertActions(`src/fsd/features/edit-pipeline/api/${file}`, names);

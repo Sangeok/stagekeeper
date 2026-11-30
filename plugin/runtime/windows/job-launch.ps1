@@ -31,7 +31,14 @@ public static class StagekeeperRunnerJob {
   [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
   public static System.Threading.Tasks.Task ForwardInput(System.IO.Stream input, System.IO.Stream target) {
     return System.Threading.Tasks.Task.Run(() => {
-      try { input.CopyTo(target); }
+      try {
+        byte[] buffer = new byte[8192];
+        int count;
+        while ((count = input.Read(buffer, 0, buffer.Length)) != 0) {
+          target.Write(buffer, 0, count);
+          target.Flush();
+        }
+      }
       catch (System.IO.IOException) {}
       finally { target.Close(); }
     });

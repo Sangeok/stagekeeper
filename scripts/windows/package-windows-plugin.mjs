@@ -44,7 +44,10 @@ export function windowsHooks(hooks) {
 }
 
 export function packageWindowsPlugin({ output, runtimeDirectory }) {
-  if (!path.isAbsolute(output) || existsSync(output) || path.relative(repository, output).split(path.sep)[0] !== "..") throw new Error("A new output directory outside the repository is required");
+  const relative = path.relative(repository, output);
+  if (!path.isAbsolute(output) || existsSync(output) || !(path.isAbsolute(relative) || relative.split(path.sep)[0] === "..")) {
+    throw new Error("A new output directory outside the repository is required");
+  }
   const runtime = installedWindowsRuntime(runtimeDirectory), verifier = verifierPackage(path.join(repository, "plugin", VERIFIER));
   regularTree(path.dirname(verifier.path));
   const runtimeRows = regularTree(runtime.directory).filter(([name]) => name !== "provenance.json");

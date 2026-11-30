@@ -90,3 +90,12 @@ it("rejects incomplete or changed module payloads before creating Windows packag
   assert.throws(() => packageWindowsPlugin({ output, runtimeDirectory }), /missing tracked modules/);
   assert.equal(existsSync(output), false);
 });
+
+it("requires a new absolute packaging destination outside the checkout", async t => {
+  const fixture = packageProject(t);
+  const { packageWindowsPlugin } = await fixture.load("scripts/windows/package-windows-plugin.mjs");
+  for (const output of [fixture.root, path.join(fixture.root, "new-bundle"), fixture.base, "relative-bundle"]) {
+    assert.throws(() => packageWindowsPlugin({ output }), /new output directory outside the repository/);
+  }
+  assert.equal(existsSync(path.join(fixture.root, "new-bundle")), false);
+});
