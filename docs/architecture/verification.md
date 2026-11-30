@@ -697,14 +697,19 @@ Node의 strip-only 모드에 의존하거나 시험을 탐색 대상에서 제�
 
 | 경로 | 부르는 쪽 | 방식 |
 | --- | --- | --- |
-| [`scripts/rehearsals/rehearse-client-init-smoke.ts`](../../scripts/rehearsals/rehearse-client-init-smoke.ts) | shared-distribution 인수의 `previous-seed` | 이전 판 checkout에서 `Run`, `seedTemplates`, `bootstrapSmokeTemplates`를 import한다. 이전 판 고정 commit을 올리면 그 판에도 이 export가 있어야 한다 |
+| [`scripts/rehearsals/rehearse-client-init-smoke.ts`](../../scripts/rehearsals/rehearse-client-init-smoke.ts) | shared-distribution 인수의 `previous-seed` | 이전 판 checkout에서 import한다. 위 리허설 경계 단락이 설명하고 `rehearsal-boundaries.test.mjs`가 검사한다. 이전 판 고정 commit을 올리면 그 판에도 이 import가 있어야 한다 |
 | [`scripts/macos/package-plugin.mjs`](../../scripts/macos/package-plugin.mjs), [`scripts/windows/package-windows-plugin.mjs`](../../scripts/windows/package-windows-plugin.mjs) | shared-distribution 인수, private CI | 이전 판과 후보 checkout에서 각각 실행한다. private CI는 macOS 판만 쓴다 |
-| [`.github/actions/post-merge-auto-fix/fix.mjs`](../../.github/actions/post-merge-auto-fix/fix.mjs) | post-merge-auto-fix workflow | 도구 commit의 이 파일이 실패한 commit의 checkout에서 실패한 테스트 파일을 `node --test <파일>`로 실행한다. 고정 경로가 아니라 이 실행 형태가 계약이다 |
+| [`.github/actions/post-merge-auto-fix/fix.mjs`](../../.github/actions/post-merge-auto-fix/fix.mjs) | post-merge-auto-fix workflow | 도구 commit의 이 파일이 실패한 commit의 checkout에서 시험 파일을 `node --test`로 되풀이한다. 동작은 아래 책임별 표의 `fix.mjs` 행에 있다 |
+| [`.github/workflows/windows-role-runtime.yml`](../../.github/workflows/windows-role-runtime.yml), [`.github/workflows/macos-runtime-contracts.yml`](../../.github/workflows/macos-runtime-contracts.yml) | post-merge-auto-fix의 `full-windows`, `full-macos` job | 실행한 commit의 workflow 정의로 fix branch를 checkout해 돌린다. fix branch는 실패한 commit에서 갈라지므로, 두 workflow가 부르는 경로는 그 이전 commit에도 있어야 한다 |
 | [`scripts/macos/build-runtime.mjs`](../../scripts/macos/build-runtime.mjs) | private CI | 실행한다 |
 | [`scripts/rehearsals/prepare-codex-macos-database.mjs`](../../scripts/rehearsals/prepare-codex-macos-database.mjs) | private CI | 실행한다 |
 | [`scripts/rehearsals/rehearse-codex-macos.mjs`](../../scripts/rehearsals/rehearse-codex-macos.mjs) | private CI | `--import ./tests/server/register-server-only.mjs --import tsx`로 실행한다 |
 | [`tests/server/register-server-only.mjs`](../../tests/server/register-server-only.mjs) | private CI | 위 리허설의 loader로 쓴다 |
 | [`scripts/rehearsals/client-ci-contract.mjs`](../../scripts/rehearsals/client-ci-contract.mjs) | private CI | 고정 commit에서 `git show`로 내용을 확인한 뒤 import한다 |
+
+`rehearse-codex-macos.mjs`, `client-ci-contract.mjs`와 두 packaging 경로는
+[`pipeline-smoke-steps.test.mjs`](../../scripts/rehearsals/pipeline/pipeline-smoke-steps.test.mjs)도 지킨다.
+이 시험은 이 경로들이 pipeline-smoke 실행 조건 목록과 `client-init-smoke`의 PR paths에 있고 실제로 있는지 확인한다.
 
 private CI는 [`Sangeok/stagekeeper-codex-ci`](https://github.com/Sangeok/stagekeeper-codex-ci)이고
 이 저장소의 commit을 고정해 실행한다. 경로를 바꿔도 그 고정 commit을 올릴 때에야 실패가 드러난다.

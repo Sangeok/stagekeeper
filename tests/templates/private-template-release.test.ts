@@ -186,3 +186,25 @@ it("the private corpus bounds plan mutation defects to six implementer mistakes 
     assert.doesNotMatch(installed, /constant\s+taken\s+from\s+the\s+tested\s+inputs/, client);
   }
 });
+
+it("the private corpus counts only implementation-breaking findings as plan defects and reports doc hygiene and table bookkeeping as notes", { skip: !process.env.HARNESS_RELEASE_SOURCE }, () => {
+  const rows = readTemplateSources(process.env.HARNESS_RELEASE_SOURCE!).filter(entry => entry.lang === "en");
+  const body = rows.find(entry => entry.path === "agents/plan-verifier.md")?.body;
+  assert.ok(body);
+  const steps = splitTemplate(body).steps;
+  const verify = steps.find(step => step.id === "verify"), report = steps.find(step => step.id === "report");
+  assert.ok(verify && report);
+
+  assert.match(verify.body, /Only\s+the\s+first\s+is\s+a\s+defect\.\s+Put\s+doc\s+hygiene\s+under\s+\[Notes\]/);
+  assert.match(verify.body, /A\s+surviving\s+mutant\s+of\s+a\s+stated\s+behavior\s+always\s+breaks\s+implementation,\s+never\s+doc\s+hygiene/);
+  assert.match(verify.body, /a\s+listed\s+mutant\s+filed\s+under\s+the\s+wrong\s+kind/);
+  assert.doesNotMatch(verify.body, /a\s+listed\s+mutant\s+that\s+is\s+not\s+of\s+its\s+kind/);
+  assert.equal(report.body.match(/^\[Notes\]$/gm)?.length, 2);
+  assert.match(report.body, /^\[Defect 1\] breaks implementation$/m);
+  assert.doesNotMatch(report.body, /breaks implementation \| doc hygiene/);
+  for (const client of ["claude", "codex"] as const) {
+    const installed = releaseDeliverable(rows, "max", client).templates["agents/plan-verifier.md"];
+    assert.ok(installed, client);
+    assert.doesNotMatch(installed, /Put\s+doc\s+hygiene\s+under\s+\[Notes\]/, client);
+  }
+});
