@@ -77,6 +77,21 @@ async function reviewFixture(t, overrides = {}) {
   return { tools, state, calls, roles, root, scratch, git, paths, revise, verify: () => tools.call("resident_dispatch", { key: "K-1", requiredVerificationPaths: paths }) };
 }
 
+it("binds resident_git to the plan commit and the item's recorded report commits from board_get", async () => {
+  const readers = [];
+  const f = await fixture({ createRoleGit: options => { readers.push(options); return { call: async (name, query) => ({ name, query }) }; } });
+  const report = { actor: "app-dev", path: "docs/agents/app-dev/K-1.md", commit: "c".repeat(40) };
+  f.state.board = { ...f.state.board, reports: [report, { actor: "qa-verifier", path: "docs/qa/K-1.md", commit: "d".repeat(40) }] };
+
+  const result = await f.tools.call("resident_git", { key: "K-1", operation: "show", ref: report.commit, paths: ["/fixture/docs/agents/app-dev/K-1.md"] });
+
+  assert.deepEqual(result, { name: "role_git_read", query: { operation: "show", ref: report.commit, paths: ["/fixture/docs/agents/app-dev/K-1.md"] } });
+  assert.equal(readers.length, 1);
+  assert.equal(readers[0].planCommit, "a".repeat(40));
+  assert.deepEqual(readers[0].reportCommits, [{ commit: report.commit, path: report.path }]);
+  assert.ok(f.calls.some(call => call.name === "board_get" && call.args.key === "K-1"));
+});
+
 it("records each finished plan-verifier pass and never verifies the same submitted plan twice", async t => {
   const f = await reviewFixture(t);
 
