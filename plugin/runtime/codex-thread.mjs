@@ -1,4 +1,4 @@
-import { runIsolatedModelTurn } from "./model-transport.mjs";
+import { managedProfileDenials, runIsolatedModelTurn } from "./model-transport.mjs";
 import { withModelAttempt } from "./model-attempt.mjs";
 import { parseRole } from "./codex-agent.mjs";
 import { fileURLToPath } from "node:url";
@@ -58,6 +58,7 @@ export function rolePermissions(input, agent, key, scratch, managed = false) {
     filesystem[path.join(root, ".git")] = "deny";
     filesystem[path.dirname(runnerState)] = "deny";
   }
+  if (managed) Object.assign(filesystem, managedProfileDenials(root));
   return filesystem;
 }
 

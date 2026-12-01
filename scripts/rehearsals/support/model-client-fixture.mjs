@@ -41,7 +41,9 @@ async function claude() {
 
 async function codex() {
   const settings = args.filter((_, i) => args[i - 1] === "-c");
-  const config = {};
+  const apiLogin = scoutCase || args.includes("signed-out-api");
+  let accountChecked = false;
+  const config = apiLogin ? { forced_login_method: "api", model_provider: "openai" } : {};
   for (const setting of settings) {
     const split = setting.indexOf("="), keys = setting.slice(0, split).split("."), value = setting.slice(split + 1);
     let parent = config;
@@ -63,8 +65,14 @@ async function codex() {
     switch (method) {
       case "initialize": result = {}; break;
       case "config/read": result = { config }; break;
+      case "account/read":
+        assert.equal(params.refreshToken, false);
+        accountChecked = true;
+        result = { account: args.includes("signed-out-api") ? null : { type: "apiKey" }, requiresOpenaiAuth: true };
+        break;
       case "skills/list": result = { data: [] }; break;
       case "thread/start":
+        if (apiLogin) assert.ok(accountChecked);
         assert.equal(params.model, scoutCase ? "gpt-6.1-terra" : "fixture-codex");
         result = { model: params.model, thread: { id: threadId } }; break;
       case "turn/start": {

@@ -50,7 +50,7 @@ export function createStepDiagnostics(target, record) {
       fail(error) {
         const tool = roleToolDiagnostic(actor, null, error);
         if (error?.modelMismatch) row.observedModel = diagnosticIdentifier(error.reportedModel);
-        const reason = error?.modelMismatch ? "model-mismatch" : failures.get(error?.message) ?? (error?.code === "model-unavailable" ? "model-unavailable" : tool.systemCode ?? tool.reason);
+        const reason = error?.code === "codex-api-login-required" ? "codex-api-login-required" : error?.modelMismatch ? "model-mismatch" : failures.get(error?.message) ?? (error?.code === "model-unavailable" ? "model-unavailable" : tool.systemCode ?? tool.reason);
         firstFailure ??= { ...row, outcome: "failed", reason, ...(error?.providerCode && { providerCode: diagnosticIdentifier(error.providerCode), httpStatus: error.httpStatus ?? null }) };
       },
       finish(outcome) {

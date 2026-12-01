@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,16 +24,17 @@ const maxSteps = 12;
 const limit = 45 * 60000;
 
 export function parseMixedOptions(args, env) {
-  const { values } = parseArgs({ args, options: { bundle: { type: "string" }, "prepare-only": { type: "boolean" }, "run-models": { type: "boolean" }, "scout-case": { type: "string" }, "first-step": { type: "boolean" } } });
+  const { values } = parseArgs({ args, options: { bundle: { type: "string" }, "prepare-only": { type: "boolean" }, "run-models": { type: "boolean" }, "scout-case": { type: "string" }, "first-step": { type: "boolean" }, "check-api-login": { type: "boolean" } } });
   assert.ok(values.bundle && path.isAbsolute(values.bundle));
   assert.ok(!values["first-step"] || values["run-models"], "--first-step requires --run-models.");
+  assert.ok(!values["check-api-login"] || values["prepare-only"], "--check-api-login requires --prepare-only.");
   const scoutCase = values["scout-case"];
   assert.ok(scoutCase === undefined || ["waiting", "failed", "completed"].includes(scoutCase));
   assert.equal([values["prepare-only"], values["run-models"], scoutCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
   const database = validateTestDatabase(env), url = new URL(database);
   assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && url.pathname === "/stagekeeper_test_mixed_models" + (scoutCase ? "_" + scoutCase : ""),
     "Use a fresh migrated stagekeeper_test_mixed_models database on loopback.");
-  return { database, scoutCase, firstStep: Boolean(values["first-step"]), bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
+  return { database, scoutCase, checkLogin: Boolean(values["check-api-login"]), firstStep: Boolean(values["first-step"]), bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
 }
 
 async function rehearse() {
@@ -43,10 +44,15 @@ async function rehearse() {
   let stage = "setup", server, session, fixture;
   const deadline = Date.now() + limit;
   const baseEnv = { ...childEnvironment(), STAGEKEEPER_MODEL_ROUTING: "on", NEXT_TELEMETRY_DISABLED: "1" };
+  let codexHome = process.env.CODEX_HOME;
+  let emptyProfile;
   if (!options.live) {
     const home = path.join(directory, "empty-home");
     const roaming = path.join(home, "AppData", "Roaming"), local = path.join(home, "AppData", "Local");
-    for (const target of [roaming, local]) mkdirSync(target, { recursive: true });
+    emptyProfile = path.join(home, ".codex");
+    if (!options.checkLogin) codexHome = emptyProfile;
+    for (const target of [roaming, local, emptyProfile]) mkdirSync(target, { recursive: true });
+    writeFileSync(path.join(emptyProfile, "config.toml"), 'cli_auth_credentials_store = "file"\nforced_login_method = "api"\nopenai_base_url = "http://127.0.0.1:9/v1"\n');
     Object.assign(baseEnv, { HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, XDG_CONFIG_HOME: home });
   }
   let modelPath;
@@ -62,10 +68,12 @@ async function rehearse() {
   const claudeToken = process.env.CLAUDE_CODE_OAUTH_TOKEN;
   delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
   const emit = (event, details = {}) => console.log(JSON.stringify({ event, ...details }));
-  const helper = async (task, args, { cleanup = false, useClaude = false } = {}) => {
+  const helper = async (task, args, { cleanup = false, useClaude = false, profile = codexHome } = {}) => {
     stage = task;
     const command = nativeBundleCommand(options.bundle, task, [...args, "--root", fixture.root]);
     const env = { ...baseEnv, ...(task === "managed-step" ? modelPath : {}), HARNESS_SERVER: server.origin, HARNESS_TOKEN: fixture.token };
+    const needsCodexProfile = task === "managed-step" || (["init", "models"].includes(task) && args.includes("codex"));
+    if (needsCodexProfile && profile) env.CODEX_HOME = profile;
     if (options.live && useClaude && claudeToken) env.CLAUDE_CODE_OAUTH_TOKEN = claudeToken;
     if (Date.now() >= deadline && !cleanup) throw Error("rehearsal-deadline");
     const timeout = cleanup ? 30000 : Math.min(task === "managed-step" ? 25 * 60000 : 120000, deadline - Date.now());
@@ -84,6 +92,18 @@ async function rehearse() {
       fixture = await createMixedFixture(client, directory);
     });
     server = await startSmokeServer({ databaseUrl: options.database, log: path.join(directory, "server.log"), env: baseEnv });
+    if (options.live || options.checkLogin) {
+      assert.ok(codexHome && path.isAbsolute(codexHome), "The CI login profile must be explicit.");
+      const args = ["--client", "codex", "--check-api-login"];
+      if (options.checkLogin) {
+        await assert.rejects(helper("models", args, { profile: emptyProfile }), error =>
+          error.code === 1 && /(?:^|\n)codex-api-login-required\s*$/u.test(error.stderr));
+        emit("codex-account", { profile: "empty", accountType: null, modelTurns: 0 });
+      }
+      const checked = last(await helper("models", args));
+      assert.deepEqual(checked, { event: "codex-login-checked", accountType: "apiKey" });
+      emit("codex-account", { profile: "ci-login", accountType: checked.accountType, modelTurns: 0 });
+    }
     for (const client of ["codex", "claude"]) await helper("init", ["--client", client]);
     const host = runnerHost();
     if (options.live) {

@@ -1,10 +1,27 @@
 import { claudeExecutable, openModelProcess } from "./model-process.mjs";
 import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { existsSync, realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { isDeepStrictEqual } from "node:util";
 import { AppServer, assertRolePolicy, childEnvironment, inheritedPolicyOverrides } from "./codex-server.mjs";
 import { codexExecutable } from "./codex-executable.mjs";
 import { isModelId } from "../lib/execution/model-selection.mjs";
+
+export function codexModelEnvironment(environment = process.env) {
+  const result = childEnvironment(environment);
+  if (environment.CODEX_HOME) result.CODEX_HOME = path.resolve(environment.CODEX_HOME);
+  return result;
+}
+
+export function managedProfileDenials(root, environment = process.env) {
+  if (!environment.CODEX_HOME) return {};
+  const location = path.resolve(environment.CODEX_HOME);
+  const profile = existsSync(location) ? realpathSync.native(location) : location;
+  const relative = path.relative(root, profile);
+  if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) return {};
+  return { [profile]: "deny", [path.join(profile, "**")]: "deny" };
+}
 
 export function claudeModelEnvironment(environment = process.env) {
   const result = childEnvironment(environment);
@@ -59,7 +76,7 @@ function scopedCodexConfig(cwd, url, tools) {
 
 async function codexServer(cli, config, options, callback) {
   const { child, cleanup } = openModelProcess(cli.executable, [...cli.prefix, ...config.flatMap(value => ["-c", value]), "app-server", "--stdio", "--strict-config"], {
-    cwd: options.cwd, env: { ...childEnvironment(), HARNESS_ROLE_CAPABILITY: randomUUID() },
+    cwd: options.cwd, env: { ...codexModelEnvironment(), HARNESS_ROLE_CAPABILITY: randomUUID() },
   });
   const server = new AppServer(child);
   const identity = { pid: child.pid, nonce: randomUUID() };
@@ -86,6 +103,18 @@ async function codexServer(cli, config, options, callback) {
   }
 }
 
+async function requireApiKeyAccount(server) {
+  const result = await server.request("account/read", { refreshToken: false });
+  if (result.account?.type !== "apiKey") {
+    throw Object.assign(new Error("The selected Codex profile has no API-key login."), { code: "codex-api-login-required" });
+  }
+  return result.account.type;
+}
+
+export async function checkCodexApiLogin(cwd, signal = AbortSignal.timeout(20000)) {
+  return codexServer(codexExecutable(), [], { cwd, signal }, requireApiKeyAccount);
+}
+
 async function codexTurn(options, cli) {
   const { cwd, url, tools, model, signal } = options;
   const config = scopedCodexConfig(cwd, url, tools);
@@ -103,6 +132,10 @@ async function codexTurn(options, cli) {
   return codexServer(cli, [...config, ...inherited], { ...options, interrupt, isSettled: () => !requestedTurn || terminal }, async server => {
     const { config: effective } = await server.request("config/read", { cwd, includeLayers: false });
     assertRolePolicy(effective, { ":root": "deny", [cwd]: "read" }, url, "pm", true, false, false, tools, 900);
+    if (effective.forced_login_method === "api" && (effective.model_provider ?? "openai") === "openai") {
+      options.onPhase?.("account-read");
+      await requireApiKeyAccount(server);
+    }
     const inventory = await server.request("skills/list", { cwds: [cwd], forceReload: true });
     const skills = (inventory.data ?? []).flatMap(entry => entry.skills ?? []);
     options.onPhase?.("select-model");

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { isModelId } from "../lib/execution/model-selection.mjs";
-import { claudeModelEnvironment, discoverCodexModels } from "./model-transport.mjs";
+import { checkCodexApiLogin, claudeModelEnvironment, discoverCodexModels } from "./model-transport.mjs";
 import { claudeExecutable } from "./model-process.mjs";
 import { connectionInput } from "./mcp-client.mjs";
 import { runnerHost } from "./runner-client.mjs";
@@ -29,10 +29,14 @@ function claudeModels(cwd) {
 export async function syncModelCatalog(values) {
   const client = values.client;
   if (client !== "claude" && client !== "codex") throw new Error("Choose --client claude or codex.");
-  const location = gitRoot(values.root ?? process.cwd());
-  const input = connectionInput(location.root, { ...values, client });
   const scratch = mkdtempSync(path.join(realpathSync(tmpdir()), "stagekeeper-model-list-"));
   try {
+    if (values["check-api-login"]) {
+      if (client !== "codex") throw new Error("API-key login checks require the Codex client.");
+      return { event: "codex-login-checked", accountType: await checkCodexApiLogin(scratch) };
+    }
+    const location = gitRoot(values.root ?? process.cwd());
+    const input = connectionInput(location.root, { ...values, client });
     const inventory = client === "codex" ? { models: await discoverCodexModels(scratch), aliases: {} } : claudeModels(scratch);
     if (!inventory.models.length) throw new Error("No models were returned.");
     const catalog = { host: runnerHost(), client, ...inventory };

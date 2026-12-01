@@ -11,7 +11,7 @@ import { verifierPackage } from "./codex-agent.mjs";
 import { modelCaller } from "./runner-client.mjs";
 import { callIdentity, recoverModelAttempts, withModelAttempt } from "./model-attempt.mjs";
 import { supportsManagedModelHost } from "./codex-platform.mjs";
-import { runIsolatedModelTurn } from "./model-transport.mjs";
+import { managedProfileDenials, runIsolatedModelTurn } from "./model-transport.mjs";
 import { checkSession, gitRoot, registerChild, settleChild } from "./local-session.mjs";
 import { createRoleFiles } from "./role-files.mjs";
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
@@ -55,6 +55,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
       const permissions = { ":root": "deny", ":minimal": "read", [root]: "read", [scratch]: "write", [path.dirname(verifier.path)]: "read",
         [path.join(root, ".git")]: "deny", [path.dirname(gitRoot(root).directory)]: "deny", [path.join(root, ".codex")]: "deny", [path.join(root, ".claude")]: "deny", [path.join(homedir(), ".codex")]: "deny" };
       if (target.key) permissions[path.join(root, "docs/agents/main-loop", target.key + ".md")] = "write";
+      Object.assign(permissions, managedProfileDenials(root));
       const fileBroker = createRoleFiles(permissions, "main-loop");
       broker = fileBroker;
       const guard = async () => {
