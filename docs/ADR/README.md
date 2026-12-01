@@ -37,6 +37,7 @@ ADR은 결정이 *왜* 내려졌는지, 어떤 대안을 비교했는지, 어떤
 | [0006](0006-optional-github-repository-list.md) | 선택형 GitHub 저장소 목록과 자격 증명 수명주기 | accepted |
 | [0007](0007-share-github-url-modules.md) | GitHub URL 규칙의 독립 공유 영역 | superseded |
 | [0008](0008-separate-shared-module-distribution.md) | 공유 코드의 소유권과 플러그인 배포 범위 분리 | accepted |
+| [0009](0009-separate-pr-merge-and-worktree-cleanup.md) | Use Separate Success Criteria for PR Merges and Local Worktree Cleanup | proposed |
 
 0008은 MIGRATE에서 활성화한 현재 경계다. 0005·0007은 역사로 보존하며 0008이 대체한다.
 
