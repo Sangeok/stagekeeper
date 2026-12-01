@@ -58,7 +58,7 @@ async function reviewFixture(t, overrides = {}, parentAttempt) {
   t.after(() => files.close());
   const tools = await createMainLoopTools({ input: { binding: { root }, config: { project: { slug: "fixture" }, workspaces: [] } },
     files: { lock: path.join(root, ".git/harness/watch.lock.json") }, session: "session", branch: "fixture", scratch, fileBroker: files, commandBroker: files,
-    lifecycle: {}, signal: new AbortController().signal, parentAttempt, guard: async () => ({ policy: state.policy }) }, {
+    lifecycle: {}, signal: new AbortController().signal, parentAttempt, managedVerify: Boolean(parentAttempt), guard: async () => ({ policy: state.policy }) }, {
     listTools: async () => names.map(name => ({ name })),
     callTool: async (_input, name, args) => {
       calls.push({ name, args });
@@ -78,6 +78,34 @@ async function reviewFixture(t, overrides = {}, parentAttempt) {
     return tools.call("resident_plan_submit", { key: "K-1", source, expectedHash: hash ?? createHash("sha256").update(readFileSync(path.join(root, "docs/plans/K-1.md"))).digest("hex") }); };
   return { tools, state, calls, roles, root, scratch, git, paths, revise, verify: () => tools.call("resident_dispatch", { key: "K-1", requiredVerificationPaths: paths }) };
 }
+
+it("requires the read plan and current review round before acting on a managed decision", async t => {
+  const f = await reviewFixture(t, {}, {});
+  const args = { key: "K-1", planCommit: f.state.board.planCommit, decision: "request-verification", requiredVerificationPaths: f.paths };
+  const decide = extra => f.tools.call("resident_review_decide", { ...args, ...extra });
+  await assert.rejects(decide(), /Read the current plan/);
+  await f.tools.call("resident_plan_review", { key: args.key });
+  await assert.rejects(decide({ key: "K-2" }), /Read the current plan/);
+  await assert.rejects(decide({ reason: "private" }), /exactly the fields/);
+  await assert.rejects(decide({ verdict: null }), /Unknown review decision field/);
+  await assert.rejects(decide({ requiredVerificationPaths: [] }), /nonempty/);
+  f.state.board.events.push({ id: "another-plan-event", from: "in_review", to: "in_review", note: "plan" });
+  await assert.rejects(decide(), /reviewed plan changed/);
+  await assert.rejects(f.tools.call("resident_review_decide", { key: args.key, planCommit: args.planCommit, decision: "blocked",
+    blocker: "missing-input", reason: "The source is unavailable." }), /reviewed plan changed/);
+  assert.equal(f.roles.length, 0);
+  assert.equal(f.calls.some(call => ["plan_submit", "board_transition"].includes(call.name)), false);
+  await f.tools.call("resident_plan_review", { key: args.key });
+  assert.equal((await decide()).done, true);
+  assert.equal((await decide()).event, "review-required");
+  assert.equal(f.roles.length, 1);
+});
+
+it("exposes the decision tool only to the managed verifier coordinator", async t => {
+  const f = await reviewFixture(t);
+  assert.ok(!f.tools.tools.some(tool => tool.name === "resident_review_decide"));
+  await assert.rejects(f.tools.call("resident_review_decide", {}), /not available/);
+});
 
 it("binds resident_git to the plan commit and the item's recorded report commits from board_get", async () => {
   const readers = [];
@@ -508,10 +536,11 @@ it("the managed verify handoff sends only the bound key and the selected checks 
   assert.ok(code);
   const selected = ["check module export", "check test detects an incorrect export"];
   const calls = [], outputs = [];
-  await runInNewContext("(async () => {" + code + "})()", { paths: selected, tools: {
-    mcp__harness__resident_dispatch: async args => { calls.push(JSON.parse(JSON.stringify(args))); return "independent-result"; },
+  const planCommit = "a".repeat(40);
+  await runInNewContext("(async () => {" + code + "})()", { paths: selected, planCommit, tools: {
+    mcp__harness__resident_review_decide: async args => { calls.push(JSON.parse(JSON.stringify(args))); return "independent-result"; },
   }, text: value => outputs.push(value) }, { timeout: 1000 });
-  assert.deepEqual(calls, [{ key: "ITEM-01", requiredVerificationPaths: selected }]);
+  assert.deepEqual(calls, [{ key: "ITEM-01", planCommit, decision: "request-verification", requiredVerificationPaths: selected }]);
   assert.deepEqual(outputs, ["independent-result"]);
   assert.doesNotMatch(managedVerifyInstructions("claude", "ITEM-01"), /functions\.exec/);
 });

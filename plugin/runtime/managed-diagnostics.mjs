@@ -46,7 +46,7 @@ function dispatchCounts() {
 
 function failureReason(error, actor) {
   if (error instanceof RoleBriefingInputError) return "invalid-role-briefing";
-  if (error?.code === "codex-api-login-required" || error?.code === "dispatch-refused") return error.code;
+  if (["codex-api-login-required", "dispatch-refused", "review-decision-refused", "review-decision-missing"].includes(error?.code)) return error.code;
   if (error?.modelMismatch) return "model-mismatch";
   const tool = roleToolDiagnostic(actor, null, error);
   return failures.get(error?.message) ?? (error?.code === "model-unavailable" ? "model-unavailable" : tool.systemCode ?? tool.reason);
@@ -56,6 +56,8 @@ export function createStepDiagnostics(target, record) {
   let firstFailure;
   const dispatch = dispatchCounts();
   let afterReview = null;
+  let roundStart = 0;
+  let ownDecisionDue = false;
   const planReview = target?.entry?.slotId === "verify" ? {
     received: 0, returned: 0, reviewedCommit: null, verifierCommit: null, requiredPathCount: null, reviewedBeforeDispatch: null,
   } : null;
@@ -76,6 +78,10 @@ export function createStepDiagnostics(target, record) {
     function progress() { emit({ ...row, outcome: "progress" }); }
     return {
       update,
+      missingReviewDecision() {
+        return ownDecisionDue && !afterReview.slice(roundStart).some(call =>
+          ["resident_review_decide", "resident_dispatch", "resident_plan_submit", "board_transition", "validation_record"].includes(call.tool));
+      },
       startReviewTool(name, args, scope) {
         if (afterReview && actor === "main-loop") return startReviewTool(afterReview, name, args, scope);
       },
@@ -85,6 +91,9 @@ export function createStepDiagnostics(target, record) {
         progress();
         return value => {
           const reviewed = value?.event === "review" && typeof value.planCommit === "string" && /^[0-9a-f]{40}$/.test(value.planCommit);
+          const summary = value?.review;
+          ownDecisionDue = reviewed && (!summary || (!summary.currentPlanVerified && summary.passes < summary.limit));
+          if (reviewed && value.planCommit !== planReview.reviewedCommit) roundStart = afterReview?.length ?? 0;
           planReview.reviewedCommit = reviewed ? value.planCommit : null;
           if (reviewed) {
             planReview.returned++;

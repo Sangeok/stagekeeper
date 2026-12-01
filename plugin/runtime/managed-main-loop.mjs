@@ -1,4 +1,5 @@
 import { createStepDiagnostics, writeManagedDiagnostic } from "./managed-diagnostics.mjs";
+import { reviewDecisionInstructions } from "./managed-review-decision.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -50,12 +51,12 @@ export function managedVerifyInstructions(client, key) {
   const itemKey = JSON.stringify(key);
   const instructions = [
     "For this managed verify entry, call resident_plan_review first with the item key and follow review.next for the returned planCommit.",
-    "Review the returned planCommit against the Source and docs/plans/verification-paths.md. Keep working notes in scratch while the managed runner handles the repository round log. When your own checks are clean and an independent pass is due, continue this turn by calling resident_dispatch with the item key and your selected nonempty requiredVerificationPaths.",
+    reviewDecisionInstructions,
     "After a clean independent verdict, call validation_record to advance the item. Follow the revision and hold guidance for defects.",
   ];
   if (client === "codex") instructions.push(
-    "If the tool is deferred, use functions.exec. Define paths as the array of checks you actually selected in that same cell, then run:",
-    `text(await tools.mcp__harness__resident_dispatch({ key: ${itemKey}, requiredVerificationPaths: paths }));`,
+    "For a clean own review, use this deferred tool in functions.exec. Set planCommit and paths in that cell from the review response and the checks you actually selected:",
+    `text(await tools.mcp__harness__resident_review_decide({ key: ${itemKey}, planCommit, decision: "request-verification", requiredVerificationPaths: paths }));`,
     "If exec returns a running cell ID, wait for the same cell with functions.wait until the role returns.",
   );
   return instructions.join("\n");
@@ -129,7 +130,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
         return callTool({ ...connection, modelWrites: parent.write, modelProof: { ...proof, callId: callIdentity(proof.callId + "/" + name) } }, name, args, innerSignal);
       };
       const operations = await createMainLoopTools({ input: connection, files, session, branch, scratch, fileBroker, commandBroker: broker, guard,
-        lifecycle, signal, record, parentAttempt: parent }, { callTool: scopedCall });
+        lifecycle, signal, record, parentAttempt: parent, managedVerify: target.entry.slotId === "verify" }, { callTool: scopedCall });
       const delegateOnly = ["work-assigner","work-discoverer","pm","feature-scout","doc-auditor"].includes(target.agent);
       const exposed = delegateOnly ? operations.tools.filter(tool => tool.name === "resident_dispatch") : operations.tools;
       const reviewScope = { root, scratch, key: target.key, verifier: verifier.path };
@@ -152,6 +153,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
         if (event.event === "tool-refused") {
           refusal = new Error(`Managed tool ${event.name} refused: ${event.reason}`);
           if (event.name === "resident_dispatch") refusal.code = "dispatch-refused";
+          if (event.name === "resident_review_decide") refusal.code = "review-decision-refused";
         }
         record(event);
       }, () => turnAbort.abort());
@@ -167,7 +169,10 @@ async function executeStep(input, files, session, target, signal, record, diagno
       const view = await callTool(connection, "pipeline_next", target.key ? { key: target.key } : {}, signal);
       const next = target.key ? view : view.head;
       const sameEntry = next?.modelTarget?.entry.runId === target.entry.runId && next.modelTarget.entry.entryId === target.entry.entryId;
-      if (sameEntry && ["dispatch", "accept"].includes(next.action)) throw new Error("The selected main loop finished without completing its assigned step.");
+      if (sameEntry && ["dispatch", "accept"].includes(next.action)) {
+        if (trace.missingReviewDecision()) throw Object.assign(new Error("The main loop ended the plan review without a decision."), { code: "review-decision-missing" });
+        throw new Error("The selected main loop finished without completing its assigned step.");
+      }
       return { ...result, done: !sameEntry };
     } catch (error) { trace.fail(refusal ?? error); throw refusal ?? error; } finally { try { await bridge?.close(); } finally { await broker?.close(); rmSync(scratch, { recursive: true, force: true }); } }
   });

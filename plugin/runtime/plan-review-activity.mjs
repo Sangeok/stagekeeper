@@ -1,14 +1,15 @@
 import path from "node:path";
+import { decisionFields, reviewDecisionTool } from "./managed-review-decision.mjs";
 
 const tools = new Set([
   "pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition",
   "resident_dispatch", "resident_commit", "resident_git", "resident_plan_review", "resident_plan_submit", "resident_qa_environment",
-  "role_command_exec", "role_file_read", "role_file_list", "role_file_search", "role_file_write",
+  "role_command_exec", "role_file_read", "role_file_list", "role_file_search", "role_file_write", reviewDecisionTool.name,
 ]);
 const targets = new Set(["plan", "verification-paths", "round-log", "verifier-skill", "scratch", "other"]);
 const gitOperations = new Set(["show", "head", "diff", "status"]);
 const returnEvents = new Set(["submitted", "review", "review-required", "not-reviewing", "waiting", "step-advanced", "blocked"]);
-const outcomes = new Set(["pending", "returned", "refused", "not-written", ...returnEvents]);
+const outcomes = new Set(["pending", "returned", "refused", "not-written", "done", "held", ...returnEvents]);
 const commandStatuses = new Set(["exited", "timeout", "stopped", "output-limit"]);
 
 function commandResultFields(tool, outcome, value) {
@@ -35,6 +36,7 @@ function fileTarget(file, { root, key, scratch, verifier }) {
 export function startReviewTool(activity, name, args, scope) {
   const tool = tools.has(name) ? name : "other";
   const row = { tool, outcome: "pending" };
+  if (tool === reviewDecisionTool.name) Object.assign(row, decisionFields(args));
   if (tool.startsWith("role_file_")) row.target = fileTarget(args?.path, scope);
   if (tool === "resident_git" && gitOperations.has(args?.operation)) {
     row.operation = args.operation;
@@ -45,19 +47,28 @@ export function startReviewTool(activity, name, args, scope) {
     returned(value) {
       row.outcome = tool === "role_file_write" && value?.written === false ? "not-written"
         : returnEvents.has(value?.event) ? value.event : "returned";
+      if (row.decision === "request-verification" && value?.done === true) row.outcome = "done";
+      if (row.decision === "blocked" && value?.status === "on_hold") row.outcome = "held";
+      if (row.decision === "revise-plan" && value?.event === "submitted" && typeof value.commit === "string" && /^[0-9a-f]{40}$/.test(value.commit)) row.submittedCommit = value.commit;
       Object.assign(row, commandResultFields(tool, row.outcome, value));
     },
     refused() {
       row.outcome = "refused";
       delete row.commandResult;
+      delete row.submittedCommit;
     },
   };
 }
 
 export function readReviewActivity(value) {
   if (!Array.isArray(value) || value.length > 256 || !value.every(row => row && (tools.has(row.tool) || row.tool === "other") && outcomes.has(row.outcome))) return null;
-  return value.map(({ tool, outcome, target, operation, commandResult }) => ({
-    tool, outcome, ...(targets.has(target) && { target }), ...(tool === "resident_git" && gitOperations.has(operation) && { operation }),
-    ...commandResultFields(tool, outcome, commandResult),
-  }));
+  if (value.some(row => (row.outcome === "held" && (row.tool !== reviewDecisionTool.name || row.decision !== "blocked"))
+    || (row.outcome === "done" && (row.tool !== reviewDecisionTool.name || row.decision !== "request-verification")))) return null;
+  return value.map(row => {
+    const { tool, outcome, target, operation, commandResult, submittedCommit } = row;
+    const choice = tool === reviewDecisionTool.name ? decisionFields(row) : {};
+    return { tool, outcome, ...(targets.has(target) && { target }), ...(tool === "resident_git" && gitOperations.has(operation) && { operation }),
+      ...commandResultFields(tool, outcome, commandResult), ...choice,
+      ...(choice.decision === "revise-plan" && outcome === "submitted" && typeof submittedCommit === "string" && /^[0-9a-f]{40}$/.test(submittedCommit) && { submittedCommit }) };
+  });
 }

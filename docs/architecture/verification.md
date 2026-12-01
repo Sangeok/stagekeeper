@@ -968,6 +968,8 @@ Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTI
 
 관리형 계획 검증의 종료 요약에서 `planReview.afterReview`는 첫 유효한 계획 커밋을 반환한 뒤 메인 루프의 Stagekeeper 브리지가 처리한 도구 호출을 순서대로 보여준다. 빈 배열이면 후속 호출이 0건이고, `null`이면 해당 구간의 기록이 없다. 파일은 계획·검증 경로 문서·임시 파일 등의 용도로만 분류한다. `returned`는 도구가 응답했다는 뜻이며, 계획 검토 결과는 독립 검증 영수증과 함께 확인한다. `role_command_exec`의 `commandResult`에는 명령 종료 상태(`status`), 종료 코드(`exitCode`), 출력 잘림 여부(`outputTruncated`)가 담긴다. 명령 성공은 `exited`·코드 0·출력 잘림 없음으로 판정한다. 구버전 기록이나 명령 실행 확인이 없는 호출에서는 이 필드가 생략된다.
 
+관리형 `verify`의 메인 루프는 `resident_plan_review`로 읽은 작업 키와 계획 커밋을 `resident_review_decide`에 전달한다. `request-verification`은 선택한 검증 경로를 독립 검증자에게 전달하고, `revise-plan`은 임시 파일의 수정안을 커밋해 제출한다. 수정 후에는 새 커밋을 읽고 다시 검토한다. `blocked`는 보드에 소유자용 사유를 남기고 항목을 보류한다. 실행 요약은 결론·대상 커밋·동작 결과를 기록한다. 수정 시 새 커밋, 보류 시 사유 분류가 포함된다. 소유자용 사유 본문은 보드에서 확인한다. 커밋을 읽은 뒤 결론이나 기존 후속 도구 호출 없이 턴을 끝내면 `review-decision-missing`으로 실패한다. 이전 클라이언트의 직접 위임·수정·보류 호출도 지원한다.
+
 실제 Windows 역할 명령·파일 격리·readlink·IPC 회귀와 네트워크가 차단된 전체 프로젝트
 빌드는 캐시 여부와 관계없이 매번 실행한다. 의존성을 설치한 뒤에는 `npm test`의 대상 묶음
 전체(`packages/shared`, `packages/app-core`, `plugin/bin`, `plugin/runtime`)를 macOS와 같이 한 파일씩

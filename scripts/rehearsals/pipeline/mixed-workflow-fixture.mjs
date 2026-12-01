@@ -147,20 +147,32 @@ export async function checkPlanningFixtureResult(db, fixture, board, summary, sc
 export async function checkVerifyFixtureResult(db, fixture, board, summary, scenario, planCommit, claude) {
   const activeRun = board.run;
   assert.equal(activeRun.node, "verify");
-  const reviewed = scenario !== "no-review", complete = scenario === undefined || scenario === "completed";
+  const after = await db.boardItem.findUniqueOrThrow({ where: { id: board.id }, include: { run: true } });
+  const revised = scenario === "revise", blocked = scenario === "blocked", stale = scenario === "stale-decision";
+  const reviewed = scenario !== "no-review", complete = scenario === undefined || ["completed", "legacy-completed", "revise"].includes(scenario);
   const dispatchRequested = complete || scenario === "missing-paths";
-  assert.equal(summary.outcome, complete ? "completed" : "failed");
+  assert.equal(summary.outcome, complete || blocked ? "completed" : "failed");
+  if (reviewed && !dispatchRequested && !blocked && !stale) assert.equal(summary.reason, "review-decision-missing");
+  if (stale) assert.equal(summary.reason, "review-decision-refused");
   const pathCount = summary.planReview?.requiredPathCount;
   if (complete) assert.ok(Number.isInteger(pathCount) && pathCount > 0 && pathCount <= 30);
   const { afterReview, ...review } = summary.planReview;
-  assert.deepEqual(review, { received: Number(reviewed), returned: Number(reviewed), reviewedCommit: reviewed ? planCommit : null,
-    verifierCommit: complete ? planCommit : null, requiredPathCount: complete ? pathCount : null, reviewedBeforeDispatch: complete ? true : null });
+  if (scenario !== undefined) {
+    assert.equal(review.received, revised ? 2 : Number(reviewed));
+    assert.equal(review.returned, review.received);
+  } else assert.ok(review.returned >= 1);
+  assert.equal(review.reviewedCommit, reviewed ? after.planCommit : null);
+  assert.equal(review.verifierCommit, complete ? after.planCommit : null);
+  assert.equal(review.reviewedBeforeDispatch, complete ? true : null);
+  if (!complete) assert.equal(pathCount, null);
   if (scenario === "no-review") assert.equal(afterReview, null);
   else if (scenario === "return-only") assert.deepEqual(afterReview, []);
   else if (scenario === "command-ok" || scenario === "command-failed") {
-    assert.equal(summary.reason, "step-incomplete");
     assert.deepEqual(afterReview, [{ tool: "role_command_exec", outcome: "returned",
       commandResult: { status: "exited", exitCode: scenario === "command-ok" ? 0 : 23, outputTruncated: false } }]);
+  } else if (blocked || stale) {
+    assert.deepEqual(afterReview, [{ tool: "resident_review_decide", decision: "blocked", blocker: "missing-input",
+      planCommit: stale ? "0".repeat(40) : planCommit, outcome: stale ? "refused" : "held" }]);
   } else if (scenario) {
     const expected = [
       { tool: "pipeline_next", outcome: "returned" },
@@ -169,26 +181,45 @@ export async function checkVerifyFixtureResult(db, fixture, board, summary, scen
       { tool: "role_file_write", target: "scratch", outcome: "returned" },
       { tool: "role_file_read", target: "scratch", outcome: "returned" },
     ];
-    if (dispatchRequested) expected.push({ tool: "resident_dispatch", outcome: complete ? "returned" : "refused" });
+    if (revised) expected.push({ tool: "role_file_write", target: "scratch", outcome: "returned" },
+      { tool: "resident_review_decide", decision: "revise-plan", planCommit, submittedCommit: after.planCommit, outcome: "submitted" },
+      { tool: "resident_plan_review", outcome: "review" }, { tool: "resident_git", operation: "show", target: "plan", outcome: "returned" });
+    if (scenario === "missing-paths" || scenario === "legacy-completed") expected.push({ tool: "resident_dispatch", outcome: complete ? "returned" : "refused" });
+    else if (complete) expected.push({ tool: "resident_review_decide", decision: "request-verification", planCommit: after.planCommit, outcome: "done" });
     if (complete) expected.push({ tool: "validation_record", outcome: "returned" });
     assert.deepEqual(afterReview, expected);
   }
-  assert.deepEqual(summary.dispatch, { received: Number(dispatchRequested), roleTurnRequests: Number(complete), roleStarts: Number(complete),
-    firstStop: scenario === "missing-paths" ? { stage: "role-selection", reason: "invalid-role-briefing" } : null });
   const roles = summary.attempts.filter(row => row.actor === "plan-verifier");
-  assert.equal(roles.length, Number(complete));
-  assert.equal(summary.attempts.length, complete ? 2 : 1);
+  const passes = scenario === undefined ? roles.length : Number(complete);
+  if (complete) assert.ok(passes >= 1);
+  assert.deepEqual(summary.dispatch, { received: dispatchRequested ? Math.max(passes, 1) : 0, roleTurnRequests: passes, roleStarts: passes,
+    firstStop: scenario === "missing-paths" ? { stage: "role-selection", reason: "invalid-role-briefing" } : null });
+  assert.equal(roles.length, passes);
+  assert.equal(summary.attempts.length, passes + 1);
   if (complete) {
     const planEvent = await db.transitionEvent.findFirstOrThrow({ where: { boardItemId: board.id, note: "plan" }, orderBy: { at: "desc" } });
     const independent = await db.modelAttempt.findFirstOrThrow({ where: { projectId: fixture.projectId,
-      runId: activeRun.id, entryId: activeRun.entryId, actor: "plan-verifier" } });
+      runId: activeRun.id, entryId: activeRun.entryId, actor: "plan-verifier", round: planEvent.id, state: "done" } });
     assert.equal(independent.round, planEvent.id);
     assert.deepEqual(summary.attempts[0], { actor: "main-loop", client: "codex", requestedModel: codexModel, observedModel: codexModel, state: "done" });
-    assert.deepEqual(roles[0], { actor: "plan-verifier", client: "claude", requestedModel: claudeAlias, observedModel: claude, state: "done" });
+    for (const role of roles) assert.deepEqual(role, { actor: "plan-verifier", client: "claude", requestedModel: claudeAlias, observedModel: claude, state: "done" });
   }
-  const after = await db.boardItem.findUniqueOrThrow({ where: { id: board.id }, include: { run: true } });
-  assert.equal(after.planCommit, planCommit);
+  if (revised) {
+    assert.notEqual(after.planCommit, planCommit);
+    assert.equal(git(fixture.root, ["rev-parse", after.planCommit + "^"]), planCommit);
+    assert.equal(git(fixture.root, ["diff", "--name-only", planCommit, after.planCommit]), after.planPath);
+    assert.match(git(fixture.root, ["show", after.planCommit + ":" + after.planPath]), /Check the exported value against the README/);
+  } else if (scenario !== undefined) assert.equal(after.planCommit, planCommit);
+  else git(fixture.root, ["merge-base", "--is-ancestor", planCommit, after.planCommit]);
   assert.equal(after.run.node, complete ? "before-implement" : "verify");
-  if (!complete) assert.equal(after.run.entryId, activeRun.entryId);
-  return { key: board.backlogItem.key, planCommit, next: after.run.node };
+  if (blocked) {
+    assert.equal(after.status, "on_hold");
+    assert.equal(after.results.at(-1), "The owner must supply the referenced acceptance input.");
+    assert.equal(after.validation, null);
+  } else if (!complete) {
+    assert.equal(after.run.entryId, activeRun.entryId);
+    assert.equal(after.status, "in_review");
+    assert.deepEqual(after.results, board.results);
+  }
+  return { key: board.backlogItem.key, planCommit: after.planCommit, next: blocked ? "on_hold" : after.run.node };
 }

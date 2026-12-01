@@ -8,7 +8,8 @@ import { planAsCoordinator, planAsDeveloper } from "./model-plan-fixture.mjs";
 const [client, ...args] = process.argv.slice(2);
 const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
 const planCase = ["plan-no-dispatch", "plan-wrong-key", "plan-completed"].includes(args[0]) ? args[0] : null;
-const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed"].includes(args[0]) ? args[0] : null;
+const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed",
+  "verify-revise", "verify-blocked", "verify-stale-decision", "verify-legacy-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
 const send = value => process.stdout.write(JSON.stringify(value) + "\n");
 
@@ -25,10 +26,22 @@ async function verifyAsCoordinator(url, briefing) {
   assert.equal(briefing.entry.slotId, "verify");
   assert.equal(key, "ITEM-01");
   if (verifyCase === "verify-no-review") return "Ended before plan review.";
-  const review = JSON.parse(await call(url, "resident_plan_review", null, { key }));
+  const readReview = async () => JSON.parse(await call(url, "resident_plan_review", null, { key }));
+  let review = await readReview();
   assert.equal(review.event, "review");
   assert.match(review.planCommit, /^[a-f0-9]{40}$/);
   if (verifyCase === "verify-return-only") return "Ended after receiving the plan commit.";
+  assert.match(review.review.next, /resident_review_decide/);
+  const decide = async (decision, payload) => JSON.parse(await call(url, "resident_review_decide", null, { key, planCommit: review.planCommit, decision, ...payload }));
+  if (verifyCase === "verify-blocked" || verifyCase === "verify-stale-decision") {
+    const payload = { blocker: "missing-input", reason: "The owner must supply the referenced acceptance input." };
+    if (verifyCase === "verify-stale-decision") {
+      await assert.rejects(decide("blocked", { ...payload, planCommit: "0".repeat(40) }), /fixture tool call failed/);
+      return "Stale review decision refused.";
+    }
+    assert.equal((await decide("blocked", payload)).status, "on_hold");
+    return "Waiting for owner input.";
+  }
   if (verifyCase === "verify-command-ok" || verifyCase === "verify-command-failed") {
     const code = verifyCase === "verify-command-ok" ? 0 : 23;
     const result = JSON.parse(await call(url, "role_command_exec", null, { command: `node -e "process.exit(${code})"` }));
@@ -40,6 +53,7 @@ async function verifyAsCoordinator(url, briefing) {
   assert.equal(advice.agent, "plan-verifier");
   assert.equal(advice.entry.entryId, briefing.entry.entryId);
   for (const next of [advice.hint, review.review.next]) {
+    assert.match(next, /resident_review_decide/);
     assert.match(next, /requiredVerificationPaths/);
     assert.match(next, /scratch/);
     assert.doesNotMatch(next, /docs\/agents\/main-loop\//);
@@ -58,7 +72,21 @@ async function verifyAsCoordinator(url, briefing) {
     await assert.rejects(call(url, "resident_dispatch", null, { key }), /fixture tool call failed/);
     return "Verifier briefing refused.";
   }
-  const result = JSON.parse(await call(url, "resident_dispatch", null, { key, requiredVerificationPaths: paths }));
+  if (verifyCase === "verify-revise") {
+    const source = path.join(briefing.scratch, "revised-plan.md");
+    await call(url, "role_file_write", null, { path: source, expectedHash: null, content: plan.text + "\nCheck the exported value against the README.\n" });
+    const revision = await decide("revise-plan", { source, expectedHash: plan.hash });
+    assert.equal(revision.event, "submitted");
+    const original = review.planCommit;
+    review = await readReview();
+    assert.notEqual(review.planCommit, original);
+    assert.equal(review.planCommit, revision.commit);
+    const revised = JSON.parse(await call(url, "resident_git", null, { key, operation: "show", paths: [path.join(repository, revision.planPath)], ref: revision.commit }));
+    assert.match(revised.output, /Check the exported value against the README/);
+  }
+  const result = verifyCase === "verify-legacy-completed"
+    ? JSON.parse(await call(url, "resident_dispatch", null, { key, requiredVerificationPaths: paths }))
+    : await decide("request-verification", { requiredVerificationPaths: paths });
   assert.equal(result.done, true);
   assert.equal(result.report, "Verified " + review.planCommit);
   await call(url, "validation_record", null, { key, text: "Independent review confirms the committed plan and selected verification path." });
@@ -165,7 +193,7 @@ async function codex() {
       case "thread/start":
         if (apiLogin) assert.ok(accountChecked);
         instructions = params.baseInstructions;
-        if (verifyCase) assert.ok(params.baseInstructions.includes('tools.mcp__harness__resident_dispatch({ key: "ITEM-01", requiredVerificationPaths: paths })'));
+        if (verifyCase) assert.ok(params.baseInstructions.includes('tools.mcp__harness__resident_review_decide({ key: "ITEM-01", planCommit, decision: "request-verification", requiredVerificationPaths: paths })'));
         assert.equal(params.model, scoutCase || verifyCase || planCase ? "gpt-6.1-terra" : "fixture-codex");
         result = { model: params.model, thread: { id: threadId } }; break;
       case "turn/start": {

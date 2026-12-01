@@ -74,4 +74,8 @@ test("projects review calls through a closed vocabulary and distinguishes zero c
   for (const row of [base, { ...command, outcome: "refused" }]) {
     assert.deepEqual(await summary([{ ...row, commandResult: result }]), [row]);
   }
+  const hold = { tool: "resident_review_decide", decision: "blocked", blocker: "missing-input", planCommit: "a".repeat(40), outcome: "held" };
+  assert.deepEqual(await summary([{ ...hold, reason: "PRIVATE", source: "/PRIVATE", requiredVerificationPaths: ["PRIVATE"] }]), [hold]);
+  assert.equal(await summary([{ ...hold, decision: "PRIVATE", planCommit: "PRIVATE" }]), null);
+  assert.deepEqual(await summary([{ ...base, decision: "blocked", blocker: "missing-input" }]), [base]);
 });

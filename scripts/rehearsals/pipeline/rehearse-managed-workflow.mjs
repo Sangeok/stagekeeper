@@ -32,7 +32,8 @@ export function parseMixedOptions(args, env) {
   const scoutCase = values["scout-case"], verifyCase = values["verify-case"];
   const planCase = values["plan-case"];
   assert.ok(planCase === undefined || ["no-dispatch", "wrong-key", "completed"].includes(planCase));
-  assert.ok(verifyCase === undefined || ["no-review", "return-only", "review-only", "command-ok", "command-failed", "missing-paths", "completed"].includes(verifyCase));
+  assert.ok(verifyCase === undefined || ["no-review", "return-only", "review-only", "command-ok", "command-failed", "missing-paths", "completed",
+    "revise", "blocked", "stale-decision", "legacy-completed"].includes(verifyCase));
   assert.ok(scoutCase === undefined || ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(scoutCase));
   assert.equal([values["prepare-only"], values["run-models"], scoutCase, verifyCase, planCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
   const suffix = planCase ? "plan-" + planCase : verifyCase ? "verify-" + verifyCase : scoutCase;

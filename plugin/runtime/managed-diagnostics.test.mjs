@@ -133,3 +133,20 @@ test("records the command acknowledgement separately from the bridge outcome", (
     { tool: "role_command_exec", outcome: "refused" },
   ]);
 });
+
+test("reports a missing decision for the reviewed commit only while its own review is due", () => {
+  const parent = createStepDiagnostics(target, () => {}).attempt("main-loop", target.role);
+  const a = "a".repeat(40), b = "b".repeat(40);
+  const read = (planCommit, currentPlanVerified = false) => parent.receivePlanReview()({ event: "review", planCommit,
+    review: { passes: Number(currentPlanVerified), limit: 3, currentPlanVerified } });
+  assert.equal(parent.missingReviewDecision(), false);
+  read(a);
+  parent.startReviewTool("role_command_exec", {}).returned({ status: "exited", exitCode: 0, outputTruncated: false });
+  assert.equal(parent.missingReviewDecision(), true);
+  parent.startReviewTool("resident_review_decide", { decision: "revise-plan", planCommit: a }).returned({ event: "submitted", commit: b });
+  assert.equal(parent.missingReviewDecision(), false);
+  read(b);
+  assert.equal(parent.missingReviewDecision(), true);
+  read(b, true);
+  assert.equal(parent.missingReviewDecision(), false);
+});

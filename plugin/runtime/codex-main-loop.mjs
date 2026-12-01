@@ -38,7 +38,7 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
       else if (message.method === "tools/list") result = { tools: tools.tools };
       else if (message.method === "tools/call") {
         if (message.params?.name === "resident_plan_review") reviewReturned = tools.receivePlanReview?.();
-        if (message.params?.name === "resident_dispatch") dispatchReceipt = tools.receiveDispatch?.();
+        if (message.params?.name === "resident_dispatch" || (message.params?.name === "resident_review_decide" && message.params.arguments?.decision === "request-verification")) dispatchReceipt = tools.receiveDispatch?.();
         if (++count > 256 || queued >= 32) {
           dispatchReceipt?.stop("request-limit");
           throw new Error("Tool request limit");
