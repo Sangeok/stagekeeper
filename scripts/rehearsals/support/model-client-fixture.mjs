@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { planAsCoordinator, planAsDeveloper } from "./model-plan-fixture.mjs";
 
 const [client, ...args] = process.argv.slice(2);
 const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
+const planCase = ["plan-no-dispatch", "plan-wrong-key", "plan-completed"].includes(args[0]) ? args[0] : null;
 const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
 const send = value => process.stdout.write(JSON.stringify(value) + "\n");
@@ -130,8 +132,8 @@ async function claude() {
 
 async function codex() {
   const settings = args.filter((_, i) => args[i - 1] === "-c");
-  const apiLogin = scoutCase || verifyCase || args.includes("signed-out-api");
-  let accountChecked = false;
+  const apiLogin = scoutCase || verifyCase || planCase || args.includes("signed-out-api");
+  let accountChecked = false, instructions;
   const config = apiLogin ? { forced_login_method: "api", model_provider: "openai" } : {};
   for (const setting of settings) {
     const split = setting.indexOf("="), keys = setting.slice(0, split).split("."), value = setting.slice(split + 1);
@@ -162,14 +164,19 @@ async function codex() {
       case "skills/list": result = { data: [] }; break;
       case "thread/start":
         if (apiLogin) assert.ok(accountChecked);
+        instructions = params.baseInstructions;
         if (verifyCase) assert.ok(params.baseInstructions.includes('tools.mcp__harness__resident_dispatch({ key: "ITEM-01", requiredVerificationPaths: paths })'));
-        assert.equal(params.model, scoutCase || verifyCase ? "gpt-6.1-terra" : "fixture-codex");
+        assert.equal(params.model, scoutCase || verifyCase || planCase ? "gpt-6.1-terra" : "fixture-codex");
         result = { model: params.model, thread: { id: threadId } }; break;
       case "turn/start": {
         send({ id, result: { turn: { id: turnId } } });
         const { url, enabled_tools } = config.mcp_servers.harness;
         let report;
-        if (verifyCase) {
+        if (planCase) {
+          const briefing = JSON.parse(params.input[0].text);
+          const invoke = async (name, input) => JSON.parse(await call(url, name, null, input));
+          report = enabled_tools.includes("resident_dispatch") ? await planAsCoordinator(invoke, briefing, planCase, instructions) : await planAsDeveloper(invoke, briefing);
+        } else if (verifyCase) {
           assert.ok(enabled_tools.includes("resident_plan_review") && enabled_tools.includes("resident_dispatch"));
           report = await verifyAsCoordinator(url, JSON.parse(params.input[0].text));
         } else if (scoutCase && enabled_tools.includes("resident_dispatch")) {

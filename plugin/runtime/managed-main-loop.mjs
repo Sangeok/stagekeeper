@@ -32,6 +32,20 @@ export function delegatedRoleInstructions(client, key) {
   ].join("\n");
 }
 
+export function managedPlanInstructions(client, key) {
+  const args = JSON.stringify({ key });
+  const instructions = [
+    `For this plan entry read pipeline_next(${args}). When its action is dispatch, call resident_dispatch(${args}) now to start the assigned developer's plan step.`,
+    "When pipeline_next returns a commit handoff, read the plan file named in its note. With commit permission, use resident_commit with its repository-relative path and observed hash, then call resident_dispatch again with the same key to resume the existing developer run and submit the committed plan. With commit permission disabled, leave the handoff pending.",
+    "Finish this plan entry when the pipeline advances or waits for the owner.",
+  ];
+  if (client === "codex") instructions.push(
+    "For a deferred resident_dispatch, run this in functions.exec and wait on the same cell with functions.wait if it yields:",
+    `text(await tools.mcp__harness__resident_dispatch(${args}));`,
+  );
+  return instructions.join("\n");
+}
+
 export function managedVerifyInstructions(client, key) {
   const itemKey = JSON.stringify(key);
   const instructions = [
@@ -143,7 +157,8 @@ async function executeStep(input, files, session, target, signal, record, diagno
       }, () => turnAbort.abort());
       const instructions = readFileSync(path.join(root, parent.client === "codex" ? "docs/harness/codex-runbook.md" : "CLAUDE.md"), "utf8");
       let guidance = parent.client === "codex" ? codexDispatchHint : "";
-      if (target.agent === "plan-verifier") guidance = managedVerifyInstructions(parent.client, target.key);
+      if (target.entry.slotId === "plan") guidance = managedPlanInstructions(parent.client, target.key);
+      else if (target.agent === "plan-verifier") guidance = managedVerifyInstructions(parent.client, target.key);
       const result = await runIsolatedModelTurn({ ...parent, cwd: scratch, url: bridge.url, tools: tools.tools.map(tool => tool.name), timeoutMs: 30 * 60000,
         instructions: (delegateOnly ? delegatedRoleInstructions(parent.client, target.key) : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop after the current entry changes or waits. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate." + "\n" + guidance),
         prompt: JSON.stringify({ project: input.config.project.slug, repository: root, scratch, verifierPath: verifier.path, entry: target.entry, key: target.key, policy: owner.policy }),

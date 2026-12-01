@@ -1,5 +1,5 @@
 import { runInNewContext } from "node:vm";
-import { delegatedRoleInstructions, managedVerifyInstructions } from "./managed-main-loop.mjs";
+import { delegatedRoleInstructions, managedPlanInstructions, managedVerifyInstructions } from "./managed-main-loop.mjs";
 import assert from "node:assert/strict";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { createRoleFiles, RoleFileInputError } from "./role-files.mjs";
@@ -484,6 +484,22 @@ it("the Codex delegation snippet calls the advertised tool once with the entry k
     assert.deepEqual(outputs, ["fixture-receipt"]);
   }
   assert.doesNotMatch(delegatedRoleInstructions("claude", null), /functions\.exec|ALL_TOOLS/);
+});
+
+it("gives the assigned planner its current item key and keeps commit permission explicit", async () => {
+  const key = "FEAT-72";
+  const codex = managedPlanInstructions("codex", key);
+  const code = codex.split("\n").find(line => line.startsWith("text(await tools."));
+  assert.ok(code);
+  const calls = [];
+  await runInNewContext("(async () => {" + code + "})()", { text() {}, tools: {
+    mcp__harness__resident_dispatch: async args => calls.push(JSON.parse(JSON.stringify(args))),
+  } }, { timeout: 1000 });
+  assert.deepEqual(calls, [{ key }]);
+  const claude = managedPlanInstructions("claude", key);
+  assert.ok(claude.includes('resident_dispatch({"key":"FEAT-72"})'));
+  assert.match(claude, /commit permission disabled, leave the handoff pending/);
+  assert.doesNotMatch(claude, /functions\.exec/);
 });
 
 it("the managed verify handoff sends only the bound key and the selected checks to the independent role", async () => {
