@@ -88,6 +88,11 @@ describe("decideNext (H.4)", () => {
     assert.match(HINT.accept, /report_submit/);
   });
 
+  it("the verify hint dispatches plan-verifier with the item key like the other item nodes", () => {
+    assert.match(HINT.verify, /^Dispatch plan-verifier with the item key; it is an item role, not a project-scoped one\./);
+    for (const node of ["plan", "implement", "impl-verify", "qa", "verify"]) assert.match(HINT[node], /with the item key/, node);
+  });
+
   it("the verify hint names the length the server allows for the validation record", () => {
     assert.ok(HINT.verify.includes(`validation_record (${TEXT_LIMIT} characters or fewer)`));
   });
