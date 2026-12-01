@@ -33,7 +33,7 @@ test("only the pr entry and new per-OS regression gates remain in current execut
   for (const name of ["lifecycle", "merge", "cleanup", "recovery", "migration", "preservation", "sweep", "cli-integration"]) {
     assert.match(steps.find(step => step.includes("node --test scripts/pr/" + name + ".test.mjs")) ?? "", /\n {8}if: runner\.os == 'macOS' \|\| matrix\.shard == \d+\n/);
   }
-  for (const file of ["index.mjs", "task-state.mjs", "git-workspace.mjs", "filesystem-inventory.mjs", "github-merge.mjs", "legacy-migration.mjs", "merged-sweep.mjs"]) {
+  for (const file of ["index.mjs", "task-state.mjs", "git-workspace.mjs", "scan-worktree-files.mjs", "github-merge.mjs", "legacy-migration.mjs", "merged-sweep.mjs"]) {
     const source = fs.readFileSync(path.join(root, "scripts", "pr", file), "utf8");
     assert.doesNotMatch(source, /manage-task-worktrees\.mjs|cleanup-task-branches\.mjs|from\s+["'][^"']*testing\//);
   }

@@ -244,7 +244,7 @@ export async function inspectFiles(ctx, record, { purpose }) {
   if (flags.some(v => v[0] === "S" || /[a-z]/.test(v[0]))) refuse("hidden-index-flags");
   if (await gitText(ctx, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none"], { cwd })) refuse("unpreserved-files");
   const tracked = new Set((await gitText(ctx, ["ls-files", "-z"], { cwd })).split("\0").filter(Boolean));
-  const worker = fileURLToPath(new URL("./filesystem-inventory.mjs", import.meta.url));
+  const worker = fileURLToPath(new URL("./scan-worktree-files.mjs", import.meta.url));
   const raw = await runCommand(ctx, process.execPath, [worker, cwd]);
   let scan; try { scan = JSON.parse(raw.output); } catch { refuse("inventory-invalid"); }
   if (scan.error) refuse(scan.error);
