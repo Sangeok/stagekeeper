@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>check (required) · Stagekeeper 병합 검사</title>
+  <link rel="stylesheet" href="../../handbook.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="masthead"><a href="../../index.html">Stagekeeper 핸드북</a><span><code>dev</code> 브랜치 병합 규칙</span></div>
+      <h1>check <span>(required)</span></h1>
+      <p class="lead">GitHub는 풀 리퀘스트(PR)를 <code>dev</code>에 병합하기 전에 이 검사의 성공을 요구합니다. 최종 검사는 <code>check</code> 워크플로의 세 그룹이 보고한 결과를 읽습니다.</p>
+    </header>
+
+    <figure class="flow" aria-labelledby="group-title">
+      <figcaption>
+        <h2 id="group-title">최종 검사가 기다리는 작업</h2>
+        <p>그룹 이름을 열면 해당 그룹이 실행하는 작업과 명령을 볼 수 있습니다.</p>
+        <p class="sim-only">각 그룹의 결과를 바꿔 보세요. 아래에 최종 판정과 예시 로그가 표시됩니다.</p>
+      </figcaption>
+      <div class="sim-toolbar sim-only">
+        <label>실행 시점
+          <select id="run-event">
+            <option value="pull_request">풀 리퀘스트(PR)</option>
+            <option value="push">dev 또는 main에 푸시</option>
+          </select>
+        </label>
+        <button id="web-failure" type="button">웹 테스트 실패 예시</button>
+        <button id="reset" type="button">초기화</button>
+      </div>
+      <ul class="groups">
+        <li>
+          <h3 class="group-name"><a href="task-worktrees.html">task-worktrees</a></h3>
+          <p>Windows와 macOS에서 PR 병합, 작업 디렉터리 정리, 파일과 브랜치 보존을 검사합니다.</p>
+        </li>
+        <li>
+          <h3 class="group-name"><a href="common.html">common</a></h3>
+          <p>정적 검사와 도구 테스트, 패키지와 플러그인 테스트, 웹 테스트, 서버 테스트, 빌드를 각각 실행합니다.</p>
+        </li>
+        <li>
+          <h3 class="group-name"><a href="server-integration.html">server-integration</a></h3>
+          <p>PostgreSQL 18을 시작합니다. 서버가 실제 데이터베이스와 함께 동작하는지 검사합니다.</p>
+        </li>
+      </ul>
+      <div class="join" aria-hidden="true"></div>
+      <div class="decision" id="decision" role="status" aria-atomic="true">
+        <p id="decision-summary">세 그룹이 모두 <code>success</code>를 보고하면 <strong>최종 검사가 성공합니다.</strong></p>
+        <code class="sim-log sim-only" id="decision-log"></code>
+      </div>
+    </figure>
+    <p class="note">로컬 명령 <code>npm run check</code>는 <code>common</code> 그룹의 정적 검사와 도구 테스트를 실행합니다. 다른 작업의 결과는 PR의 Checks에서 확인합니다.</p>
+
+    <section class="results" aria-labelledby="results-title">
+      <h2 id="results-title">PR에서 결과 읽기</h2>
+      <dl>
+        <div>
+          <dt>모두 성공한 경우</dt>
+          <dd>아래 실행에서는 개별 작업 11개가 모두 성공했습니다. GitHub는 최종 검사를 포함해 12개 작업에 <code>success</code>를 표시했습니다. <a class="source" href="https://github.com/Sangeok/stagekeeper/actions/runs/46557022713">실제 실행 기록</a></dd>
+        </div>
+        <div>
+          <dt>작업이 실패한 경우</dt>
+          <dd>
+            <p>예를 들어 <code>web tests</code>가 실패하면 <code>common</code> 그룹이 실패합니다. 최종 검사는 실패한 그룹 이름을 로그에 남깁니다.</p>
+            <code class="log">not passed: common=failure</code>
+            <p>이 경우에는 PR의 <code>web tests</code> 로그를 열어 원인을 확인합니다. <a href="common.html#web-tests">웹 테스트 실행 명령</a></p>
+          </dd>
+        </div>
+        <div>
+          <dt>취소하거나 건너뛴 경우</dt>
+          <dd>그룹이 <code>cancelled</code> 또는 <code>skipped</code>를 보고하면 최종 검사는 실패합니다.</dd>
+        </div>
+        <div>
+          <dt>브랜치에 푸시한 경우</dt>
+          <dd><code>dev</code> 또는 <code>main</code>에 푸시해도 개별 검사는 실행됩니다. 최종 검사는 PR에서만 실행됩니다.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <footer>
+      <nav aria-label="프로젝트 근거">
+        <a href="https://github.com/Sangeok/stagekeeper/rules/27968217">GitHub 병합 규칙</a>
+        <a href="../../../../.github/workflows/check.yml">워크플로와 판정 코드</a>
+        <a href="../../../architecture/verification.md">저장소 검증 문서</a>
+      </nav>
+      <p>이 한국어 설명에는 ASD-STE100의 짧은 문장과 일관된 용어 원칙을 적용했습니다. <a class="source" href="https://www.asd-ste100.org/STE_faq.html">ASD-STE100 공식 안내</a></p>
+    </footer>
+  </main>
+  <template id="group-control">
+    <label>그룹 결과
+      <select>
+        <option value="success">성공 · success</option>
+        <option value="failure">실패 · failure</option>
+        <option value="cancelled">취소 · cancelled</option>
+        <option value="skipped">건너뜀 · skipped</option>
+      </select>
+    </label>
+  </template>
+  <script>
+    const flow = document.querySelector(".flow");
+    const eventSelect = document.getElementById("run-event");
+    const decision = document.getElementById("decision");
+    const summary = document.getElementById("decision-summary");
+    const log = document.getElementById("decision-log");
+    const template = document.getElementById("group-control");
+    const groups = Array.from(flow.querySelectorAll(".groups li"), card => {
+      const name = card.querySelector("h3").textContent;
+      const control = template.content.cloneNode(true);
+      const select = control.querySelector("select");
+      select.setAttribute("aria-label", name + " 그룹 결과");
+      card.append(control);
+      return { name, card, select };
+    });
+
+    function showDecision() {
+      const failed = [];
+      for (const { name, card, select } of groups) {
+        const passed = select.value === "success";
+        card.toggleAttribute("data-alert", !passed);
+        if (!passed) failed.push(name + "=" + select.value);
+      }
+      if (eventSelect.value === "push") {
+        decision.dataset.result = "skipped";
+        summary.textContent = "최종 검사 건너뜀 · 푸시에서는 그룹 결과만 기록합니다.";
+        log.textContent = "최종 검사 로그 없음";
+      } else if (failed.length) {
+        decision.dataset.result = "failure";
+        summary.textContent = "최종 검사 실패 · 성공하지 않은 그룹이 " + failed.length + "개입니다.";
+        log.textContent = "not passed: " + failed.join(", ");
+      } else {
+        decision.dataset.result = "success";
+        summary.textContent = "최종 검사 성공 · 모든 그룹이 성공했습니다.";
+        log.textContent = "passed: " + groups.map(group => group.name).join(", ");
+      }
+    }
+
+    function setExample(failedGroup) {
+      eventSelect.value = "pull_request";
+      for (const { name, select } of groups) {
+        select.value = name === failedGroup ? "failure" : "success";
+      }
+      showDecision();
+    }
+
+    flow.addEventListener("change", showDecision);
+    document.getElementById("web-failure").addEventListener("click", () => setExample("common"));
+    document.getElementById("reset").addEventListener("click", () => setExample(null));
+    flow.classList.add("interactive");
+    showDecision();
+  </script>
+</body>
+</html>

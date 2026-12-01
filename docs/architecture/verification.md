@@ -116,6 +116,8 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
 잡은 PR에서만 돌고 `dev`·`main` push에서는 건너뛴다. 어떤 잡과 실행이 있는지는 아래
 [CI 검사의 OS 범위](#ci-검사의-os-범위) 표가 기준이다.
 
+[핸드북의 병합 검사 시뮬레이터](../handbook/ci/check-required/index.html)에서 각 그룹의 결과를 바꿔 보거나 실행 명령과 실패 로그를 확인할 수 있다. 저장소를 내려받은 뒤 HTML 파일을 브라우저에서 연다.
+
 - `npm run test:web`: `src/**/*.test.ts`와 `src/**/*.test.mjs`를 실행하며 `check` workflow에
   연결되어 있다. `.test.tsx`는 현재 포함하지 않는다. 해당 확장자 도입 시 실행 패턴과
   환경을 같은 변경에서 보완한다.

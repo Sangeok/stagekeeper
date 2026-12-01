@@ -413,6 +413,7 @@ product itself speaks English; see the product copy.
 | [Protocol](./docs/architecture/protocol.md) | MCP tool contracts, state machine, board record rules |
 | [Invariants](./docs/architecture/invariants.md) | The eight invariants and three board rules |
 | [Verification](./docs/architecture/verification.md) | Automated checks and repository scripts |
+| [Handbook](./docs/handbook/index.html) | Open locally to explore PR checks, simulate outcomes, and locate failed jobs |
 | [Test organization](./docs/architecture/test-organization.md) | Where tests live |
 | [Rationale](./docs/architecture/rationale.md) | Why the rules exist |
 | [Domain glossary](./CONTEXT.md) | Project, workspace, backlog item, board item, gate, and more |
