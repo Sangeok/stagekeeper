@@ -225,7 +225,7 @@ N 번호는 기존 시나리오 label이며 canonical 정의를 복제하지 않
 
 ## 쓰기 경계와 중간 상태
 
-허용: scripts/pr의 runtime/probe/contract/시험/fixture/UPSTREAM, check workflow의
+허용: scripts/pr의 runtime/probe/contract/시험/fixture, check workflow의
 해당 step, verification coverage, QUALIFY 실행 보고서/evidence, 선택한 parent/child 문서.
 기존 native 실패를 기록한 artifact는 덮어쓰지 않는다.
 
@@ -325,7 +325,7 @@ source bundle은 `pr-worktree-closeout.md`와 이 파일이다. 상위에 REPLAC
 
 Gate A 후보의 scope는 호출한 계정의 모든 세션에 속한 non-zombie process cwd다. 같은 계정이라는 사실만으로 coverage를 인정하지 않고 독립 전후 inventory·start identity·필수 cwd·진단을 대조한다. 이 범위 밖의 계정·특권·원격 사용은 인증하지 않으며, 자동 삭제 연결은 없다. 지원 범위가 맞지 않는 REPLACE 적용은 별도 보류한다.
 
-Windows 후보는 설치된 PowerShell Core 7의 메모리 내 Add-Type과 고정 phnt prefix 근거를 사용한다. 외부 binary 설치·SeDebugPrivilege 활성화는 없다. Windows Server 2022 x64/build 20348로 qualification을 제한하며 다른 profile은 unknown이다. source·profile·라이선스는 `scripts/pr/UPSTREAM.md`를 따른다. Windows 실제 통과 여부는 CI 결과로 기록하며 코드 작성만으로 성공을 선언하지 않는다.
+Windows 후보는 설치된 PowerShell Core 7의 메모리 내 Add-Type과 고정 phnt prefix 근거를 사용한다. 외부 binary 설치·SeDebugPrivilege 활성화는 없다. Windows Server 2022 x64/build 20348로 qualification을 제한하며 다른 profile은 unknown이다. 관측 방법과 phnt 헤더 및 라이선스의 출처는 [시험 보고서](../../test-reports/active/pr-worktree-qualify.md#관측-방법과-출처)에 기록한다. Windows 실제 통과 여부는 CI 결과로 기록하며 코드 작성만으로 성공을 선언하지 않는다.
 
 macOS 첫 확장 실행에서는 외부 process population 변경으로 정상 대조군 3건이 unknown이었다. 조건을 완화하거나 재시도 횟수만 늘리지 않고, 하나의 관측 budget 안에서 fresh inventory를 재확인하도록 구현했다. snapshotAttempts/populationChanges를 결과에 남긴다. 변경 후 native gate는 21 PASS, 1 SKIP(다른 OS 전용 common 사례), 0 FAIL이었다. 후속 Windows·프로젝트 검증 결과는 아래와 실행 보고서에 기록한다.
 

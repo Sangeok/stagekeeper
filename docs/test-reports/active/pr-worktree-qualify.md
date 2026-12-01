@@ -100,6 +100,23 @@ Windows runtime/probe 경계와 directory 반례 step은 PASS이며 macOS runner
 
 기준 commit 대비 새 scripts/pr 모듈·시험·CI step·coverage 설명이 추가된 working tree다. .sh/Bash와 OpenClaw runtime을 사용하지 않는다. Windows는 설치된 PowerShell Core 7과 Server 2022 x64/build 20348만 후보이며 자동 설치·권한 상승이 없다.
 
+### 관측 방법과 출처
+
+macOS 시험은 같은 사용자의 프로세스 목록을 관측 전후에 확인했다.
+`ps`의 PID와 시작 시각으로 같은 프로세스인지 확인했다. `lsof` 4.91로 각 프로세스의 현재 작업 디렉터리를 확인했다.
+Apple의 구현은 libproc에서 디렉터리 경로를 읽는다. [lsof 출력 형식](https://github.com/apple-oss-distributions/lsof/blob/main/lsof/lsof.man) · [Apple의 경로 조회 구현](https://github.com/apple-oss-distributions/lsof/blob/main/lsof/dialects/darwin/libproc/dproc.c)
+
+Windows 시험은 두 가지 조회 방법에 같은 버전의 phnt 헤더를 참고했다.
+기준 커밋은 `53fbbdc5b5d2b08761db1c7b26bfa8c820924356`이다. [phnt 라이선스 고지](../../../scripts/pr/process-usage/platform/PHNT-LICENSE)
+
+- 첫 번째 방법은 프로세스 환경 블록(PEB)에서 현재 작업 디렉터리를 읽었다.
+  `RTL_USER_PROCESS_PARAMETERS`의 필드 배치는 `ntrtl.h`를 따랐다. [ntrtl.h](https://github.com/winsiderss/phnt/blob/53fbbdc5b5d2b08761db1c7b26bfa8c820924356/ntrtl.h) · [PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb) · [NtQueryInformationProcess](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationprocess) · [ReadProcessMemory](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-readprocessmemory)
+- 후속 시험은 디렉터리를 사용하는 프로세스의 ID를 조회했다.
+  `FileProcessIdsUsingFileInformation`의 값과 결과 구조는 `ntioapi.h`를 따랐다.
+  Microsoft는 이 정보 클래스를 시스템용으로 예약한다. [ntioapi.h](https://github.com/winsiderss/phnt/blob/53fbbdc5b5d2b08761db1c7b26bfa8c820924356/ntioapi.h) · [FILE_INFORMATION_CLASS](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_file_information_class)
+
+두 시험은 PowerShell Core의 `Add-Type`으로 C# 코드를 메모리에서 컴파일했다. [Add-Type](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/add-type)
+
 ## Test Matrix
 
 | 구분 | required | 현재 결과 |

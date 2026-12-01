@@ -379,8 +379,8 @@ matrix의 인라인 매핑·`include` 형식과 `exclude`는 실패로 처리한
 
 실행·보호 정책은 [AGENTS.md](../../AGENTS.md)의 Branching and pull requests를 따른다.
 **로컬·원격 main/dev는 절대 삭제하지 않는다.** 현재 진입점은 Node ESM
-`scripts/pr/index.mjs`와 `npm run pr --`다. OpenClaw의 병합 확인 → 정리 → 완료
-구조를 포팅했으며 OpenClaw 설치, Bash/sh wrapper, 새 dependency는 없다.
+`scripts/pr/index.mjs`와 `npm run pr --`다. PR 병합과 로컬 정리의 성공 조건을
+분리한 이유는 [ADR-0009](../ADR/0009-separate-pr-merge-and-worktree-cleanup.md)에 기록한다.
 원격 feature branch는 GitHub의 기존 deleteBranchOnMerge 정책이 정리한다.
 
 ### 작업 시작과 worktree 선택

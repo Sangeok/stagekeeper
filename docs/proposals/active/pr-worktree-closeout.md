@@ -355,7 +355,7 @@ PR 생성·review·CI dispatch는 기존 GitHub 기능을 사용한다. PR 번�
 
 ### 제안 소스 배치
 
-process-usage와 UPSTREAM 및 후보 시험은 QUALIFY에서 이미 생성됐다. 나머지는 아직 없는 새 경로 제안이다.
+process-usage와 후보 시험은 QUALIFY에서 이미 생성됐다. 나머지 구현 경로는 제안 당시의 배치를 나타낸다.
 
 | 경로 | 소유 책임 |
 | --- | --- |
@@ -366,7 +366,8 @@ process-usage와 UPSTREAM 및 후보 시험은 QUALIFY에서 이미 생성됐다
 | `scripts/pr/process-usage/process-usage.mjs` | profile/capability와 OS 관측. 종료 인계는 task-state/controller 소유 |
 | `scripts/pr/legacy-migration.mjs` | v1 reader와 일회 전환; 구 writer import 없음 |
 | `scripts/pr/**/*.test.mjs` | 책임별 실제 Git·파일·프로세스·원격 대역 시험 |
-| `scripts/pr/UPSTREAM.md` | 고정 원본과 이식 대응표·고지 위치 |
+| [ADR-0009](../../ADR/0009-separate-pr-merge-and-worktree-cleanup.md) | 병합과 로컬 정리의 성공 조건을 분리한 이유와 OpenClaw 원본 |
+| [QUALIFY 시험 보고서](../../test-reports/active/pr-worktree-qualify.md#관측-방법과-출처) | OS별 관측 근거와 phnt 라이선스 위치 |
 
 상태·삭제·원격 mutation·플랫폼 관찰은 변경 이유가 달라 분리한다. 공용 utility framework나 제품 공유 패키지를 만들지 않는다. 추가 OS helper는 QUALIFY의 근거와 제한된 경로를 확정한 후 도입한다.
 
@@ -631,7 +632,7 @@ static import/npm/CI/문서를 조사했다. 앱 route·barrel·public URL·ambi
 - satisfies: REQ-PWC-014
 - preserves: INV-PWC-002, INV-PWC-005, INV-PWC-006
 - governed-by: CON-PWC-001, CON-PWC-003, CON-PWC-005, CON-PWC-006, CON-PWC-008
-- destination: 기존 `scripts/pr/process-usage/process-usage.mjs`, `process-usage.test.mjs`, `UPSTREAM.md`와 별도로 제안하는 `process-usage-qualification.test.mjs`.
+- destination: 기존 `scripts/pr/process-usage/process-usage.mjs`, `process-usage.test.mjs`, 별도로 제안하는 `process-usage-qualification.test.mjs`와 QUALIFY 시험 보고서.
 - delta: 기존 parser·bounded observer·unknown 판정을 보존한다. profile 자격과 관측 실행 여부를 추가하고 runtime의 미지원 결과와 후보 qualification을 분리한다. macOS의 필수 native 사례 누락을 닫기 전에는 qualified로 등록하지 않는다.
 - verified-by: VFY-PWC-09
 - stop: unknown→clear, fixture PID 한정 관측, 권한 상승, 기존 실패 기록의 성공 전환, 목표 결정 전 Windows gate 완화는 금지한다.
@@ -697,7 +698,7 @@ static import/npm/CI/문서를 조사했다. 앱 route·barrel·public URL·ambi
 - satisfies: REQ-PWC-011
 - preserves: INV-PWC-001, INV-PWC-003
 - governed-by: CON-PWC-001, CON-PWC-004, CON-PWC-006
-- destination: 구 두 구현·시험, package.json, AGENTS, verification, check workflow, 새 UPSTREAM.md.
+- destination: 구 두 구현·시험, package.json, AGENTS, verification, check workflow. OpenClaw 이식 범위는 [원본 대응표](#openclaw-reference)에 기록한다.
 - delta: 새 시험이 보호 의미를 입증한 뒤 구 파일·alias·import·CI step 제거. 양 OS의 실제 제공 동작 gate와 coverage 표를 함께 갱신하고, 아래 CI 전환 원칙에 따라 native 자격 실패를 숨기지 않는다.
 - verified-by: VFY-PWC-11
 - depends on: TASK-PWCR-01, TASK-PWCR-02, TASK-PWCR-03, TASK-PWCR-04, TASK-PWCR-06.
