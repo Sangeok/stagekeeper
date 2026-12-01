@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>common · Stagekeeper 핸드북</title>
+  <link rel="stylesheet" href="../../handbook.css">
+</head>
+<body>
+  <main>
+    <header>
+      <nav class="masthead" aria-label="상위 문서">
+        <a href="../../index.html">Stagekeeper 핸드북</a>
+        <a href="index.html">check (required)</a>
+      </nav>
+      <h1>common</h1>
+      <p class="lead">Ubuntu에서 공통 검사를 다섯 작업으로 나누어 실행합니다. GitHub의 작업 이름을 확인하면 로컬에서 어떤 명령으로 시작할지 알 수 있습니다.</p>
+    </header>
+
+    <section class="chapter">
+      <h2>작업별 명령과 검사 범위</h2>
+      <dl class="entries">
+        <div id="static-checks">
+          <dt><code>static checks and tool tests</code></dt>
+          <dd><code class="command">npm run check</code>
+            <p>플러그인 배포 파일의 동기화, 린트, 문서 링크, CI 검사 범위, TypeScript 타입과 저장소 도구를 검사합니다.</p></dd>
+        </div>
+        <div id="package-tests">
+          <dt><code>package and plugin tests</code></dt>
+          <dd><code class="command">npm test</code>
+            <p>공유 패키지, 앱 정책 패키지, 플러그인 명령과 런타임을 검사합니다. 출시 버전과의 호환성 시험은 Git 이력을 읽습니다.</p></dd>
+        </div>
+        <div id="web-tests">
+          <dt><code>web tests</code></dt>
+          <dd><code class="command">npm run test:web</code>
+            <p><code>src/</code> 아래의 <code>*.test.ts</code>와 <code>*.test.mjs</code>를 실행합니다. 웹 화면과 같은 위치에 둔 테스트가 이 작업에 포함됩니다.</p></dd>
+        </div>
+        <div id="server-tests">
+          <dt><code>server tests</code></dt>
+          <dd><code class="command">npm run test:server</code>
+            <p>서버 전용 모듈을 읽을 수 있게 준비한 뒤 <code>tests/server/*.test.ts</code>를 실행합니다. 실제 PostgreSQL을 사용하는 시험은 <a href="server-integration.html">server-integration</a>에서 실행합니다.</p></dd>
+        </div>
+        <div id="build">
+          <dt><code>build</code></dt>
+          <dd><code class="command">npm run build</code>
+            <p>배포용 앱을 빌드합니다. 빌드가 성공하면 CI의 <code>Check fresh build manifests</code> 단계가 새로 생성한 라우트와 서버 액션 등록 정보를 검사합니다.</p></dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="chapter">
+      <h2>CI와 같은 조건에서 확인하기</h2>
+      <p>각 작업은 Node.js 22에서 <code>npm ci</code>로 의존성을 설치합니다. 빌드 작업은 빌드 중에 Prisma Client를 생성합니다. 나머지 작업은 먼저 <code>npm run db:generate</code>를 실행합니다.</p>
+      <p>최종 로그가 <code>not passed: common=failure</code>이면 PR의 Checks에서 실패한 개별 작업을 엽니다. 예를 들어 <code>web tests</code> 로그에는 실패한 테스트 이름이 표시됩니다. 빌드 작업은 앱 빌드와 산출물 검사가 별도 단계이므로 실패한 단계 이름도 확인합니다.</p>
+    </section>
+
+    <footer>
+      <nav aria-label="근거 파일">
+        <a href="../../../../.github/workflows/check.yml">워크플로 설정</a>
+        <a href="../../../../package.json">npm 명령 정의</a>
+        <a href="../../../../docs/architecture/verification.md">저장소 검증 문서</a>
+      </nav>
+      <a href="index.html#group-title">최종 판정 시뮬레이터로 돌아가기</a>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>task-worktrees · Stagekeeper 핸드북</title>
+  <link rel="stylesheet" href="../../handbook.css">
+</head>
+<body>
+  <main>
+    <header>
+      <nav class="masthead" aria-label="상위 문서">
+        <a href="../../index.html">Stagekeeper 핸드북</a>
+        <a href="index.html">check (required)</a>
+      </nav>
+      <h1>task-worktrees</h1>
+      <p class="lead">작업용 Git 디렉터리(worktree)를 언제 정리하고 언제 보존할지 검사합니다. 예를 들어 다른 프로세스가 디렉터리를 사용 중이면 정리 도구는 파일과 브랜치를 보존해야 합니다.</p>
+    </header>
+
+    <section class="chapter">
+      <h2>GitHub에 표시되는 작업</h2>
+      <p>Windows는 시험을 네 작업에 나누어 실행합니다. macOS는 공통 시험과 macOS 전용 시험을 한 작업에서 실행합니다. 모두 Node.js 22를 사용합니다.</p>
+      <dl class="entries">
+        <div id="windows-1">
+          <dt>Windows · 1/4</dt>
+          <dd>디렉터리 사용 여부를 확인하는 기능, 병합된 작업 정리, 이전 명령과 현재 CLI의 경계를 검사합니다.</dd>
+        </div>
+        <div id="windows-2">
+          <dt>Windows · 2/4</dt>
+          <dd>조건부 정리와 빌드 캐시 링크를 검사합니다. 중단된 작업에서 기록을 복구하는 경우도 실행합니다.</dd>
+        </div>
+        <div id="windows-3">
+          <dt>Windows · 3/4</dt>
+          <dd>PR 작업의 생성부터 종료까지 검사합니다. 이전 관리 방식에서 이관할 때 중복 기록을 막는지도 확인합니다.</dd>
+        </div>
+        <div id="windows-4">
+          <dt>Windows · 4/4</dt>
+          <dd>PR 병합 조건, 파일과 브랜치 보존을 검사합니다. Windows에서 디렉터리 사용 여부를 잘못 판단할 수 있는 사례도 실행합니다.</dd>
+        </div>
+        <div id="macos">
+          <dt>macOS</dt>
+          <dd>Windows에 분산한 공통 시험을 한 번에 실행합니다. macOS에서 실제 프로세스를 관찰하는 전용 시험도 실행합니다.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="chapter">
+      <h2>실패한 시험 찾기</h2>
+      <p>PR의 Checks에서 운영체제와 작업 번호를 먼저 확인합니다. 예를 들어 <code>task worktree tests (windows-2022, 2/4)</code>에서 <code>Conditional cleanup and native cache links</code> 단계가 실패하면 저장소 루트에서 다음 명령으로 해당 시험을 실행할 수 있습니다.</p>
+      <pre><code>node --test scripts/pr/cleanup.test.mjs</code></pre>
+      <p>사용 중인 디렉터리에서만 발생한 문제라면 실패한 작업과 같은 운영체제에서 확인합니다. 운영체제 전용 단계의 환경 변수는 워크플로에 있습니다.</p>
+    </section>
+
+    <footer>
+      <nav aria-label="근거 파일">
+        <a href="../../../../.github/workflows/check.yml">워크플로 설정</a>
+        <a href="../../../../scripts/pr/cleanup.test.mjs">정리와 보존 시험</a>
+        <a href="../../../../scripts/pr/merge.test.mjs">PR 병합 조건 시험</a>
+      </nav>
+      <a href="index.html#group-title">최종 판정 시뮬레이터로 돌아가기</a>
+    </footer>
+  </main>
+</body>
+</html>
