@@ -104,3 +104,38 @@ it("retains private child output on failure and rejects timed out turns", { skip
   }), /eval-timeout/);
   assert.equal(typeof JSON.parse(readFileSync(timeoutLog, "utf8")).stderr, "string");
 });
+
+function outputHolderTurn(t, ending) {
+  let pidFile;
+  t.after(() => { try { process.kill(Number(readFileSync(pidFile, "utf8"))); } catch {} });
+  const root = fixture(t);
+  pidFile = path.join(root, "holder.pid");
+  const holder = 'const holder = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { detached: true, stdio: ["ignore", "inherit", "inherit"] }); holder.unref();';
+  const holderAlive = () => { try { process.kill(Number(readFileSync(pidFile, "utf8")), 0); return true; } catch { return false; } };
+  return {
+    holderAlive,
+    turn: { cli: { executable: process.execPath, prefix: [] }, env: {}, cwd: root, log: path.join(root, "held.json"),
+      args: ["-e", `${holder} require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(holder.pid)); ${ending}`] },
+  };
+}
+
+it("settles a timed out turn while a process outside its group still holds the output", { skip: process.platform === "win32" ? "The macOS eval uses POSIX process groups" : false }, async t => {
+  const { turn, holderAlive } = outputHolderTurn(t, "setInterval(() => {}, 1000)");
+  const started = Date.now();
+
+  await assert.rejects(evalTurn({ ...turn, timeoutMs: 1000 }), /eval-timeout/);
+
+  assert.ok(Date.now() - started < 10000);
+  assert.equal(holderAlive(), true);
+});
+
+it("returns an exited turn's output while a process outside its group still holds the pipe", { skip: process.platform === "win32" ? "The macOS eval uses POSIX process groups" : false }, async t => {
+  const { turn, holderAlive } = outputHolderTurn(t, 'console.log(JSON.stringify({ type: "turn.completed" }))');
+  const started = Date.now();
+
+  const events = await evalTurn(turn);
+
+  assert.deepEqual(events, [{ type: "turn.completed" }]);
+  assert.ok(Date.now() - started < 10000);
+  assert.equal(holderAlive(), true);
+});

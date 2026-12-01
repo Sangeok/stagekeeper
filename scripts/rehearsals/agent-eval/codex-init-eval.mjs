@@ -9,6 +9,8 @@ import { observedInitTurn } from "./codex-init-eval-sandbox.mjs";
 
 export { initEvalConfiguration } from "./codex-init-eval-sandbox.mjs";
 
+const EXITED_OUTPUT_GRACE_MS = 2000;
+
 function dryRunOutput(output) {
   return output.replaceAll("\r\n", "\n").replace(/\n$/, "");
 }
@@ -83,7 +85,14 @@ export async function evalTurn({ cli, args, env, cwd, log, timeoutMs = 300000 })
   child.stderr.on("data", data => { if (stderr.length < 65536) stderr += data; });
   let code;
   try {
-    code = await new Promise(resolve => { child.once("error", () => { failure = "eval-spawn-failed"; resolve(null); }); child.once("close", resolve); });
+    code = await new Promise(resolve => {
+      let heldOutput;
+      child.once("error", () => { failure = "eval-spawn-failed"; resolve(null); });
+      child.once("exit", exitCode => {
+        heldOutput = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); resolve(exitCode); }, EXITED_OUTPUT_GRACE_MS);
+      });
+      child.once("close", exitCode => { clearTimeout(heldOutput); resolve(exitCode); });
+    });
   } finally {
     clearTimeout(timer); clearTimeout(killer); process.off("SIGINT", stop); process.off("SIGTERM", stop);
     if (child.pid) {
