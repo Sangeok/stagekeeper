@@ -47,11 +47,11 @@ async function rehearse() {
   const claudeToken = process.env.CLAUDE_CODE_OAUTH_TOKEN;
   delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
   const emit = (event, details = {}) => console.log(JSON.stringify({ event, ...details }));
-  const helper = async (task, args, cleanup = false) => {
+  const helper = async (task, args, { cleanup = false, useClaude = false } = {}) => {
     stage = task;
     const command = nativeBundleCommand(options.bundle, task, [...args, "--root", fixture.root]);
     const env = { ...baseEnv, HARNESS_SERVER: server.origin, HARNESS_TOKEN: fixture.token };
-    if (options.live && claudeToken && (task === "managed-step" || args.includes("claude"))) env.CLAUDE_CODE_OAUTH_TOKEN = claudeToken;
+    if (options.live && useClaude && claudeToken) env.CLAUDE_CODE_OAUTH_TOKEN = claudeToken;
     if (Date.now() >= deadline && !cleanup) throw Error("rehearsal-deadline");
     const timeout = cleanup ? 30000 : Math.min(task === "managed-step" ? 25 * 60000 : 120000, deadline - Date.now());
     const { stdout } = await execute(command.file, command.args, { cwd: fixture.root, env, windowsHide: true, timeout, maxBuffer: 1024 * 1024 });
@@ -71,7 +71,7 @@ async function rehearse() {
     for (const client of ["codex", "claude"]) await helper("init", ["--client", client]);
     const host = runnerHost();
     if (options.live) {
-      for (const client of ["codex", "claude"]) await helper("models", ["--client", client]);
+      for (const client of ["codex", "claude"]) await helper("models", ["--client", client], { useClaude: client === "claude" });
     } else {
       for (const [client, models] of [["codex", [codexModel]], ["claude", [claudeAlias, "fixture-opus"]]]) {
         const data = { projectId: fixture.projectId, host, client, models, aliases: client === "claude" ? { opus: "fixture-opus" } : {} };
@@ -114,7 +114,7 @@ async function rehearse() {
           gateEntry: { runId: board.run.id, entryId: board.run.entryId } }, { actor: "human", actorRef: fixture.userId, channel: "web", expectedUpdatedAt: board.updatedAt }));
         assert.ok(result.ok); emit("fixture-owner-approved", { key, planCommit: board.planCommit }); continue;
       }
-      const result = last(await helper("managed-step", ["--client", "codex", "--session", session, ...(board ? ["--key", key] : [])]));
+      const result = last(await helper("managed-step", ["--client", "codex", "--session", session, ...(board ? ["--key", key] : [])], { useClaude: board?.run?.node === "verify" }));
       assert.equal(result.event, "model-step");
       assert.equal(result.model, codexModel);
       const stopped = await db(conn => conn.modelAttempt.count({ where: { projectId: fixture.projectId, state: { in: ["failed", "uncertain"] } } }));
@@ -126,8 +126,8 @@ async function rehearse() {
   } finally {
     try {
       if (session) {
-        await helper("session", ["--stop", "--session", session], true);
-        settled = last(await helper("session", ["--release", "--session", session], true)).event === "released";
+        await helper("session", ["--stop", "--session", session], { cleanup: true });
+        settled = last(await helper("session", ["--release", "--session", session], { cleanup: true })).event === "released";
         assert.ok(settled);
       }
     } catch { settled = false; throw Error("Mixed model session cleanup is unconfirmed."); }
