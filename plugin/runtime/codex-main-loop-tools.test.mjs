@@ -1,3 +1,5 @@
+import { runInNewContext } from "node:vm";
+import { delegatedRoleInstructions } from "./managed-main-loop.mjs";
 import assert from "node:assert/strict";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { createRoleFiles, RoleFileInputError } from "./role-files.mjs";
@@ -466,4 +468,20 @@ it("recovers guarded file writes after hash errors without relaxing protected pa
     assert.equal(readFileSync(protectedFile, "utf8"), "protected"); assert.equal(refusals, 1);
     assert.equal((await invoke("role_file_read", { path: target })).error.code, -32000);
   } finally { await bridge.close(); files.close(); }
+});
+
+it("the Codex delegation snippet calls the advertised tool once with the entry key only when present", async () => {
+  const name = "mcp__harness__resident_dispatch";
+  for (const key of [null, "ITEM-01"]) {
+    const code = delegatedRoleInstructions("codex", key).split("\n").find(line => line.startsWith("const dispatch ="));
+    assert.ok(code);
+    const calls = [], outputs = [];
+    await runInNewContext("(async () => {" + code + "})()", {
+      ALL_TOOLS: [{ name: "other" }, { name }], tools: { [name]: async args => { calls.push(JSON.parse(JSON.stringify(args))); return "fixture-receipt"; } },
+      text: output => outputs.push(output),
+    }, { timeout: 1000 });
+    assert.deepEqual(calls, [key ? { key } : {}]);
+    assert.deepEqual(outputs, ["fixture-receipt"]);
+  }
+  assert.doesNotMatch(delegatedRoleInstructions("claude", null), /functions\.exec|ALL_TOOLS/);
 });

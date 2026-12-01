@@ -19,6 +19,19 @@ import { callTool } from "./mcp-client.mjs";
 import { readInstalledTemplate } from "./template-installation.mjs";
 import { residentGit } from "./resident-commit.mjs";
 
+const codexDispatchHint = "When MCP tools are deferred, use functions.exec to call tools.mcp__harness__resident_dispatch(args) with the authorized arguments. If exec yields a running cell ID, continue that cell with functions.wait until the role returns.";
+
+export function delegatedRoleInstructions(client, key) {
+  if (client !== "codex") return "You coordinate one assigned project role. Call resident_dispatch exactly once with the given item key, omitting key when the provided key is null. After the role returns, report its result and end the turn.";
+  const args = JSON.stringify(key == null ? {} : { key });
+  return [
+    "Coordinate the assigned project role by calling resident_dispatch exactly once.",
+    "If resident_dispatch is exposed directly, use it with the arguments below. For a deferred MCP tool, send this JavaScript to functions.exec:",
+    `const dispatch = ALL_TOOLS.find(t => t.name === "mcp__harness__resident_dispatch"); if (!dispatch) throw Error("dispatch-unavailable"); text(await tools[dispatch.name](${args}));`,
+    "If exec yields a running cell ID, use functions.wait with that ID until it completes. Report the returned role result and end the turn.",
+  ].join("\n");
+}
+
 export async function runManagedPipelineStep(input, files, session, target, signal = AbortSignal.timeout(30 * 60_000), record = writeManagedDiagnostic) {
   const diagnostics = createStepDiagnostics(target, record);
   const trace = diagnostics.attempt("main-loop", target.owner);
@@ -110,7 +123,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
       }, () => turnAbort.abort());
       const instructions = readFileSync(path.join(root, parent.client === "codex" ? "docs/harness/codex-runbook.md" : "CLAUDE.md"), "utf8");
       const result = await runIsolatedModelTurn({ ...parent, cwd: scratch, url: bridge.url, tools: tools.tools.map(tool => tool.name), timeoutMs: 30 * 60000,
-        instructions: (delegateOnly ? "You coordinate one assigned project role. Call resident_dispatch exactly once with the given item key, omitting key when the provided key is null. After the role returns, report its result and end the turn." : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. For verify, use resident_plan_review and do your own round before dispatching the independent verifier. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop after the current entry changes or waits. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate."),
+        instructions: (delegateOnly ? delegatedRoleInstructions(parent.client, target.key) : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. For verify, use resident_plan_review and do your own round before dispatching the independent verifier. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop after the current entry changes or waits. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate." + (parent.client === "codex" ? "\n" + codexDispatchHint : "")),
         prompt: JSON.stringify({ project: input.config.project.slug, repository: root, scratch, verifierPath: verifier.path, entry: target.entry, key: target.key, policy: owner.policy }),
         signal: AbortSignal.any([signal, turnAbort.signal]), onSpawn: lifecycle.onSpawn, onSettled: lifecycle.onSettled, onTurn: parent.started, onTerminal: parent.settled });
       await guard();
