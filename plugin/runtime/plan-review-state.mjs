@@ -1,3 +1,4 @@
+import { MANAGED_PLAN_HANDOFF } from "../lib/execution/managed-plan-review.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { atomicWrite } from "./local-session.mjs";
@@ -50,7 +51,7 @@ export function planReviewSummary(passes, round) {
     : current
       ? "The submitted plan already has a finished pass. If it reported no defects, record validation_record. If it reported defects, write the complete revised plan to a file under scratch, call resident_plan_submit, run your own round, then dispatch plan-verifier again."
       : count === 0
-        ? "No independent pass yet in this review. Run your own round on the submitted plan, revise it with resident_plan_submit if needed, then dispatch plan-verifier."
-        : "The plan changed after the last pass. Run your own round on it, then dispatch plan-verifier.";
+        ? "No independent pass yet in this review. " + MANAGED_PLAN_HANDOFF
+        : "The plan changed after the last pass. " + MANAGED_PLAN_HANDOFF;
   return { passes: count, limit: PLAN_REVIEW_LIMIT, currentPlanVerified: current, next };
 }

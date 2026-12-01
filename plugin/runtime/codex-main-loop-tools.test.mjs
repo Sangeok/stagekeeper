@@ -1,5 +1,5 @@
 import { runInNewContext } from "node:vm";
-import { delegatedRoleInstructions } from "./managed-main-loop.mjs";
+import { delegatedRoleInstructions, managedVerifyInstructions } from "./managed-main-loop.mjs";
 import assert from "node:assert/strict";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { createRoleFiles, RoleFileInputError } from "./role-files.mjs";
@@ -484,4 +484,18 @@ it("the Codex delegation snippet calls the advertised tool once with the entry k
     assert.deepEqual(outputs, ["fixture-receipt"]);
   }
   assert.doesNotMatch(delegatedRoleInstructions("claude", null), /functions\.exec|ALL_TOOLS/);
+});
+
+it("the managed verify handoff sends only the bound key and the selected checks to the independent role", async () => {
+  const guide = managedVerifyInstructions("codex", "ITEM-01");
+  const code = guide.split("\n").find(line => line.startsWith("text(await tools."));
+  assert.ok(code);
+  const selected = ["check module export", "check test detects an incorrect export"];
+  const calls = [], outputs = [];
+  await runInNewContext("(async () => {" + code + "})()", { paths: selected, tools: {
+    mcp__harness__resident_dispatch: async args => { calls.push(JSON.parse(JSON.stringify(args))); return "independent-result"; },
+  }, text: value => outputs.push(value) }, { timeout: 1000 });
+  assert.deepEqual(calls, [{ key: "ITEM-01", requiredVerificationPaths: selected }]);
+  assert.deepEqual(outputs, ["independent-result"]);
+  assert.doesNotMatch(managedVerifyInstructions("claude", "ITEM-01"), /functions\.exec/);
 });

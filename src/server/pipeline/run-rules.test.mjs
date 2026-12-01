@@ -224,3 +224,19 @@ it("turning automatic scouting off waits for manual backlog input while PM and c
   assert.match(decideHead({ ...input, scoutNodePending: true }).reason, /Scout node/);
   assert.equal(decideHead({ ...input, autoScoutEnabled: true }).agent, "feature-scout");
 });
+
+it("selects managed verify guidance while preserving the legacy review and shared defect policy", () => {
+  const managed = decideNext({ ...base, node: "verify", managedReview: true });
+  const legacy = decideNext({ ...base, node: "verify", managedReview: false });
+  assert.equal(legacy.hint, HINT.verify);
+  assert.equal(managed.agent, legacy.agent);
+  assert.doesNotMatch(managed.hint, /docs\/agents\/main-loop\/|commit the round log, then/);
+  for (const term of ["resident_plan_review", "scratch", "resident_dispatch", "requiredVerificationPaths", "validation_record", "resident_plan_submit"]) {
+    assert.ok(managed.hint.includes(term), term);
+  }
+  for (const hint of [managed.hint, legacy.hint]) {
+    assert.match(hint, /three plan-verifier passes in a row report defects/i);
+    assert.match(hint, /Run every listed mutant/);
+  }
+  assert.deepEqual(decideNext({ ...base, node: "plan", managedReview: true }), decideNext({ ...base, node: "plan" }));
+});

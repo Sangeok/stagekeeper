@@ -10,6 +10,10 @@
       "runtime": "universal"
     },
     {
+      "path": "execution/managed-plan-review.mjs",
+      "runtime": "universal"
+    },
+    {
       "path": "execution/model-selection.mjs",
       "runtime": "universal"
     },

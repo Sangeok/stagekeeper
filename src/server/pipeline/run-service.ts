@@ -20,7 +20,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 export type Graph = { nodes: string[]; gates: string[] };
 export type PipelineEntry = { runId: string; entryId: string; slotId: string };
 export type GateEntry = { runId: string; entryId: string };
-export type PipelineRunRow = { templateReleaseId?: string | null; templateLanguage?: string | null; templatePinnedAt?: Date | null; templatePinOrigin?: string | null; legacyEvidence?: Prisma.JsonValue | null; templateMetadata?: TemplateMetadata; id: string; node: string; entryId: string | null; enteredAt: Date; closedAt: Date | null; version: { id: string; version: number; format: string | null; nodes: string[]; gates: string[]; modelRouting?: Prisma.JsonValue } };
+export type PipelineRunRow = { modelSnapshot?: Prisma.JsonValue; templateReleaseId?: string | null; templateLanguage?: string | null; templatePinnedAt?: Date | null; templatePinOrigin?: string | null; legacyEvidence?: Prisma.JsonValue | null; templateMetadata?: TemplateMetadata; id: string; node: string; entryId: string | null; enteredAt: Date; closedAt: Date | null; version: { id: string; version: number; format: string | null; nodes: string[]; gates: string[]; modelRouting?: Prisma.JsonValue } };
 export type PipelineFacts = { status: string; validation: string | null; accepted: boolean; approvedGates: string[]; closedAgents: string[]; format: string | null; slotComplete: boolean; implementationComplete: boolean; qaComplete?: boolean; implVerifyComplete?: boolean };
 
 export const DEFAULT_PIPELINE_NAME = "Default";
@@ -313,6 +313,7 @@ export async function nextFor(db: PrismaClient, projectId: string, key: string, 
   const result = decideNext({
     key, version: run.version.version, node, status: row.status, planCommit: row.planCommit, agent: row.agent, handoff, hasResumableRun: open !== null,
     format: run.version.format, entry: run.entryId ? { runId: run.id, entryId: run.entryId, slotId: run.node } : undefined,
+    managedReview: node === "verify" && managedModelSnapshot(run.modelSnapshot) !== null,
     cap, acceptanceFailure, qaFailure, implVerifyFailure,
   });
   if (!run.templateMetadata) return result;

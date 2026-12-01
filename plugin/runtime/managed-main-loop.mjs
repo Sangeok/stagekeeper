@@ -32,6 +32,21 @@ export function delegatedRoleInstructions(client, key) {
   ].join("\n");
 }
 
+export function managedVerifyInstructions(client, key) {
+  const itemKey = JSON.stringify(key);
+  const instructions = [
+    "For this managed verify entry, call resident_plan_review first with the item key and follow review.next for the returned planCommit.",
+    "Review the returned planCommit against the Source and docs/plans/verification-paths.md. Keep working notes in scratch while the managed runner handles the repository round log. When your own checks are clean and an independent pass is due, continue this turn by calling resident_dispatch with the item key and your selected nonempty requiredVerificationPaths.",
+    "After a clean independent verdict, call validation_record to advance the item. Follow the revision and hold guidance for defects.",
+  ];
+  if (client === "codex") instructions.push(
+    "If the tool is deferred, use functions.exec. Define paths as the array of checks you actually selected in that same cell, then run:",
+    `text(await tools.mcp__harness__resident_dispatch({ key: ${itemKey}, requiredVerificationPaths: paths }));`,
+    "If exec returns a running cell ID, wait for the same cell with functions.wait until the role returns.",
+  );
+  return instructions.join("\n");
+}
+
 export async function runManagedPipelineStep(input, files, session, target, signal = AbortSignal.timeout(30 * 60_000), record = writeManagedDiagnostic) {
   const diagnostics = createStepDiagnostics(target, record);
   const trace = diagnostics.attempt("main-loop", target.owner);
@@ -122,8 +137,10 @@ async function executeStep(input, files, session, target, signal, record, diagno
         record(event);
       }, () => turnAbort.abort());
       const instructions = readFileSync(path.join(root, parent.client === "codex" ? "docs/harness/codex-runbook.md" : "CLAUDE.md"), "utf8");
+      let guidance = parent.client === "codex" ? codexDispatchHint : "";
+      if (target.agent === "plan-verifier") guidance = managedVerifyInstructions(parent.client, target.key);
       const result = await runIsolatedModelTurn({ ...parent, cwd: scratch, url: bridge.url, tools: tools.tools.map(tool => tool.name), timeoutMs: 30 * 60000,
-        instructions: (delegateOnly ? delegatedRoleInstructions(parent.client, target.key) : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. For verify, use resident_plan_review and do your own round before dispatching the independent verifier. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop after the current entry changes or waits. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate." + (parent.client === "codex" ? "\n" + codexDispatchHint : "")),
+        instructions: (delegateOnly ? delegatedRoleInstructions(parent.client, target.key) : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop after the current entry changes or waits. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate." + "\n" + guidance),
         prompt: JSON.stringify({ project: input.config.project.slug, repository: root, scratch, verifierPath: verifier.path, entry: target.entry, key: target.key, policy: owner.policy }),
         signal: AbortSignal.any([signal, turnAbort.signal]), onSpawn: lifecycle.onSpawn, onSettled: lifecycle.onSettled, onTurn: parent.started, onTerminal: parent.settled });
       await guard();

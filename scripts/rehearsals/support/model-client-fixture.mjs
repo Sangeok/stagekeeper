@@ -26,11 +26,23 @@ async function verifyAsCoordinator(url, briefing) {
   const review = JSON.parse(await call(url, "resident_plan_review", null, { key }));
   assert.equal(review.event, "review");
   assert.match(review.planCommit, /^[a-f0-9]{40}$/);
+  const advice = JSON.parse(await call(url, "pipeline_next", null, { key }));
+  assert.equal(advice.agent, "plan-verifier");
+  assert.equal(advice.entry.entryId, briefing.entry.entryId);
+  for (const next of [advice.hint, review.review.next]) {
+    assert.match(next, /requiredVerificationPaths/);
+    assert.match(next, /scratch/);
+    assert.doesNotMatch(next, /docs\/agents\/main-loop\//);
+  }
   const plan = JSON.parse(await call(url, "role_file_read", null, { path: path.join(repository, "docs/plans", key + ".md") }));
   assert.ok(plan.text.includes("test/message.test.mjs"));
   const guide = JSON.parse(await call(url, "role_file_read", null, { path: path.join(repository, "docs/plans/verification-paths.md") }));
   const paths = [guide.text.trim()];
   assert.match(paths[0], /Verification path 1:/);
+  const notePath = path.join(briefing.scratch, "plan-review-notes.md");
+  await call(url, "role_file_write", null, { path: notePath, expectedHash: null, content: "Checked " + review.planCommit });
+  const note = JSON.parse(await call(url, "role_file_read", null, { path: notePath }));
+  assert.equal(note.text.trim(), "Checked " + review.planCommit);
   if (verifyCase === "verify-review-only") return "Finished the local plan review.";
   if (verifyCase === "verify-missing-paths") {
     await assert.rejects(call(url, "resident_dispatch", null, { key }), /fixture tool call failed/);
@@ -142,6 +154,7 @@ async function codex() {
       case "skills/list": result = { data: [] }; break;
       case "thread/start":
         if (apiLogin) assert.ok(accountChecked);
+        if (verifyCase) assert.ok(params.baseInstructions.includes('tools.mcp__harness__resident_dispatch({ key: "ITEM-01", requiredVerificationPaths: paths })'));
         assert.equal(params.model, scoutCase || verifyCase ? "gpt-6.1-terra" : "fixture-codex");
         result = { model: params.model, thread: { id: threadId } }; break;
       case "turn/start": {
