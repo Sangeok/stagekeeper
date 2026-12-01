@@ -40,3 +40,13 @@ test("keeps missing dispatch evidence unknown and exports only the trace fields"
   assert.deepEqual(outcome.dispatch, { received: 1, roleTurnRequests: 0, roleStarts: 0, firstStop });
   assert.doesNotMatch(JSON.stringify(outcome), /PRIVATE_PAYLOAD/);
 });
+
+test("the CI summary retains bounded review evidence without verifier text or paths", async () => {
+  const sha = "a".repeat(40);
+  const planReview = { received: 1, returned: 1, reviewedCommit: sha, verifierCommit: sha, requiredPathCount: 1, reviewedBeforeDispatch: true };
+  const diagnostic = { event: "managed-step-diagnostic", turn: "accepted", outcome: "completed",
+    planReview: { ...planReview, passes: ["PRIVATE"], requiredVerificationPaths: ["PRIVATE"] } };
+  const row = await observeManagedStep(async () => ({ stdout: '{"event":"model-step","model":"terra"}', stderr: JSON.stringify(diagnostic) }), async () => [], "terra");
+  assert.deepEqual(row.planReview, planReview);
+  assert.doesNotMatch(JSON.stringify(row), /PRIVATE/);
+});

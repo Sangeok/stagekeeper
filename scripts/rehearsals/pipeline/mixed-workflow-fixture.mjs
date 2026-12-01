@@ -1,12 +1,13 @@
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { ROLE_TOOLS, ROLE_FILE_TOOLS } from "../../../plugin/runtime/codex-agent.mjs";
 import { QA_BROWSER_TOOLS } from "../../../plugin/runtime/qa/config.mjs";
 import { RUNTIME_MARKER } from "../../../packages/shared/execution/client-runtime.mjs";
 import { COMMON_DOCS } from "../../../packages/shared/templates/codex-bundle.mjs";
 import { publishTemplateRelease } from "../../../src/server/templates/api.ts";
-import { savePipelineDefinition, saveProjectModels, preparePipelineRun, startProjectWork } from "../../../src/server/pipeline/api.ts";
+import { createBoardService, savePipelineDefinition, saveProjectModels, preparePipelineRun, startProjectWork } from "../../../src/server/pipeline/api.ts";
 import { newToken } from "../../../src/server/tokens/api.ts";
 import { createRepository, git, osLabel } from "../support/repository-fixture.ts";
 
@@ -60,11 +61,10 @@ export async function createMixedFixture(db, directory) {
   return { root, projectId: project.id, userId: user.id, token: token.plain };
 }
 
-export async function startMixedFixture(db, fixture) {
+async function prepareFixturePipeline(db, fixture, steps) {
   const { projectId, userId } = fixture;
   const defaults = await saveProjectModels(db, projectId, userId, 0, { codex: codexModel, claude: null });
   if (!defaults.ok) throw Error("Unable to save the Terra model default.");
-  const steps = ["feature-scout", "assign-work", "plan", "verify", "implement", "accept"];
   const slots = Object.fromEntries(steps.map(step => [step, randomUUID()]));
   const modelPolicy = { version: 1, slots, workflow: { client: "codex", model: null }, overrides: { [slots.verify]: { client: "claude", model: claudeAlias } } };
   const saved = await savePipelineDefinition(db, { projectId, userId, pipelineId: null, name: "Mixed models",
@@ -72,6 +72,58 @@ export async function startMixedFixture(db, fixture) {
   if (saved.status !== "success") throw Error("Unable to save the mixed workflow.");
   const preview = await preparePipelineRun(db, projectId, userId, saved.pipelineId);
   if (!preview.ok) throw Error("Unable to prepare the mixed workflow.");
-  const started = await startProjectWork(db, projectId, userId, saved.pipelineId, preview.item.graphKey);
+  return { pipelineId: saved.pipelineId, graphKey: preview.item.graphKey };
+}
+
+export async function startMixedFixture(db, fixture) {
+  const { pipelineId, graphKey } = await prepareFixturePipeline(db, fixture, ["feature-scout", "assign-work", "plan", "verify", "implement", "accept"]);
+  const started = await startProjectWork(db, fixture.projectId, fixture.userId, pipelineId, graphKey);
   if (!started.ok) throw Error("Unable to start the mixed workflow.");
+}
+
+export async function submitVerifyFixturePlan(db, fixture, key) {
+  const { root, projectId, userId } = fixture;
+  const pipeline = await prepareFixturePipeline(db, fixture, ["plan", "verify", "implement", "accept"]);
+  const backlog = await db.backlogItem.create({ data: { projectId, key, title: "Provide the ready message", area: ".", source: "README.md", type: "feat" } });
+  const board = createBoardService(db, { client: "codex", modelAware: true });
+  const started = await board.startPipeline(projectId, userId, { ...pipeline, targetKind: "backlog", targetId: backlog.id, agent: "app-dev", expectedUpdatedAt: null });
+  if (!started.ok) throw Error("Unable to start the item fixture: " + started.reason);
+  const planPath = "docs/plans/" + key + ".md";
+  mkdirSync(join(root, "docs/plans"), { recursive: true });
+  writeFileSync(join(root, planPath), requirement + "\n");
+  git(root, ["add", planPath]);
+  git(root, ["commit", "-qm", "Submit the fixture plan"]);
+  const planCommit = git(root, ["rev-parse", "HEAD"]);
+  const submitted = await board.submitPlan(projectId, { key, path: planPath, commit: planCommit }, "app-dev");
+  if (!submitted.ok) throw Error("Unable to submit the fixture plan: " + submitted.reason);
+  return planCommit;
+}
+
+export async function checkVerifyFixtureResult(db, fixture, board, summary, scenario, planCommit, claude) {
+  const activeRun = board.run;
+  assert.equal(activeRun.node, "verify");
+  const reviewed = scenario !== "no-review", complete = scenario === "completed";
+  const dispatchRequested = complete || scenario === "missing-paths";
+  assert.equal(summary.outcome, complete ? "completed" : "failed");
+  assert.deepEqual(summary.planReview, { received: Number(reviewed), returned: Number(reviewed), reviewedCommit: reviewed ? planCommit : null,
+    verifierCommit: complete ? planCommit : null, requiredPathCount: complete ? 1 : null, reviewedBeforeDispatch: complete ? true : null });
+  assert.deepEqual(summary.dispatch, { received: Number(dispatchRequested), roleTurnRequests: Number(complete), roleStarts: Number(complete),
+    firstStop: scenario === "missing-paths" ? { stage: "role-selection", reason: "invalid-role-briefing" } : null });
+  const roles = summary.attempts.filter(row => row.actor === "plan-verifier");
+  assert.equal(roles.length, Number(complete));
+  assert.equal(summary.attempts.length, complete ? 2 : 1);
+  if (complete) {
+    const planEvent = await db.transitionEvent.findFirstOrThrow({ where: { boardItemId: board.id, note: "plan" }, orderBy: { at: "desc" } });
+    const independent = await db.modelAttempt.findFirstOrThrow({ where: { projectId: fixture.projectId,
+      runId: activeRun.id, entryId: activeRun.entryId, actor: "plan-verifier" } });
+    assert.equal(independent.round, planEvent.id);
+    assert.equal(summary.attempts[0].actor, "main-loop");
+    assert.equal(summary.attempts[0].observedModel, codexModel);
+    assert.deepEqual(roles[0], { actor: "plan-verifier", client: "claude", requestedModel: claudeAlias, observedModel: claude, state: "done" });
+  }
+  const after = await db.boardItem.findUniqueOrThrow({ where: { id: board.id }, include: { run: true } });
+  assert.equal(after.planCommit, planCommit);
+  assert.equal(after.run.node, complete ? "before-implement" : "verify");
+  if (!complete) assert.equal(after.run.entryId, activeRun.entryId);
+  return { scenario, key: board.backlogItem.key, planCommit, next: after.run.node, externalModelCalls: 0 };
 }

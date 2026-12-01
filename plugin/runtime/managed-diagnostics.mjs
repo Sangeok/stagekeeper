@@ -54,19 +54,33 @@ function failureReason(error, actor) {
 export function createStepDiagnostics(target, record) {
   let firstFailure;
   const dispatch = dispatchCounts();
+  const planReview = target?.entry?.slotId === "verify" ? {
+    received: 0, returned: 0, reviewedCommit: null, verifierCommit: null, requiredPathCount: null, reviewedBeforeDispatch: null,
+  } : null;
   function attempt(actor, selection, receipt) {
     const row = { ...fields(target, actor, selection), phase: "prepare", turn: "not-requested" };
     function update(phase, changes = {}) {
       Object.assign(row, changes, { phase });
     }
     function emit(details) {
-      const result = { ...details, dispatch: { ...dispatch } };
+      const result = { ...details, dispatch: { ...dispatch }, ...(planReview && { planReview: { ...planReview } }) };
       record(result);
       return result;
     }
     function progress() { emit({ ...row, outcome: "progress" }); }
     return {
       update,
+      receivePlanReview() {
+        if (!planReview) return;
+        planReview.received++;
+        progress();
+        return value => {
+          const reviewed = value?.event === "review" && typeof value.planCommit === "string" && /^[0-9a-f]{40}$/.test(value.planCommit);
+          planReview.reviewedCommit = reviewed ? value.planCommit : null;
+          if (reviewed) planReview.returned++;
+          progress();
+        };
+      },
       receiveDispatch() {
         dispatch.received++;
         progress();
@@ -78,6 +92,13 @@ export function createStepDiagnostics(target, record) {
         }
         return {
           at(value) { stage = value; },
+          verifierBriefing(commit, pathCount) {
+            if (!planReview) return;
+            planReview.verifierCommit = typeof commit === "string" && /^[0-9a-f]{40}$/.test(commit) ? commit : null;
+            planReview.requiredPathCount = pathCount;
+            planReview.reviewedBeforeDispatch = planReview.verifierCommit !== null && planReview.reviewedCommit === planReview.verifierCommit;
+            progress();
+          },
           started() { started = true; },
           stop,
           refused(error) { stop(failureReason(error, actor)); },

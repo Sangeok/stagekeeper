@@ -13,8 +13,8 @@ import { createBoardService } from "../../../src/server/pipeline/api.ts";
 import { nativeBundleCommand } from "../shared-distribution-contract.mjs";
 import { git } from "../support/repository-fixture.ts";
 import { startSmokeServer } from "../support/smoke-server.mjs";
-import { codexModel, claudeAlias, createMixedFixture, startMixedFixture } from "./mixed-workflow-fixture.mjs";
-import { installFixtureClient } from "../support/install-model-client.mjs";
+import { codexModel, claudeAlias, createMixedFixture, startMixedFixture, submitVerifyFixturePlan, checkVerifyFixtureResult } from "./mixed-workflow-fixture.mjs";
+import { installFixtureClient, installFixtureVerifier } from "../support/install-model-client.mjs";
 import { finishRehearsal, observeManagedStep } from "./managed-step-result.mjs";
 import { verifyMixedWorkflow } from "./verify-role-model-workflow.ts";
 
@@ -24,17 +24,19 @@ const maxSteps = 12;
 const limit = 45 * 60000;
 
 export function parseMixedOptions(args, env) {
-  const { values } = parseArgs({ args, options: { bundle: { type: "string" }, "prepare-only": { type: "boolean" }, "run-models": { type: "boolean" }, "scout-case": { type: "string" }, "first-step": { type: "boolean" }, "check-api-login": { type: "boolean" } } });
+  const { values } = parseArgs({ args, options: { bundle: { type: "string" }, "prepare-only": { type: "boolean" }, "run-models": { type: "boolean" }, "scout-case": { type: "string" }, "verify-case": { type: "string" }, "first-step": { type: "boolean" }, "check-api-login": { type: "boolean" } } });
   assert.ok(values.bundle && path.isAbsolute(values.bundle));
   assert.ok(!values["first-step"] || values["run-models"], "--first-step requires --run-models.");
   assert.ok(!values["check-api-login"] || values["prepare-only"], "--check-api-login requires --prepare-only.");
-  const scoutCase = values["scout-case"];
+  const scoutCase = values["scout-case"], verifyCase = values["verify-case"];
+  assert.ok(verifyCase === undefined || ["no-review", "review-only", "missing-paths", "completed"].includes(verifyCase));
   assert.ok(scoutCase === undefined || ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(scoutCase));
-  assert.equal([values["prepare-only"], values["run-models"], scoutCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
+  assert.equal([values["prepare-only"], values["run-models"], scoutCase, verifyCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
+  const suffix = verifyCase ? "verify-" + verifyCase : scoutCase;
   const database = validateTestDatabase(env), url = new URL(database);
-  assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && url.pathname === "/stagekeeper_test_mixed_models" + (scoutCase ? "_" + scoutCase.replaceAll("-", "_") : ""),
+  assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && url.pathname === "/stagekeeper_test_mixed_models" + (suffix ? "_" + suffix.replaceAll("-", "_") : ""),
     "Use a fresh migrated stagekeeper_test_mixed_models database on loopback.");
-  return { database, scoutCase, checkLogin: Boolean(values["check-api-login"]), firstStep: Boolean(values["first-step"]), bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
+  return { database, scoutCase, verifyCase, checkLogin: Boolean(values["check-api-login"]), firstStep: Boolean(values["first-step"]), bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
 }
 
 async function rehearse() {
@@ -56,11 +58,13 @@ async function rehearse() {
     Object.assign(baseEnv, { HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, XDG_CONFIG_HOME: home });
   }
   let modelPath;
-  if (options.scoutCase) {
+  if (options.scoutCase || options.verifyCase) {
     const bin = path.join(directory, "fixture-bin");
-    installFixtureClient(bin, options.scoutCase);
+    installFixtureClient(bin, options.verifyCase ? "verify-" + options.verifyCase : options.scoutCase);
+    if (options.verifyCase) installFixtureVerifier(bin);
     const pathKey = Object.keys(baseEnv).find(key => key.toUpperCase() === "PATH");
     const names = process.platform === "win32" ? ["codex.exe", "codex.cmd"] : ["codex"];
+    if (options.verifyCase) names.push(...(process.platform === "win32" ? ["claude.exe", "claude.cmd"] : ["claude"]));
     const directories = baseEnv[pathKey].split(path.delimiter).filter(dir => path.isAbsolute(dir) && !names.some(name => existsSync(path.join(dir, name))));
     modelPath = { [pathKey]: [bin, ...directories].join(path.delimiter) };
     baseEnv[pathKey] = bin + path.delimiter + baseEnv[pathKey];
@@ -118,10 +122,22 @@ async function rehearse() {
     const claude = catalog.aliases?.[claudeAlias];
     assert.ok(typeof claude === "string" && catalog.models.includes(claude));
     git(fixture.root, ["add", "-A"]); git(fixture.root, ["commit", "-qm", "Install the two fixture clients"]);
-    stage = "workflow-start"; await db(client => startMixedFixture(client, fixture));
-    const target = await db(client => client.pipelineWorkRun.findFirstOrThrow({ where: { projectId: fixture.projectId, closedAt: null } }));
-    assert.equal(target.node, "feature-scout");
-    if (!options.live && !options.scoutCase) {
+    stage = "workflow-start";
+    let planCommit;
+    if (options.verifyCase) {
+      stage = "prepare-submitted-plan";
+      planCommit = await db(client => submitVerifyFixturePlan(client, fixture, key));
+      const board = await db(client => client.boardItem.findFirstOrThrow({ where: { projectId: fixture.projectId }, include: { run: true } }));
+      assert.equal(board.planCommit, planCommit);
+      assert.equal(board.run.node, "verify");
+      assert.equal(board.status, "in_review");
+      assert.equal(await db(client => client.modelAttempt.count({ where: { projectId: fixture.projectId } })), 0);
+    } else {
+      await db(client => startMixedFixture(client, fixture));
+    }
+    const target = options.verifyCase ? null : await db(client => client.pipelineWorkRun.findFirstOrThrow({ where: { projectId: fixture.projectId, closedAt: null } }));
+    if (target) assert.equal(target.node, "feature-scout");
+    if (!options.live && !options.scoutCase && !options.verifyCase) {
       assert.equal(await db(client => client.modelAttempt.count({ where: { projectId: fixture.projectId } })), 0);
       emit("prepared", { codex: codexModel, verifier: claudeAlias, first: target.node, modelTurns: 0 }); return;
     }
@@ -156,6 +172,11 @@ async function rehearse() {
         () => db(conn => conn.modelAttempt.findMany({ where: { projectId: fixture.projectId, runId: activeRun.id, entryId: activeRun.entryId },
           select: { actor: true, client: true, requestedModel: true, observedModel: true, state: true }, orderBy: { createdAt: "asc" }, take: 32 })), codexModel);
       emit("managed-step-result", { ...summary, slot: activeRun.node, index: i + 1 });
+      if (options.verifyCase) {
+        const evidence = await db(conn => checkVerifyFixtureResult(conn, fixture, board, summary, options.verifyCase, planCommit, claude));
+        emit("verify-fixture-checked", evidence);
+        return;
+      }
       if (options.scoutCase || options.firstStep) {
         assert.equal(activeRun.node, "feature-scout");
         const emptyDispatch = { received: 0, roleTurnRequests: 0, roleStarts: 0, firstStop: null };

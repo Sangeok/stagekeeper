@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createInterface } from "node:readline";
 
 const [client, ...args] = process.argv.slice(2);
 const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
+const verifyCase = ["verify-no-review", "verify-review-only", "verify-missing-paths", "verify-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
 const send = value => process.stdout.write(JSON.stringify(value) + "\n");
 
@@ -12,8 +14,75 @@ async function call(url, name, id, args = {}) {
   const params = { name, arguments: args, ...(id ? { _meta: { "claudecode/toolUseId": id } } : {}) };
   const response = await fetch(url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: ++callId, method: "tools/call", params }) });
   const body = await response.json();
-  assert.ok(body.result, "fixture tool call failed");
+  assert.ok(body.result && !body.result.isError, "fixture tool call failed");
   return body.result.content[0].text;
+}
+
+async function verifyAsCoordinator(url, briefing) {
+  const { key, repository } = briefing;
+  assert.equal(briefing.entry.slotId, "verify");
+  assert.equal(key, "ITEM-01");
+  if (verifyCase === "verify-no-review") return "Ended before plan review.";
+  const review = JSON.parse(await call(url, "resident_plan_review", null, { key }));
+  assert.equal(review.event, "review");
+  assert.match(review.planCommit, /^[a-f0-9]{40}$/);
+  const plan = JSON.parse(await call(url, "role_file_read", null, { path: path.join(repository, "docs/plans", key + ".md") }));
+  assert.ok(plan.text.includes("test/message.test.mjs"));
+  const guide = JSON.parse(await call(url, "role_file_read", null, { path: path.join(repository, "docs/plans/verification-paths.md") }));
+  const paths = [guide.text.trim()];
+  assert.match(paths[0], /Verification path 1:/);
+  if (verifyCase === "verify-review-only") return "Finished the local plan review.";
+  if (verifyCase === "verify-missing-paths") {
+    await assert.rejects(call(url, "resident_dispatch", null, { key }), /fixture tool call failed/);
+    return "Verifier briefing refused.";
+  }
+  const result = JSON.parse(await call(url, "resident_dispatch", null, { key, requiredVerificationPaths: paths }));
+  assert.equal(result.done, true);
+  assert.equal(result.report, "Verified " + review.planCommit);
+  await call(url, "validation_record", null, { key, text: "Independent review confirms the committed plan and selected verification path." });
+  return "Independent verification completed.";
+}
+
+async function verifyAsClaude() {
+  const arg = name => args[args.indexOf(name) + 1];
+  const session_id = arg("--session-id"), model = "fixture-opus";
+  const names = args.slice(args.indexOf("--allowedTools") + 1, args.indexOf("--no-session-persistence"));
+  for await (const line of createInterface({ input: process.stdin })) {
+    const row = JSON.parse(line);
+    if (row.type === "control_request") {
+      send({ type: "control_response", response: { subtype: "success", request_id: row.request_id, response: { models: [{ value: "opus", resolvedModel: model }] } } });
+      continue;
+    }
+    assert.equal(row.type, "user");
+    assert.equal(arg("--model"), "opus");
+    const b = JSON.parse(row.message.content);
+    assert.equal(b.agent, "plan-verifier");
+    assert.equal(b.key, "ITEM-01");
+    assert.equal(b.entry.slotId, "verify");
+    assert.match(b.planCommit, /^[a-f0-9]{40}$/);
+    assert.equal(b.planPath, "docs/plans/ITEM-01.md");
+    assert.equal(b.passes, undefined);
+    const url = JSON.parse(arg("--mcp-config")).mcpServers.harness.url;
+    send({ type: "system", subtype: "init", session_id, tools: names, mcp_servers: [{ name: "harness", status: "connected" }], model });
+    const invoke = async (name, input = {}) => {
+      const id = randomUUID(), fullName = "mcp__harness__" + name;
+      assert.ok(names.includes(fullName));
+      send({ type: "assistant", session_id, message: { model, content: [{ type: "tool_use", id, name: fullName, input }] } });
+      return JSON.parse(await call(url, name, id, input));
+    };
+    const first = await invoke("agent_next");
+    assert.equal(first.step, "verify");
+    const guide = await invoke("role_file_read", { path: path.join(b.repository, "docs/plans/verification-paths.md") });
+    assert.match(guide.text, /Verification path 1:/);
+    assert.deepEqual(b.requiredVerificationPaths, [guide.text.trim()]);
+    const plan = await invoke("role_file_read", { path: path.join(b.repository, b.planPath) });
+    assert.ok(plan.text.includes("test/message.test.mjs"));
+    const report = await invoke("agent_next", { outcome: "ok", receipt: first.receipt, note: "Checked the fixture plan and its verification path." });
+    assert.equal(report.step, "report");
+    const done = await invoke("agent_next", { outcome: "ok", receipt: report.receipt, note: "No blocking defect in the fixture." });
+    assert.equal(done.done, true);
+    send({ type: "result", subtype: "success", session_id, result: "Verified " + b.planCommit, modelUsage: { [model]: {} } });
+  }
 }
 
 async function claude() {
@@ -41,7 +110,7 @@ async function claude() {
 
 async function codex() {
   const settings = args.filter((_, i) => args[i - 1] === "-c");
-  const apiLogin = scoutCase || args.includes("signed-out-api");
+  const apiLogin = scoutCase || verifyCase || args.includes("signed-out-api");
   let accountChecked = false;
   const config = apiLogin ? { forced_login_method: "api", model_provider: "openai" } : {};
   for (const setting of settings) {
@@ -73,13 +142,16 @@ async function codex() {
       case "skills/list": result = { data: [] }; break;
       case "thread/start":
         if (apiLogin) assert.ok(accountChecked);
-        assert.equal(params.model, scoutCase ? "gpt-6.1-terra" : "fixture-codex");
+        assert.equal(params.model, scoutCase || verifyCase ? "gpt-6.1-terra" : "fixture-codex");
         result = { model: params.model, thread: { id: threadId } }; break;
       case "turn/start": {
         send({ id, result: { turn: { id: turnId } } });
         const { url, enabled_tools } = config.mcp_servers.harness;
         let report;
-        if (scoutCase && enabled_tools.includes("resident_dispatch")) {
+        if (verifyCase) {
+          assert.ok(enabled_tools.includes("resident_plan_review") && enabled_tools.includes("resident_dispatch"));
+          report = await verifyAsCoordinator(url, JSON.parse(params.input[0].text));
+        } else if (scoutCase && enabled_tools.includes("resident_dispatch")) {
           if (scoutCase === "no-dispatch") report = "Finished without requesting a role.";
           else if (scoutCase === "rejected-dispatch") {
             await assert.rejects(call(url, "resident_dispatch", null, { requiredVerificationPaths: ["fixture"] }), /fixture tool call failed/);
@@ -120,4 +192,6 @@ async function codex() {
   }
 }
 
-await (client === "codex" ? codex() : claude());
+if (client === "codex") await codex();
+else if (args[0] === "verify-fixture") await verifyAsClaude();
+else await claude();

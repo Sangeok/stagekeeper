@@ -8,6 +8,15 @@ function readDispatch(value) {
   return { received, roleTurnRequests, roleStarts, firstStop: stage && reason ? { stage, reason } : null };
 }
 
+function readPlanReview(value) {
+  if (!value || !Number.isSafeInteger(value.received) || value.received < 0 ||
+    !Number.isSafeInteger(value.returned) || value.returned < 0 || value.returned > value.received) return null;
+  const commit = sha => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+  return { received: value.received, returned: value.returned, reviewedCommit: commit(value.reviewedCommit),
+    verifierCommit: commit(value.verifierCommit), requiredPathCount: Number.isInteger(value.requiredPathCount) && value.requiredPathCount >= 1 && value.requiredPathCount <= 30 ? value.requiredPathCount : null,
+    reviewedBeforeDispatch: typeof value.reviewedBeforeDispatch === "boolean" ? value.reviewedBeforeDispatch : null };
+}
+
 export function readStepDiagnostics(stderr) {
   const rows = [];
   for (const line of String(stderr ?? "").split(/\r?\n/)) {
@@ -16,7 +25,7 @@ export function readStepDiagnostics(stderr) {
     if (row?.event !== "managed-step-diagnostic" || !["completed", "paused", "failed", "waiting", "progress"].includes(row.outcome)
       || !["accepted", "unconfirmed", "not-requested"].includes(row.turn)) continue;
     rows.push({ ...Object.fromEntries(["runId", "slot", "actor", "client", "requestedModel", "observedModel", "phase", "reason", "providerCode"].map(key => [key, identifier(row[key])])),
-      dispatch: readDispatch(row.dispatch), httpStatus: Number.isInteger(row.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null, outcome: row.outcome, turn: row.turn });
+      dispatch: readDispatch(row.dispatch), ...(row.planReview && { planReview: readPlanReview(row.planReview) }), httpStatus: Number.isInteger(row.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null, outcome: row.outcome, turn: row.turn });
   }
   return rows;
 }

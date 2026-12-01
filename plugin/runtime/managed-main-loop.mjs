@@ -103,7 +103,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
         lifecycle, signal, record, parentAttempt: parent }, { callTool: scopedCall });
       const delegateOnly = ["work-assigner","work-discoverer","pm","feature-scout","doc-auditor"].includes(target.agent);
       const exposed = delegateOnly ? operations.tools.filter(tool => tool.name === "resident_dispatch") : operations.tools;
-      const tools = { tools: exposed, receiveDispatch: trace.receiveDispatch, async call(name, args = {}, message, dispatchReceipt) {
+      const tools = { tools: exposed, receiveDispatch: trace.receiveDispatch, receivePlanReview: trace.receivePlanReview, async call(name, args = {}, message, dispatchReceipt) {
         dispatchReceipt?.at("authorization");
         if (!exposed.some(tool => tool.name === name)) throw new Error("Tool not available for this entry.");
         const proof = await parent.authorize(name, args, message);

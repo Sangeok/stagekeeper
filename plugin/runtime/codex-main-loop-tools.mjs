@@ -116,6 +116,7 @@ export async function createMainLoopTools(context, operations = {}) {
       binding.requiredVerificationPaths = checks;
     } else if (args.requiredVerificationPaths != null) throw new RoleBriefingInputError(`requiredVerificationPaths is only for plan-verifier. The current role is ${binding.agent}; omit requiredVerificationPaths or pass null and retry with the same key. No role run started.`);
     await guard({ remote: true });
+    if (binding.agent === "plan-verifier") dispatchReceipt?.verifierBriefing(binding.planCommit, binding.requiredVerificationPaths.length);
     dispatchReceipt?.at("role-setup");
     const result = await runtime.dispatchFreshRole(input, files, session, binding, {
       signal, parentAttempt: context.parentAttempt, dispatchReceipt, record: context.record, checkSession: async () => guard({ allowPaused: true }),

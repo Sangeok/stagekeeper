@@ -63,3 +63,19 @@ test("a role failure before turn acceptance reports its last phase without raw e
     firstStop: { stage: "turn-request", reason: "unclassified" } });
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE_PAYLOAD/);
 });
+
+test("ties verifier handoff to the successful prior review of the same commit", () => {
+  const events = [], a = "a".repeat(40), b = "b".repeat(40);
+  const parent = createStepDiagnostics(target, row => events.push(row)).attempt("main-loop", target.role);
+  parent.receivePlanReview()({ event: "not-reviewing", passes: ["PRIVATE"] });
+  parent.receivePlanReview()({ event: "review", planCommit: a });
+  const receipt = parent.receiveDispatch();
+  receipt.verifierBriefing(b, 2);
+  assert.equal(events.at(-1).planReview.reviewedBeforeDispatch, false);
+  parent.receivePlanReview()({ event: "review", planCommit: b });
+  assert.equal(events.at(-1).planReview.reviewedBeforeDispatch, false);
+  parent.receiveDispatch().verifierBriefing(b, 1);
+  assert.deepEqual(parent.finish("completed").planReview, { received: 3, returned: 2, reviewedCommit: b, verifierCommit: b,
+    requiredPathCount: 1, reviewedBeforeDispatch: true });
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
+});

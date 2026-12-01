@@ -26,7 +26,7 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
   async function handle(request, response) {
     if (request.url !== `/mcp/${capability}`) { response.writeHead(404); response.end(); return; }
     if (request.method !== "POST") { response.writeHead(405); response.end(); return; }
-    let id = null, dispatchReceipt;
+    let id = null, dispatchReceipt, reviewReturned;
     try {
       if (closing || signal.aborted || pending.size > 32) throw new Error("Cycle closed");
       const chunks = []; let bytes = 0;
@@ -37,6 +37,7 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
       else if (message.method?.startsWith("notifications/")) { response.writeHead(202); response.end(); return; }
       else if (message.method === "tools/list") result = { tools: tools.tools };
       else if (message.method === "tools/call") {
+        if (message.params?.name === "resident_plan_review") reviewReturned = tools.receivePlanReview?.();
         if (message.params?.name === "resident_dispatch") dispatchReceipt = tools.receiveDispatch?.();
         if (++count > 256 || queued >= 32) {
           dispatchReceipt?.stop("request-limit");
@@ -52,6 +53,7 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
             const value = await tools.call(name, message.params?.arguments, message, dispatchReceipt);
             dispatchReceipt?.returned(value?.event);
             signal.throwIfAborted();
+            reviewReturned?.(value);
             record({ event: "tool-settled", name, milliseconds: Date.now() - started });
             return value;
           } catch (error) {
