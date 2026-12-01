@@ -1,4 +1,5 @@
 import { isModelId } from "../lib/execution/model-selection.mjs";
+import { RoleBriefingInputError } from "./verifier-dispatch.mjs";
 import { roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
 
 const event = "managed-step-diagnostic";
@@ -22,41 +23,90 @@ export function managedWait(next) {
     : ["handoff", "qa", "impl-verify", "template", "model"].includes(next?.on) ? next.on : "no-ready-work";
   const human = next?.on === "gate";
   return { ...fields(target, human ? "human" : target?.agent ?? next?.agent, human ? null : target?.role), slot: diagnosticIdentifier(target?.entry?.slotId ?? next?.node),
-    outcome: "waiting", phase: "server-advice", turn: "not-requested", reason };
+    outcome: "waiting", phase: "server-advice", turn: "not-requested", reason, dispatch: dispatchCounts() };
 }
 
 const failures = new Map([
   ["Codex turn did not complete.", "turn-failed"], ["Codex transport closed before completion.", "transport-closed"],
   ["Codex App Server request refused", "client-request-refused"], ["App Server request deadline exceeded", "client-timeout"],
   ["Effective role policy differs; no model turn started", "role-policy"], ["Installed verifier changed.", "installation"],
+  ["This turn belongs to another item.", "item-mismatch"], ["Unexpected main-loop arguments", "invalid-dispatch-arguments"],
+  ["No new role launch was granted.", "reservation-refused"], ["Execution ownership changed.", "ownership"],
+  ["Model execution is no longer active.", "entry-inactive"], ["Model selection has not been confirmed.", "model-unconfirmed"],
+  ["Tool not available for this entry.", "tool-unavailable"], ["New work is disabled", "propose-disabled"],
   ["Native snapshot grant preparation failed", "native-runtime"], ["No supported Codex CLI found on PATH", "client-missing"],
   ["Claude Code returned a local error before the model completed.", "client-error"], ["Claude Code did not confirm the selected model.", "model-unconfirmed"],
   ["The selected main loop finished without completing its assigned step.", "step-incomplete"],
 ]);
 
+function dispatchCounts() {
+  return { received: 0, roleTurnRequests: 0, roleStarts: 0, firstStop: null };
+}
+
+function failureReason(error, actor) {
+  if (error instanceof RoleBriefingInputError) return "invalid-role-briefing";
+  if (error?.code === "codex-api-login-required" || error?.code === "dispatch-refused") return error.code;
+  if (error?.modelMismatch) return "model-mismatch";
+  const tool = roleToolDiagnostic(actor, null, error);
+  return failures.get(error?.message) ?? (error?.code === "model-unavailable" ? "model-unavailable" : tool.systemCode ?? tool.reason);
+}
+
 export function createStepDiagnostics(target, record) {
   let firstFailure;
-  function attempt(actor, selection) {
+  const dispatch = dispatchCounts();
+  function attempt(actor, selection, receipt) {
     const row = { ...fields(target, actor, selection), phase: "prepare", turn: "not-requested" };
     function update(phase, changes = {}) {
       Object.assign(row, changes, { phase });
     }
+    function emit(details) {
+      const result = { ...details, dispatch: { ...dispatch } };
+      record(result);
+      return result;
+    }
+    function progress() { emit({ ...row, outcome: "progress" }); }
     return {
       update,
+      receiveDispatch() {
+        dispatch.received++;
+        progress();
+        let stage = "bridge", started = false;
+        function stop(reason, at = stage) {
+          if (started || dispatch.firstStop) return;
+          dispatch.firstStop = { stage: at, reason };
+          progress();
+        }
+        return {
+          at(value) { stage = value; },
+          started() { started = true; },
+          stop,
+          refused(error) { stop(failureReason(error, actor)); },
+          returned(event) {
+            stop(["waiting", "step-advanced", "review-required", "blocked"].includes(event) ? event : "returned-without-new-turn");
+          },
+        };
+      },
       selected(client, model) { update("reserved", { client, requestedModel: diagnosticIdentifier(model) }); },
       observed(model) { if (isModelId(model)) row.observedModel = diagnosticIdentifier(model); },
-      sent() { update("turn-request", { turn: "unconfirmed" }); record({ ...row, outcome: "progress" }); },
-      accepted() { update("client-accepted", { turn: "accepted" }); record({ ...row, outcome: "progress" }); },
+      sent() {
+        if (actor !== "main-loop") dispatch.roleTurnRequests++;
+        update("turn-request", { turn: "unconfirmed" });
+        progress();
+      },
+      accepted() {
+        if (row.turn === "accepted") return;
+        if (actor !== "main-loop") { dispatch.roleStarts++; receipt?.started(); }
+        update("client-accepted", { turn: "accepted" });
+        progress();
+      },
       fail(error) {
-        const tool = roleToolDiagnostic(actor, null, error);
         if (error?.modelMismatch) row.observedModel = diagnosticIdentifier(error.reportedModel);
-        const reason = error?.code === "codex-api-login-required" ? "codex-api-login-required" : error?.modelMismatch ? "model-mismatch" : failures.get(error?.message) ?? (error?.code === "model-unavailable" ? "model-unavailable" : tool.systemCode ?? tool.reason);
+        const reason = failureReason(error, actor);
+        receipt?.stop(reason, row.phase);
         firstFailure ??= { ...row, outcome: "failed", reason, ...(error?.providerCode && { providerCode: diagnosticIdentifier(error.providerCode), httpStatus: error.httpStatus ?? null }) };
       },
       finish(outcome) {
-        const result = firstFailure ?? { ...row, outcome, reason: null };
-        record(result);
-        return result;
+        return emit(firstFailure ?? { ...row, outcome, reason: null });
       },
     };
   }

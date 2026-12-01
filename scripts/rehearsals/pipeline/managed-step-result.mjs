@@ -1,5 +1,13 @@
 import { diagnosticIdentifier as identifier } from "../../../plugin/runtime/managed-diagnostics.mjs";
 
+function readDispatch(value) {
+  if (!value) return null;
+  const { received, roleTurnRequests, roleStarts } = value;
+  if (![received, roleTurnRequests, roleStarts].every(count => Number.isSafeInteger(count) && count >= 0) || roleStarts > roleTurnRequests) return null;
+  const stage = identifier(value.firstStop?.stage), reason = identifier(value.firstStop?.reason);
+  return { received, roleTurnRequests, roleStarts, firstStop: stage && reason ? { stage, reason } : null };
+}
+
 export function readStepDiagnostics(stderr) {
   const rows = [];
   for (const line of String(stderr ?? "").split(/\r?\n/)) {
@@ -8,7 +16,7 @@ export function readStepDiagnostics(stderr) {
     if (row?.event !== "managed-step-diagnostic" || !["completed", "paused", "failed", "waiting", "progress"].includes(row.outcome)
       || !["accepted", "unconfirmed", "not-requested"].includes(row.turn)) continue;
     rows.push({ ...Object.fromEntries(["runId", "slot", "actor", "client", "requestedModel", "observedModel", "phase", "reason", "providerCode"].map(key => [key, identifier(row[key])])),
-      httpStatus: Number.isInteger(row.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null, outcome: row.outcome, turn: row.turn });
+      dispatch: readDispatch(row.dispatch), httpStatus: Number.isInteger(row.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null, outcome: row.outcome, turn: row.turn });
   }
   return rows;
 }

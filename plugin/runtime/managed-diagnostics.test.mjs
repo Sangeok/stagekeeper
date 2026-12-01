@@ -26,3 +26,40 @@ test("keeps the first role failure when the parent also reports a failure", () =
   assert.deepEqual([events.at(-1).actor, events.at(-1).turn, events.at(-1).observedModel], ["plan-verifier", "accepted", "opus-version"]);
   assert.doesNotMatch(JSON.stringify(events), /private/);
 });
+
+test("tracks dispatch receipts separately from role turns and keeps the first stop across retries", () => {
+  const events = [];
+  const diagnostics = createStepDiagnostics(target, row => events.push(row));
+  const parent = diagnostics.attempt("main-loop", { client: "codex", model: "terra" });
+  parent.sent();
+  parent.accepted();
+  const rejected = parent.receiveDispatch();
+  rejected.at("item-binding");
+  rejected.refused(Error("This turn belongs to another item."));
+  const second = parent.receiveDispatch();
+  const role = diagnostics.attempt("plan-verifier", target.role, second);
+  role.sent();
+  assert.deepEqual(events.at(-1).dispatch, { received: 2, roleTurnRequests: 1, roleStarts: 0,
+    firstStop: { stage: "item-binding", reason: "item-mismatch" } });
+  role.accepted();
+  role.accepted();
+  second.returned("done");
+  assert.deepEqual(parent.finish("completed").dispatch, { received: 2, roleTurnRequests: 1, roleStarts: 1,
+    firstStop: { stage: "item-binding", reason: "item-mismatch" } });
+  assert.equal(events[0].dispatch.received, 0);
+  assert.equal(events[2].dispatch.firstStop, null);
+});
+
+test("a role failure before turn acceptance reports its last phase without raw errors", () => {
+  const diagnostics = createStepDiagnostics(target, () => {});
+  const parent = diagnostics.attempt("main-loop", target.role);
+  const receipt = parent.receiveDispatch();
+  const role = diagnostics.attempt("plan-verifier", target.role, receipt);
+  role.sent();
+  role.fail(Error("PRIVATE_PAYLOAD"));
+  receipt.refused(Error("PRIVATE_PAYLOAD"));
+  const result = parent.finish("failed");
+  assert.deepEqual(result.dispatch, { received: 1, roleTurnRequests: 1, roleStarts: 0,
+    firstStop: { stage: "turn-request", reason: "unclassified" } });
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE_PAYLOAD/);
+});

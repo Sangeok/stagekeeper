@@ -29,10 +29,10 @@ export function parseMixedOptions(args, env) {
   assert.ok(!values["first-step"] || values["run-models"], "--first-step requires --run-models.");
   assert.ok(!values["check-api-login"] || values["prepare-only"], "--check-api-login requires --prepare-only.");
   const scoutCase = values["scout-case"];
-  assert.ok(scoutCase === undefined || ["waiting", "failed", "completed"].includes(scoutCase));
+  assert.ok(scoutCase === undefined || ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(scoutCase));
   assert.equal([values["prepare-only"], values["run-models"], scoutCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
   const database = validateTestDatabase(env), url = new URL(database);
-  assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && url.pathname === "/stagekeeper_test_mixed_models" + (scoutCase ? "_" + scoutCase : ""),
+  assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && url.pathname === "/stagekeeper_test_mixed_models" + (scoutCase ? "_" + scoutCase.replaceAll("-", "_") : ""),
     "Use a fresh migrated stagekeeper_test_mixed_models database on loopback.");
   return { database, scoutCase, checkLogin: Boolean(values["check-api-login"]), firstStep: Boolean(values["first-step"]), bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
 }
@@ -158,13 +158,33 @@ async function rehearse() {
       emit("managed-step-result", { ...summary, slot: activeRun.node, index: i + 1 });
       if (options.scoutCase || options.firstStep) {
         assert.equal(activeRun.node, "feature-scout");
+        const emptyDispatch = { received: 0, roleTurnRequests: 0, roleStarts: 0, firstStop: null };
+        if (options.scoutCase === "no-dispatch" || options.scoutCase === "rejected-dispatch") {
+          assert.equal(summary.outcome, "failed");
+          assert.equal(summary.actor, "main-loop");
+          assert.equal(summary.turn, "accepted");
+          assert.deepEqual(summary.attempts.map(row => row.actor), ["main-loop"]);
+          if (options.scoutCase === "no-dispatch") {
+            assert.equal(summary.reason, "step-incomplete");
+            assert.deepEqual(summary.dispatch, emptyDispatch);
+          } else {
+            assert.equal(summary.reason, "dispatch-refused");
+            assert.deepEqual(summary.dispatch, { ...emptyDispatch, received: 1,
+              firstStop: { stage: "role-selection", reason: "invalid-role-briefing" } });
+          }
+          assert.equal(await db(conn => conn.backlogItem.count({ where: { projectId: fixture.projectId } })), 0);
+          assert.equal((await db(conn => conn.pipelineWorkRun.findUniqueOrThrow({ where: { id: activeRun.id } }))).entryId, activeRun.entryId);
+          return;
+        }
         assert.equal(summary.outcome, options.scoutCase ?? "completed");
         if (options.scoutCase === "waiting") {
           assert.equal(summary.reason, "model-catalog");
           assert.equal(summary.turn, "not-requested");
           assert.deepEqual(summary.attempts, []);
+          assert.deepEqual(summary.dispatch, emptyDispatch);
         } else {
           assert.equal(summary.turn, "accepted");
+          if (options.scoutCase) assert.deepEqual(summary.dispatch, { received: 1, roleTurnRequests: 1, roleStarts: 1, firstStop: null });
           const scout = summary.attempts.find(row => row.actor === "feature-scout");
           assert.equal(scout?.observedModel, codexModel);
           if (options.scoutCase === "failed") {

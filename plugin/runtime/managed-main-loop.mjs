@@ -90,16 +90,22 @@ async function executeStep(input, files, session, target, signal, record, diagno
         lifecycle, signal, record, parentAttempt: parent }, { callTool: scopedCall });
       const delegateOnly = ["work-assigner","work-discoverer","pm","feature-scout","doc-auditor"].includes(target.agent);
       const exposed = delegateOnly ? operations.tools.filter(tool => tool.name === "resident_dispatch") : operations.tools;
-      const tools = { tools: exposed, async call(name, args = {}, message) {
+      const tools = { tools: exposed, receiveDispatch: trace.receiveDispatch, async call(name, args = {}, message, dispatchReceipt) {
+        dispatchReceipt?.at("authorization");
         if (!exposed.some(tool => tool.name === name)) throw new Error("Tool not available for this entry.");
         const proof = await parent.authorize(name, args, message);
         if (!proof) return { event: "step-advanced", reason: "The assigned entry has ended. Finish this turn." };
+        dispatchReceipt?.at("item-binding");
         if (args.key != null && args.key !== target.key || name === "resident_dispatch" && (args.key ?? null) !== target.key) throw new Error("This turn belongs to another item.");
-        return grant.run(proof, () => operations.call(name, args));
+        dispatchReceipt?.at("dispatch-check");
+        return grant.run(proof, () => operations.call(name, args, message, dispatchReceipt));
       } };
       const turnAbort = new AbortController();
       bridge = await createMainLoopBridge(tools, signal, event => {
-        if (event.event === "tool-refused") refusal = new Error(`Managed tool ${event.name} refused: ${event.reason}`);
+        if (event.event === "tool-refused") {
+          refusal = new Error(`Managed tool ${event.name} refused: ${event.reason}`);
+          if (event.name === "resident_dispatch") refusal.code = "dispatch-refused";
+        }
         record(event);
       }, () => turnAbort.abort());
       const instructions = readFileSync(path.join(root, parent.client === "codex" ? "docs/harness/codex-runbook.md" : "CLAUDE.md"), "utf8");

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const [client, ...args] = process.argv.slice(2);
-const scoutCase = ["waiting", "failed", "completed"].includes(args[0]) ? args[0] : null;
+const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
 const send = value => process.stdout.write(JSON.stringify(value) + "\n");
 
@@ -80,8 +80,14 @@ async function codex() {
         const { url, enabled_tools } = config.mcp_servers.harness;
         let report;
         if (scoutCase && enabled_tools.includes("resident_dispatch")) {
-          try { report = await call(url, "resident_dispatch"); }
-          catch (error) { if (scoutCase !== "failed") throw error; report = "Scout failed"; }
+          if (scoutCase === "no-dispatch") report = "Finished without requesting a role.";
+          else if (scoutCase === "rejected-dispatch") {
+            await assert.rejects(call(url, "resident_dispatch", null, { requiredVerificationPaths: ["fixture"] }), /fixture tool call failed/);
+            report = "Role briefing refused.";
+          } else {
+            try { report = await call(url, "resident_dispatch"); }
+            catch (error) { if (scoutCase !== "failed") throw error; report = "Scout failed"; }
+          }
         } else if (scoutCase) {
           assert.notEqual(scoutCase, "waiting");
           assert.ok(enabled_tools.includes("backlog_add"));

@@ -29,3 +29,14 @@ test("retains the first error when cleanup also fails, and fails a successful ru
   assert.deepEqual(phases, ["session-release", "stopped"]);
   await assert.rejects(finishRehearsal(cleanup, false), /cleanup failed at session-release/);
 });
+
+test("keeps missing dispatch evidence unknown and exports only the trace fields", async () => {
+  const base = { event: "managed-step-diagnostic", outcome: "failed", turn: "accepted", reason: "step-incomplete" };
+  const observe = async row => observeManagedStep(async () => ({ stdout: "{}", stderr: JSON.stringify(row) }), async () => [], "terra");
+  assert.equal((await observe(base)).dispatch, null);
+  assert.equal((await observe({ ...base, dispatch: { received: -1, roleTurnRequests: 0, roleStarts: 0 } })).dispatch, null);
+  const firstStop = { stage: "role-selection", reason: "invalid-role-briefing" };
+  const outcome = await observe({ ...base, dispatch: { received: 1, roleTurnRequests: 0, roleStarts: 0, arguments: "PRIVATE_PAYLOAD", firstStop: { ...firstStop, key: "PRIVATE_PAYLOAD" } } });
+  assert.deepEqual(outcome.dispatch, { received: 1, roleTurnRequests: 0, roleStarts: 0, firstStop });
+  assert.doesNotMatch(JSON.stringify(outcome), /PRIVATE_PAYLOAD/);
+});

@@ -75,7 +75,8 @@ export async function createMainLoopTools(context, operations = {}) {
     return readFileSync(resolved, "utf8");
   };
 
-  async function dispatch(args, allowReportResume = true) {
+  async function dispatch(args, dispatchReceipt, allowReportResume = true) {
+    dispatchReceipt?.at("role-selection");
     const owned = await guard({ remote: true });
     let next = await nextFor(args.key), handoff;
     if (next.action === "wait" && next.on === "handoff") {
@@ -115,8 +116,9 @@ export async function createMainLoopTools(context, operations = {}) {
       binding.requiredVerificationPaths = checks;
     } else if (args.requiredVerificationPaths != null) throw new RoleBriefingInputError(`requiredVerificationPaths is only for plan-verifier. The current role is ${binding.agent}; omit requiredVerificationPaths or pass null and retry with the same key. No role run started.`);
     await guard({ remote: true });
+    dispatchReceipt?.at("role-setup");
     const result = await runtime.dispatchFreshRole(input, files, session, binding, {
-      signal, parentAttempt: context.parentAttempt, record: context.record, checkSession: async () => guard({ allowPaused: true }),
+      signal, parentAttempt: context.parentAttempt, dispatchReceipt, record: context.record, checkSession: async () => guard({ allowPaused: true }),
       callTool: async (target, name, values, roleSignal) => {
         await guard({ remote: true });
         const value = await runtime.callTool(target, name, values, roleSignal ? AbortSignal.any([signal, roleSignal]) : signal);
@@ -135,7 +137,7 @@ export async function createMainLoopTools(context, operations = {}) {
         const board = await request("board_get", { key: binding.key });
         await guard({ remote: true });
         runtime.commitResidentArtifacts({ root: input.binding.root, branch, key: binding.key, next: pending, board, workspaces: input.config.workspaces, files: [{ path: artifact, hash }] });
-        return dispatch({ key: binding.key }, false);
+        return dispatch({ key: binding.key }, dispatchReceipt, false);
       }
     }
     let recordedReport = null;
@@ -150,7 +152,7 @@ export async function createMainLoopTools(context, operations = {}) {
     return { event: result.event, threadId: result.threadId, done: result.done, receipt: result.receipt?.receipt ?? null, report: result.report, ...(recordedReport ? { recordedReport } : {}), ...(review ? { review } : {}) };
   }
 
-  return { tools: inventory, async call(name, original = {}) {
+  return { tools: inventory, async call(name, original = {}, _message, dispatchReceipt) {
     signal.throwIfAborted();
     if (original === null || typeof original !== "object" || Array.isArray(original)) throw new Error("Object arguments required");
     const args = { ...original };
@@ -163,7 +165,7 @@ export async function createMainLoopTools(context, operations = {}) {
     const local = LOCAL.find(value => value.name === name);
     if (local && (Object.keys(args).some(key => !Object.hasOwn(local.inputSchema.properties, key))
       || local.inputSchema.required.some(key => !Object.hasOwn(args, key)))) throw new Error("Unexpected main-loop arguments");
-    if (name === "resident_dispatch") return dispatch(args);
+    if (name === "resident_dispatch") return dispatch(args, dispatchReceipt);
     if (name === "resident_qa_environment") {
       qaObservation = null;
       const next = await nextFor(args.key);

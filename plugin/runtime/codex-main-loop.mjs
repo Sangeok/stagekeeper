@@ -26,7 +26,7 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
   async function handle(request, response) {
     if (request.url !== `/mcp/${capability}`) { response.writeHead(404); response.end(); return; }
     if (request.method !== "POST") { response.writeHead(405); response.end(); return; }
-    let id = null;
+    let id = null, dispatchReceipt;
     try {
       if (closing || signal.aborted || pending.size > 32) throw new Error("Cycle closed");
       const chunks = []; let bytes = 0;
@@ -37,18 +37,25 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
       else if (message.method?.startsWith("notifications/")) { response.writeHead(202); response.end(); return; }
       else if (message.method === "tools/list") result = { tools: tools.tools };
       else if (message.method === "tools/call") {
-        if (++count > 256 || queued >= 32) throw new Error("Tool request limit");
+        if (message.params?.name === "resident_dispatch") dispatchReceipt = tools.receiveDispatch?.();
+        if (++count > 256 || queued >= 32) {
+          dispatchReceipt?.stop("request-limit");
+          throw new Error("Tool request limit");
+        }
         queued++;
         const task = queue.then(async () => {
+          if (signal.aborted || closing) dispatchReceipt?.stop("cycle-closed");
           signal.throwIfAborted();
           if (closing) throw new Error("Cycle closed");
           const name = message.params?.name, started = Date.now();
           try {
-            const value = await tools.call(name, message.params?.arguments, message);
+            const value = await tools.call(name, message.params?.arguments, message, dispatchReceipt);
+            dispatchReceipt?.returned(value?.event);
             signal.throwIfAborted();
             record({ event: "tool-settled", name, milliseconds: Date.now() - started });
             return value;
           } catch (error) {
+            dispatchReceipt?.refused(error);
             record({ event: "tool-refused", name, reason: String(error?.message ?? "Tool failed").slice(0, 500).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]") });
             if (!correctableInput(error) && !signal.aborted) { closing = true; onRefusal(); }
             throw error;

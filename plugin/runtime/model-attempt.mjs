@@ -79,7 +79,7 @@ export async function recoverModelAttempts(input, files) {
 
 export async function withModelAttempt(options, work) {
   const diagnostics = options.diagnostics ?? options.parent?.diagnostics;
-  const trace = options.trace ?? diagnostics?.attempt(options.actor, options.target.role);
+  const trace = options.trace ?? diagnostics?.attempt(options.actor, options.target.role, options.dispatchReceipt);
   try {
     return await executeAttempt(options, work, diagnostics, trace);
   } catch (error) {

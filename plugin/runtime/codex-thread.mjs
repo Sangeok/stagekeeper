@@ -286,7 +286,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
   runtime.signal?.throwIfAborted();
   const owned = await runtime.checkSession(files, session, input.binding);
   if (dispatch.modelTarget && !operations.modelAttempt) {
-    return withModelAttempt({ input, files, session, target: dispatch.modelTarget, actor: dispatch.agent, parent: operations.parentAttempt }, handle => {
+    return withModelAttempt({ input, files, session, target: dispatch.modelTarget, actor: dispatch.agent, parent: operations.parentAttempt, dispatchReceipt: operations.dispatchReceipt }, handle => {
       handle.onPhase?.("role-initialization");
       const roleInput = connectionInput(input.binding.root, { server: input.server, client: handle.client });
       if (!isDeepStrictEqual(input.binding, roleInput.binding)) throw new Error("Role installation belongs to another checkout.");
