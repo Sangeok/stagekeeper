@@ -18,14 +18,23 @@ function modelError(reason) {
   return Object.assign(new Error(reason), { code: "model-unavailable" });
 }
 
-function failedCodexTurn(turn) {
-  const info = turn?.error?.codexErrorInfo;
+function codexFailureDetails(info) {
   const type = typeof info === "string" ? info : Object.keys(info ?? {})[0];
-  const error = modelError("Codex turn did not complete.");
-  if (["contextWindowExceeded", "sessionBudgetExceeded", "usageLimitExceeded", "apiKeySpendLimitExceeded",
+  if (!["contextWindowExceeded", "sessionBudgetExceeded", "usageLimitExceeded", "apiKeySpendLimitExceeded",
     "projectSpendLimitExceeded", "organizationSpendLimitExceeded", "rateLimitExceeded", "unauthorized",
-    "httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected"].includes(type)) error.providerCode = type;
-  return error;
+    "httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected"].includes(type)) return null;
+  const status = info?.[type]?.httpStatusCode;
+  return { providerCode: type, httpStatus: Number.isInteger(status) && status >= 100 && status <= 599 ? status : null };
+}
+
+function failedCodexTurn(turn, notification) {
+  const error = modelError("Codex turn did not complete.");
+  const details = codexFailureDetails(turn?.error?.codexErrorInfo);
+  const previous = notification?.turnId === turn?.id ? notification.details : null;
+  if (details?.httpStatus == null && previous?.httpStatus != null && (!details || details.providerCode === previous.providerCode)) {
+    return Object.assign(error, previous);
+  }
+  return Object.assign(error, details ?? previous);
 }
 
 function permitted(requested, observed) {
@@ -85,7 +94,7 @@ async function codexTurn(options, cli) {
     const { config: base } = await server.request("config/read", { cwd, includeLayers: false });
     return inheritedPolicyOverrides(base, url, tools, 900);
   });
-  let requestedTurn = false, terminal = false, activeThread, activeTurn;
+  let requestedTurn = false, terminal = false, activeThread, activeTurn, failureNotification;
   const interrupt = server => {
     if (!activeThread || !activeTurn || terminal) return false;
     void server.request("turn/interrupt", { threadId: activeThread, turnId: activeTurn }).catch(() => {});
@@ -108,6 +117,9 @@ async function codexTurn(options, cli) {
     const listener = event => {
       if (event.method === "transport/error") return completed.reject(modelError("Codex transport closed before completion."));
       if (event.params?.threadId !== threadId) return;
+      if (event.method === "error" && event.params.willRetry === false && typeof event.params.turnId === "string") {
+        failureNotification = { turnId: event.params.turnId, details: codexFailureDetails(event.params.error?.codexErrorInfo) };
+      }
       if (event.method === "model/rerouted" && event.params.toModel !== observed) {
         options.revoke();
         completed.reject(modelError("Codex rerouted this turn to another model."));
@@ -117,7 +129,7 @@ async function codexTurn(options, cli) {
       if (event.method === "turn/completed") {
         terminal = true; options.onTerminal?.();
         if (event.params.turn?.status === "completed") completed.resolve(event.params.turn.id);
-        else completed.reject(failedCodexTurn(event.params.turn));
+        else completed.reject(failedCodexTurn(event.params.turn, failureNotification));
       }
     };
     server.listeners.add(listener);

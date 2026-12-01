@@ -8,7 +8,7 @@ export function readStepDiagnostics(stderr) {
     if (row?.event !== "managed-step-diagnostic" || !["completed", "paused", "failed", "waiting", "progress"].includes(row.outcome)
       || !["accepted", "unconfirmed", "not-requested"].includes(row.turn)) continue;
     rows.push({ ...Object.fromEntries(["runId", "slot", "actor", "client", "requestedModel", "observedModel", "phase", "reason", "providerCode"].map(key => [key, identifier(row[key])])),
-      outcome: row.outcome, turn: row.turn });
+      httpStatus: Number.isInteger(row.httpStatus) && row.httpStatus >= 100 && row.httpStatus <= 599 ? row.httpStatus : null, outcome: row.outcome, turn: row.turn });
   }
   return rows;
 }

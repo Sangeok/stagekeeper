@@ -150,7 +150,8 @@ async function rehearse() {
           if (options.scoutCase === "failed") {
             assert.equal(scout.state, "failed");
             assert.equal(summary.actor, "feature-scout");
-            assert.equal(summary.providerCode, "rateLimitExceeded");
+            assert.equal(summary.providerCode, "httpConnectionFailed");
+            assert.equal(summary.httpStatus, 429);
             assert.equal(summary.reason, "turn-failed");
           } else {
             assert.equal(scout.state, "done");

@@ -78,7 +78,8 @@ async function codex() {
           assert.notEqual(scoutCase, "waiting");
           assert.ok(enabled_tools.includes("backlog_add"));
           if (scoutCase === "failed") {
-            send({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error: { codexErrorInfo: "rateLimitExceeded" } } } });
+            send({ method: "error", params: { threadId, turnId, willRetry: false, error: { codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 429 } } } } });
+            send({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error: { codexErrorInfo: { httpConnectionFailed: {} } } } } });
             continue;
           }
           const { receipt } = JSON.parse(await call(url, "agent_next"));
