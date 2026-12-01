@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { isModelId } from "../lib/execution/model-selection.mjs";
-import { discoverCodexModels } from "./model-transport.mjs";
-import { childEnvironment } from "./codex-server.mjs";
+import { claudeModelEnvironment, discoverCodexModels } from "./model-transport.mjs";
 import { claudeExecutable } from "./model-process.mjs";
 import { connectionInput } from "./mcp-client.mjs";
 import { runnerHost } from "./runner-client.mjs";
@@ -14,10 +13,10 @@ import { gitRoot } from "./local-session.mjs";
 function claudeModels(cwd) {
   const requestId = randomUUID();
   const input = JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "initialize" } }) + "\n";
-  const text = execFileSync(claudeExecutable(), ["-p", "--restricted", "--tools", "", "--disable-slash-commands",
+  const text = execFileSync(claudeExecutable(), ["-p", "--restricted", "--setting-sources", "", "--tools", "", "--disable-slash-commands",
     "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--settings", '{"disableAllHooks":true}', "--no-session-persistence",
     "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], {
-    cwd, env: { ...childEnvironment(), USER: process.env.USER, LOGNAME: process.env.LOGNAME, TMPDIR: process.env.TMPDIR },
+    cwd, env: claudeModelEnvironment(),
     timeout: 20000, maxBuffer: 2 * 1024 * 1024, encoding: "utf8", input, stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
   });
   const response = text.trim().split("\n").map(line => JSON.parse(line)).find(row => row.type === "control_response" && row.response?.request_id === requestId);

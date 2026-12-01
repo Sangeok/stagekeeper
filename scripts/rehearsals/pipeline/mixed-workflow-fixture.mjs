@@ -1,0 +1,77 @@
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { ROLE_TOOLS, ROLE_FILE_TOOLS } from "../../../plugin/runtime/codex-agent.mjs";
+import { QA_BROWSER_TOOLS } from "../../../plugin/runtime/qa/config.mjs";
+import { RUNTIME_MARKER } from "../../../packages/shared/execution/client-runtime.mjs";
+import { COMMON_DOCS } from "../../../packages/shared/templates/codex-bundle.mjs";
+import { publishTemplateRelease } from "../../../src/server/templates/api.ts";
+import { savePipelineDefinition, saveProjectModels, preparePipelineRun, startProjectWork } from "../../../src/server/pipeline/api.ts";
+import { newToken } from "../../../src/server/tokens/api.ts";
+import { createRepository, git, osLabel } from "../support/repository-fixture.ts";
+
+export const codexModel = "gpt-6.1-terra";
+export const claudeAlias = "opus";
+const requirement = 'Export the named string message = "ready" from message.mjs. Create test/message.test.mjs using node:test and assert the exact string. Run npm test.';
+const roleSteps = {
+  "feature-scout": "## step:report\nRead README.md and add exactly one backlog feature with that Source, area \".\" and your receipt.runId. Complete agent_next.\nnext: done",
+  pm: "## step:report\nRead assignment_context. Use board_propose to select the eligible candidate, its Source and your own receipt.runId, then complete agent_next.\nnext: done",
+  dev: "## step:plan requires: planning\nWrite docs/plans/<KEY>.md to satisfy README.md. Include the exact module path message.mjs, test path test/message.test.mjs, expected named export, import from ../message.mjs and npm test. Request commit handoff with only the relative plan path. After commit use plan_submit and finish.\nnext: done\n## step:implement requires: implementing\nImplement the approved plan, matching its paths exactly.\nnext: verify\n## step:verify requires: implementing\nRun npm test in a snapshot and record the outcome.\nnext: report\n## step:report requires: implementing\nWrite docs/agents/app-dev/<KEY>.md. Ask for commit handoff with only that path. Submit the committed report and finish.\nnext: done",
+  "plan-verifier": "## step:verify requires: in_review\nIndependently verify the committed plan against the README requirement, exact implementation/test paths, and selected verification paths. Check the promised test would detect an incorrect export. Complete with agent_next.\nnext: report\n## step:report\nReport only verified findings and close the step with agent_next.\nnext: done",
+};
+const runbook = "Read pipeline_next and the board. Work only on the current entry; use resident_dispatch for roles. For verification perform the main loop's own review, then dispatch the independent plan-verifier and record the clean result or handle defects. For final acceptance compare to the approved plan, inspect the committed changes, run npm test in a snapshot, confirm the developer and independent evidence, and verify the recorded implementation commit. Commit docs/agents/main-loop/<KEY>.md and submit the final report. The fixture owner opens the approval gate.";
+
+function fixtureRows() {
+  const rows = ["CLAUDE.runbook.md", "CODEX.runbook.md"].map(path => ({ path, body: RUNTIME_MARKER + "\n" + runbook + "\n" }));
+  for (const path of COMMON_DOCS) rows.push({ path, body: path.endsWith("verification-paths.md")
+    ? "Verification path 1: compare the plan with the README and the exact module and test paths. Check that a wrong value would fail the test." : "Keep the committed plan and role evidence." });
+  for (const [agent, domain] of Object.entries(ROLE_TOOLS)) {
+    if (["work-discoverer", "work-assigner"].includes(agent)) continue;
+    const tools = [...ROLE_FILE_TOOLS[agent], ...domain.map(tool => "mcp__harness__" + tool)];
+    if (agent === "qa-verifier") tools.push(...QA_BROWSER_TOOLS.map(tool => "mcp__harness_qa_browser__" + tool));
+    const name = agent === "dev" ? "{{ws.agent}}" : agent;
+    rows.push({ path: "agents/" + agent + ".md", body: [
+      "---", "name: " + name, "description: Stagekeeper E2E role", "tools: " + tools.join(", "), "---", RUNTIME_MARKER,
+      "Follow agent_next using the supplied role, entry, key and receipts.", roleSteps[agent] ?? "## step:report\nReport the evidence.\nnext: done", "",
+    ].join("\n") });
+  }
+  return rows.map(row => ({ ...row, lang: "en" }));
+}
+
+export async function createMixedFixture(db, directory) {
+  const scenario = "mixed-" + randomUUID().slice(0, 8), slug = scenario + "-" + osLabel();
+  const root = createRepository(directory, scenario);
+  const workspace = { id: "app", path: ".", agent: "app-dev", verify: ["npm test"] };
+  writeFileSync(join(root, "harness.json"), JSON.stringify({ version: 1, language: "en", project: {
+    owner: "stagekeeper-e2e", repo: slug, branch: "main", slug, name: slug,
+  }, workspaces: [workspace] }));
+  writeFileSync(join(root, "README.md"), requirement + "\n");
+  git(root, ["add", "harness.json", "README.md"]); git(root, ["commit", "-qm", "Record the mixed-client requirement"]);
+  const candidate = await publishTemplateRelease(db, { requestId: scenario, rows: fixtureRows(), source: {
+    kind: "git", repository: "Sangeok/harness-templates", commit: "e".repeat(40),
+  }, audit: { actor: "fixture", environment: "test", targetProfileId: "isolated", targetIdentityHash: "a".repeat(64), codeSha: "b".repeat(40), workflowRun: scenario } });
+  if (!candidate.ok) throw new Error("Fixture template publication failed.");
+  await db.templateChannel.update({ where: { id: "default" }, data: { mode: "versioned", legacyWritesBlocked: true, activeReleaseId: candidate.item.releaseId, revision: 1 } });
+  const user = await db.user.create({ data: { login: slug, githubId: 9000101, subscription: { create: { plan: "max" } } } });
+  const token = newToken();
+  const project = await db.project.create({ data: { slug, name: slug, repoOwner: "stagekeeper-e2e", repo: slug, branch: "main", language: "en",
+    ownerUserId: user.id, workAutomationPaused: true, tokens: { create: { label: scenario, hash: token.hash } },
+    workspaces: { create: { wsId: workspace.id, path: workspace.path, agent: workspace.agent, verify: workspace.verify } } } });
+  return { root, projectId: project.id, userId: user.id, token: token.plain };
+}
+
+export async function startMixedFixture(db, fixture) {
+  const { projectId, userId } = fixture;
+  const defaults = await saveProjectModels(db, projectId, userId, 0, { codex: codexModel, claude: null });
+  if (!defaults.ok) throw Error("Unable to save the Terra model default.");
+  const steps = ["feature-scout", "assign-work", "plan", "verify", "implement", "accept"];
+  const slots = Object.fromEntries(steps.map(step => [step, randomUUID()]));
+  const modelPolicy = { version: 1, slots, workflow: { client: "codex", model: null }, overrides: { [slots.verify]: { client: "claude", model: claudeAlias } } };
+  const saved = await savePipelineDefinition(db, { projectId, userId, pipelineId: null, name: "Mixed models",
+    expectedVersion: 0, definition: { steps, gates: ["before-implement"], modelPolicy } });
+  if (saved.status !== "success") throw Error("Unable to save the mixed workflow.");
+  const preview = await preparePipelineRun(db, projectId, userId, saved.pipelineId);
+  if (!preview.ok) throw Error("Unable to prepare the mixed workflow.");
+  const started = await startProjectWork(db, projectId, userId, saved.pipelineId, preview.item.graphKey);
+  if (!started.ok) throw Error("Unable to start the mixed workflow.");
+}

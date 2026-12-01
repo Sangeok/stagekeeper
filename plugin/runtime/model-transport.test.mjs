@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { rehearseRoleModelRouting } from "../../scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs";
+import { childEnvironment } from "./codex-server.mjs";
+import { claudeModelEnvironment } from "./model-transport.mjs";
 import { supportsManagedModelHost } from "./codex-platform.mjs";
 
 it("accepts the bundled Windows x64 and macOS arm64 managed runtimes", () => {
@@ -23,3 +25,10 @@ for (const owner of ["codex", "claude"]) {
     assert.deepEqual([result.parentCalls, result.roleCalls, result.settled], [1, 1, true]);
   });
 }
+
+it("gives only the selected Claude client its subscription credential", () => {
+  const source = { USERPROFILE: "fixture-home", LANG: "en_US.UTF-8", CLAUDE_CODE_OAUTH_TOKEN: "fixture-claude", OPENAI_API_KEY: "fixture-api",
+    HARNESS_TOKEN: "fixture-project", E2E_OPENAI_API_KEY: "fixture-ci", GH_TOKEN: "fixture-github", NODE_OPTIONS: "--unsafe" };
+  assert.deepEqual(claudeModelEnvironment(source), { USERPROFILE: "fixture-home", LANG: "en_US.UTF-8", CLAUDE_CODE_OAUTH_TOKEN: "fixture-claude" });
+  assert.deepEqual(childEnvironment(source), { USERPROFILE: "fixture-home" });
+});

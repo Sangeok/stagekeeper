@@ -6,6 +6,14 @@ import { AppServer, assertRolePolicy, childEnvironment, inheritedPolicyOverrides
 import { codexExecutable } from "./codex-executable.mjs";
 import { isModelId } from "../lib/execution/model-selection.mjs";
 
+export function claudeModelEnvironment(environment = process.env) {
+  const result = childEnvironment(environment);
+  for (const name of ["USER", "LOGNAME", "TMPDIR", "LANG", "CLAUDE_CODE_OAUTH_TOKEN"]) {
+    if (environment[name]) result[name] = environment[name];
+  }
+  return result;
+}
+
 function modelError(reason) {
   return Object.assign(new Error(reason), { code: "model-unavailable" });
 }
@@ -122,7 +130,7 @@ async function claudeTurn(options, cli) {
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
     "--session-id", sessionId, ...(model ? ["--model", model] : []), "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"];
   const { child, cleanup } = openModelProcess(cli.executable, [...cli.prefix, ...args], {
-    cwd, env: { ...childEnvironment(), ...Object.fromEntries(["USER", "LOGNAME", "TMPDIR", "LANG"].filter(key => process.env[key]).map(key => [key, process.env[key]])) }, systemPrompt: options.instructions,
+    cwd, env: claudeModelEnvironment(), systemPrompt: options.instructions,
   });
   child.stderr.resume();
   child.stdin.on("error", () => child.kill());

@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs, promisify } from "node:util";
+import { validateTestDatabase } from "../../lib/test-database.mjs";
+import { withPrisma } from "../../lib/prisma.ts";
+import { childEnvironment } from "../../../plugin/runtime/codex-server.mjs";
+import { runnerHost } from "../../../plugin/runtime/runner-client.mjs";
+import { createBoardService } from "../../../src/server/pipeline/api.ts";
+import { nativeBundleCommand } from "../shared-distribution-contract.mjs";
+import { git } from "../support/repository-fixture.ts";
+import { startSmokeServer } from "../support/smoke-server.mjs";
+import { codexModel, claudeAlias, createMixedFixture, startMixedFixture } from "./mixed-workflow-fixture.mjs";
+import { verifyMixedWorkflow } from "./verify-role-model-workflow.ts";
+
+const key = "ITEM-01";
+const execute = promisify(execFile);
+const maxSteps = 12;
+const limit = 45 * 60000;
+
+export function parseMixedOptions(args, env) {
+  const { values } = parseArgs({ args, options: { bundle: { type: "string" }, "prepare-only": { type: "boolean" }, "run-models": { type: "boolean" } } });
+  assert.ok(values.bundle && path.isAbsolute(values.bundle));
+  assert.notEqual(Boolean(values["prepare-only"]), Boolean(values["run-models"]), "Select exactly one rehearsal mode.");
+  const database = validateTestDatabase(env), url = new URL(database);
+  assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && url.pathname === "/stagekeeper_test_mixed_models",
+    "Use a fresh migrated stagekeeper_test_mixed_models database on loopback.");
+  return { database, bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
+}
+
+async function rehearse() {
+  const options = parseMixedOptions(process.argv.slice(2), process.env);
+  const directory = mkdtempSync(path.join(realpathSync.native(tmpdir()), "stagekeeper-mixed-e2e-"));
+  const db = work => withPrisma(work, options.database);
+  let stage = "setup", server, session, fixture, settled = true;
+  const deadline = Date.now() + limit;
+  const baseEnv = { ...childEnvironment(), STAGEKEEPER_MODEL_ROUTING: "on", NEXT_TELEMETRY_DISABLED: "1" };
+  if (!options.live) {
+    const home = path.join(directory, "empty-home");
+    const roaming = path.join(home, "AppData", "Roaming"), local = path.join(home, "AppData", "Local");
+    for (const target of [roaming, local]) mkdirSync(target, { recursive: true });
+    Object.assign(baseEnv, { HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, XDG_CONFIG_HOME: home });
+  }
+  const claudeToken = process.env.CLAUDE_CODE_OAUTH_TOKEN;
+  delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+  const emit = (event, details = {}) => console.log(JSON.stringify({ event, ...details }));
+  const helper = async (task, args, cleanup = false) => {
+    stage = task;
+    const command = nativeBundleCommand(options.bundle, task, [...args, "--root", fixture.root]);
+    const env = { ...baseEnv, HARNESS_SERVER: server.origin, HARNESS_TOKEN: fixture.token };
+    if (options.live && claudeToken && (task === "managed-step" || args.includes("claude"))) env.CLAUDE_CODE_OAUTH_TOKEN = claudeToken;
+    if (Date.now() >= deadline && !cleanup) throw Error("rehearsal-deadline");
+    const timeout = cleanup ? 30000 : Math.min(task === "managed-step" ? 25 * 60000 : 120000, deadline - Date.now());
+    const { stdout } = await execute(command.file, command.args, { cwd: fixture.root, env, windowsHide: true, timeout, maxBuffer: 1024 * 1024 });
+    return stdout;
+  };
+  const last = text => JSON.parse(text.trim().split(/\r?\n/).at(-1));
+  try {
+    assert.equal(process.env.STAGEKEEPER_MODEL_ROUTING, "on");
+    if (options.live) assert.ok(claudeToken, "Claude CI authentication is required.");
+    await db(async client => {
+      assert.equal(await client.user.count(), 0);
+      assert.equal(await client.project.count(), 0);
+      assert.equal(await client.templateRelease.count(), 0);
+      fixture = await createMixedFixture(client, directory);
+    });
+    server = await startSmokeServer({ databaseUrl: options.database, log: path.join(directory, "server.log"), env: baseEnv });
+    for (const client of ["codex", "claude"]) await helper("init", ["--client", client]);
+    const host = runnerHost();
+    if (options.live) {
+      for (const client of ["codex", "claude"]) await helper("models", ["--client", client]);
+    } else {
+      for (const [client, models] of [["codex", [codexModel]], ["claude", [claudeAlias, "fixture-opus"]]]) {
+        const data = { projectId: fixture.projectId, host, client, models, aliases: client === "claude" ? { opus: "fixture-opus" } : {} };
+        await db(conn => conn.modelCatalog.upsert({ where: { projectId_host_client: { projectId: fixture.projectId, host, client } }, create: data, update: data }));
+      }
+    }
+    const catalog = await db(client => client.modelCatalog.findUniqueOrThrow({ where: { projectId_host_client: { projectId: fixture.projectId, host, client: "claude" } } }));
+    const claude = catalog.aliases?.[claudeAlias];
+    assert.ok(typeof claude === "string" && catalog.models.includes(claude));
+    git(fixture.root, ["add", "-A"]); git(fixture.root, ["commit", "-qm", "Install the two fixture clients"]);
+    stage = "workflow-start"; await db(client => startMixedFixture(client, fixture));
+    const target = await db(client => client.pipelineWorkRun.findFirstOrThrow({ where: { projectId: fixture.projectId, closedAt: null } }));
+    assert.equal(target.node, "feature-scout");
+    if (!options.live) {
+      assert.equal(await db(client => client.modelAttempt.count({ where: { projectId: fixture.projectId } })), 0);
+      emit("prepared", { codex: codexModel, verifier: claudeAlias, first: target.node, modelTurns: 0 }); return;
+    }
+    session = last(await helper("session", ["--start", "--client", "codex", "--commit", "yes", "--propose", "yes"])).session;
+    assert.match(session, /^[0-9a-f-]{36}$/);
+    for (let i = 0; i < maxSteps; i++) {
+      stage = "read-entry";
+      const board = await db(client => client.boardItem.findFirst({ where: { projectId: fixture.projectId, discardedAt: null }, include: { run: true, backlogItem: true } }));
+      if (board) assert.equal(board.backlogItem.key, key);
+      if (board?.run?.closedAt && board.acceptedAt) {
+        stage = "verify";
+        const verified = await verifyMixedWorkflow({ root: fixture.root, key, codex: codexModel, claude, database: options.database });
+        const impl = await db(client => client.report.findFirstOrThrow({ where: { boardItemId: board.id, actor: board.agent } }));
+        for (const file of ["message.mjs", "test/message.test.mjs"]) git(fixture.root, ["cat-file", "-e", impl.commit + ":" + file]);
+        assert.equal(git(fixture.root, ["status", "--porcelain"]), "");
+        emit("accepted", { ...verified, planCommit: board.planCommit, implementationCommit: impl.commit, steps: i }); return;
+      }
+      if (board?.run?.node === "before-implement") {
+        stage = "fixture-owner-approval";
+        assert.ok(board.planCommit && board.validation && board.status === "in_review");
+        const plan = git(fixture.root, ["show", board.planCommit + ":docs/plans/" + key + ".md"]);
+        assert.ok(plan.includes("test/message.test.mjs") && plan.includes("message.mjs"));
+        const verdict = await db(client => client.modelAttempt.findFirst({ where: { runId: board.run.id, actor: "plan-verifier", state: "done", client: "claude", observedModel: claude } }));
+        assert.ok(verdict);
+        const result = await db(client => createBoardService(client).gate(fixture.projectId, { key, gate: board.run.node, planCommit: board.planCommit,
+          gateEntry: { runId: board.run.id, entryId: board.run.entryId } }, { actor: "human", actorRef: fixture.userId, channel: "web", expectedUpdatedAt: board.updatedAt }));
+        assert.ok(result.ok); emit("fixture-owner-approved", { key, planCommit: board.planCommit }); continue;
+      }
+      const result = last(await helper("managed-step", ["--client", "codex", "--session", session, ...(board ? ["--key", key] : [])]));
+      assert.equal(result.event, "model-step");
+      assert.equal(result.model, codexModel);
+      const stopped = await db(conn => conn.modelAttempt.count({ where: { projectId: fixture.projectId, state: { in: ["failed", "uncertain"] } } }));
+      assert.equal(stopped, 0); emit("model-step", { index: i + 1, slot: board?.run?.node ?? "project", model: result.model });
+    }
+    throw Error("step-limit");
+  } catch {
+    throw Error("Mixed model rehearsal failed at " + stage + ".");
+  } finally {
+    try {
+      if (session) {
+        await helper("session", ["--stop", "--session", session], true);
+        settled = last(await helper("session", ["--release", "--session", session], true)).event === "released";
+        assert.ok(settled);
+      }
+    } catch { settled = false; throw Error("Mixed model session cleanup is unconfirmed."); }
+    finally { try { await server?.stop(); } finally { if (settled) rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 }); } }
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  rehearse().catch(error => { console.error(error.message); process.exitCode = 1; });
+}
