@@ -61,6 +61,28 @@ it("stale entry, run and step claims fail before every write", async () => {
     assert.equal(f.records.length, 0);
   }
 });
+
+it("logs which check made a call stale while the agent keeps the same stale reason", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const cases: [NextInput, string][] = [
+    [{ ...claim, receipt: undefined }, "outcome-without-receipt"],
+    [{ ...claim, entry: { ...claim.entry!, entryId: "old-entry" } }, "pipeline-entry-replaced"],
+    [{ ...claim, entry: { ...claim.entry!, slotId: "plan" } }, "pipeline-node-moved"],
+    [{ ...claim, receipt: { ...claim.receipt!, revision: 1 } }, "claim-not-open-run"],
+  ];
+
+  for (const [input, check] of cases) {
+    const result = await fixture().invoke(input);
+
+    assert.ok(!result.ok);
+    assert.equal(result.reason, "stale: call pipeline_next and agent_next without outcome; do not resubmit old work with new ids");
+    const [label, details] = warn.mock.calls.at(-1)!.arguments as [string, Record<string, unknown>];
+    assert.equal(label, "agent_next: stale");
+    assert.deepEqual(details, { check, projectId: "project", agent: "dev", key: "KEY", slot: input.entry!.slotId, outcome: input.outcome ?? null });
+  }
+  assert.equal(warn.mock.callCount(), cases.length);
+});
+
 it("locks owner, pipeline, then agent and echoes the same binding", async () => {
   const f = fixture();
   const result = await f.invoke(claim);

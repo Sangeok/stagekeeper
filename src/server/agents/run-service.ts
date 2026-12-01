@@ -11,7 +11,9 @@ import { hasActiveLegacyScoutSlot } from "@/server/pipeline/api";
 import type { NextDeps, NextInput, NextOutput, Scope, OutcomeCommit, CommitResult } from "./next";
 import type { ServerResult } from "@/server/result";
 
-class StaleCursor extends Error {}
+class StaleCursor extends Error {
+  constructor(readonly check: string) { super(`stale cursor: ${check}`); }
+}
 class CursorRollback extends Error {
   constructor(readonly result: ServerResult<NextOutput>) { super("Outcome transaction must roll back"); }
 }
@@ -42,23 +44,25 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
           if (!project.autoScoutEnabled && !await hasActiveLegacyScoutSlot(tx, projectId)) return { ok: false, reason: AUTO_SCOUT_DISABLED_REASON };
         }
         const claim = input.outcome ? input.receipt ?? null : null;
-        if (input.outcome && !claim) throw new StaleCursor();
+        if (input.outcome && !claim) throw new StaleCursor("outcome-without-receipt");
         let closedTerminal = false;
         const workRun = input.entry && key === null ? await tx.pipelineWorkRun.findUnique({ where: { id: input.entry.runId }, include: { version: true } }) : null;
-        if (["work-assigner", "work-discoverer"].includes(input.agent) && !entry) throw new StaleCursor();
+        if (["work-assigner", "work-discoverer"].includes(input.agent) && !entry) throw new StaleCursor("work-role-without-entry");
         if (workRun && entry) {
           if (workRun.projectId !== projectId || workRun.closedAt || workRun.entryId !== entry.entryId || workRun.node !== entry.slotId
-            || dispatcherFor(entry.slotId, "") !== input.agent || key !== null) throw new StaleCursor();
+            || dispatcherFor(entry.slotId, "") !== input.agent || key !== null) throw new StaleCursor("work-run-differs");
         } else if (entry) {
           await tx.$queryRaw`SELECT "id" FROM "PipelineRun" WHERE "id" = ${entry.runId} FOR UPDATE`;
           const pipeline = await tx.pipelineRun.findUnique({ where: { id: entry.runId }, include: { version: true, boardItem: { include: { backlogItem: true } } } });
-          if (!pipeline || pipeline.boardItem.projectId !== projectId || pipeline.boardItem.discardedAt || (legacy ? pipeline.version.format !== null : pipeline.version.format !== SLOT_FORMAT)) throw new StaleCursor();
+          if (!pipeline || pipeline.boardItem.projectId !== projectId || pipeline.boardItem.discardedAt || (legacy ? pipeline.version.format !== null : pipeline.version.format !== SLOT_FORMAT)) throw new StaleCursor("pipeline-run-unusable");
           const latest = await tx.boardItem.findFirst({ where: { projectId, backlogItemId: pipeline.boardItem.backlogItemId, discardedAt: null }, orderBy: { proposedOn: "desc" }, select: { id: true } });
-          if (latest?.id !== pipeline.boardItemId || (pipeline.boardItem.currentRunId && pipeline.boardItem.currentRunId !== pipeline.id) || dispatcherFor(entry.slotId, pipeline.boardItem.agent) !== input.agent) throw new StaleCursor();
+          if (latest?.id !== pipeline.boardItemId) throw new StaleCursor("item-row-replaced");
+          if (pipeline.boardItem.currentRunId && pipeline.boardItem.currentRunId !== pipeline.id) throw new StaleCursor("item-run-replaced");
+          if (dispatcherFor(entry.slotId, pipeline.boardItem.agent) !== input.agent) throw new StaleCursor("slot-agent-differs");
           const expectedKey = isItemNode(entry.slotId) ? pipeline.boardItem.backlogItem.key : null;
           if (key === null && expectedKey !== null) return { ok: false, reason: `This item role requires key ${expectedKey} on every agent_next call, including resume and outcome. Keep the same entry and receipt when correcting a missing key.` };
-          if (key !== expectedKey) throw new StaleCursor();
-          if (claim && (input.agentRunId !== undefined && input.agentRunId !== claim.runId || input.stepId !== undefined && input.stepId !== claim.stepId)) throw new StaleCursor();
+          if (key !== expectedKey) throw new StaleCursor("item-key-differs");
+          if (claim && (input.agentRunId !== undefined && input.agentRunId !== claim.runId || input.stepId !== undefined && input.stepId !== claim.stepId)) throw new StaleCursor("claim-binding-differs");
           if (input.outcome && claim) {
             const prior = await tx.agentRun.findUnique({ where: { id: claim.runId } });
             const receiptMatchesPriorRun = prior !== null && prior.projectId === projectId && prior.agent === input.agent && prior.key === key
@@ -75,10 +79,15 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
               }, select: { id: true } }) !== null;
             }
           }
-          if (!closedTerminal && (pipeline.closedAt || pipeline.node !== entry.slotId || pipeline.entryId !== entry.entryId || pipeline.boardItem.status === "on_hold")) throw new StaleCursor();
+          if (!closedTerminal) {
+            if (pipeline.closedAt) throw new StaleCursor("pipeline-closed");
+            if (pipeline.node !== entry.slotId) throw new StaleCursor("pipeline-node-moved");
+            if (pipeline.entryId !== entry.entryId) throw new StaleCursor("pipeline-entry-replaced");
+            if (pipeline.boardItem.status === "on_hold") throw new StaleCursor("item-on-hold");
+          }
         } else if (key !== null) {
           const item = await tx.boardItem.findFirst({ where: { projectId, discardedAt: null, backlogItem: { key } }, orderBy: { proposedOn: "desc" }, include: { run: { include: { version: true } } } });
-          if (item?.run?.version.format !== null && item?.run?.version.format !== undefined) throw new StaleCursor();
+          if (item?.run?.version.format !== null && item?.run?.version.format !== undefined) throw new StaleCursor("item-needs-entry");
         }
         const binding = { pipelineNode: legacy?.node ?? null, pipelineRunId: workRun ? null : entry?.runId ?? null, pipelineEntryId: workRun ? null : entry?.entryId ?? null, workRunId: workRun?.id ?? null, workEntryId: workRun ? entry?.entryId ?? null : null };
         const where = { projectId, agent: input.agent, key, ...binding };
@@ -89,17 +98,17 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
           await tx.$queryRaw`SELECT "id" FROM "AgentRun" WHERE "id" = ${selectedId} FOR UPDATE`;
           if (!closedTerminal) open = await tx.agentRun.findFirst({ where: { ...where, id: selectedId, closedAt: null } });
         }
-        if (entry && claim && !closedTerminal && (!open || open.id !== claim.runId || open.stepId !== claim.stepId || open.revision !== claim.revision)) throw new StaleCursor();
+        if (entry && claim && !closedTerminal && (!open || open.id !== claim.runId || open.stepId !== claim.stepId || open.revision !== claim.revision)) throw new StaleCursor("claim-not-open-run");
         let pin: TemplatePin | null = null;
         let templateRelease: TemplateMetadata | undefined;
         if (versioned) {
           const existing = claimedRun ?? open;
-          if (input.agentRunId && existing?.id !== input.agentRunId) throw new StaleCursor();
+          if (input.agentRunId && existing?.id !== input.agentRunId) throw new StaleCursor("agent-run-differs");
           if (existing) pin = templatePinFrom(existing);
           else pin = await selectTemplateReleaseForRunIn(tx, { projectId,
             ...(workRun ? { parentWorkRunId: workRun.id } : entry ? { parentRunId: entry.runId } : {}),
             context: { client: input.client, installation: input.installation, requireInstallation: true } });
-          if (!pin) throw new StaleCursor();
+          if (!pin) throw new StaleCursor("template-pin-missing");
           templateRelease = await assertTemplateInstallationIn(tx, projectId, pin, { client: input.client, installation: input.installation, requireInstallation: true });
         }
         let outcomeRollback = false;
@@ -158,7 +167,10 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
       }, { timeout: CURSOR_TRANSACTION_TIMEOUT_MS });
     } catch (error) {
       if (error instanceof CursorRollback) return error.result;
-      if (error instanceof StaleCursor) return stale();
+      if (error instanceof StaleCursor) {
+        console.warn("agent_next: stale", { check: error.check, projectId: scope.projectId, agent: input.agent, key, slot: input.entry?.slotId ?? input.execution?.kind ?? null, outcome: input.outcome ?? null });
+        return stale();
+      }
       if (error instanceof TemplateExecutionRejection) return { ok: false, reason: error.message };
       throw error;
     }
