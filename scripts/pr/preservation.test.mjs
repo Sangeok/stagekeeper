@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { fixture } from "./testing/closeout-fixture.mjs";
 import { context, inspectFiles, json } from "./git-workspace.mjs";
 import { loadTask } from "./task-state.mjs";
-import { inventory } from "./filesystem-inventory.mjs";
+import { inventory } from "./scan-worktree-files.mjs";
 import { matchesMacCloseoutHostV1 } from "./macos-closeout-profile.mjs";
 
 const qualifiedBuildLinkHost = f => matchesMacCloseoutHostV1() && f.git(["--version"]) === "git version 2.50.1 (Apple Git-155)";
