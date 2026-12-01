@@ -105,8 +105,10 @@ export async function checkVerifyFixtureResult(db, fixture, board, summary, scen
   const reviewed = scenario !== "no-review", complete = scenario === "completed";
   const dispatchRequested = complete || scenario === "missing-paths";
   assert.equal(summary.outcome, complete ? "completed" : "failed");
+  const pathCount = summary.planReview?.requiredPathCount;
+  if (complete) assert.ok(Number.isInteger(pathCount) && pathCount > 0 && pathCount <= 30);
   assert.deepEqual(summary.planReview, { received: Number(reviewed), returned: Number(reviewed), reviewedCommit: reviewed ? planCommit : null,
-    verifierCommit: complete ? planCommit : null, requiredPathCount: complete ? 1 : null, reviewedBeforeDispatch: complete ? true : null });
+    verifierCommit: complete ? planCommit : null, requiredPathCount: complete ? pathCount : null, reviewedBeforeDispatch: complete ? true : null });
   assert.deepEqual(summary.dispatch, { received: Number(dispatchRequested), roleTurnRequests: Number(complete), roleStarts: Number(complete),
     firstStop: scenario === "missing-paths" ? { stage: "role-selection", reason: "invalid-role-briefing" } : null });
   const roles = summary.attempts.filter(row => row.actor === "plan-verifier");
@@ -117,13 +119,12 @@ export async function checkVerifyFixtureResult(db, fixture, board, summary, scen
     const independent = await db.modelAttempt.findFirstOrThrow({ where: { projectId: fixture.projectId,
       runId: activeRun.id, entryId: activeRun.entryId, actor: "plan-verifier" } });
     assert.equal(independent.round, planEvent.id);
-    assert.equal(summary.attempts[0].actor, "main-loop");
-    assert.equal(summary.attempts[0].observedModel, codexModel);
+    assert.deepEqual(summary.attempts[0], { actor: "main-loop", client: "codex", requestedModel: codexModel, observedModel: codexModel, state: "done" });
     assert.deepEqual(roles[0], { actor: "plan-verifier", client: "claude", requestedModel: claudeAlias, observedModel: claude, state: "done" });
   }
   const after = await db.boardItem.findUniqueOrThrow({ where: { id: board.id }, include: { run: true } });
   assert.equal(after.planCommit, planCommit);
   assert.equal(after.run.node, complete ? "before-implement" : "verify");
   if (!complete) assert.equal(after.run.entryId, activeRun.entryId);
-  return { scenario, key: board.backlogItem.key, planCommit, next: after.run.node, externalModelCalls: 0 };
+  return { key: board.backlogItem.key, planCommit, next: after.run.node };
 }
