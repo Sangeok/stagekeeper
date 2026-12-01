@@ -1,5 +1,7 @@
 # 아키텍처 검증
 
+PR·push·예약 실행 조건과 승격 전에 확인할 결과는 [GitHub Actions 워크플로 실행 시점](../../.github/workflows/README.md)을 참고한다.
+
 ## 자동 검사
 
 `scripts/checks/verify-fsd-boundaries.mjs`는 외부 package 없이 정적 import를 검사한다.
