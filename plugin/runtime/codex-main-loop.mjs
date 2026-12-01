@@ -49,14 +49,17 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
           signal.throwIfAborted();
           if (closing) throw new Error("Cycle closed");
           const name = message.params?.name, started = Date.now();
+          const reviewTool = tools.startReviewTool?.(name, message.params?.arguments);
           try {
             const value = await tools.call(name, message.params?.arguments, message, dispatchReceipt);
+            reviewTool?.returned(value);
             dispatchReceipt?.returned(value?.event);
             signal.throwIfAborted();
             reviewReturned?.(value);
             record({ event: "tool-settled", name, milliseconds: Date.now() - started });
             return value;
           } catch (error) {
+            reviewTool?.refused();
             dispatchReceipt?.refused(error);
             record({ event: "tool-refused", name, reason: String(error?.message ?? "Tool failed").slice(0, 500).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]") });
             if (!correctableInput(error) && !signal.aborted) { closing = true; onRefusal(); }

@@ -102,13 +102,28 @@ export async function submitVerifyFixturePlan(db, fixture, key) {
 export async function checkVerifyFixtureResult(db, fixture, board, summary, scenario, planCommit, claude) {
   const activeRun = board.run;
   assert.equal(activeRun.node, "verify");
-  const reviewed = scenario !== "no-review", complete = scenario === "completed";
+  const reviewed = scenario !== "no-review", complete = scenario === undefined || scenario === "completed";
   const dispatchRequested = complete || scenario === "missing-paths";
   assert.equal(summary.outcome, complete ? "completed" : "failed");
   const pathCount = summary.planReview?.requiredPathCount;
   if (complete) assert.ok(Number.isInteger(pathCount) && pathCount > 0 && pathCount <= 30);
-  assert.deepEqual(summary.planReview, { received: Number(reviewed), returned: Number(reviewed), reviewedCommit: reviewed ? planCommit : null,
+  const { afterReview, ...review } = summary.planReview;
+  assert.deepEqual(review, { received: Number(reviewed), returned: Number(reviewed), reviewedCommit: reviewed ? planCommit : null,
     verifierCommit: complete ? planCommit : null, requiredPathCount: complete ? pathCount : null, reviewedBeforeDispatch: complete ? true : null });
+  if (scenario === "no-review") assert.equal(afterReview, null);
+  else if (scenario === "return-only") assert.deepEqual(afterReview, []);
+  else if (scenario) {
+    const expected = [
+      { tool: "pipeline_next", outcome: "returned" },
+      { tool: "role_file_read", target: "plan", outcome: "returned" },
+      { tool: "role_file_read", target: "verification-paths", outcome: "returned" },
+      { tool: "role_file_write", target: "scratch", outcome: "returned" },
+      { tool: "role_file_read", target: "scratch", outcome: "returned" },
+    ];
+    if (dispatchRequested) expected.push({ tool: "resident_dispatch", outcome: complete ? "returned" : "refused" });
+    if (complete) expected.push({ tool: "validation_record", outcome: "returned" });
+    assert.deepEqual(afterReview, expected);
+  }
   assert.deepEqual(summary.dispatch, { received: Number(dispatchRequested), roleTurnRequests: Number(complete), roleStarts: Number(complete),
     firstStop: scenario === "missing-paths" ? { stage: "role-selection", reason: "invalid-role-briefing" } : null });
   const roles = summary.attempts.filter(row => row.actor === "plan-verifier");

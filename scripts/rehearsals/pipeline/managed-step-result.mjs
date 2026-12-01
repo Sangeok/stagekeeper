@@ -1,4 +1,5 @@
 import { diagnosticIdentifier as identifier } from "../../../plugin/runtime/managed-diagnostics.mjs";
+import { readReviewActivity } from "../../../plugin/runtime/plan-review-activity.mjs";
 
 function readDispatch(value) {
   if (!value) return null;
@@ -14,7 +15,8 @@ function readPlanReview(value) {
   const commit = sha => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
   return { received: value.received, returned: value.returned, reviewedCommit: commit(value.reviewedCommit),
     verifierCommit: commit(value.verifierCommit), requiredPathCount: Number.isInteger(value.requiredPathCount) && value.requiredPathCount >= 1 && value.requiredPathCount <= 30 ? value.requiredPathCount : null,
-    reviewedBeforeDispatch: typeof value.reviewedBeforeDispatch === "boolean" ? value.reviewedBeforeDispatch : null };
+    reviewedBeforeDispatch: typeof value.reviewedBeforeDispatch === "boolean" ? value.reviewedBeforeDispatch : null,
+    afterReview: readReviewActivity(value.afterReview) };
 }
 
 export function readStepDiagnostics(stderr) {

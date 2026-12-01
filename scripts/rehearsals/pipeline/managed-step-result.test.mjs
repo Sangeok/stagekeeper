@@ -47,6 +47,21 @@ test("the CI summary retains bounded review evidence without verifier text or pa
   const diagnostic = { event: "managed-step-diagnostic", turn: "accepted", outcome: "completed",
     planReview: { ...planReview, passes: ["PRIVATE"], requiredVerificationPaths: ["PRIVATE"] } };
   const row = await observeManagedStep(async () => ({ stdout: '{"event":"model-step","model":"terra"}', stderr: JSON.stringify(diagnostic) }), async () => [], "terra");
-  assert.deepEqual(row.planReview, planReview);
+  assert.deepEqual(row.planReview, { ...planReview, afterReview: null });
   assert.doesNotMatch(JSON.stringify(row), /PRIVATE/);
+});
+
+test("projects review calls through a closed vocabulary and distinguishes zero calls from missing evidence", async () => {
+  const summary = async afterReview => {
+    const line = { event: "managed-step-diagnostic", outcome: "failed", turn: "accepted", reason: "step-incomplete",
+      planReview: { received: 1, returned: 1, afterReview } };
+    const row = await observeManagedStep(async () => ({ stderr: JSON.stringify(line) }), async () => [], "terra");
+    return row.planReview.afterReview;
+  };
+  assert.deepEqual(await summary([]), []);
+  const base = { tool: "role_file_read", outcome: "returned" };
+  assert.deepEqual(await summary([{ ...base, target: "PRIVATE", operation: "PRIVATE", path: "PRIVATE" }]), [base]);
+  assert.equal(await summary([{ tool: "PRIVATE", outcome: "returned" }]), null);
+  assert.equal(await summary([{ ...base, outcome: "PRIVATE" }]), null);
+  assert.equal(await summary(Array(257).fill(base)), null);
 });

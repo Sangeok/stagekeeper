@@ -118,16 +118,21 @@ async function executeStep(input, files, session, target, signal, record, diagno
         lifecycle, signal, record, parentAttempt: parent }, { callTool: scopedCall });
       const delegateOnly = ["work-assigner","work-discoverer","pm","feature-scout","doc-auditor"].includes(target.agent);
       const exposed = delegateOnly ? operations.tools.filter(tool => tool.name === "resident_dispatch") : operations.tools;
-      const tools = { tools: exposed, receiveDispatch: trace.receiveDispatch, receivePlanReview: trace.receivePlanReview, async call(name, args = {}, message, dispatchReceipt) {
-        dispatchReceipt?.at("authorization");
-        if (!exposed.some(tool => tool.name === name)) throw new Error("Tool not available for this entry.");
-        const proof = await parent.authorize(name, args, message);
-        if (!proof) return { event: "step-advanced", reason: "The assigned entry has ended. Finish this turn." };
-        dispatchReceipt?.at("item-binding");
-        if (args.key != null && args.key !== target.key || name === "resident_dispatch" && (args.key ?? null) !== target.key) throw new Error("This turn belongs to another item.");
-        dispatchReceipt?.at("dispatch-check");
-        return grant.run(proof, () => operations.call(name, args, message, dispatchReceipt));
-      } };
+      const reviewScope = { root, scratch, key: target.key, verifier: verifier.path };
+      const tools = {
+        tools: exposed, receiveDispatch: trace.receiveDispatch, receivePlanReview: trace.receivePlanReview,
+        startReviewTool: (name, args) => trace.startReviewTool(name, args, reviewScope),
+        async call(name, args = {}, message, dispatchReceipt) {
+          dispatchReceipt?.at("authorization");
+          if (!exposed.some(tool => tool.name === name)) throw new Error("Tool not available for this entry.");
+          const proof = await parent.authorize(name, args, message);
+          if (!proof) return { event: "step-advanced", reason: "The assigned entry has ended. Finish this turn." };
+          dispatchReceipt?.at("item-binding");
+          if (args.key != null && args.key !== target.key || name === "resident_dispatch" && (args.key ?? null) !== target.key) throw new Error("This turn belongs to another item.");
+          dispatchReceipt?.at("dispatch-check");
+          return grant.run(proof, () => operations.call(name, args, message, dispatchReceipt));
+        },
+      };
       const turnAbort = new AbortController();
       bridge = await createMainLoopBridge(tools, signal, event => {
         if (event.event === "tool-refused") {

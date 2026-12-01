@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import path from "node:path";
 import { createStepDiagnostics, managedWait } from "./managed-diagnostics.mjs";
 
 const target = { entry: { runId: "run-1", slotId: "verify" }, role: { client: "claude", model: "opus" }, agent: "plan-verifier" };
@@ -76,6 +77,38 @@ test("ties verifier handoff to the successful prior review of the same commit", 
   assert.equal(events.at(-1).planReview.reviewedBeforeDispatch, false);
   parent.receiveDispatch().verifierBriefing(b, 1);
   assert.deepEqual(parent.finish("completed").planReview, { received: 3, returned: 2, reviewedCommit: b, verifierCommit: b,
-    requiredPathCount: 1, reviewedBeforeDispatch: true });
+    requiredPathCount: 1, reviewedBeforeDispatch: true, afterReview: [] });
   assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
+});
+
+test("records only coordinator calls executed after a successful review and keeps arguments private", () => {
+  const diagnostics = createStepDiagnostics(target, () => {});
+  const parent = diagnostics.attempt("main-loop", target.role);
+  const child = diagnostics.attempt("plan-verifier", target.role);
+  const root = path.resolve("private-project"), scratch = path.resolve("private-scratch"), key = "PRIVATE";
+  const scope = { root, scratch, key, verifier: path.join(scratch, "skill", "SKILL.md") };
+  const plan = path.join(root, "docs/plans", key + ".md");
+  const read = (trace, file) => trace.startReviewTool("role_file_read", { path: file }, scope);
+  parent.receivePlanReview()({ event: "not-reviewing" });
+  assert.equal(read(parent, plan), undefined);
+  assert.equal(parent.finish("paused").planReview.afterReview, null);
+  parent.receivePlanReview()({ event: "review", planCommit: "b".repeat(40) });
+  assert.equal(read(child, plan), undefined);
+  read(parent, scope.verifier).returned({ text: "PRIVATE" });
+  read(parent, path.join(scratch + "-other", "PRIVATE")).refused();
+  parent.startReviewTool("resident_git", { operation: "show", paths: [plan] }, scope).returned({ text: "PRIVATE" });
+  parent.startReviewTool("role_file_write", { path: path.join(root, "docs/agents/main-loop", key + ".md") }, scope).returned({ written: false });
+  parent.startReviewTool("resident_plan_submit", { source: "PRIVATE" }, scope).returned({ event: "review-required", reason: "PRIVATE" });
+  parent.startReviewTool("resident_plan_submit", {}, scope).returned({ event: "submitted" });
+  parent.startReviewTool("PRIVATE", {}, scope).refused();
+  const result = parent.finish("failed").planReview.afterReview;
+  assert.deepEqual(result, [
+    { tool: "role_file_read", target: "verifier-skill", outcome: "returned" },
+    { tool: "role_file_read", target: "other", outcome: "refused" },
+    { tool: "resident_git", operation: "show", target: "plan", outcome: "returned" },
+    { tool: "role_file_write", target: "round-log", outcome: "not-written" },
+    { tool: "resident_plan_submit", outcome: "review-required" },
+    { tool: "resident_plan_submit", outcome: "submitted" },
+    { tool: "other", outcome: "refused" },
+  ]);
 });

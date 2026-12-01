@@ -1,6 +1,7 @@
 import { isModelId } from "../lib/execution/model-selection.mjs";
 import { RoleBriefingInputError } from "./verifier-dispatch.mjs";
 import { roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
+import { startReviewTool } from "./plan-review-activity.mjs";
 
 const event = "managed-step-diagnostic";
 export const diagnosticIdentifier = value => typeof value === "string" && /^[\w.#:/-]{1,160}$/.test(value) && !/(?:h[suoa]_|sk-|gh[pousr]_|github_pat_)/i.test(value) ? value : null;
@@ -54,6 +55,7 @@ function failureReason(error, actor) {
 export function createStepDiagnostics(target, record) {
   let firstFailure;
   const dispatch = dispatchCounts();
+  let afterReview = null;
   const planReview = target?.entry?.slotId === "verify" ? {
     received: 0, returned: 0, reviewedCommit: null, verifierCommit: null, requiredPathCount: null, reviewedBeforeDispatch: null,
   } : null;
@@ -63,13 +65,20 @@ export function createStepDiagnostics(target, record) {
       Object.assign(row, changes, { phase });
     }
     function emit(details) {
-      const result = { ...details, dispatch: { ...dispatch }, ...(planReview && { planReview: { ...planReview } }) };
+      const result = { ...details, dispatch: { ...dispatch } };
+      if (planReview) {
+        result.planReview = { ...planReview };
+        if (details.outcome !== "progress") result.planReview.afterReview = afterReview?.map(call => ({ ...call })) ?? null;
+      }
       record(result);
       return result;
     }
     function progress() { emit({ ...row, outcome: "progress" }); }
     return {
       update,
+      startReviewTool(name, args, scope) {
+        if (afterReview && actor === "main-loop") return startReviewTool(afterReview, name, args, scope);
+      },
       receivePlanReview() {
         if (!planReview) return;
         planReview.received++;
@@ -77,7 +86,10 @@ export function createStepDiagnostics(target, record) {
         return value => {
           const reviewed = value?.event === "review" && typeof value.planCommit === "string" && /^[0-9a-f]{40}$/.test(value.planCommit);
           planReview.reviewedCommit = reviewed ? value.planCommit : null;
-          if (reviewed) planReview.returned++;
+          if (reviewed) {
+            planReview.returned++;
+            afterReview ??= [];
+          }
           progress();
         };
       },

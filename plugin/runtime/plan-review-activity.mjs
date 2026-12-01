@@ -1,0 +1,50 @@
+import path from "node:path";
+
+const tools = new Set([
+  "pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition",
+  "resident_dispatch", "resident_commit", "resident_git", "resident_plan_review", "resident_plan_submit", "resident_qa_environment",
+  "role_command_exec", "role_file_read", "role_file_list", "role_file_search", "role_file_write",
+]);
+const targets = new Set(["plan", "verification-paths", "round-log", "verifier-skill", "scratch", "other"]);
+const gitOperations = new Set(["show", "head", "diff", "status"]);
+const returnEvents = new Set(["submitted", "review", "review-required", "not-reviewing", "waiting", "step-advanced", "blocked"]);
+const outcomes = new Set(["pending", "returned", "refused", "not-written", ...returnEvents]);
+
+function within(directory, file) {
+  const relative = path.relative(directory, file);
+  return !path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep);
+}
+
+function fileTarget(file, { root, key, scratch, verifier }) {
+  if (typeof file !== "string" || !path.isAbsolute(file)) return "other";
+  if (path.relative(path.join(root, "docs/plans", key + ".md"), file) === "") return "plan";
+  if (path.relative(path.join(root, "docs/plans/verification-paths.md"), file) === "") return "verification-paths";
+  if (path.relative(path.join(root, "docs/agents/main-loop", key + ".md"), file) === "") return "round-log";
+  if (within(path.dirname(verifier), file)) return "verifier-skill";
+  return within(scratch, file) ? "scratch" : "other";
+}
+
+export function startReviewTool(activity, name, args, scope) {
+  const tool = tools.has(name) ? name : "other";
+  const row = { tool, outcome: "pending" };
+  if (tool.startsWith("role_file_")) row.target = fileTarget(args?.path, scope);
+  if (tool === "resident_git" && gitOperations.has(args?.operation)) {
+    row.operation = args.operation;
+    if (args.operation === "show" && Array.isArray(args.paths) && args.paths.length === 1) row.target = fileTarget(args.paths[0], scope);
+  }
+  activity.push(row);
+  return {
+    returned(value) {
+      row.outcome = tool === "role_file_write" && value?.written === false ? "not-written"
+        : returnEvents.has(value?.event) ? value.event : "returned";
+    },
+    refused() { row.outcome = "refused"; },
+  };
+}
+
+export function readReviewActivity(value) {
+  if (!Array.isArray(value) || value.length > 256 || !value.every(row => row && (tools.has(row.tool) || row.tool === "other") && outcomes.has(row.outcome))) return null;
+  return value.map(({ tool, outcome, target, operation }) => ({
+    tool, outcome, ...(targets.has(target) && { target }), ...(tool === "resident_git" && gitOperations.has(operation) && { operation }),
+  }));
+}
