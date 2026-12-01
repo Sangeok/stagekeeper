@@ -32,7 +32,7 @@ on:
       template_commit:
         description: Full private template commit SHA
         required: true
-        default: 8ccb37a4ab91de527e6a23caa6d415c7cdc6f215
+        default: 7b3370fa27df1a5702b80eb0cb8962cbde70a154
         type: string
 
 permissions:
@@ -123,7 +123,7 @@ jobs:
         if: steps.gate.outputs.ready == 'true'
         uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.template_commit || '8ccb37a4ab91de527e6a23caa6d415c7cdc6f215' }}
+          ref: ${{ inputs.template_commit || '7b3370fa27df1a5702b80eb0cb8962cbde70a154' }}
           repository: Sangeok/harness-templates
           token: ${{ secrets.E2E_TEMPLATES_TOKEN }}
           path: plugin/templates
@@ -157,7 +157,7 @@ jobs:
           PLUGIN_BRANCH: ${{ github.head_ref || github.ref_name }}
           PLUGIN_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           SCENARIO: ${{ matrix.scenario }}
-          TEMPLATE_COMMIT: ${{ inputs.template_commit || '8ccb37a4ab91de527e6a23caa6d415c7cdc6f215' }}
+          TEMPLATE_COMMIT: ${{ inputs.template_commit || '7b3370fa27df1a5702b80eb0cb8962cbde70a154' }}
           PREVIOUS_REF: ${{ steps.previous.outputs.commit }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $false

@@ -12,7 +12,7 @@ last-executed-at: "2026-11-19T01:19:16Z"
 tested-revision: "a2acd9a2b9df3c316cfc947977413016743161b1"
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/ci-verification-code-organization-phase-cvo3.md"
+  - "docs/proposals/completed/2026-12-01-ci-verification-code-organization-phase-cvo3.md"
   - "docs/proposals/active/ci-verification-code-organization.md"
   - "docs/proposals/active/dual-client-ci-parity.md"
 primary-area: "ci/client-acceptance"
@@ -22,7 +22,7 @@ observed-environments:
   - "dev | macOS native·공유 배포 | macos-15-intel x64 | CI"
   - "private dev | Codex 신규·업데이트 | macOS ARM64 전용 러너·Codex 0.167.1 | CI"
 test-summary: "fail: 동일 후보 필수 17개 중 12개 통과, macOS Claude slug·Codex eval 2개 실패, 3개 미실행"
-follow-up: ["https://github.com/Sangeok/stagekeeper/issues/388", "docs/proposals/active/ci-verification-code-organization-phase-cvo3.md", "docs/proposals/active/dual-client-ci-parity.md"]
+follow-up: ["https://github.com/Sangeok/stagekeeper/issues/388", "docs/proposals/completed/2026-12-01-ci-verification-code-organization-phase-cvo3.md", "docs/proposals/active/dual-client-ci-parity.md"]
 ---
 
 # CVO3 클라이언트 인수 실행 기록
@@ -39,7 +39,7 @@ follow-up: ["https://github.com/Sangeok/stagekeeper/issues/388", "docs/proposals
 | R2 | REQ-CVO-007 · VFY-CVO-09 | 공개 Claude 두 OS 각각 신규·업데이트, private macOS Codex 신규·업데이트. 공개 Codex 공유 배포는 bundle 경로의 보조 증거 |
 | R3 | REQ-CVO-007 · VFY-CVO-10 | 공개 Claude 전체 eval 및 두 OS의 `slug`·`truncate` pipeline, private macOS Codex eval·pipeline |
 
-기존 게이트가 확인한 동작을 판정한다. schema 2 판정 범위는 같은 실행에서 관측된 설치물 식별·자원 정리·출처가 있는 항목으로 한정한다. [CVO3 실행 계획](../../proposals/active/ci-verification-code-organization-phase-cvo3.md)
+기존 게이트가 확인한 동작을 판정한다. schema 2 판정 범위는 같은 실행에서 관측된 설치물 식별·자원 정리·출처가 있는 항목으로 한정한다. [CVO3 실행 계획](../../proposals/completed/2026-12-01-ci-verification-code-organization-phase-cvo3.md)
 
 ## Test Target
 
