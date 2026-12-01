@@ -18,6 +18,16 @@ function modelError(reason) {
   return Object.assign(new Error(reason), { code: "model-unavailable" });
 }
 
+function failedCodexTurn(turn) {
+  const info = turn?.error?.codexErrorInfo;
+  const type = typeof info === "string" ? info : Object.keys(info ?? {})[0];
+  const error = modelError("Codex turn did not complete.");
+  if (["contextWindowExceeded", "sessionBudgetExceeded", "usageLimitExceeded", "apiKeySpendLimitExceeded",
+    "projectSpendLimitExceeded", "organizationSpendLimitExceeded", "rateLimitExceeded", "unauthorized",
+    "httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected"].includes(type)) error.providerCode = type;
+  return error;
+}
+
 function permitted(requested, observed) {
   if (!isModelId(observed) || (requested && requested !== observed)) throw modelError(`The client did not confirm the requested model (${requested ?? "default"}; reported ${isModelId(observed) ? observed : "unavailable"}).`);
   return observed;
@@ -65,6 +75,7 @@ async function codexServer(cli, config, options, callback) {
 async function codexTurn(options, cli) {
   const { cwd, url, tools, model, signal } = options;
   const config = scopedCodexConfig(cwd, url, tools);
+  options.onPhase?.("client-config");
   const inherited = await codexServer(cli, config, options, async server => {
     const { config: base } = await server.request("config/read", { cwd, includeLayers: false });
     return inheritedPolicyOverrides(base, url, tools, 900);
@@ -80,6 +91,7 @@ async function codexTurn(options, cli) {
     assertRolePolicy(effective, { ":root": "deny", [cwd]: "read" }, url, "pm", true, false, false, tools, 900);
     const inventory = await server.request("skills/list", { cwds: [cwd], forceReload: true });
     const skills = (inventory.data ?? []).flatMap(entry => entry.skills ?? []);
+    options.onPhase?.("select-model");
     const thread = await server.request("thread/start", { cwd, ephemeral: true, ...(model ? { model } : {}),
       baseInstructions: options.instructions, config: { "skills.config": skills.map(skill => ({ path: skill.path, enabled: false })) } });
     const threadId = thread.thread?.id, observed = permitted(model, thread.model);
@@ -100,7 +112,7 @@ async function codexTurn(options, cli) {
       if (event.method === "turn/completed") {
         terminal = true; options.onTerminal?.();
         if (event.params.turn?.status === "completed") completed.resolve(event.params.turn.id);
-        else completed.reject(modelError("Codex turn did not complete."));
+        else completed.reject(failedCodexTurn(event.params.turn));
       }
     };
     server.listeners.add(listener);
@@ -110,6 +122,7 @@ async function codexTurn(options, cli) {
       requestedTurn = true; options.onTurn?.();
       const { turn } = await server.request("turn/start", { threadId, input: [{ type: "text", text: options.prompt }] });
       activeTurn = turn?.id;
+      if (activeTurn) options.onAccepted?.();
       if (signal.aborted) interrupt(server);
       if (!turn?.id || await completed.promise !== turn.id) throw modelError("Codex completion identity changed.");
       return { model: observed, id: threadId, report: reports.join("\n") };
@@ -139,6 +152,7 @@ async function claudeTurn(options, cli) {
   child.once("error", () => child.stdin.destroy());
   const stop = () => child.kill();
   signal.addEventListener("abort", stop, { once: true });
+  let accepted = false;
   let expected, observed, registered = false, initialized = false, terminal = false, result;
   try {
     if (!child.pid) throw modelError("Claude Code did not start.");
@@ -171,6 +185,7 @@ async function claudeTurn(options, cli) {
         if (event.message?.model === "<synthetic>") throw modelError("Claude Code returned a local error before the model completed.");
         if (!observed || event.session_id !== sessionId) throw modelError("Claude Code assistant session differs.");
         permitted(observed, event.message?.model);
+        if (!accepted) { accepted = true; options.onAccepted?.(); }
         for (const block of event.message.content) {
           if (block.type === "tool_use") options.admitTool?.(block.id, block.name, block.input);
         }
@@ -179,6 +194,7 @@ async function claudeTurn(options, cli) {
         if (event.session_id === sessionId) { terminal = true; options.onTerminal?.(); }
         if (event.session_id !== sessionId || !observed || event.is_error || event.subtype !== "success"
           || !isDeepStrictEqual(Object.keys(event.modelUsage ?? {}), [observed])) throw modelError("Claude Code did not confirm the selected model.");
+        if (!accepted) { accepted = true; options.onAccepted?.(); }
         result = { model: observed, id: sessionId, report: event.result };
       }
     }
@@ -205,6 +221,7 @@ export async function runIsolatedModelTurn(options, resolveClient = resolveModel
   const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]) : AbortSignal.timeout(options.timeoutMs);
   signal.throwIfAborted();
   const input = { ...options, signal };
+  options.onPhase?.("client-launch");
   const cli = resolveClient(options.client);
   return options.client === "claude" ? claudeTurn(input, cli) : codexTurn(input, cli);
 }

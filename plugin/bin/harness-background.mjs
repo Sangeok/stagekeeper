@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { RESIDENT_RUNNER_PLAN_GATE, CODEX_RESIDENT_RUNNER_PLAN_GATE } from "../lib/plans/limits.mjs";
 import { parseBearer } from "../lib/tokens/format.mjs";
 import { claudeExecutable } from "../runtime/model-process.mjs";
+import { managedWait } from "../runtime/managed-diagnostics.mjs";
 import { runManagedPipelineStep } from "../runtime/managed-main-loop.mjs";
 import { modelCaller } from "../runtime/runner-client.mjs";
 import { actionableWork } from "../runtime/execution/watch.mjs";
@@ -677,7 +678,7 @@ async function resident(location, files, options) {
       managedActive = true;
       const controller = new AbortController();
       const done = runManagedPipelineStep(input, files, session, options.target, controller.signal, event => log(JSON.stringify(event)))
-        .then(() => ({ managed: true, failed: false }), () => ({ managed: true, failed: true }));
+        .then(step => ({ managed: true, failed: step.diagnostic.outcome === "failed" }), () => ({ managed: true, failed: true }));
       return { done, end: async () => controller.abort() };
     },
     classify(result) {
@@ -685,11 +686,23 @@ async function resident(location, files, options) {
       return { outcome: result.failed ? "error" : "success", line: result.failed ? "Model step needs attention." : "Model step finished." };
     },
   };
+  let previousWaits = new Set();
   const deps = {
     lifecycle, beat, log, save, now: () => performance.now(),
     sleep: (ms, signal) => delay(ms, undefined, { signal }).catch(() => {}),
     notify: notice => notify(directory, notice),
-    overview: async () => actionableWork(await callTool({ ...input, modelCaller: modelCaller(session, input.client, "resident") }, "pipeline_next"), { commit: true, propose: saved.propose === true }),
+    overview: async () => {
+      const view = await callTool({ ...input, modelCaller: modelCaller(session, input.client, "resident") }, "pipeline_next");
+      const waits = new Set();
+      for (const next of [view.head, ...view.items]) {
+        if (!(next?.modelTarget?.wait || next?.action === "wait")) continue;
+        const line = JSON.stringify(managedWait(next));
+        waits.add(line);
+        if (!previousWaits.has(line)) log(line);
+      }
+      previousWaits = waits;
+      return actionableWork(view, { commit: true, propose: saved.propose === true });
+    },
     tree: () => treeState(location.root),
     branch: () => headBranch(location.root),
     execution,

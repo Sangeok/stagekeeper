@@ -77,7 +77,18 @@ export async function recoverModelAttempts(input, files) {
   }
 }
 
-export async function withModelAttempt({ input, files, session, target, actor, parent }, work) {
+export async function withModelAttempt(options, work) {
+  const diagnostics = options.diagnostics ?? options.parent?.diagnostics;
+  const trace = options.trace ?? diagnostics?.attempt(options.actor, options.target.role);
+  try {
+    return await executeAttempt(options, work, diagnostics, trace);
+  } catch (error) {
+    trace?.fail(error);
+    throw error;
+  }
+}
+
+async function executeAttempt({ input, files, session, target, actor, parent }, work, diagnostics, trace) {
   if (target.protocol !== MODEL_ROUTING_PROTOCOL || !isModelTarget(target.role) || !isModelTarget(target.owner)
     || !target.entry?.entryId || !target.entry?.runId || !["work","item"].includes(target.kind)) throw new Error("Invalid server model target.");
   const owner = await checkSession(files, session, input.binding);
@@ -108,6 +119,7 @@ export async function withModelAttempt({ input, files, session, target, actor, p
   let observed = null, permitted = false, revoked = false;
   const toolEvidence = createClaudeToolEvidence();
   try {
+    trace?.update("reserve");
     const reservation = await control("reserve");
     acknowledged = true;
     if (parent && reservation.state === "done") {
@@ -120,7 +132,8 @@ export async function withModelAttempt({ input, files, session, target, actor, p
     reserved = true;
     persist({ reserved: true });
     const client = reservation.target.client;
-    const handle = { proof, client, model: reservation.target.model,
+    trace?.selected(client, reservation.target.model);
+    const handle = { proof, client, model: reservation.target.model, diagnostics, onAccepted: trace?.accepted, onPhase: trace?.update,
       async write(name, callId, send, signal) {
         if (revoked || record.pendingWrite) throw new Error("An earlier role operation must settle.");
         persist({ pendingWrite: { name, callId } });
@@ -128,6 +141,7 @@ export async function withModelAttempt({ input, files, session, target, actor, p
       },
       async admit(actual, resolved) {
         if (revoked) throw new Error("The model attempt has been stopped.");
+        trace?.observed(actual);
         await control("activate", { observedModel: actual, ...(resolved ? { resolvedModel: resolved } : {}) });
         observed = actual; permitted = true;
       },
@@ -148,7 +162,7 @@ export async function withModelAttempt({ input, files, session, target, actor, p
         if (!permitted || revoked) throw new Error("Model selection changed.");
         return { ...proof, callId: callIdentity(client === "claude" ? message.params._meta["claudecode/toolUseId"] : message.id) };
       },
-      started() { persist({ started: true }); started = true; },
+      started() { persist({ started: true }); started = true; trace?.sent(); },
       settled() { terminal = true; persist({ terminal: true }); },
     };
     const result = await work(handle);
@@ -157,12 +171,14 @@ export async function withModelAttempt({ input, files, session, target, actor, p
       mkdirSync(results, { recursive: true, mode: 0o700 });
       atomicWrite(resultFile(proof.id), { actor, entry: scope.entry, binding: input.binding, result });
     }
+    trace?.update("record-outcome");
     const finish = { state: result.done ? "done" : "paused" };
     persist({ finish });
     await control("finish", finish);
     reserved = false;
     return result;
   } catch (error) {
+    trace?.fail(error);
     if (!reserved && error instanceof McpDomainError) acknowledged = true;
     if (reserved && !record.finish) {
       const state = record.pendingWrite || (started && !terminal) ? "uncertain" : "failed";

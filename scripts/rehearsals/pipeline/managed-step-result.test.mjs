@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { finishRehearsal, observeManagedStep } from "./managed-step-result.mjs";
+
+test("preserves the delegated failure even if the parent paused with exit zero", async () => {
+  const diagnostic = { event: "managed-step-diagnostic", slot: "verify", actor: "plan-verifier", client: "claude",
+    phase: "client-accepted", turn: "accepted", outcome: "failed", reason: "turn-failed", prompt: "PRIVATE_CANARY" };
+  const output = { stdout: '{"event":"model-step","model":"terra"}', stderr: JSON.stringify(diagnostic) + "\nPRIVATE_CANARY" };
+  const row = await observeManagedStep(async () => output, async () => [{ actor: "plan-verifier", state: "failed" }], "terra");
+  assert.deepEqual([row.outcome, row.reason, row.actor, row.exitCode], ["failed", "turn-failed", "plan-verifier", 0]);
+  assert.doesNotMatch(JSON.stringify(row), /PRIVATE_CANARY/);
+});
+
+test("keeps a missing acknowledgement unknown after process loss or ledger failure", async () => {
+  const progress = { event: "managed-step-diagnostic", phase: "turn-request", turn: "unconfirmed", outcome: "progress" };
+  const run = async () => { throw Object.assign(Error("private data"), { signal: "SIGTERM", stderr: JSON.stringify(progress) }); };
+  const row = await observeManagedStep(run, async () => { throw Error(); }, "terra");
+  assert.deepEqual([row.outcome, row.turn, row.signal, row.attempts], ["failed", "unconfirmed", "SIGTERM", null]);
+});
+
+test("retains the first error when cleanup also fails, and fails a successful run on cleanup error", async () => {
+  const phases = [];
+  const cleanup = { release() { throw Error("private details"); }, stop() { phases.push("stopped"); },
+    remove() { assert.fail("preserve the fixture"); }, record(_, data) { phases.push(data.phase); } };
+  const original = Error("delegated failure");
+  await assert.rejects(async () => {
+    try { throw original; } finally { await finishRehearsal(cleanup, true); }
+  }, error => error === original);
+  assert.deepEqual(phases, ["session-release", "stopped"]);
+  await assert.rejects(finishRehearsal(cleanup, false), /cleanup failed at session-release/);
+});

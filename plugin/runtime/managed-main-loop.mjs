@@ -1,3 +1,4 @@
+import { createStepDiagnostics, writeManagedDiagnostic } from "./managed-diagnostics.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -18,13 +19,27 @@ import { callTool } from "./mcp-client.mjs";
 import { readInstalledTemplate } from "./template-installation.mjs";
 import { residentGit } from "./resident-commit.mjs";
 
-export async function runManagedPipelineStep(input, files, session, target, signal = AbortSignal.timeout(30 * 60_000), record = () => {}) {
+export async function runManagedPipelineStep(input, files, session, target, signal = AbortSignal.timeout(30 * 60_000), record = writeManagedDiagnostic) {
+  const diagnostics = createStepDiagnostics(target, record);
+  const trace = diagnostics.attempt("main-loop", target.owner);
+  try {
+    const result = await executeStep(input, files, session, target, signal, record, diagnostics, trace);
+    const diagnostic = trace.finish(result.done ? "completed" : "paused");
+    return { ...result, diagnostic };
+  } catch (error) {
+    trace.fail(error);
+    trace.finish("failed");
+    throw error;
+  }
+}
+
+async function executeStep(input, files, session, target, signal, record, diagnostics, trace) {
   const root = input.binding.root, branch = residentGit(root, ["symbolic-ref", "--short", "HEAD"]);
   const owner = await checkSession(files, session, input.binding);
   const caller = modelCaller(session, input.client, owner.mode === "resident" ? "resident" : "foreground");
   const connection = { ...input, modelCaller: caller };
   await recoverModelAttempts(connection, files);
-  return withModelAttempt({ input: connection, files, session, target, actor: "main-loop" }, async parent => {
+  return withModelAttempt({ input: connection, files, session, target, actor: "main-loop", diagnostics, trace }, async parent => {
     if (!supportsManagedModelHost()) throw new Error("Managed model execution needs a Windows x64 or macOS arm64 Stagekeeper bundle.");
     const scratch = mkdtempSync(path.join(realpathSync.native(tmpdir()), "stagekeeper-main-loop-"));
     const grant = new AsyncLocalStorage();
@@ -50,6 +65,7 @@ export async function runManagedPipelineStep(input, files, session, target, sign
         return state;
       };
       const lifecycle = { onSpawn: child => registerChild(files, session, input.binding, child), onSettled: child => settleChild(files, session, child), beforeActivate: guard };
+      trace.update("native-runtime");
       const native = installedRoleRuntime(); await verifyRoleRuntime(native, lifecycle);
       broker = await createRoleCommandBackend({ root, scratch, agent: "main-loop", fileBroker, runtime: native }, lifecycle);
       const scopedCall = async (requested, name, args, innerSignal) => {
@@ -96,6 +112,6 @@ export async function runManagedPipelineStep(input, files, session, target, sign
       const sameEntry = next?.modelTarget?.entry.runId === target.entry.runId && next.modelTarget.entry.entryId === target.entry.entryId;
       if (sameEntry && ["dispatch", "accept"].includes(next.action)) throw new Error("The selected main loop finished without completing its assigned step.");
       return { ...result, done: !sameEntry };
-    } catch (error) { throw refusal ?? error; } finally { try { await bridge?.close(); } finally { await broker?.close(); rmSync(scratch, { recursive: true, force: true }); } }
+    } catch (error) { trace.fail(refusal ?? error); throw refusal ?? error; } finally { try { await bridge?.close(); } finally { await broker?.close(); rmSync(scratch, { recursive: true, force: true }); } }
   });
 }

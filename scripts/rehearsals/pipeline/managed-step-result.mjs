@@ -1,0 +1,56 @@
+import { diagnosticIdentifier as identifier } from "../../../plugin/runtime/managed-diagnostics.mjs";
+
+export function readStepDiagnostics(stderr) {
+  const rows = [];
+  for (const line of String(stderr ?? "").split(/\r?\n/)) {
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    if (row?.event !== "managed-step-diagnostic" || !["completed", "paused", "failed", "waiting", "progress"].includes(row.outcome)
+      || !["accepted", "unconfirmed", "not-requested"].includes(row.turn)) continue;
+    rows.push({ ...Object.fromEntries(["runId", "slot", "actor", "client", "requestedModel", "observedModel", "phase", "reason", "providerCode"].map(key => [key, identifier(row[key])])),
+      outcome: row.outcome, turn: row.turn });
+  }
+  return rows;
+}
+
+export async function observeManagedStep(run, attempts, expectedModel) {
+  let stdout, stderr, exitCode = 0, signal = null;
+  try { ({ stdout, stderr } = await run()); }
+  catch (error) {
+    ({ stdout, stderr } = error);
+    exitCode = Number.isInteger(error.code) ? error.code : null;
+    signal = identifier(error.signal);
+  }
+  let result;
+  try { result = JSON.parse(stdout?.trim().split(/\r?\n/).at(-1)); } catch { result = null; }
+  const rows = readStepDiagnostics(stderr);
+  const detail = rows.find(row => row.outcome === "failed") ?? rows.at(-1);
+  let ledger = null;
+  try { ledger = await attempts(); } catch { ledger = null; }
+  let reason;
+  if (detail?.outcome === "failed") reason = detail.reason ?? "failed-attempt";
+  else if (exitCode !== 0 || signal) reason = detail?.reason ?? "helper-exit";
+  else if (result?.event === "waiting") reason = detail?.reason ?? "no-ready-work";
+  else if (result?.event !== "model-step") reason = "invalid-helper-output";
+  else if (result.model !== expectedModel) reason = "model-mismatch";
+  else if (!detail || !["completed", "paused"].includes(detail.outcome)) reason = "missing-terminal-diagnostic";
+  else if (!ledger) reason = "ledger-unavailable";
+  else if (ledger.some(row => ["failed", "uncertain"].includes(row.state))) reason = "failed-attempt";
+  return { event: "managed-step-result", ...detail, outcome: reason ? (exitCode === 0 && result?.event === "waiting" ? "waiting" : "failed") : detail.outcome,
+    reason: reason ?? null, exitCode, signal, attempts: ledger };
+}
+
+export async function finishRehearsal({ release, stop, remove, record }, primaryFailure) {
+  let cleanupFailure;
+  async function finish(phase, cleanup) {
+    try { await cleanup(); }
+    catch {
+      cleanupFailure ??= phase;
+      record("cleanup-failed", { phase });
+    }
+  }
+  await finish("session-release", release);
+  await finish("server-stop", stop);
+  if (!cleanupFailure) await finish("fixture-removal", remove);
+  if (cleanupFailure && !primaryFailure) throw Error("Mixed workflow cleanup failed at " + cleanupFailure + ".");
+}

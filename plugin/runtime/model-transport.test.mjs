@@ -16,7 +16,7 @@ it("accepts the bundled Windows x64 and macOS arm64 managed runtimes", () => {
 
 for (const owner of ["codex", "claude"]) {
   it(`routes a ${owner} managed turn to the other client and settles both native processes`, { timeout: 130000 }, async () => {
-    const fixture = fileURLToPath(new URL("../../tests/plugin/model-client-fixture.mjs", import.meta.url));
+    const fixture = fileURLToPath(new URL("../../scripts/rehearsals/support/model-client-fixture.mjs", import.meta.url));
     const result = await rehearseRoleModelRouting(owner, { claude: "fixture-claude", codex: "fixture-codex" },
       client => ({ executable: process.execPath, prefix: [fixture, client] }));
     const models = { claude: "fixture-claude-version", codex: "fixture-codex" };

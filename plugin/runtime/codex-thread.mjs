@@ -286,6 +286,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
   const owned = await runtime.checkSession(files, session, input.binding);
   if (dispatch.modelTarget && !operations.modelAttempt) {
     return withModelAttempt({ input, files, session, target: dispatch.modelTarget, actor: dispatch.agent, parent: operations.parentAttempt }, handle => {
+      handle.onPhase?.("role-initialization");
       const roleInput = connectionInput(input.binding.root, { server: input.server, client: handle.client });
       if (!isDeepStrictEqual(input.binding, roleInput.binding)) throw new Error("Role installation belongs to another checkout.");
       return dispatchFreshRole({ ...roleInput, modelWrites: handle.write }, files, session, { ...dispatch, ownerClient: owned.client, roleClient: handle.client,
@@ -376,6 +377,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     if (operations.modelAttempt) {
       if (!nativeFiles) throw new Error("Managed models need the native role file broker.");
       const handle = operations.modelAttempt;
+      handle.onPhase?.("role-backend");
       if (nativeFileBroker && !reportOnly) await runtime.verifyRoleExecution(null, scratch, dispatch.agent, process.platform, nativeFileBroker);
       const outcome = await runIsolatedModelTurn({ ...handle, cwd: scratch, url: bridge.url, tools,
         instructions: roleConfig.developer_instructions + nativeInstructions + implementationInstructions + handoffInstructions +

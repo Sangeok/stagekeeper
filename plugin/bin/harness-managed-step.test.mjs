@@ -8,6 +8,7 @@ import path from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { installFixtureClient } from "../../scripts/rehearsals/support/install-model-client.mjs";
 import { installReadyFixture } from "../../tests/plugin/template-fixture.mjs";
 import { verifierPackage } from "../runtime/codex-agent.mjs";
 import { supportsManagedModelHost } from "../runtime/codex-platform.mjs";
@@ -18,24 +19,6 @@ const runtime = process.env.STAGEKEEPER_MANAGED_TEST_RUNTIME ??
   (process.platform === "darwin" && process.env.STAGEKEEPER_MACOS_RUNTIME_REQUIRED === "1"
     ? fileURLToPath(new URL("../runtime/macos/node", import.meta.url)) : undefined);
 const domain = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
-
-function installFixtureClient(directory) {
-  const source = new URL("../../tests/plugin/model-client-fixture.mjs", import.meta.url).href;
-  const wrapper = `#!/usr/bin/env node
-if (process.argv.includes("--version")) { console.log("codex-cli 1.0.0"); }
-else { process.argv.splice(2, 0, "codex"); import(${JSON.stringify(source)}); }
-`;
-  mkdirSync(directory);
-  if (process.platform === "win32") {
-    const packageRoot = path.join(directory, "node_modules/@openai/codex");
-    mkdirSync(path.join(packageRoot, "bin"), { recursive: true });
-    writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({ name: "@openai/codex", bin: { codex: "bin/codex.js" } }));
-    writeFileSync(path.join(packageRoot, "bin/codex.js"), wrapper);
-    writeFileSync(path.join(directory, "codex.cmd"), '@node "%~dp0node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n');
-  } else {
-    writeFileSync(path.join(directory, "codex"), wrapper, { mode: 0o755 });
-  }
-}
 
 it("runs the Codex fixture and a native snapshot command through the installed managed-step launcher", {
   skip: !runtime || !supportsManagedModelHost(), timeout: 300000,

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { managedWait, writeManagedDiagnostic } from "../runtime/managed-diagnostics.mjs";
 import { runManagedPipelineStep } from "../runtime/managed-main-loop.mjs";
 import { modelCaller } from "../runtime/runner-client.mjs";
 import { execFileSync } from "node:child_process";
@@ -122,7 +123,11 @@ async function main() {
       console.log(JSON.stringify({ event: "model-step", key: next.key, model: result.model }));
       return;
     }
-    if (next.action !== "dispatch") { console.log(JSON.stringify({ event: "paused", session: options.session, pipeline })); return; }
+    if (next.action !== "dispatch") {
+      if (next.modelTarget || next.action === "wait") writeManagedDiagnostic(managedWait(next));
+      console.log(JSON.stringify({ event: "paused", session: options.session, pipeline }));
+      return;
+    }
     if (!next.key && !owned.policy.propose) throw new Error("New-work permission is disabled for this session");
     const dispatch = dispatchBinding(next, input.config.workspaces);
     if (commitHandoff) dispatch.commitHandoff = commitHandoff;

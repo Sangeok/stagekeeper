@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const [client, ...args] = process.argv.slice(2);
+const scoutCase = ["waiting", "failed", "completed"].includes(args[0]) ? args[0] : null;
+let callId = 0;
 const send = value => process.stdout.write(JSON.stringify(value) + "\n");
 
 async function call(url, name, id, args = {}) {
   const params = { name, arguments: args, ...(id ? { _meta: { "claudecode/toolUseId": id } } : {}) };
-  const response = await fetch(url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }) });
+  const response = await fetch(url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: ++callId, method: "tools/call", params }) });
   const body = await response.json();
   assert.ok(body.result, "fixture tool call failed");
   return body.result.content[0].text;
@@ -63,13 +65,28 @@ async function codex() {
       case "config/read": result = { config }; break;
       case "skills/list": result = { data: [] }; break;
       case "thread/start":
-        assert.equal(params.model, "fixture-codex");
+        assert.equal(params.model, scoutCase ? "gpt-6.1-terra" : "fixture-codex");
         result = { model: params.model, thread: { id: threadId } }; break;
       case "turn/start": {
         send({ id, result: { turn: { id: turnId } } });
         const { url, enabled_tools } = config.mcp_servers.harness;
         let report;
-        if (enabled_tools.includes("role_command_exec")) {
+        if (scoutCase && enabled_tools.includes("resident_dispatch")) {
+          try { report = await call(url, "resident_dispatch"); }
+          catch (error) { if (scoutCase !== "failed") throw error; report = "Scout failed"; }
+        } else if (scoutCase) {
+          assert.notEqual(scoutCase, "waiting");
+          assert.ok(enabled_tools.includes("backlog_add"));
+          if (scoutCase === "failed") {
+            send({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error: { codexErrorInfo: "rateLimitExceeded" } } } });
+            continue;
+          }
+          const { receipt } = JSON.parse(await call(url, "agent_next"));
+          await call(url, "backlog_add", null, { type: "feat", title: "Provide the ready message", area: ".", source: "README.md requires a named message export.", runId: receipt.runId });
+          const next = JSON.parse(await call(url, "agent_next", null, { outcome: "ok", receipt, note: "Recorded the README feature." }));
+          assert.equal(next.done, true);
+          report = "Recorded the README feature.";
+        } else if (enabled_tools.includes("role_command_exec")) {
           const command = JSON.parse(await call(url, "role_command_exec", null, { command: "npm test", cwd: "." }));
           assert.equal(command.exitCode, 0);
           assert.match(command.stdout, /MANAGED_BUNDLE_READY/);
