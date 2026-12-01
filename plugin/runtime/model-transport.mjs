@@ -29,7 +29,12 @@ function failedCodexTurn(turn) {
 }
 
 function permitted(requested, observed) {
-  if (!isModelId(observed) || (requested && requested !== observed)) throw modelError(`The client did not confirm the requested model (${requested ?? "default"}; reported ${isModelId(observed) ? observed : "unavailable"}).`);
+  if (!isModelId(observed) || (requested && requested !== observed)) {
+    const error = modelError(`The client did not confirm the requested model (${requested ?? "default"}; reported ${isModelId(observed) ? observed : "unavailable"}).`);
+    error.modelMismatch = true;
+    error.reportedModel = isModelId(observed) ? observed : null;
+    throw error;
+  }
   return observed;
 }
 

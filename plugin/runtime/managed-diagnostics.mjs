@@ -49,8 +49,9 @@ export function createStepDiagnostics(target, record) {
       accepted() { update("client-accepted", { turn: "accepted" }); record({ ...row, outcome: "progress" }); },
       fail(error) {
         const tool = roleToolDiagnostic(actor, null, error);
-        const reason = failures.get(error?.message) ?? (error?.code === "model-unavailable" ? "model-unavailable" : tool.systemCode ?? tool.reason);
-        firstFailure ??= { ...row, outcome: "failed", reason, ...(error?.providerCode && { providerCode: error.providerCode }) };
+        if (error?.modelMismatch) row.observedModel = diagnosticIdentifier(error.reportedModel);
+        const reason = error?.modelMismatch ? "model-mismatch" : failures.get(error?.message) ?? (error?.code === "model-unavailable" ? "model-unavailable" : tool.systemCode ?? tool.reason);
+        firstFailure ??= { ...row, outcome: "failed", reason, ...(error?.providerCode && { providerCode: diagnosticIdentifier(error.providerCode) }) };
       },
       finish(outcome) {
         const result = firstFailure ?? { ...row, outcome, reason: null };

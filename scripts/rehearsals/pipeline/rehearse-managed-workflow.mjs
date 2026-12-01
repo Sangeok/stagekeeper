@@ -49,13 +49,15 @@ async function rehearse() {
     for (const target of [roaming, local]) mkdirSync(target, { recursive: true });
     Object.assign(baseEnv, { HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, XDG_CONFIG_HOME: home });
   }
+  let modelPath;
   if (options.scoutCase) {
     const bin = path.join(directory, "fixture-bin");
     installFixtureClient(bin, options.scoutCase);
     const pathKey = Object.keys(baseEnv).find(key => key.toUpperCase() === "PATH");
     const names = process.platform === "win32" ? ["codex.exe", "codex.cmd"] : ["codex"];
     const directories = baseEnv[pathKey].split(path.delimiter).filter(dir => path.isAbsolute(dir) && !names.some(name => existsSync(path.join(dir, name))));
-    baseEnv[pathKey] = [bin, ...directories].join(path.delimiter);
+    modelPath = { [pathKey]: [bin, ...directories].join(path.delimiter) };
+    baseEnv[pathKey] = bin + path.delimiter + baseEnv[pathKey];
   }
   const claudeToken = process.env.CLAUDE_CODE_OAUTH_TOKEN;
   delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
@@ -63,7 +65,7 @@ async function rehearse() {
   const helper = async (task, args, { cleanup = false, useClaude = false } = {}) => {
     stage = task;
     const command = nativeBundleCommand(options.bundle, task, [...args, "--root", fixture.root]);
-    const env = { ...baseEnv, HARNESS_SERVER: server.origin, HARNESS_TOKEN: fixture.token };
+    const env = { ...baseEnv, ...(task === "managed-step" ? modelPath : {}), HARNESS_SERVER: server.origin, HARNESS_TOKEN: fixture.token };
     if (options.live && useClaude && claudeToken) env.CLAUDE_CODE_OAUTH_TOKEN = claudeToken;
     if (Date.now() >= deadline && !cleanup) throw Error("rehearsal-deadline");
     const timeout = cleanup ? 30000 : Math.min(task === "managed-step" ? 25 * 60000 : 120000, deadline - Date.now());
