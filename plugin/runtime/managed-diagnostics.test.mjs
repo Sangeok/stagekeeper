@@ -112,3 +112,24 @@ test("records only coordinator calls executed after a successful review and keep
     { tool: "other", outcome: "refused" },
   ]);
 });
+
+test("records the command acknowledgement separately from the bridge outcome", () => {
+  const parent = createStepDiagnostics(target, () => {}).attempt("main-loop", target.role);
+  parent.receivePlanReview()({ event: "review", planCommit: "a".repeat(40) });
+  const run = () => parent.startReviewTool("role_command_exec", { command: "PRIVATE" });
+  const results = [
+    { status: "exited", exitCode: 0, outputTruncated: false },
+    { status: "exited", exitCode: 23, outputTruncated: false },
+    { status: "timeout", exitCode: -1, outputTruncated: false },
+    { status: "stopped", exitCode: -1, outputTruncated: false },
+    { status: "output-limit", exitCode: 0, outputTruncated: true },
+  ];
+  for (const result of results) run().returned({ ...result, stdout: "PRIVATE", stderr: "PRIVATE" });
+  run().returned({ event: "step-advanced" });
+  run().refused();
+  assert.deepEqual(parent.finish("failed").planReview.afterReview, [
+    ...results.map(commandResult => ({ tool: "role_command_exec", outcome: "returned", commandResult })),
+    { tool: "role_command_exec", outcome: "step-advanced" },
+    { tool: "role_command_exec", outcome: "refused" },
+  ]);
+});

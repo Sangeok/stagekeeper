@@ -112,7 +112,11 @@ export async function checkVerifyFixtureResult(db, fixture, board, summary, scen
     verifierCommit: complete ? planCommit : null, requiredPathCount: complete ? pathCount : null, reviewedBeforeDispatch: complete ? true : null });
   if (scenario === "no-review") assert.equal(afterReview, null);
   else if (scenario === "return-only") assert.deepEqual(afterReview, []);
-  else if (scenario) {
+  else if (scenario === "command-ok" || scenario === "command-failed") {
+    assert.equal(summary.reason, "step-incomplete");
+    assert.deepEqual(afterReview, [{ tool: "role_command_exec", outcome: "returned",
+      commandResult: { status: "exited", exitCode: scenario === "command-ok" ? 0 : 23, outputTruncated: false } }]);
+  } else if (scenario) {
     const expected = [
       { tool: "pipeline_next", outcome: "returned" },
       { tool: "role_file_read", target: "plan", outcome: "returned" },

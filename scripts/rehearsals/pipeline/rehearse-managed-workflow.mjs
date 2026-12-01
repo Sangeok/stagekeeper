@@ -30,7 +30,7 @@ export function parseMixedOptions(args, env) {
   assert.ok(!values["verify-only"] || (values["run-models"] && !values["first-step"]), "--verify-only requires --run-models and a single verify stage.");
   assert.ok(!values["check-api-login"] || values["prepare-only"], "--check-api-login requires --prepare-only.");
   const scoutCase = values["scout-case"], verifyCase = values["verify-case"];
-  assert.ok(verifyCase === undefined || ["no-review", "return-only", "review-only", "missing-paths", "completed"].includes(verifyCase));
+  assert.ok(verifyCase === undefined || ["no-review", "return-only", "review-only", "command-ok", "command-failed", "missing-paths", "completed"].includes(verifyCase));
   assert.ok(scoutCase === undefined || ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(scoutCase));
   assert.equal([values["prepare-only"], values["run-models"], scoutCase, verifyCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
   const suffix = verifyCase ? "verify-" + verifyCase : scoutCase;

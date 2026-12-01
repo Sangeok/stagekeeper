@@ -64,4 +64,14 @@ test("projects review calls through a closed vocabulary and distinguishes zero c
   assert.equal(await summary([{ tool: "PRIVATE", outcome: "returned" }]), null);
   assert.equal(await summary([{ ...base, outcome: "PRIVATE" }]), null);
   assert.equal(await summary(Array(257).fill(base)), null);
+  const command = { tool: "role_command_exec", outcome: "returned" };
+  const result = { status: "exited", exitCode: 23, outputTruncated: false };
+  assert.deepEqual(await summary([{ ...command, commandResult: { ...result, stdout: "PRIVATE", stderr: "PRIVATE" } }]),
+    [{ ...command, commandResult: result }]);
+  for (const invalid of [undefined, { ...result, status: "PRIVATE" }, { ...result, exitCode: "0" }, { ...result, outputTruncated: null }]) {
+    assert.deepEqual(await summary([{ ...command, commandResult: invalid }]), [command]);
+  }
+  for (const row of [base, { ...command, outcome: "refused" }]) {
+    assert.deepEqual(await summary([{ ...row, commandResult: result }]), [row]);
+  }
 });

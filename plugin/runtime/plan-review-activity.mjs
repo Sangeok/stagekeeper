@@ -9,6 +9,14 @@ const targets = new Set(["plan", "verification-paths", "round-log", "verifier-sk
 const gitOperations = new Set(["show", "head", "diff", "status"]);
 const returnEvents = new Set(["submitted", "review", "review-required", "not-reviewing", "waiting", "step-advanced", "blocked"]);
 const outcomes = new Set(["pending", "returned", "refused", "not-written", ...returnEvents]);
+const commandStatuses = new Set(["exited", "timeout", "stopped", "output-limit"]);
+
+function commandResultFields(tool, outcome, value) {
+  if (tool !== "role_command_exec" || outcome !== "returned" || !commandStatuses.has(value?.status)
+    || !Number.isSafeInteger(value.exitCode) || typeof value.outputTruncated !== "boolean") return {};
+  const { status, exitCode, outputTruncated } = value;
+  return { commandResult: { status, exitCode, outputTruncated } };
+}
 
 function within(directory, file) {
   const relative = path.relative(directory, file);
@@ -37,14 +45,19 @@ export function startReviewTool(activity, name, args, scope) {
     returned(value) {
       row.outcome = tool === "role_file_write" && value?.written === false ? "not-written"
         : returnEvents.has(value?.event) ? value.event : "returned";
+      Object.assign(row, commandResultFields(tool, row.outcome, value));
     },
-    refused() { row.outcome = "refused"; },
+    refused() {
+      row.outcome = "refused";
+      delete row.commandResult;
+    },
   };
 }
 
 export function readReviewActivity(value) {
   if (!Array.isArray(value) || value.length > 256 || !value.every(row => row && (tools.has(row.tool) || row.tool === "other") && outcomes.has(row.outcome))) return null;
-  return value.map(({ tool, outcome, target, operation }) => ({
+  return value.map(({ tool, outcome, target, operation, commandResult }) => ({
     tool, outcome, ...(targets.has(target) && { target }), ...(tool === "resident_git" && gitOperations.has(operation) && { operation }),
+    ...commandResultFields(tool, outcome, commandResult),
   }));
 }

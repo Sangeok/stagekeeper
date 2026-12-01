@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 
 const [client, ...args] = process.argv.slice(2);
 const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
-const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-missing-paths", "verify-completed"].includes(args[0]) ? args[0] : null;
+const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
 const send = value => process.stdout.write(JSON.stringify(value) + "\n");
 
@@ -27,6 +27,13 @@ async function verifyAsCoordinator(url, briefing) {
   assert.equal(review.event, "review");
   assert.match(review.planCommit, /^[a-f0-9]{40}$/);
   if (verifyCase === "verify-return-only") return "Ended after receiving the plan commit.";
+  if (verifyCase === "verify-command-ok" || verifyCase === "verify-command-failed") {
+    const code = verifyCase === "verify-command-ok" ? 0 : 23;
+    const result = JSON.parse(await call(url, "role_command_exec", null, { command: `node -e "process.exit(${code})"` }));
+    assert.equal(result.status, "exited");
+    assert.equal(result.exitCode, code);
+    return "Ended after the verification command.";
+  }
   const advice = JSON.parse(await call(url, "pipeline_next", null, { key }));
   assert.equal(advice.agent, "plan-verifier");
   assert.equal(advice.entry.entryId, briefing.entry.entryId);
