@@ -272,7 +272,7 @@ npm run lint
 | `STAGEKEEPER_USAGE_QUALIFICATION=macos node --test scripts/pr/process-usage/process-usage-qualification.test.mjs` | PASS | 18/18. R01이 판 고정 없이 실행됨 |
 | `STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED=1 node --test scripts/pr/cleanup.test.mjs` | PASS | 12/12. 자동 삭제, 사용 중 보존과 해제 뒤 재시도, 300자 넘는 경로, 링크 해제·이동 뒤 재개 |
 | 재개 시험의 회귀 확인 | PASS | 재시도에서 지문 비교를 되돌리면 `files-changed`로 실패함을 확인 |
-| CI `check/task-worktrees`(Windows 4묶음, macOS) | 실행 전 | PR에서 확인 |
+| CI `check` 전체([run 46998485903](https://github.com/Sangeok/stagekeeper/actions/runs/46998485903)) | PASS | PR #531. Windows 2묶음에서 성공 필수 cleanup 시험 12개(자동 삭제, 사용 중 보존 뒤 재시도, 300자 넘는 경로, 재개)가 실행됐고, 1묶음에서 Windows 이동 거부 자체 점검이 실제 OS로 통과했다. macOS 15(Darwin 24.6.0, Node v22.23.5)에서 R01과 자동 삭제가 판 고정 없이 통과했다 |
 
 여러 시험 파일을 동시에 돌리면 맥 관측이 프로세스 변화로 20초 한도에 걸려 판정 불가가 될 수 있다. 그래서 CI의 cleanup step은 `STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED=1`로 자동 삭제 성공을 필수로 요구하고, 그 밖의 동시 실행에서는 판정 불가를 보존으로 허용한다.
 
