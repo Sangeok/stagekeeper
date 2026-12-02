@@ -8,9 +8,9 @@ import { PassThrough } from "node:stream";
 import { mkdirSync, renameSync } from "node:fs";
 import { it, mock } from "node:test";
 import { probeWorktreeUsage as inspectWorktreeUsage } from "./process-usage-probe.mjs";
-import { decodeLsofName, parseProcessInventory, parseLsofCwds, reconcileProcessInventory, parseWindowsObservation } from "./process-usage-protocol.mjs";
+import { decodeLsofName, parseProcessInventory, parseLsofCwds, reconcileProcessInventory } from "./process-usage-protocol.mjs";
 
-const nativePlatform = ["darwin", "win32"].includes(process.platform);
+const nativePlatform = process.platform === "darwin";
 
 it("decodes lsof names without losing UTF-8 or conflating literal backslashes", () => {
   assert.equal(decodeLsofName("/tmp/한글"), "/tmp/한글");
@@ -38,18 +38,9 @@ it("requires stable independent population and every required cwd", () => {
   assert.throws(() => parseProcessInventory(Buffer.from("missing fields"), 501));
 });
 
-it("rejects a Windows coverage claim with missing or malformed observations", () => {
-  const data = { version: 1, profile: "windows-20348-core7-current-sid-x64-v1", principal: "S-1-5-21", supported: true, unreadableCount: 0, changedCount: 0, expectedCount: 1, afterCount: 1,
-    records: [{ pid: 12, startIdentity: "123", cwd: "C:\\work" }] };
-  assert.deepEqual(parseWindowsObservation(Buffer.from(JSON.stringify(data))).reasons, []);
-  assert.deepEqual(parseWindowsObservation(Buffer.from(JSON.stringify({ ...data, unreadableCount: 1 }))).reasons, ["incomplete-coverage"]);
-  assert.throws(() => parseWindowsObservation(Buffer.from(JSON.stringify({ ...data, records: [{ ...data.records[0], cwd: "relative" }] }))));
-  assert.throws(() => parseWindowsObservation(Buffer.from("{")));
-  assert.throws(() => parseWindowsObservation(Buffer.from(JSON.stringify({ ...data, expectedCount: 0, records: [] }))));
-});
-
 it("rejects invalid inputs and pre-cancellation before spawning", async () => {
   const spawn = mock.method(childProcess, "spawn", () => { throw new Error("unexpected spawn"); });
+  const fork = mock.method(childProcess, "fork", () => { throw new Error("unexpected canary"); });
   try {
     for (const options of [null, {}, { worktreePath: "relative" }, { worktreePath: os.tmpdir(), observationTimeoutMs: 0 },
       { worktreePath: os.tmpdir(), observationTimeoutMs: 20001 }, { worktreePath: os.tmpdir(), signal: {} }]) {
@@ -59,8 +50,8 @@ it("rejects invalid inputs and pre-cancellation before spawning", async () => {
     }
     const result = await inspectWorktreeUsage({ worktreePath: os.tmpdir(), signal: AbortSignal.abort() });
     assert.deepEqual(result.reasons, ["cancelled"]);
-    assert.equal(spawn.mock.callCount(), 0);
-  } finally { spawn.mock.restore(); }
+    assert.equal(spawn.mock.callCount() + fork.mock.callCount(), 0);
+  } finally { spawn.mock.restore(); fork.mock.restore(); }
 });
 
 it("reports an unsupported OS without an observer", { skip: nativePlatform }, async () => {
@@ -135,17 +126,28 @@ function completedObserver(stdout, stderr = "") {
   return child;
 }
 
-function protocolResponse(file, args, cwd) {
-  if (process.platform === "win32") return JSON.stringify({ version: 1, profile: "windows-20348-core7-current-sid-x64-v1", principal: "S-1-5-21", supported: true,
-    unreadableCount: 0, changedCount: 0, expectedCount: 1, afterCount: 1, records: [{ pid: 123, startIdentity: "start", cwd }] });
-  if (file === "/bin/ps") return String(process.getuid()) + " 123 S Mon Nov 17 10:00:00 2026\n";
-  if (args.includes("-v")) return "revision: 4.91\nlibproc-based\nAnyone can list all files.\n";
-  return "p123\0\nfcwd\0n" + cwd + "\0\n";
+function protocolResponse(file, rows) {
+  if (file === "/bin/ps") return rows.map(([pid]) => String(process.getuid()) + " " + pid + " S Mon Nov 17 10:00:00 2026\n").join("");
+  return rows.map(([pid, cwd]) => "p" + pid + "\0\nfcwd\0n" + cwd + "\0\n").join("");
+}
+
+function canaryDouble() {
+  const recorded = { cwd: null };
+  const fork = mock.method(childProcess, "fork", (script, args, options) => {
+    const child = new EventEmitter();
+    child.pid = 123; child.exitCode = null; child.signalCode = null; child.connected = true;
+    child.disconnect = () => { child.connected = false; child.exitCode = 0; queueMicrotask(() => child.emit("exit", 0, null)); };
+    child.kill = signal => { child.signalCode = signal; queueMicrotask(() => child.emit("exit", null, signal)); return true; };
+    recorded.cwd = options.cwd;
+    queueMicrotask(() => child.emit("message", { pid: 123, cwd: options.cwd }));
+    return child;
+  });
+  return { recorded, restore: () => fork.mock.restore() };
 }
 
 it("N09/N19: does not turn successful partial output and a diagnostic into clear", { skip: !nativePlatform }, async () => {
   const cwd = await realpath(os.tmpdir());
-  const spawn = mock.method(childProcess, "spawn", (file, args) => completedObserver(protocolResponse(file, args, cwd), args.includes("-v") ? "" : "PRIVATE-DIAGNOSTIC"));
+  const spawn = mock.method(childProcess, "spawn", file => completedObserver(protocolResponse(file, [[123, cwd]]), "PRIVATE-DIAGNOSTIC"));
   try {
     const result = await inspectWorktreeUsage({ worktreePath: cwd });
     assert.deepEqual(result.reasons, ["observer-diagnostic"]);
@@ -159,14 +161,41 @@ it("N15: refuses a target directory replaced during an observation", { skip: !na
   const target = path.join(root, "target"), retained = path.join(root, "retained");
   await mkdir(target);
   let changed = false;
-  const spawn = mock.method(childProcess, "spawn", (file, args) => {
+  const canary = canaryDouble();
+  const spawn = mock.method(childProcess, "spawn", file => {
     if (!changed) { renameSync(target, retained); mkdirSync(target); changed = true; }
-    return completedObserver(protocolResponse(file, args, root));
+    return completedObserver(protocolResponse(file, [[123, canary.recorded.cwd]]));
   });
   try {
     const result = await inspectWorktreeUsage({ worktreePath: target });
     assert.deepEqual(result.reasons, ["target-changed"]);
+    assert.equal(result.observation.selfCheck, "passed");
     assert.equal(result.observation.coverageComplete, false);
-  } finally { spawn.mock.restore(); await rm(root, { recursive: true }); }
+  } finally { spawn.mock.restore(); canary.restore(); await rm(root, { recursive: true }); }
+});
+
+it("N20: refuses a clear result when the observation reports its canary in another directory", { skip: !nativePlatform }, async () => {
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "usage-canary-"));
+  const canary = canaryDouble();
+  const spawn = mock.method(childProcess, "spawn", file => completedObserver(protocolResponse(file, [[123, root]])));
+  try {
+    const result = await inspectWorktreeUsage({ worktreePath: root });
+    assert.equal(result.status, "unknown");
+    assert.deepEqual(result.reasons, ["self-check-failed"]);
+    assert.equal(result.observation.selfCheck, "not-run");
+    assert.equal(result.observation.coverageComplete, false);
+  } finally { spawn.mock.restore(); canary.restore(); await rm(root, { recursive: true }); }
+});
+
+it("N21: does not count its own canary as a holder of a target that contains it", { skip: !nativePlatform }, async () => {
+  const target = await realpath(os.tmpdir());
+  const canary = canaryDouble();
+  const spawn = mock.method(childProcess, "spawn", file => completedObserver(protocolResponse(file, [[123, canary.recorded.cwd], [124, target]])));
+  try {
+    const result = await inspectWorktreeUsage({ worktreePath: target });
+    assert.equal(result.observation.selfCheck, "passed");
+    assert.deepEqual(result.holders.map(row => row.pid), [124]);
+    assert.equal(result.status, "busy");
+  } finally { spawn.mock.restore(); canary.restore(); }
 });
 

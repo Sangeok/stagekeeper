@@ -17,7 +17,7 @@ export function createUsageResult() {
     capability: { status: "unqualified", profile: null, reason: "qualification-incomplete" },
     observationPerformed: false,
     observation: { at: new Date().toISOString(), platform: process.platform, architecture: process.arch, release: os.release(),
-      scope: "current-account-all-sessions-non-zombie-cwd", coverageComplete: false, profile: null, processCount: 0, missingCount: 0,
+      scope: "current-account-all-sessions-non-zombie-cwd", selfCheck: "not-run", coverageComplete: false, profile: null, processCount: 0, missingCount: 0,
       snapshotAttempts: 0, populationChanges: 0, diagnostics: {}, durationMs: 0, outputBytes: 0 },
     observer: { state: "not-started", pid: null, scratchRetained: false },
   };

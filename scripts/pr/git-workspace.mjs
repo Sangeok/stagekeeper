@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
-import { matchesMacCloseoutHostV1 } from "./macos-closeout-profile.mjs";
 
 export const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 export const OID = /^[a-f0-9]{40}$/;
@@ -81,15 +80,16 @@ export function gitEnvironment(input = process.env) {
   }
   return Object.freeze({ ...env, GIT_NO_REPLACE_OBJECTS: "1", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" });
 }
-export async function runCommand(ctx, file, args, { input, timeout = 20000, allowed = [0], diagnostics = false, cwd = ctx.root, env = ctx.env } = {}) {
+export const MAX_COMMAND_TIMEOUT = 600000;
+export async function runCommand(ctx, file, args, { input, timeout = 20000, allowed = [0], diagnostics = false, stderr: keepStderr = false, cwd = ctx.root, env = ctx.env } = {}) {
   if (ctx.signal?.aborted) refuse("cancelled");
   if (ctx.deadline) timeout = Math.min(timeout, Math.floor(ctx.deadline.end - ctx.deadline.clock()));
   if (input !== undefined && Buffer.byteLength(input) > 32 * 1024 * 1024) refuse("input-limit");
-  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 20000) refuse("invalid-timeout");
+  if (!Number.isInteger(timeout) || timeout < 1 || timeout > MAX_COMMAND_TIMEOUT) refuse("invalid-timeout");
   if (args.some(v => typeof v !== "string" || v.includes("\0")) || args.join(" ").length + file.length > 24000) refuse("command-size");
   const result = await new Promise((resolve, reject) => {
     let child, timer, escalation, settle, failed, done = false, bytes = 0, stderrBytes = 0;
-    const chunks = [];
+    const chunks = [], errors = [];
     const finish = (value, error) => {
       if (done) return; done = true; clearTimeout(timer); clearTimeout(escalation); clearTimeout(settle);
       ctx.signal?.removeEventListener("abort", abort);
@@ -107,12 +107,12 @@ export async function runCommand(ctx, file, args, { input, timeout = 20000, allo
       ctx.children.add(child); timer = setTimeout(() => stop("command-timeout"), timeout);
       ctx.signal?.addEventListener("abort", abort, { once: true }); if (ctx.signal?.aborted) abort();
       child.stdout.on("data", b => { bytes += b.length; if (bytes > 16 * 1024 * 1024) stop("output-limit"); else if (!failed) chunks.push(b); });
-      child.stderr.on("data", b => { bytes += b.length; stderrBytes += b.length; if (bytes > 16 * 1024 * 1024) stop("output-limit"); });
+      child.stderr.on("data", b => { bytes += b.length; stderrBytes += b.length; if (bytes > 16 * 1024 * 1024) stop("output-limit"); else if (keepStderr && !failed) errors.push(b); });
       child.once("error", () => { failed ??= "command-unavailable"; });
       child.once("close", (status, signal) => {
         ctx.children.delete(child);
         if (failed || signal) { finish(null, new PrFailure(failed ?? "command-interrupted", 1)); return; }
-        try { finish({ status, output: decoder.decode(Buffer.concat(chunks)), stderrBytes }); }
+        try { finish({ status, output: decoder.decode(Buffer.concat(chunks)), stderrBytes, ...(keepStderr ? { stderr: decoder.decode(Buffer.concat(errors)) } : {}) }); }
         catch { finish(null, new PrFailure("invalid-command-output", 1)); }
       });
       if (input !== undefined) { child.stdin.on("error", () => {}); child.stdin.end(input); }
@@ -256,7 +256,8 @@ export async function inspectFiles(ctx, record, { purpose }) {
   const entries = new Map(scan.entries.map(e => [e.path, e]));
   const caches = ["node_modules", ".next", "src/generated", "coverage", "tsconfig.tsbuildinfo", "next-env.d.ts"];
   const cache = relative => caches.find(v => relative === v || relative.startsWith(v + "/"));
-  let removableLinks, indexedPaths, removalBlocked = false;
+  let indexedPaths;
+  const buildLinks = [];
   for (const e of scan.entries) {
     if (tracked.has(e.path) && e.type !== "link" || e.type === "directory" && parents.has(e.path)) continue;
     const root = cache(e.path);
@@ -275,11 +276,7 @@ export async function inspectFiles(ctx, record, { purpose }) {
           || !ordinaryIgnoredDirectories(target, entries, ignored, scan.identity.device)) refuse("linked-path");
         indexedPaths ??= new Set([...tracked, ...parents].map(name => name.toLowerCase()));
         if (indexedPaths.has(e.path.toLowerCase()) || indexedPaths.has(target)) refuse("linked-path");
-        removableLinks ??= matchesMacCloseoutHostV1() && await gitText(ctx, ["--version"]) === "git version 2.50.1 (Apple Git-155)";
-        if (!removableLinks) {
-          if (purpose === "removal") refuse("linked-path");
-          removalBlocked = true;
-        }
+        buildLinks.push({ path: e.path, device: e.device, inode: e.inode });
         continue;
       }
       const destination = entries.get(relative);
@@ -287,7 +284,29 @@ export async function inspectFiles(ctx, record, { purpose }) {
       if (!fileLink) refuse("linked-path");
     }
   }
-  return { fingerprint: digest(json(scan)), identity: scan.identity, removalReasons: removalBlocked ? ["linked-path"] : [] };
+  return { fingerprint: digest(json(scan)), identity: scan.identity, removalReasons: [], buildLinks };
+}
+export function unlinkMovedBuildLinks(originalPath, movedPath) {
+  const base = path.join(movedPath, ".next", "node_modules");
+  const scope = path.join(base, "@prisma"), scopeStat = lstat(scope);
+  const names = [...(lstat(base)?.isDirectory() ? fs.readdirSync(base).filter(name => /^pg-[0-9a-f]{16}$/.test(name)) : []),
+    ...(scopeStat?.isDirectory() && !scopeStat.isSymbolicLink() ? fs.readdirSync(scope).filter(name => /^client-[0-9a-f]{16}$/.test(name)).map(name => "@prisma/" + name) : [])];
+  for (const name of names) {
+    const pkg = name.startsWith("@prisma/") ? "@prisma/client" : "pg", relative = path.join(".next", "node_modules", ...name.split("/"));
+    const file = path.join(movedPath, relative), s = lstat(file);
+    if (!s?.isSymbolicLink()) continue;
+    const text = fs.readlinkSync(file);
+    const original = path.resolve(originalPath, path.dirname(relative), text), current = path.resolve(movedPath, path.dirname(relative), text);
+    if (samePath(original, path.join(originalPath, "node_modules", ...pkg.split("/"))) || samePath(current, path.join(movedPath, "node_modules", ...pkg.split("/")))) fs.unlinkSync(file);
+  }
+}
+export function unlinkBuildLinks(root, links) {
+  for (const link of links) {
+    const file = path.join(root, ...link.path.split("/")), s = lstat(file);
+    if (!s) continue;
+    if (!s.isSymbolicLink() || String(s.dev) !== link.device || String(s.ino) !== link.inode) refuse("linked-path");
+    fs.unlinkSync(file);
+  }
 }
 export function outsideTarget(ctx, record) {
   if (inside(record.path, ctx.root) || inside(record.path, fs.realpathSync.native(process.cwd()))) refuse("caller-inside-target");

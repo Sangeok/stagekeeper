@@ -107,7 +107,7 @@ macOS 시험은 같은 사용자의 프로세스 목록을 관측 전후에 확�
 Apple의 구현은 libproc에서 디렉터리 경로를 읽는다. [lsof 출력 형식](https://github.com/apple-oss-distributions/lsof/blob/main/lsof/lsof.man) · [Apple의 경로 조회 구현](https://github.com/apple-oss-distributions/lsof/blob/main/lsof/dialects/darwin/libproc/dproc.c)
 
 Windows 시험은 두 가지 조회 방법에 같은 버전의 phnt 헤더를 참고했다.
-기준 커밋은 `53fbbdc5b5d2b08761db1c7b26bfa8c820924356`이다. [phnt 라이선스 고지](../../../scripts/pr/process-usage/platform/PHNT-LICENSE)
+기준 커밋은 `53fbbdc5b5d2b08761db1c7b26bfa8c820924356`이다. [phnt 라이선스 고지](https://github.com/Sangeok/stagekeeper/blob/b5298fba4964635d950f30df150683ef92a55c6d/scripts/pr/process-usage/platform/PHNT-LICENSE)(2026-12-02 후보 코드와 함께 삭제)
 
 - 첫 번째 방법은 프로세스 환경 블록(PEB)에서 현재 작업 디렉터리를 읽었다.
   `RTL_USER_PROCESS_PARAMETERS`의 필드 배치는 `ntrtl.h`를 따랐다. [ntrtl.h](https://github.com/winsiderss/phnt/blob/53fbbdc5b5d2b08761db1c7b26bfa8c820924356/ntrtl.h) · [PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb) · [NtQueryInformationProcess](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationprocess) · [ReadProcessMemory](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-readprocessmemory)

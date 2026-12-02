@@ -1,0 +1,60 @@
+{
+  "workflowRun": 46838530710,
+  "commit": "058d9da667b083f7e6c3bae4ca1dfb9b39363302",
+  "recordedAt": "2026-12-02T08:09:00Z",
+  "fixture": "33,205 files in 3,110 directories under ignored node_modules plus the two Next build links, the same counts as this repository's node_modules on 2026-12-02",
+  "jobs": {
+    "removal scale (windows-2025)": {
+      "platform": "win32",
+      "release": "10.0.26100",
+      "arch": "x64",
+      "git": "git version 2.56.1.windows.1",
+      "entries": 39593,
+      "scanMs": 952,
+      "moveMs": 72,
+      "unlinkMs": 1,
+      "removeMs": 12300,
+      "removeStatus": 0,
+      "remains": false
+    },
+    "removal scale (windows-2022)": {
+      "platform": "win32",
+      "release": "10.0.20348",
+      "arch": "x64",
+      "git": "git version 2.56.1.windows.1",
+      "entries": 39593,
+      "scanMs": 1014,
+      "moveMs": 63,
+      "unlinkMs": 0,
+      "removeMs": 11705,
+      "removeStatus": 0,
+      "remains": false
+    },
+    "removal scale (windows-11-arm)": {
+      "platform": "win32",
+      "release": "10.0.26200",
+      "arch": "arm64",
+      "git": "git version 2.56.1.windows.1",
+      "entries": 39593,
+      "scanMs": 1895,
+      "moveMs": 92,
+      "unlinkMs": 1,
+      "removeMs": 10991,
+      "removeStatus": 0,
+      "remains": false
+    },
+    "removal scale (macos-15)": {
+      "platform": "darwin",
+      "release": "24.6.0",
+      "arch": "arm64",
+      "git": "git version 2.56.1",
+      "entries": 39593,
+      "scanMs": 408,
+      "moveMs": 15,
+      "unlinkMs": 0,
+      "removeMs": 3146,
+      "removeStatus": 0,
+      "remains": false
+    }
+  }
+}

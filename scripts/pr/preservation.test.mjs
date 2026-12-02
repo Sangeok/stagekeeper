@@ -7,9 +7,6 @@ import { fixture } from "./testing/closeout-fixture.mjs";
 import { context, inspectFiles, json } from "./git-workspace.mjs";
 import { loadTask } from "./task-state.mjs";
 import { inventory } from "./scan-worktree-files.mjs";
-import { matchesMacCloseoutHostV1 } from "./macos-closeout-profile.mjs";
-
-const qualifiedBuildLinkHost = f => matchesMacCloseoutHostV1() && f.git(["--version"]) === "git version 2.50.1 (Apple Git-155)";
 
 test("a build link hands off only with the observed name, its own package target and an entirely untracked package", async t => {
   const f = fixture(t); await f.bootstrap(); const a = await f.create();
@@ -26,13 +23,10 @@ test("a build link hands off only with the observed name, its own package target
   const name = "pg-587764f78a6c7a9c", raw = path.relative(build, pkg);
   const built = [link(name, raw), link("@prisma/client-2c3a283f134fdcb6", path.relative(path.join(build, "@prisma"), prisma))];
   const handoff = await inspectFiles(ctx, stored.record, { purpose: "handoff" });
-  if (qualifiedBuildLinkHost(f)) {
-    assert.equal((await inspectFiles(ctx, stored.record, { purpose: "removal" })).fingerprint, handoff.fingerprint);
-    assert.deepEqual(handoff.removalReasons, []);
-  } else {
-    await assert.rejects(() => inspectFiles(ctx, stored.record, { purpose: "removal" }), { code: "linked-path" });
-    assert.deepEqual(handoff.removalReasons, ["linked-path"]);
-  }
+  const removal = await inspectFiles(ctx, stored.record, { purpose: "removal" });
+  assert.equal(removal.fingerprint, handoff.fingerprint);
+  assert.deepEqual(removal.removalReasons, []);
+  assert.deepEqual(removal.buildLinks.map(link => link.path).sort(), [".next/node_modules/@prisma/client-2c3a283f134fdcb6", ".next/node_modules/pg-587764f78a6c7a9c"]);
   for (const file of built) fs.unlinkSync(file);
   const examples = [
     [name, path.relative(build, path.join(modules, "other"))],

@@ -284,23 +284,25 @@ commits that were already green on `dev`.
   the worktree. Ignored build caches are allowed only within the documented boundary.
   The two Next build directory links for pg and @prisma/client described in
   verification.md do not block the merge handoff when both ends are ignored,
-  untracked, in this worktree and on its filesystem. Automatic removal accepts them
-  only on the verified Darwin 25.2.0 arm64 / Node v26.4.0 non-root profile with
-  Apple Git 2.50.1 (Apple Git-155). On every other host, Windows junctions included,
-  the merged task stays `cleanup-pending` with `linked-path`. Other directory links
-  and junctions block the handoff. Do not pre-delete caches or links. On Windows,
+  untracked, in this worktree and on its filesystem. Automatic removal unlinks exactly
+  those two links right before it removes the worktree, on every host. Other directory
+  links and junctions block the handoff. Do not pre-delete caches or links yourself. On Windows,
   run the manager with Node v22.23.4 or later. A Node that reports device 0 for
   ordinary directories runs only status and inspect (`device-identity-unavailable`).
-- Automatic worktree removal requires the runtime's fresh qualified/clear/complete/settled
-  observation. Windows and unqualified/unknown/busy results retain both the worktree
-  and branch as `cleanup-pending`. A merged PR can therefore remain locally pending.
-  The registered runtime profile is not expanded by a caller flag or test result.
+- Automatic worktree removal checks usage when it removes. On macOS a non-root
+  observation must find its own canary process and report the worktree clear. On
+  Windows the manager first moves the worktree aside with `git worktree move`, and
+  Windows refuses that move while a process uses the folder or holds a file in it.
+  Busy, unknown, a failed self-check and other operating systems retain both the
+  worktree and branch as `cleanup-pending`; a later `cleanup`, `create` or `sweep`
+  tries again. A merged PR can therefore remain locally pending. A caller flag or
+  test result never qualifies a host.
 - A person may merge a task's pull request on GitHub without running `complete`.
   The next `create` for a new task, or `npm run pr -- sweep`, removes such a task's
   worktree and local branch only when all of this is confirmed in that call: the
   pull request is merged into `dev` after the task started, the local branch and
-  worktree are at the merged head, the removal file check passes, the usage
-  observation is qualified and clear, and the remote branch was not reused. It sends
+  worktree are at the merged head, the removal file check passes, the usage check
+  above passes, and the remote branch was not reused. It sends
   no merge request and takes no owner or usage declaration. A task that fails a
   check keeps its ledger unchanged and is listed with its path and reason in
   `sweep.results`; report the removed and the held tasks after `create`. A task

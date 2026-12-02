@@ -148,7 +148,7 @@ Windows:
 6. `git -c core.longpaths=true worktree remove -- <옮긴 경로>`, 부재 확인. `node_modules` 아래 깊은 경로가 260자를 넘어도 Git for Windows가 지울 수 있게 한다.
 7. 로컬 브랜치 삭제
 
-삭제 명령(`git worktree remove`)에는 다른 Git 호출의 20초 상한(`git-workspace.mjs:88`) 대신 별도 상한을 둔다. 이 저장소의 `node_modules`는 파일 33,205개·폴더 3,110개(2026-12-02, 맥 control checkout)이고, Windows에서 이만큼 지우는 시간은 재지 않았다. 상한은 구현 때 Windows CI에서 같은 규모의 시험 폴더로 잰 값에 여유를 두어 정하되 10분을 넘기지 않는다. 상한에 걸려 Git이 중간에 멈추면 작업은 삭제 의도 상태로 남고, 다음 시도는 `partial-removal`이나 `identity-changed` 같은 사유로 멈춰 사람이 확인한다.
+삭제 명령(`git worktree remove`)에는 다른 Git 호출의 20초 상한(`git-workspace.mjs:88`) 대신 별도 상한을 둔다. 이 저장소의 `node_modules`는 파일 33,205개·폴더 3,110개(2026-12-02, 맥 control checkout)이고, Windows에서 이만큼 지우는 시간은 재지 않았다. 상한은 구현 때 Windows CI에서 같은 규모의 시험 폴더로 잰 값에 여유를 두어 정하되 10분을 넘기지 않는다. 2026-12-02 측정([결과](../../test-reports/assets/2026-12-02-worktree-auto-removal/removal-scale-probe.json), [실행](https://github.com/Sangeok/stagekeeper/actions/runs/46838530710))에서 같은 규모의 삭제는 Windows Server 2022 11.7초, Server 2025 12.3초, Windows 11 11.0초, macOS 15 3.1초였다. 개발 PC의 백신 검사를 감안해 상한을 300초로 정했다. 상한에 걸려 Git이 중간에 멈추면 작업은 삭제 의도 상태로 남고, 다음 시도는 `partial-removal`이나 `identity-changed` 같은 사유로 멈춰 사람이 확인한다.
 
 Git은 지금처럼 표준 입력 없이 실행한다(`git-workspace.mjs:106`). Git for Windows는 터미널이 연결돼 있으면 이름 바꾸기에 실패했을 때 다시 시도할지 묻고 기다린다.
 
@@ -266,7 +266,15 @@ npm run lint
 
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
-| 위 명령 전체 | Not run yet | 구현 뒤 실행 |
+| `npm run verify:fsd`, `verify:server`, `verify:shared` | PASS | 2026-12-03 로컬 macOS(Darwin 25.2.0 arm64, Node v26.4.0). `verify:shared`는 `npm run db:generate` 뒤 실행 |
+| `npm run check` | PASS | 689개 중 681 통과, 실패 0, 건너뜀 8. 린트·문서·CI 범위·typegen·tsc 포함 |
+| `npm run test:architecture` | PASS | 571개 중 564 통과, 실패 0, 건너뜀 7 |
+| `STAGEKEEPER_USAGE_QUALIFICATION=macos node --test scripts/pr/process-usage/process-usage-qualification.test.mjs` | PASS | 18/18. R01이 판 고정 없이 실행됨 |
+| `STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED=1 node --test scripts/pr/cleanup.test.mjs` | PASS | 12/12. 자동 삭제, 사용 중 보존과 해제 뒤 재시도, 300자 넘는 경로, 링크 해제·이동 뒤 재개 |
+| 재개 시험의 회귀 확인 | PASS | 재시도에서 지문 비교를 되돌리면 `files-changed`로 실패함을 확인 |
+| CI `check/task-worktrees`(Windows 4묶음, macOS) | 실행 전 | PR에서 확인 |
+
+여러 시험 파일을 동시에 돌리면 맥 관측이 프로세스 변화로 20초 한도에 걸려 판정 불가가 될 수 있다. 그래서 CI의 cleanup step은 `STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED=1`로 자동 삭제 성공을 필수로 요구하고, 그 밖의 동시 실행에서는 판정 불가를 보존으로 허용한다.
 
 ## Risks and Rollback
 
@@ -274,7 +282,7 @@ npm run lint
 
 - 실험과 CI는 GitHub 호스트 실행기(관리자 계정)에서만 했다. 일반 사용자 권한의 Windows 개발 PC 확인은 ADOPT의 Windows 인수 단계에서 한다.
 - 이동하는 순간에 시작한 프로세스는 막지 못한다. 맥의 관측~삭제 틈과 같은 종류로 받아들인다. 그 프로세스가 옮긴 폴더 안의 파일을 잡고 있어 Git 삭제가 중간에 실패하면 작업은 `partial-removal` 같은 사유로 멈추고 사람이 확인한다.
-- Windows에서 `node_modules` 규모의 삭제 시간은 아직 재지 않았다. 구현 때 잰다.
+- Windows 삭제 시간은 GitHub 호스트 실행기에서만 쟀다(11~12초). 백신 실시간 검사가 켜진 개발 PC에서는 더 걸릴 수 있어 상한을 300초로 두었다.
 - Windows는 안의 파일을 열어 둔 프로세스가 있어도 보존한다. 다음 `create`·`sweep`·`cleanup`이 다시 시도한다.
 
 롤백 방법:
