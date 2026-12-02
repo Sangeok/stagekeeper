@@ -33,18 +33,29 @@ export function delegatedRoleInstructions(client, key) {
   ].join("\n");
 }
 
-export function managedPlanInstructions(client, key) {
+function managedDeveloperInstructions(client, key, slot, commitInstructions) {
   const args = JSON.stringify({ key });
   const instructions = [
-    `For this plan entry read pipeline_next(${args}). When its action is dispatch, call resident_dispatch(${args}) now to start the assigned developer's plan step.`,
-    "When pipeline_next returns a commit handoff, read the plan file named in its note. With commit permission, use resident_commit with its repository-relative path and observed hash, then call resident_dispatch again with the same key to resume the existing developer run and submit the committed plan. With commit permission disabled, leave the handoff pending.",
-    "Finish this plan entry when the pipeline advances or waits for the owner.",
+    `For this ${slot} entry read pipeline_next(${args}). When its action is dispatch, call resident_dispatch(${args}) now to start the assigned developer's current step. The server supplies the role and briefing.`,
+    commitInstructions,
+    `After committing, call resident_dispatch(${args}) again to resume the same developer run and submit its committed artifact. With commit permission disabled, leave the handoff pending.`,
+    `Finish this ${slot} entry when the pipeline advances or waits for the owner.`,
   ];
   if (client === "codex") instructions.push(
     "For a deferred resident_dispatch, run this in functions.exec and wait on the same cell with functions.wait if it yields:",
     `text(await tools.mcp__harness__resident_dispatch(${args}));`,
   );
   return instructions.join("\n");
+}
+
+export function managedPlanInstructions(client, key) {
+  return managedDeveloperInstructions(client, key, "plan",
+    "At a commit handoff, read the plan file named in pipeline_next.note. With commit permission, use resident_commit with its repository-relative path and observed hash.");
+}
+
+export function managedImplementationInstructions(client, key) {
+  return managedDeveloperInstructions(client, key, "implement",
+    "At a commit handoff, read the implementation report named in pipeline_next.note and identify the workspace changes belonging to the approved implementation. With commit permission, include the report and all its changed implementation and test files in one resident_commit call. Supply each file's repository-relative path and hash from role_file_read.");
 }
 
 export function managedVerifyInstructions(client, key) {
@@ -160,9 +171,10 @@ async function executeStep(input, files, session, target, signal, record, diagno
       const instructions = readFileSync(path.join(root, parent.client === "codex" ? "docs/harness/codex-runbook.md" : "CLAUDE.md"), "utf8");
       let guidance = parent.client === "codex" ? codexDispatchHint : "";
       if (target.entry.slotId === "plan") guidance = managedPlanInstructions(parent.client, target.key);
+      else if (target.entry.slotId === "implement") guidance = managedImplementationInstructions(parent.client, target.key);
       else if (target.agent === "plan-verifier") guidance = managedVerifyInstructions(parent.client, target.key);
       const result = await runIsolatedModelTurn({ ...parent, cwd: scratch, url: bridge.url, tools: tools.tools.map(tool => tool.name), timeoutMs: 30 * 60000,
-        instructions: (delegateOnly ? delegatedRoleInstructions(parent.client, target.key) : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop after the current entry changes or waits. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate." + "\n" + guidance),
+        instructions: (delegateOnly ? delegatedRoleInstructions(parent.client, target.key) : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop when the current entry changes or waits, except to handle a permitted commit handoff for this entry. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate." + "\n" + guidance),
         prompt: JSON.stringify({ project: input.config.project.slug, repository: root, scratch, verifierPath: verifier.path, entry: target.entry, key: target.key, policy: owner.policy }),
         signal: AbortSignal.any([signal, turnAbort.signal]), onSpawn: lifecycle.onSpawn, onSettled: lifecycle.onSettled, onTurn: parent.started, onTerminal: parent.settled });
       await guard();

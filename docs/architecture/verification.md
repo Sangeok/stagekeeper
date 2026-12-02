@@ -966,6 +966,8 @@ Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTI
 
 계획 작성 단계의 모델 대역 인수는 실행 중인 작업 키로 개발자에게 계획 작성을 위임하고, 계획만 커밋한 뒤 같은 AgentRun을 재개해 `verify`에 진입하는지 확인한다. `--plan-case no-dispatch`와 `wrong-key`는 계획 작성 담당자 실행과 커밋이 모두 0건이어야 하고, `completed`는 제출된 계획과 Git 커밋이 일치해야 한다.
 
+구현 단계의 모델 대역 인수(`--implement-case`)는 독립 검증과 소유자 승인 게이트를 거친다. 승인 전에는 모델 실행 0건을 확인한다. 승인 후 `completed`는 작업 키로 개발자를 호출하고, 검증 명령을 실행한 뒤 구현·테스트·보고서를 한 커밋으로 제출해 같은 AgentRun이 `accept`까지 진행하는지 검사한다. `no-dispatch`와 `wrong-key`는 구현 담당자 실행·구현 커밋이 0건이고 같은 `implement` 항목이 유지되는지 확인한다.
+
 관리형 계획 검증의 종료 요약에서 `planReview.afterReview`는 첫 유효한 계획 커밋을 반환한 뒤 메인 루프의 Stagekeeper 브리지가 처리한 도구 호출을 순서대로 보여준다. 빈 배열이면 후속 호출이 0건이고, `null`이면 해당 구간의 기록이 없다. 파일은 계획·검증 경로 문서·임시 파일 등의 용도로만 분류한다. `returned`는 도구가 응답했다는 뜻이며, 계획 검토 결과는 독립 검증 영수증과 함께 확인한다. `role_command_exec`의 `commandResult`에는 명령 종료 상태(`status`), 종료 코드(`exitCode`), 출력 잘림 여부(`outputTruncated`)가 담긴다. 명령 성공은 `exited`·코드 0·출력 잘림 없음으로 판정한다. 구버전 기록이나 명령 실행 확인이 없는 호출에서는 이 필드가 생략된다.
 
 관리형 `verify`의 메인 루프는 `resident_plan_review`로 읽은 작업 키와 계획 커밋을 `resident_review_decide`에 전달한다. `request-verification`은 선택한 검증 경로를 독립 검증자에게 전달하고, `revise-plan`은 임시 파일의 수정안을 커밋해 제출한다. 수정 후에는 새 커밋을 읽고 다시 검토한다. `blocked`는 보드에 소유자용 사유를 남기고 항목을 보류한다. 실행 요약은 결론·대상 커밋·동작 결과를 기록한다. 수정 시 새 커밋, 보류 시 사유 분류가 포함된다. 소유자용 사유 본문은 보드에서 확인한다. 커밋을 읽은 뒤 결론이나 기존 후속 도구 호출 없이 턴을 끝내면 `review-decision-missing`으로 실패한다. 이전 클라이언트의 직접 위임·수정·보류 호출도 지원한다.

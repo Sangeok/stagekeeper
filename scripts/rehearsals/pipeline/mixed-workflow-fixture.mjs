@@ -105,9 +105,23 @@ export async function submitVerifyFixturePlan(db, fixture, key) {
   return planCommit;
 }
 
-export async function checkPlanningFixtureResult(db, fixture, board, summary, scenario, previousHead) {
+export async function approveFixtureImplementation(db, fixture, board, claude) {
+  const { key } = board.backlogItem;
+  assert.equal(board.run.node, "before-implement");
+  assert.ok(board.planCommit && board.validation && board.status === "in_review");
+  const plan = git(fixture.root, ["show", board.planCommit + ":docs/plans/" + key + ".md"]);
+  assert.ok(plan.includes("test/message.test.mjs") && plan.includes("message.mjs"));
+  const verdict = await db.modelAttempt.findFirst({ where: { runId: board.run.id, actor: "plan-verifier", state: "done", client: "claude", observedModel: claude } });
+  assert.ok(verdict);
+  const result = await createBoardService(db).gate(fixture.projectId, { key, gate: board.run.node, planCommit: board.planCommit,
+    gateEntry: { runId: board.run.id, entryId: board.run.entryId } }, { actor: "human", actorRef: fixture.userId, channel: "web", expectedUpdatedAt: board.updatedAt });
+  assert.ok(result.ok);
+}
+
+export async function checkDeveloperFixtureResult(db, fixture, board, summary, scenario, previousHead) {
   const complete = scenario === "completed", wrongKey = scenario === "wrong-key";
   const { key } = board.backlogItem;
+  const implementing = board.run.node === "implement";
   assert.equal(summary.outcome, complete ? "completed" : "failed");
   assert.equal(summary.reason, complete ? null : wrongKey ? "dispatch-refused" : "step-incomplete");
   assert.deepEqual(summary.dispatch, { received: complete ? 2 : Number(wrongKey), roleTurnRequests: complete ? 2 : 0,
@@ -116,32 +130,56 @@ export async function checkPlanningFixtureResult(db, fixture, board, summary, sc
   assert.deepEqual(roles.map(row => [row.client, row.observedModel, row.state]),
     complete ? [["codex", codexModel, "paused"], ["codex", codexModel, "done"]] : []);
   assert.equal(summary.attempts.length, 1 + roles.length);
-  const after = await db.boardItem.findUniqueOrThrow({ where: { id: board.id }, include: { run: true } });
+  const after = await db.boardItem.findUniqueOrThrow({ where: { id: board.id }, include: { run: true, reports: { where: { actor: board.agent } } } });
   const runs = await db.agentRun.findMany({ where: { projectId: fixture.projectId, pipelineRunId: board.run.id, pipelineEntryId: board.run.entryId },
     include: { steps: { orderBy: { at: "asc" } } } });
   assert.equal(runs.length, Number(complete));
   assert.equal(after.run.id, board.run.id);
   const head = git(fixture.root, ["rev-parse", "HEAD"]);
+  if (implementing) {
+    assert.equal(board.status, "implementing");
+    assert.equal(after.planCommit, previousHead);
+    assert.equal(after.acceptedAt, null);
+    assert.equal(after.reports.length, Number(complete));
+  }
   if (complete) {
     assert.equal(runs[0].key, key);
     assert.equal(runs[0].agent, board.agent);
     assert.ok(runs[0].closedAt);
-    assert.deepEqual(runs[0].steps.map(step => step.outcome), ["handoff", "ok"]);
-    assert.equal(after.planPath, `docs/plans/${key}.md`);
-    assert.equal(after.planCommit, head);
-    assert.equal(after.run.node, "verify");
-    assert.equal(after.status, "in_review");
     assert.equal(git(fixture.root, ["rev-parse", "HEAD^"]), previousHead);
-    assert.equal(git(fixture.root, ["diff", "--name-only", previousHead, head]), after.planPath);
-    assert.equal(git(fixture.root, ["show", head + ":" + after.planPath]), requirement);
+    const changed = git(fixture.root, ["diff", "--name-only", previousHead, head]);
+    if (implementing) {
+      const report = after.reports[0];
+      assert.equal(report.path, `docs/agents/${board.agent}/${key}.md`);
+      assert.equal(report.agentRunId, runs[0].id);
+      assert.equal(report.commit, head);
+      assert.deepEqual(changed.split(/\r?\n/), [report.path, "message.mjs", "test/message.test.mjs"]);
+      assert.match(git(fixture.root, ["show", head + ":" + report.path]), /npm test passed/);
+      assert.equal(git(fixture.root, ["show", head + ":message.mjs"]), 'export const message = "ready";');
+      assert.match(git(fixture.root, ["show", head + ":test/message.test.mjs"]), /assert\.equal\(message, "ready"\)/);
+      assert.deepEqual(runs[0].steps.map(step => [step.stepId, step.outcome]), [["implement", "ok"], ["verify", "ok"], ["report", "handoff"], ["report", "ok"]]);
+      const approval = await db.transitionEvent.findFirstOrThrow({ where: { boardItemId: board.id, actor: "human", from: "in_review", to: "implementing" } });
+      assert.ok(runs[0].openedAt >= approval.at);
+      assert.equal(after.run.node, "accept");
+      assert.equal(after.status, "done");
+    } else {
+      assert.deepEqual(runs[0].steps.map(step => step.outcome), ["handoff", "ok"]);
+      assert.equal(after.planPath, `docs/plans/${key}.md`);
+      assert.equal(after.planCommit, head);
+      assert.equal(after.run.node, "verify");
+      assert.equal(after.status, "in_review");
+      assert.equal(changed, after.planPath);
+      assert.equal(git(fixture.root, ["show", head + ":" + after.planPath]), requirement);
+    }
   } else {
-    assert.equal(after.planCommit, null);
+    assert.equal(after.planCommit, board.planCommit);
     assert.equal(after.run.entryId, board.run.entryId);
-    assert.equal(after.run.node, "plan");
+    assert.equal(after.run.node, board.run.node);
+    assert.equal(after.status, board.status);
     assert.equal(head, previousHead);
   }
   assert.equal(git(fixture.root, ["status", "--porcelain"]), "");
-  return { key, planCommit: after.planCommit, next: after.run.node };
+  return { key, planCommit: after.planCommit, ...(implementing && { implementationCommit: after.reports[0]?.commit ?? null }), next: after.run.node };
 }
 
 export async function checkVerifyFixtureResult(db, fixture, board, summary, scenario, planCommit, claude) {

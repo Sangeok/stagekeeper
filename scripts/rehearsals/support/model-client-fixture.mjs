@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { planAsCoordinator, planAsDeveloper } from "./model-plan-fixture.mjs";
+import { coordinateDeveloper, implementAsDeveloper, planAsDeveloper } from "./model-developer-fixture.mjs";
 
 const [client, ...args] = process.argv.slice(2);
 const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
-const planCase = ["plan-no-dispatch", "plan-wrong-key", "plan-completed"].includes(args[0]) ? args[0] : null;
+const [, developerSlot, developerScenario] = /^(plan|implement)-(no-dispatch|wrong-key|completed)$/.exec(args[0]) ?? [];
 const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed",
   "verify-revise", "verify-blocked", "verify-stale-decision", "verify-legacy-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
@@ -160,7 +160,8 @@ async function claude() {
 
 async function codex() {
   const settings = args.filter((_, i) => args[i - 1] === "-c");
-  const apiLogin = scoutCase || verifyCase || planCase || args.includes("signed-out-api");
+  const fixtureWorkflow = scoutCase || verifyCase || developerSlot;
+  const apiLogin = fixtureWorkflow || args.includes("signed-out-api");
   let accountChecked = false, instructions;
   const config = apiLogin ? { forced_login_method: "api", model_provider: "openai" } : {};
   for (const setting of settings) {
@@ -194,16 +195,22 @@ async function codex() {
         if (apiLogin) assert.ok(accountChecked);
         instructions = params.baseInstructions;
         if (verifyCase) assert.ok(params.baseInstructions.includes('tools.mcp__harness__resident_review_decide({ key: "ITEM-01", planCommit, decision: "request-verification", requiredVerificationPaths: paths })'));
-        assert.equal(params.model, scoutCase || verifyCase || planCase ? "gpt-6.1-terra" : "fixture-codex");
+        assert.equal(params.model, fixtureWorkflow ? "gpt-6.1-terra" : "fixture-codex");
         result = { model: params.model, thread: { id: threadId } }; break;
       case "turn/start": {
         send({ id, result: { turn: { id: turnId } } });
         const { url, enabled_tools } = config.mcp_servers.harness;
         let report;
-        if (planCase) {
+        if (developerSlot) {
           const briefing = JSON.parse(params.input[0].text);
           const invoke = async (name, input) => JSON.parse(await call(url, name, null, input));
-          report = enabled_tools.includes("resident_dispatch") ? await planAsCoordinator(invoke, briefing, planCase, instructions) : await planAsDeveloper(invoke, briefing);
+          if (developerSlot === "implement" && briefing.entry.slotId === "verify") {
+            report = await verifyAsCoordinator(url, briefing);
+          } else {
+            assert.equal(briefing.entry.slotId, developerSlot);
+            if (enabled_tools.includes("resident_dispatch")) report = await coordinateDeveloper(invoke, briefing, developerScenario, instructions);
+            else report = await (developerSlot === "plan" ? planAsDeveloper : implementAsDeveloper)(invoke, briefing);
+          }
         } else if (verifyCase) {
           assert.ok(enabled_tools.includes("resident_plan_review") && enabled_tools.includes("resident_dispatch"));
           report = await verifyAsCoordinator(url, JSON.parse(params.input[0].text));
