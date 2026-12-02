@@ -17,6 +17,7 @@ import { installFixtureClient, installFixtureVerifier } from "../support/install
 import { finishRehearsal, observeManagedStep } from "./managed-step-result.mjs";
 import { verifyMixedWorkflow } from "./verify-role-model-workflow.ts";
 import { rehearseAcceptanceCase, seedAcceptanceNotes } from "./acceptance-fixture.mjs";
+import { mixedHoldRecipient, mixedItemHold } from "./mixed-item-hold.mjs";
 
 const key = "ITEM-01";
 const execute = promisify(execFile);
@@ -37,7 +38,7 @@ export function parseMixedOptions(args, env) {
   assert.ok(acceptCase === undefined || ["passed", "failed", "active-backlog", "no-decision"].includes(acceptCase));
   for (const scenario of [planCase, implementCase]) assert.ok(scenario === undefined || ["no-dispatch", "wrong-key", "completed"].includes(scenario));
   assert.ok(verifyCase === undefined || ["no-review", "return-only", "review-only", "command-ok", "command-failed", "missing-paths", "completed",
-    "revise", "blocked", "stale-decision", "legacy-completed"].includes(verifyCase));
+    "revise", "blocked", "workflow-held", "stale-decision", "legacy-completed"].includes(verifyCase));
   assert.ok(scoutCase === undefined || ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(scoutCase));
   assert.equal([values["prepare-only"], values["run-models"] || acceptOnly, scoutCase, verifyCase, planCase, implementCase, acceptCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
   const selectedCase = [["plan", planCase], ["implement", implementCase], ["verify", verifyCase], ["accept", acceptCase]].find(([, scenario]) => scenario);
@@ -188,7 +189,8 @@ async function rehearse() {
       return;
     }
     const implementationScenario = options.implementCase ?? ((options.acceptCase || options.acceptOnly) && "completed");
-    if (options.verifyOnly || implementationScenario) {
+    const heldWorkflow = options.verifyCase === "workflow-held";
+    if ((options.verifyOnly && !heldWorkflow) || implementationScenario) {
       stage = "prepare-submitted-plan";
       const planCommit = await db(client => submitVerifyFixturePlan(client, fixture, key));
       const board = await readBoard();
@@ -241,19 +243,34 @@ async function rehearse() {
       return;
     }
     stage = "workflow-start";
-    await db(client => startMixedFixture(client, fixture));
-    const target = await db(client => client.pipelineWorkRun.findFirstOrThrow({ where: { projectId: fixture.projectId, closedAt: null } }));
-    assert.equal(target.node, "feature-scout");
-    if (!options.live && !options.scoutCase) {
-      assert.equal(await db(client => client.modelAttempt.count({ where: { projectId: fixture.projectId } })), 0);
-      emit("prepared", { codex: codexModel, verifier: claudeAlias, first: target.node, modelTurns: 0 }); return;
+    const recipient = mixedHoldRecipient(process.env.MIXED_HOLD_PUBLIC_KEY);
+    if (heldWorkflow) await db(client => submitVerifyFixturePlan(client, fixture, key));
+    else {
+      await db(client => startMixedFixture(client, fixture));
+      const target = await db(client => client.pipelineWorkRun.findFirstOrThrow({ where: { projectId: fixture.projectId, closedAt: null } }));
+      assert.equal(target.node, "feature-scout");
+      if (!options.live && !options.scoutCase) {
+        assert.equal(await db(client => client.modelAttempt.count({ where: { projectId: fixture.projectId } })), 0);
+        emit("prepared", { codex: codexModel, verifier: claudeAlias, first: target.node, modelTurns: 0 }); return;
+      }
     }
     await startSession();
     if (options.scoutCase === "waiting") await db(conn => conn.modelCatalog.deleteMany({ where: { projectId: fixture.projectId, host, client: "codex" } }));
-    for (let i = 0; i < maxSteps; i++) {
+    let previous;
+    for (let i = 0; i <= maxSteps; i++) {
       stage = "read-entry";
       const board = await db(client => client.boardItem.findFirst({ where: { projectId: fixture.projectId, discardedAt: null }, include: { run: true, backlogItem: true } }));
       if (board) assert.equal(board.backlogItem.key, key);
+      if (board?.status === "on_hold") {
+        stage = "item-held";
+        emit("item-held", mixedItemHold(board, previous, recipient));
+        throw Error(stage);
+      }
+      if (previous) {
+        stage = "managed-step";
+        assert.ok(["completed", "paused"].includes(previous.outcome), "Managed step did not advance.");
+        previous = undefined;
+      }
       if (board?.run?.closedAt && board.acceptedAt) {
         stage = "verify";
         const verified = await verifyMixedWorkflow({ root: fixture.root, key, codex: codexModel, claude, database: options.database });
@@ -262,6 +279,7 @@ async function rehearse() {
         assert.equal(git(fixture.root, ["status", "--porcelain"]), "");
         emit("accepted", { ...verified, planCommit: board.planCommit, implementationCommit: impl.commit, steps: i }); return;
       }
+      if (i === maxSteps) break;
       if (board?.run?.node === "before-implement") {
         stage = "fixture-owner-approval";
         await db(conn => approveFixtureImplementation(conn, fixture, board, claude));
@@ -314,7 +332,7 @@ async function rehearse() {
         }
         return;
       }
-      assert.ok(["completed", "paused"].includes(summary.outcome), "Managed step did not advance.");
+      previous = summary;
     }
     throw Error("step-limit");
   } catch {

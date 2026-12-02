@@ -11,7 +11,7 @@ const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "com
 const [, developerSlot, developerScenario] = /^(plan|implement)-(no-dispatch|wrong-key|completed)$/.exec(args[0]) ?? [];
 const [, acceptCase] = /^accept-(passed|failed|active-backlog|no-decision|prepare|final)$/.exec(args[0]) ?? [];
 const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed",
-  "verify-revise", "verify-blocked", "verify-stale-decision", "verify-legacy-completed"].includes(args[0]) ? args[0] : null;
+  "verify-revise", "verify-blocked", "verify-workflow-held", "verify-stale-decision", "verify-legacy-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
 const send = value => process.stdout.write(JSON.stringify(value) + "\n");
 
@@ -36,6 +36,11 @@ async function verifyAsCoordinator(url, briefing) {
   if (verifyCase === "verify-return-only") return "Ended after receiving the plan commit.";
   assert.match(review.review.next, /resident_review_decide/);
   const decide = async (decision, payload) => JSON.parse(await call(url, "resident_review_decide", null, { key, planCommit: review.planCommit, decision, ...payload }));
+  if (verifyCase === "verify-workflow-held") {
+    const result = await decide("blocked", { blocker: "verification-unavailable", reason: "The export assertion cannot be checked. PRIVATE_HOLD_CANARY" });
+    assert.equal(result.status, "on_hold");
+    return "Waiting for the owner.";
+  }
   if (verifyCase === "verify-blocked" || verifyCase === "verify-stale-decision") {
     const payload = { blocker: "missing-input", reason: "The owner must supply the referenced acceptance input." };
     if (verifyCase === "verify-stale-decision") {
