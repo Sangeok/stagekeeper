@@ -208,7 +208,7 @@ const recordedReport = report => oid(report?.commit) && /^docs\/agents\/[a-z][a-
 export function recordedReportCommits(reports) {
   return (Array.isArray(reports) ? reports : []).filter(recordedReport).map(report => ({ commit: report.commit, path: report.path }));
 }
-export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, planCommit = null, commitHandoff = null, reportCommits = [], allowHeadCommit = false, commonDirectory = null }, lifecycle = {}) {
+export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, planCommit = null, commitHandoff = null, reportCommits = [], allowHeadCommit = false, acceptance = false, commonDirectory = null }, lifecycle = {}) {
   if (["pm", "work-assigner"].includes(agent)) throw new Error("PM Git operations refused");
   root = realpathSync(root);
   if (planCommit !== null && !oid(planCommit)) throw new Error("Bound plan commit refused");
@@ -292,6 +292,14 @@ export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, p
       if (operation === "diff") command = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--no-color", ref, "--", ...selected.map(row => row.relative)];
       if (operation === "status") command = ["status", "--porcelain=v1", "--untracked-files=all", "--no-renames", "--ignore-submodules=all", "--", ...selected.map(row => row.relative)];
       const output = text(await gitRead(directory, git, command, lifecycle, combined));
+      let committedScope;
+      if (acceptance && agent === "main-loop" && operation === "diff" && planCommit && args.ref === planCommit) {
+        const changed = ["diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=none", planCommit, location.head, "--"];
+        const all = await gitRead(directory, git, changed, lifecycle, combined);
+        const scoped = await gitRead(directory, git, [...changed, ...selected.map(row => row.relative)], lifecycle, combined);
+        const pathCount = names => names.reduce((count, byte) => count + Number(byte === 0), 0);
+        committedScope = { coversCommittedChanges: all.equals(scoped), totalChangedPaths: pathCount(all), selectedChangedPaths: pathCount(scoped) };
+      }
       if ((await layout(root, combined)).head !== location.head) throw new Error("Git HEAD changed during query");
       if (operation === "status" && (existsSync(indexPath) ? hash(await bytesAt(indexPath, MAX_OBJECT, combined)) : null) !== indexHash)
         throw new Error("Git index changed during query");
@@ -302,7 +310,7 @@ export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, p
       }
       check(combined); await lifecycle.beforeActivate?.();
       return { operation, head: location.head, ref: operation === "show" || operation === "diff" ? ref : null, output, files: snapshot, indexSnapshotHash: indexHash,
-        scope: "explicit-files", lineEndingConversion: false, originalRepositoryWrites: false, quiescent: true };
+        ...committedScope, scope: "explicit-files", lineEndingConversion: false, originalRepositoryWrites: false, quiescent: true };
     } finally {
       if (realpathSync(directory) !== directory || JSON.parse(await readFile(path.join(directory, "owner.json"), "utf8")).own !== own) throw new Error("Git snapshot owner changed");
       await rm(directory, { recursive: true });

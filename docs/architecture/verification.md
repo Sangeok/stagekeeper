@@ -968,6 +968,10 @@ Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTI
 
 구현 단계의 모델 대역 인수(`--implement-case`)는 독립 검증과 소유자 승인 게이트를 거친다. 승인 전에는 모델 실행 0건을 확인한다. 승인 후 `completed`는 작업 키로 개발자를 호출하고, 검증 명령을 실행한 뒤 구현·테스트·보고서를 한 커밋으로 제출해 같은 AgentRun이 `accept`까지 진행하는지 검사한다. `no-dispatch`와 `wrong-key`는 구현 담당자 실행·구현 커밋이 0건이고 같은 `implement` 항목이 유지되는지 확인한다.
 
+최종 수락 대역(`--accept-case`)은 검증·승인·구현을 마친 같은 항목에서 메인 루프가 다섯 검사를 수행한다. `passed`는 기존 메인 루프 보고서에 결과를 추가하고 그 커밋을 제출해 `acceptedAt`과 실행 종료를 확인한다. `failed`는 구현 후 계획 밖 파일을 커밋해 1번 검사 실패와 소유자 대기를 확인한다. `no-decision`은 검사 후 결과를 제출하지 않아 `acceptance-decision-missing`으로 끝나고 미수락으로 남는다. `acceptanceActivity`는 도구 호출과 응답을 기록하며, 실패 사유 본문은 보드에서 확인한다.
+
+관리형 `accept`에서 승인된 계획 커밋을 `resident_git diff`의 `ref`로 지정하면 `coversCommittedChanges`가 선택한 파일이 그 커밋부터 관측된 HEAD까지의 모든 커밋 변경을 포함하는지 나타낸다. 50개가 넘는 경로는 동일 HEAD·ref에서 겹치지 않게 나눠 `selectedChangedPaths`의 합과 `totalChangedPaths`를 대조한다. diff 본문은 기존처럼 명시한 파일에 한정되며, 작업 트리의 변경 내용과 커밋 간 경로 범위는 각각 확인한다.
+
 관리형 계획 검증의 종료 요약에서 `planReview.afterReview`는 첫 유효한 계획 커밋을 반환한 뒤 메인 루프의 Stagekeeper 브리지가 처리한 도구 호출을 순서대로 보여준다. 빈 배열이면 후속 호출이 0건이고, `null`이면 해당 구간의 기록이 없다. 파일은 계획·검증 경로 문서·임시 파일 등의 용도로만 분류한다. `returned`는 도구가 응답했다는 뜻이며, 계획 검토 결과는 독립 검증 영수증과 함께 확인한다. `role_command_exec`의 `commandResult`에는 명령 종료 상태(`status`), 종료 코드(`exitCode`), 출력 잘림 여부(`outputTruncated`)가 담긴다. 명령 성공은 `exited`·코드 0·출력 잘림 없음으로 판정한다. 구버전 기록이나 명령 실행 확인이 없는 호출에서는 이 필드가 생략된다.
 
 관리형 `verify`의 메인 루프는 `resident_plan_review`로 읽은 작업 키와 계획 커밋을 `resident_review_decide`에 전달한다. `request-verification`은 선택한 검증 경로를 독립 검증자에게 전달하고, `revise-plan`은 임시 파일의 수정안을 커밋해 제출한다. 수정 후에는 새 커밋을 읽고 다시 검토한다. `blocked`는 보드에 소유자용 사유를 남기고 항목을 보류한다. 실행 요약은 결론·대상 커밋·동작 결과를 기록한다. 수정 시 새 커밋, 보류 시 사유 분류가 포함된다. 소유자용 사유 본문은 보드에서 확인한다. 커밋을 읽은 뒤 결론이나 기존 후속 도구 호출 없이 턴을 끝내면 `review-decision-missing`으로 실패한다. 이전 클라이언트의 직접 위임·수정·보류 호출도 지원한다.

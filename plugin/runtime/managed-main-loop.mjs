@@ -58,6 +58,21 @@ export function managedImplementationInstructions(client, key) {
     "At a commit handoff, read the implementation report named in pipeline_next.note and identify the workspace changes belonging to the approved implementation. With commit permission, include the report and all its changed implementation and test files in one resident_commit call. Supply each file's repository-relative path and hash from role_file_read.");
 }
 
+export function managedAcceptanceInstructions(client, key) {
+  const itemKey = JSON.stringify(key), report = JSON.stringify(`docs/agents/main-loop/${key}.md`);
+  const instructions = [
+    `Read pipeline_next({key:${itemKey}}). When its action is accept, you are the final reviewer. Perform the installed runbook's five acceptance checks yourself in this turn.`,
+    "From board_get, read the approved plan at its planCommit and the recorded developer report at its path and commit. For resident_git diff, pass the exact planCommit as ref and the absolute paths expected by the plan and applicable role reports. coversCommittedChanges tells whether they cover all committed changes to that HEAD. For more than 50 paths, compare the sum of selectedChangedPaths from disjoint batches at the same head and ref to totalChangedPaths. Inspect the actual diffs, run the configured verification in a snapshot, and check backlog removal and the report records.",
+    `On all five passes, preserve existing text and append your observations to ${report} with role_file_write. Use the observed hash for an existing report and expectedHash:null for a new one. With commit permission, call resident_commit with the relative report path and the updated hash, then report_submit with this key, actor "main-loop", that relative path and the exact returned commit. With commit permission disabled, tell the owner which report needs a commit.`,
+    "If a check fails, use acceptance_fail with its actual check numbers (1–5) and a concrete note of at most 150 characters. An unavailable check needs an explanation. Leave failed acceptance for the owner. A final chat message alone does not record either result.",
+  ];
+  if (client === "codex") instructions.push("For deferred tools use functions.exec. On pass, set commit in the cell to the SHA returned by resident_commit and run:",
+    `text(await tools.mcp__harness__report_submit({key:${itemKey}, actor:"main-loop", path:${report}, commit}));`,
+    "On failure, set checks and note in the cell from your observations and run:",
+    `text(await tools.mcp__harness__acceptance_fail({key:${itemKey}, checks, note}));`);
+  return instructions.join("\n");
+}
+
 export function managedVerifyInstructions(client, key) {
   const itemKey = JSON.stringify(key);
   const instructions = [
@@ -141,10 +156,10 @@ async function executeStep(input, files, session, target, signal, record, diagno
         return callTool({ ...connection, modelWrites: parent.write, modelProof: { ...proof, callId: callIdentity(proof.callId + "/" + name) } }, name, args, innerSignal);
       };
       const operations = await createMainLoopTools({ input: connection, files, session, branch, scratch, fileBroker, commandBroker: broker, guard,
-        lifecycle, signal, record, parentAttempt: parent, managedVerify: target.entry.slotId === "verify" }, { callTool: scopedCall });
+        lifecycle, signal, record, parentAttempt: parent, managedVerify: target.entry.slotId === "verify", managedAccept: target.entry.slotId === "accept" }, { callTool: scopedCall });
       const delegateOnly = ["work-assigner","work-discoverer","pm","feature-scout","doc-auditor"].includes(target.agent);
       const exposed = delegateOnly ? operations.tools.filter(tool => tool.name === "resident_dispatch") : operations.tools;
-      const reviewScope = { root, scratch, key: target.key, verifier: verifier.path };
+      const reviewScope = { root, scratch, key: target.key, verifier: verifier.path, slot: target.entry.slotId };
       const tools = {
         tools: exposed, receiveDispatch: trace.receiveDispatch, receivePlanReview: trace.receivePlanReview,
         startReviewTool: (name, args) => trace.startReviewTool(name, args, reviewScope),
@@ -172,6 +187,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
       let guidance = parent.client === "codex" ? codexDispatchHint : "";
       if (target.entry.slotId === "plan") guidance = managedPlanInstructions(parent.client, target.key);
       else if (target.entry.slotId === "implement") guidance = managedImplementationInstructions(parent.client, target.key);
+      else if (target.entry.slotId === "accept") guidance = managedAcceptanceInstructions(parent.client, target.key);
       else if (target.agent === "plan-verifier") guidance = managedVerifyInstructions(parent.client, target.key);
       const result = await runIsolatedModelTurn({ ...parent, cwd: scratch, url: bridge.url, tools: tools.tools.map(tool => tool.name), timeoutMs: 30 * 60000,
         instructions: (delegateOnly ? delegatedRoleInstructions(parent.client, target.key) : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop when the current entry changes or waits, except to handle a permitted commit handoff for this entry. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate." + "\n" + guidance),
@@ -182,6 +198,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
       const next = target.key ? view : view.head;
       const sameEntry = next?.modelTarget?.entry.runId === target.entry.runId && next.modelTarget.entry.entryId === target.entry.entryId;
       if (sameEntry && ["dispatch", "accept"].includes(next.action)) {
+        if (target.entry.slotId === "accept" && next.action === "accept") throw Object.assign(new Error("The main loop ended acceptance without recording a decision."), { code: "acceptance-decision-missing" });
         if (trace.missingReviewDecision()) throw Object.assign(new Error("The main loop ended the plan review without a decision."), { code: "review-decision-missing" });
         throw new Error("The selected main loop finished without completing its assigned step.");
       }

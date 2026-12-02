@@ -1,5 +1,5 @@
 import { runInNewContext } from "node:vm";
-import { delegatedRoleInstructions, managedImplementationInstructions, managedPlanInstructions, managedVerifyInstructions } from "./managed-main-loop.mjs";
+import { delegatedRoleInstructions, managedAcceptanceInstructions, managedImplementationInstructions, managedPlanInstructions, managedVerifyInstructions } from "./managed-main-loop.mjs";
 import assert from "node:assert/strict";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { createRoleFiles, RoleFileInputError } from "./role-files.mjs";
@@ -546,4 +546,23 @@ it("the managed verify handoff sends only the bound key and the selected checks 
   assert.deepEqual(calls, [{ key: "ITEM-01", planCommit, decision: "request-verification", requiredVerificationPaths: selected }]);
   assert.deepEqual(outputs, ["independent-result"]);
   assert.doesNotMatch(managedVerifyInstructions("claude", "ITEM-01"), /functions\.exec/);
+});
+
+it("gives the acceptance owner distinct calls to submit the committed report or record failed checks", async () => {
+  const key = "FEAT-72", commit = "b".repeat(40), checks = [1, 3], note = "Unexpected file and failed test.";
+  const guide = managedAcceptanceInstructions("codex", key);
+  const snippets = guide.split("\n").filter(line => line.startsWith("text(await tools."));
+  const calls = [];
+  for (const code of snippets) await runInNewContext("(async () => {" + code + "})()", { text() {}, commit, checks, note, tools: {
+    mcp__harness__report_submit: async args => calls.push(["report_submit", JSON.parse(JSON.stringify(args))]),
+    mcp__harness__acceptance_fail: async args => calls.push(["acceptance_fail", JSON.parse(JSON.stringify(args))]),
+  } }, { timeout: 1000 });
+  assert.deepEqual(calls, [
+    ["report_submit", { key, actor: "main-loop", path: "docs/agents/main-loop/FEAT-72.md", commit }],
+    ["acceptance_fail", { key, checks, note }],
+  ]);
+  const claude = managedAcceptanceInstructions("claude", key);
+  assert.match(claude, /five acceptance checks yourself/);
+  assert.match(claude, /coversCommittedChanges/);
+  assert.doesNotMatch(claude, /functions\.exec/);
 });

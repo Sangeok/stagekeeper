@@ -6,10 +6,15 @@ const tools = new Set([
   "resident_dispatch", "resident_commit", "resident_git", "resident_plan_review", "resident_plan_submit", "resident_qa_environment",
   "role_command_exec", "role_file_read", "role_file_list", "role_file_search", "role_file_write", reviewDecisionTool.name,
 ]);
-const targets = new Set(["plan", "verification-paths", "round-log", "verifier-skill", "scratch", "other"]);
+const targets = new Set(["plan", "verification-paths", "round-log", "acceptance-report", "verifier-skill", "scratch", "other"]);
 const gitOperations = new Set(["show", "head", "diff", "status"]);
 const returnEvents = new Set(["submitted", "review", "review-required", "not-reviewing", "waiting", "step-advanced", "blocked"]);
-const outcomes = new Set(["pending", "returned", "refused", "not-written", "done", "held", ...returnEvents]);
+const outcomes = new Set(["pending", "returned", "refused", "not-written", "done", "held", "accepted", "failure-recorded", ...returnEvents]);
+
+function failedChecks(checks) {
+  return Array.isArray(checks) && checks.length > 0 && checks.length <= 5 && new Set(checks).size === checks.length
+    && checks.every(check => Number.isInteger(check) && check >= 1 && check <= 5);
+}
 const commandStatuses = new Set(["exited", "timeout", "stopped", "output-limit"]);
 
 function commandResultFields(tool, outcome, value) {
@@ -24,11 +29,11 @@ function within(directory, file) {
   return !path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep);
 }
 
-function fileTarget(file, { root, key, scratch, verifier }) {
+function fileTarget(file, { root, key, scratch, verifier, slot }) {
   if (typeof file !== "string" || !path.isAbsolute(file)) return "other";
   if (path.relative(path.join(root, "docs/plans", key + ".md"), file) === "") return "plan";
   if (path.relative(path.join(root, "docs/plans/verification-paths.md"), file) === "") return "verification-paths";
-  if (path.relative(path.join(root, "docs/agents/main-loop", key + ".md"), file) === "") return "round-log";
+  if (path.relative(path.join(root, "docs/agents/main-loop", key + ".md"), file) === "") return slot === "accept" ? "acceptance-report" : "round-log";
   if (within(path.dirname(verifier), file)) return "verifier-skill";
   return within(scratch, file) ? "scratch" : "other";
 }
@@ -50,12 +55,24 @@ export function startReviewTool(activity, name, args, scope) {
       if (row.decision === "request-verification" && value?.done === true) row.outcome = "done";
       if (row.decision === "blocked" && value?.status === "on_hold") row.outcome = "held";
       if (row.decision === "revise-plan" && value?.event === "submitted" && typeof value.commit === "string" && /^[0-9a-f]{40}$/.test(value.commit)) row.submittedCommit = value.commit;
+      if (tool === "resident_git" && row.operation === "diff" && typeof value?.coversCommittedChanges === "boolean") row.coversCommittedChanges = value.coversCommittedChanges;
+      if (tool === "report_submit" && value?.isAcceptance === true && value.actor === "main-loop" && typeof value.commit === "string" && /^[0-9a-f]{40}$/.test(value.commit)) {
+        row.outcome = "accepted";
+        row.commit = value.commit;
+      }
+      if (tool === "acceptance_fail" && typeof value?.id === "string" && typeof value.boardItemId === "string" && failedChecks(value.checks)) {
+        row.outcome = "failure-recorded";
+        row.checks = [...value.checks];
+      }
       Object.assign(row, commandResultFields(tool, row.outcome, value));
     },
     refused() {
       row.outcome = "refused";
       delete row.commandResult;
       delete row.submittedCommit;
+      delete row.coversCommittedChanges;
+      delete row.commit;
+      delete row.checks;
     },
   };
 }
@@ -63,12 +80,16 @@ export function startReviewTool(activity, name, args, scope) {
 export function readReviewActivity(value) {
   if (!Array.isArray(value) || value.length > 256 || !value.every(row => row && (tools.has(row.tool) || row.tool === "other") && outcomes.has(row.outcome))) return null;
   if (value.some(row => (row.outcome === "held" && (row.tool !== reviewDecisionTool.name || row.decision !== "blocked"))
-    || (row.outcome === "done" && (row.tool !== reviewDecisionTool.name || row.decision !== "request-verification")))) return null;
+    || (row.outcome === "done" && (row.tool !== reviewDecisionTool.name || row.decision !== "request-verification"))
+    || (row.outcome === "accepted" && (row.tool !== "report_submit" || typeof row.commit !== "string" || !/^[0-9a-f]{40}$/.test(row.commit)))
+    || (row.outcome === "failure-recorded" && (row.tool !== "acceptance_fail" || !failedChecks(row.checks))))) return null;
   return value.map(row => {
     const { tool, outcome, target, operation, commandResult, submittedCommit } = row;
     const choice = tool === reviewDecisionTool.name ? decisionFields(row) : {};
     return { tool, outcome, ...(targets.has(target) && { target }), ...(tool === "resident_git" && gitOperations.has(operation) && { operation }),
       ...commandResultFields(tool, outcome, commandResult), ...choice,
+      ...(tool === "resident_git" && operation === "diff" && outcome === "returned" && typeof row.coversCommittedChanges === "boolean" && { coversCommittedChanges: row.coversCommittedChanges }),
+      ...(outcome === "accepted" && { commit: row.commit }), ...(outcome === "failure-recorded" && { checks: [...row.checks] }),
       ...(choice.decision === "revise-plan" && outcome === "submitted" && typeof submittedCommit === "string" && /^[0-9a-f]{40}$/.test(submittedCommit) && { submittedCommit }) };
   });
 }

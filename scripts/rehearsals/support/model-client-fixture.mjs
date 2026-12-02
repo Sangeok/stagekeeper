@@ -4,10 +4,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { coordinateDeveloper, implementAsDeveloper, planAsDeveloper } from "./model-developer-fixture.mjs";
+import { acceptAsCoordinator } from "./model-acceptance-fixture.mjs";
 
 const [client, ...args] = process.argv.slice(2);
 const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
 const [, developerSlot, developerScenario] = /^(plan|implement)-(no-dispatch|wrong-key|completed)$/.exec(args[0]) ?? [];
+const [, acceptCase] = /^accept-(passed|failed|no-decision)$/.exec(args[0]) ?? [];
 const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed",
   "verify-revise", "verify-blocked", "verify-stale-decision", "verify-legacy-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
@@ -160,7 +162,7 @@ async function claude() {
 
 async function codex() {
   const settings = args.filter((_, i) => args[i - 1] === "-c");
-  const fixtureWorkflow = scoutCase || verifyCase || developerSlot;
+  const fixtureWorkflow = scoutCase || verifyCase || developerSlot || acceptCase;
   const apiLogin = fixtureWorkflow || args.includes("signed-out-api");
   let accountChecked = false, instructions;
   const config = apiLogin ? { forced_login_method: "api", model_provider: "openai" } : {};
@@ -201,14 +203,17 @@ async function codex() {
         send({ id, result: { turn: { id: turnId } } });
         const { url, enabled_tools } = config.mcp_servers.harness;
         let report;
-        if (developerSlot) {
+        if (developerSlot || acceptCase) {
           const briefing = JSON.parse(params.input[0].text);
           const invoke = async (name, input) => JSON.parse(await call(url, name, null, input));
-          if (developerSlot === "implement" && briefing.entry.slotId === "verify") {
+          if (acceptCase && briefing.entry.slotId === "accept") {
+            assert.ok(instructions.includes("coversCommittedChanges"));
+            report = await acceptAsCoordinator(invoke, briefing, acceptCase);
+          } else if ((developerSlot === "implement" || acceptCase) && briefing.entry.slotId === "verify") {
             report = await verifyAsCoordinator(url, briefing);
           } else {
-            assert.equal(briefing.entry.slotId, developerSlot);
-            if (enabled_tools.includes("resident_dispatch")) report = await coordinateDeveloper(invoke, briefing, developerScenario, instructions);
+            assert.equal(briefing.entry.slotId, developerSlot ?? "implement");
+            if (enabled_tools.includes("resident_dispatch")) report = await coordinateDeveloper(invoke, briefing, developerScenario ?? "completed", instructions);
             else report = await (developerSlot === "plan" ? planAsDeveloper : implementAsDeveloper)(invoke, briefing);
           }
         } else if (verifyCase) {

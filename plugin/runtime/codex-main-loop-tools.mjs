@@ -250,7 +250,7 @@ export async function createMainLoopTools(context, operations = {}) {
       const board = await request("board_get", { key });
       const reader = runtime.createRoleGit({ root: input.binding.root, agent: "main-loop", fileBroker,
         backend: commandBroker, planCommit: board.planCommit, reportCommits: recordedReportCommits(board.reports),
-        allowHeadCommit: Boolean(context.parentAttempt), commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
+        allowHeadCommit: Boolean(context.parentAttempt), acceptance: context.managedAccept === true, commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
       return reader.call("role_git_read", query, signal);
     }
     if (name === "board_transition") {

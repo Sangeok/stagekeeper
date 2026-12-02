@@ -2,6 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { finishRehearsal, observeManagedStep } from "./managed-step-result.mjs";
 
+test("exports only confirmed acceptance commits, failed check numbers and scoped diff coverage", async () => {
+  const observe = async acceptanceActivity => {
+    const diagnostic = { event: "managed-step-diagnostic", slot: "accept", outcome: "completed", turn: "accepted", acceptanceActivity };
+    const row = await observeManagedStep(async () => ({ stdout: '{"event":"model-step","model":"terra"}', stderr: JSON.stringify(diagnostic) }), async () => [], "terra");
+    return row.acceptanceActivity;
+  };
+  const diff = { tool: "resident_git", operation: "diff", outcome: "returned", coversCommittedChanges: false };
+  const accepted = { tool: "report_submit", outcome: "accepted", commit: "a".repeat(40) };
+  const failed = { tool: "acceptance_fail", outcome: "failure-recorded", checks: [1, 3] };
+  assert.deepEqual(await observe([{ ...diff, output: "PRIVATE" }, { ...failed, note: "PRIVATE", path: "PRIVATE" }]), [diff, failed]);
+  assert.deepEqual(await observe([{ ...accepted, actor: "PRIVATE", report: "PRIVATE" }]), [accepted]);
+  assert.equal(await observe([{ ...accepted, commit: "PRIVATE" }]), null);
+  assert.equal(await observe([{ ...failed, checks: [6] }]), null);
+  assert.equal(await observe([{ ...failed, checks: [1, 1] }]), null);
+  assert.equal(await observe(undefined), null);
+});
+
 test("preserves the delegated failure even if the parent paused with exit zero", async () => {
   const diagnostic = { event: "managed-step-diagnostic", slot: "verify", actor: "plan-verifier", client: "claude",
     phase: "client-accepted", turn: "accepted", outcome: "failed", reason: "turn-failed", prompt: "PRIVATE_CANARY" };

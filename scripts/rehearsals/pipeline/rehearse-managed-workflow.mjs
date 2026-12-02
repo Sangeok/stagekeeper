@@ -16,6 +16,7 @@ import { codexModel, claudeAlias, createMixedFixture, startMixedFixture, startPl
 import { installFixtureClient, installFixtureVerifier } from "../support/install-model-client.mjs";
 import { finishRehearsal, observeManagedStep } from "./managed-step-result.mjs";
 import { verifyMixedWorkflow } from "./verify-role-model-workflow.ts";
+import { rehearseAcceptanceCase, seedAcceptanceNotes } from "./acceptance-fixture.mjs";
 
 const key = "ITEM-01";
 const execute = promisify(execFile);
@@ -23,24 +24,26 @@ const maxSteps = 12;
 const limit = 45 * 60000;
 
 export function parseMixedOptions(args, env) {
-  const { values } = parseArgs({ args, options: { bundle: { type: "string" }, "prepare-only": { type: "boolean" }, "run-models": { type: "boolean" }, "scout-case": { type: "string" }, "plan-case": { type: "string" }, "implement-case": { type: "string" }, "verify-case": { type: "string" }, "first-step": { type: "boolean" }, "verify-only": { type: "boolean" }, "check-api-login": { type: "boolean" } } });
+  const { values } = parseArgs({ args, options: { bundle: { type: "string" }, "prepare-only": { type: "boolean" }, "run-models": { type: "boolean" }, "scout-case": { type: "string" }, "plan-case": { type: "string" }, "implement-case": { type: "string" }, "accept-case": { type: "string" }, "verify-case": { type: "string" }, "first-step": { type: "boolean" }, "verify-only": { type: "boolean" }, "check-api-login": { type: "boolean" } } });
   assert.ok(values.bundle && path.isAbsolute(values.bundle));
   assert.ok(!values["first-step"] || values["run-models"], "--first-step requires --run-models.");
   assert.ok(!values["verify-only"] || (values["run-models"] && !values["first-step"]), "--verify-only requires --run-models and a single verify stage.");
   assert.ok(!values["check-api-login"] || values["prepare-only"], "--check-api-login requires --prepare-only.");
   const scoutCase = values["scout-case"], verifyCase = values["verify-case"];
   const planCase = values["plan-case"], implementCase = values["implement-case"];
+  const acceptCase = values["accept-case"];
+  assert.ok(acceptCase === undefined || ["passed", "failed", "no-decision"].includes(acceptCase));
   for (const scenario of [planCase, implementCase]) assert.ok(scenario === undefined || ["no-dispatch", "wrong-key", "completed"].includes(scenario));
   assert.ok(verifyCase === undefined || ["no-review", "return-only", "review-only", "command-ok", "command-failed", "missing-paths", "completed",
     "revise", "blocked", "stale-decision", "legacy-completed"].includes(verifyCase));
   assert.ok(scoutCase === undefined || ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(scoutCase));
-  assert.equal([values["prepare-only"], values["run-models"], scoutCase, verifyCase, planCase, implementCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
-  const selectedCase = [["plan", planCase], ["implement", implementCase], ["verify", verifyCase]].find(([, scenario]) => scenario);
+  assert.equal([values["prepare-only"], values["run-models"], scoutCase, verifyCase, planCase, implementCase, acceptCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
+  const selectedCase = [["plan", planCase], ["implement", implementCase], ["verify", verifyCase], ["accept", acceptCase]].find(([, scenario]) => scenario);
   const suffix = selectedCase ? selectedCase.join("-") : scoutCase;
   const database = validateTestDatabase(env), url = new URL(database);
   assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && url.pathname === "/stagekeeper_test_mixed_models" + (suffix ? "_" + suffix.replaceAll("-", "_") : ""),
     "Use a fresh migrated stagekeeper_test_mixed_models database on loopback.");
-  return { database, scoutCase, verifyCase, planCase, implementCase, fixtureClient: suffix, verifyOnly: Boolean(values["verify-only"] || verifyCase), checkLogin: Boolean(values["check-api-login"]), firstStep: Boolean(values["first-step"]), bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
+  return { database, scoutCase, verifyCase, planCase, implementCase, acceptCase, fixtureClient: suffix, verifyOnly: Boolean(values["verify-only"] || verifyCase), checkLogin: Boolean(values["check-api-login"]), firstStep: Boolean(values["first-step"]), bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
 }
 
 async function rehearse() {
@@ -65,10 +68,11 @@ async function rehearse() {
   if (options.fixtureClient) {
     const bin = path.join(directory, "fixture-bin");
     installFixtureClient(bin, options.fixtureClient);
-    if (options.verifyCase || options.implementCase) installFixtureVerifier(bin);
+    const mixedClients = options.verifyCase || options.implementCase || options.acceptCase;
+    if (mixedClients) installFixtureVerifier(bin);
     const pathKey = Object.keys(baseEnv).find(key => key.toUpperCase() === "PATH");
     const names = process.platform === "win32" ? ["codex.exe", "codex.cmd"] : ["codex"];
-    if (options.verifyCase || options.implementCase) names.push(...(process.platform === "win32" ? ["claude.exe", "claude.cmd"] : ["claude"]));
+    if (mixedClients) names.push(...(process.platform === "win32" ? ["claude.exe", "claude.cmd"] : ["claude"]));
     const directories = baseEnv[pathKey].split(path.delimiter).filter(dir => path.isAbsolute(dir) && !names.some(name => existsSync(path.join(dir, name))));
     modelPath = { [pathKey]: [bin, ...directories].join(path.delimiter) };
     baseEnv[pathKey] = bin + path.delimiter + baseEnv[pathKey];
@@ -125,6 +129,7 @@ async function rehearse() {
     const catalog = await db(client => client.modelCatalog.findUniqueOrThrow({ where: { projectId_host_client: { projectId: fixture.projectId, host, client: "claude" } } }));
     const claude = catalog.aliases?.[claudeAlias];
     assert.ok(typeof claude === "string" && catalog.models.includes(claude));
+    if (options.acceptCase) seedAcceptanceNotes(fixture.root, key);
     git(fixture.root, ["add", "-A"]); git(fixture.root, ["commit", "-qm", "Install the two fixture clients"]);
     const startSession = async () => {
       session = last(await helper("session", ["--start", "--client", "codex", "--commit", "yes", "--propose", "yes"])).session;
@@ -152,7 +157,8 @@ async function rehearse() {
       emit("plan-fixture-checked", { ...evidence, scenario: options.planCase, externalModelCalls: 0 });
       return;
     }
-    if (options.verifyOnly || options.implementCase) {
+    const implementationScenario = options.implementCase ?? (options.acceptCase && "completed");
+    if (options.verifyOnly || implementationScenario) {
       stage = "prepare-submitted-plan";
       const planCommit = await db(client => submitVerifyFixturePlan(client, fixture, key));
       const board = await readBoard();
@@ -165,9 +171,9 @@ async function rehearse() {
       await startSession();
       const summary = await runStep(board.run, key, 1);
       stage = "verify-result";
-      const verifyScenario = options.implementCase ? "completed" : options.verifyCase;
+      const verifyScenario = implementationScenario ? "completed" : options.verifyCase;
       const evidence = await db(conn => checkVerifyFixtureResult(conn, fixture, board, summary, verifyScenario, planCommit, claude));
-      if (options.implementCase) {
+      if (implementationScenario) {
         const reviewedBoard = await readBoard();
         assert.equal(reviewedBoard.run.node, "before-implement");
         const gate = await runStep(reviewedBoard.run, key, 2);
@@ -182,8 +188,12 @@ async function rehearse() {
         assert.equal(implementing.planCommit, planCommit);
         const implementation = await runStep(implementing.run, key, 3);
         stage = "implement-result";
-        const checked = await db(conn => checkDeveloperFixtureResult(conn, fixture, implementing, implementation, options.implementCase, planCommit));
-        emit("implement-fixture-checked", { ...checked, scenario: options.implementCase, externalModelCalls: 0 });
+        const checked = await db(conn => checkDeveloperFixtureResult(conn, fixture, implementing, implementation, implementationScenario, planCommit));
+        if (options.acceptCase) {
+          stage = "acceptance";
+          const acceptance = await rehearseAcceptanceCase({ fixture, db, readBoard, runStep, key, implementationCommit: checked.implementationCommit, scenario: options.acceptCase });
+          emit("accept-fixture-checked", { ...acceptance, scenario: options.acceptCase, externalModelCalls: 0 });
+        } else emit("implement-fixture-checked", { ...checked, scenario: options.implementCase, externalModelCalls: 0 });
       } else if (options.live) emit("verify-only-completed", { ...evidence, codex: codexModel, claude });
       else emit("verify-fixture-checked", { ...evidence, scenario: options.verifyCase, externalModelCalls: 0 });
       return;

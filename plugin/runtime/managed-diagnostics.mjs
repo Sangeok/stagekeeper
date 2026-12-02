@@ -21,7 +21,7 @@ export function managedWait(next) {
   const reason = next?.on === "gate" ? "owner-approval"
     : state === "installation" ? "model-catalog"
     : ["owner", "failed", "uncertain"].includes(state) ? state
-    : ["handoff", "qa", "impl-verify", "template", "model"].includes(next?.on) ? next.on : "no-ready-work";
+    : ["handoff", "qa", "impl-verify", "acceptance", "template", "model"].includes(next?.on) ? next.on : "no-ready-work";
   const human = next?.on === "gate";
   return { ...fields(target, human ? "human" : target?.agent ?? next?.agent, human ? null : target?.role), slot: diagnosticIdentifier(target?.entry?.slotId ?? next?.node),
     outcome: "waiting", phase: "server-advice", turn: "not-requested", reason, dispatch: dispatchCounts() };
@@ -46,7 +46,7 @@ function dispatchCounts() {
 
 function failureReason(error, actor) {
   if (error instanceof RoleBriefingInputError) return "invalid-role-briefing";
-  if (["codex-api-login-required", "dispatch-refused", "review-decision-refused", "review-decision-missing"].includes(error?.code)) return error.code;
+  if (["codex-api-login-required", "dispatch-refused", "review-decision-refused", "review-decision-missing", "acceptance-decision-missing"].includes(error?.code)) return error.code;
   if (error?.modelMismatch) return "model-mismatch";
   const tool = roleToolDiagnostic(actor, null, error);
   return failures.get(error?.message) ?? (error?.code === "model-unavailable" ? "model-unavailable" : tool.systemCode ?? tool.reason);
@@ -56,6 +56,7 @@ export function createStepDiagnostics(target, record) {
   let firstFailure;
   const dispatch = dispatchCounts();
   let afterReview = null;
+  const acceptanceActivity = target?.entry?.slotId === "accept" ? [] : null;
   let roundStart = 0;
   let ownDecisionDue = false;
   const planReview = target?.entry?.slotId === "verify" ? {
@@ -72,6 +73,7 @@ export function createStepDiagnostics(target, record) {
         result.planReview = { ...planReview };
         if (details.outcome !== "progress") result.planReview.afterReview = afterReview?.map(call => ({ ...call })) ?? null;
       }
+      if (acceptanceActivity && details.outcome !== "progress") result.acceptanceActivity = acceptanceActivity.map(call => ({ ...call }));
       record(result);
       return result;
     }
@@ -83,7 +85,8 @@ export function createStepDiagnostics(target, record) {
           ["resident_review_decide", "resident_dispatch", "resident_plan_submit", "board_transition", "validation_record"].includes(call.tool));
       },
       startReviewTool(name, args, scope) {
-        if (afterReview && actor === "main-loop") return startReviewTool(afterReview, name, args, scope);
+        const activity = afterReview ?? acceptanceActivity;
+        if (activity && actor === "main-loop") return startReviewTool(activity, name, args, scope);
       },
       receivePlanReview() {
         if (!planReview) return;
