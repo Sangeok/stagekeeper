@@ -629,7 +629,7 @@ payload 비교에서 출하 변경이 발견되면 완료를 중단하고 원인
 - category: build.
 - verifies: REQ-CVO-006
 - commands: npm run verify:fsd, npm run verify:server, npm run verify:shared,
-  npm run check, npm run test:architecture, npm test, npm run test:web,
+  npm run check, npm run test:architecture, npm test, npm run test:fsd,
   npm run test:server, npm run build.
 - destination: 기존 plugin-lib/shared graph·Windows/macOS 패키징 시험과
   scripts/lib/plugin-payload.mjs가 정의한 baseline/candidate 추적 파일 집합·바이트 비교.

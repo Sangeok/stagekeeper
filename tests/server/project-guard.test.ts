@@ -12,14 +12,9 @@ import type * as ProposeActions from "@/fsd/features/propose-item/index.server";
 import * as results from "@/fsd/shared/api/result";
 import * as routes from "@/fsd/shared/routes/project";
 import { loadModule } from "./fixtures/load-module";
-import { assertActions, manifestEntries } from "./fixtures/action-manifest";
+import { backlogPath, guardedActions, pipelinePath, proposePath, reviewPath, tokenPath, type GuardedActionName } from "./fixtures/guarded-actions";
 
 const guardPath = "src/server/auth/guard.ts";
-const tokenPath = "src/fsd/features/manage-token/api/manage-token.server.ts";
-const backlogPath = "src/fsd/features/edit-backlog/api/edit-backlog.server.ts";
-const pipelinePath = "src/fsd/features/edit-pipeline/api/edit-pipeline.server.ts";
-const reviewPath = "src/fsd/features/review-gate/api/review-gate.server.ts";
-const proposePath = "src/fsd/features/propose-item/api/propose-item.server.ts";
 const malformedSlugs: unknown[] = [undefined, null, 3, [], {}, { not: "mine" }, "", " \n "];
 const timestamp = new Date(0).toISOString();
 
@@ -36,23 +31,24 @@ function backlogForm() {
   return form;
 }
 
-const actions: ActionCase[] = [
-  { file: tokenPath, name: "issueToken", args: () => ["name"], paths: tokenPaths, result: results.success({ token: "fixture-token" }) },
-  { file: tokenPath, name: "issueOwnerToken", args: () => ["name"], paths: tokenPaths, result: results.success({ token: "fixture-token" }) },
-  { file: tokenPath, name: "revokeToken", args: () => ["token"], paths: tokenPaths, result: undefined },
-  { file: tokenPath, name: "revokeOwnerToken", args: () => ["token"], paths: tokenPaths, result: undefined },
-  { file: tokenPath, name: "renameToken", args: () => ["token", "name"], paths: tokenPaths, result: results.success(null) },
-  { file: tokenPath, name: "renameOwnerToken", args: () => ["token", "name"], paths: tokenPaths, result: results.success(null) },
-  { file: backlogPath, name: "addBacklogItem", args: () => [{ status: "idle" }, backlogForm()], paths: backlogPaths, result: { status: "saved" } },
-  { file: backlogPath, name: "updateBacklogItem", args: () => ["KEY", { status: "idle" }, backlogForm()], paths: backlogPaths, result: { status: "saved" } },
-  { file: backlogPath, name: "removeBacklogItem", args: () => ["KEY"], paths: backlogPaths, result: { status: "saved" } },
-  { file: pipelinePath, name: "savePipeline", args: () => [{ pipelineId: "default", definition: { steps: defaultGraph("pro").nodes, gates: defaultGraph("pro").gates }, expectedVersion: 0 }], paths: [[routes.PROJECT_LAYOUT_REVALIDATE_PATH, "layout"]], result: { status: "success", pipelineId: "default", version: 1 } },
-  { file: reviewPath, name: "retryAcceptance", args: () => [{ key: "KEY", expectedUpdatedAt: timestamp }], paths: reviewPaths, result: results.success() },
-  { file: reviewPath, name: "humanTransition", args: () => [{ key: "KEY", to: "on_hold", result: "", expectedUpdatedAt: timestamp }], paths: reviewPaths, result: results.success() },
-  { file: reviewPath, name: "approveGate", args: () => [{ key: "KEY", gate: "before-implement", expectedUpdatedAt: timestamp }], paths: reviewPaths, result: results.success() },
-  { file: reviewPath, name: "discardItem", args: () => ["KEY", timestamp], paths: reviewPaths.slice(0, 2), result: results.success() },
-  { file: proposePath, name: "proposeItem", args: () => [{ key: "KEY", agent: "dev", reason: "Evidence", pipelineId: "default" }], paths: [[routes.PROJECT_LAYOUT_REVALIDATE_PATH, "layout"]], result: results.success() },
-];
+const cases: Record<GuardedActionName, Pick<ActionCase, "args" | "paths" | "result">> = {
+  issueToken: { args: () => ["name"], paths: tokenPaths, result: results.success({ token: "fixture-token" }) },
+  issueOwnerToken: { args: () => ["name"], paths: tokenPaths, result: results.success({ token: "fixture-token" }) },
+  revokeToken: { args: () => ["token"], paths: tokenPaths, result: undefined },
+  revokeOwnerToken: { args: () => ["token"], paths: tokenPaths, result: undefined },
+  renameToken: { args: () => ["token", "name"], paths: tokenPaths, result: results.success(null) },
+  renameOwnerToken: { args: () => ["token", "name"], paths: tokenPaths, result: results.success(null) },
+  addBacklogItem: { args: () => [{ status: "idle" }, backlogForm()], paths: backlogPaths, result: { status: "saved" } },
+  updateBacklogItem: { args: () => ["KEY", { status: "idle" }, backlogForm()], paths: backlogPaths, result: { status: "saved" } },
+  removeBacklogItem: { args: () => ["KEY"], paths: backlogPaths, result: { status: "saved" } },
+  savePipeline: { args: () => [{ pipelineId: "default", definition: { steps: defaultGraph("pro").nodes, gates: defaultGraph("pro").gates }, expectedVersion: 0 }], paths: [[routes.PROJECT_LAYOUT_REVALIDATE_PATH, "layout"]], result: { status: "success", pipelineId: "default", version: 1 } },
+  retryAcceptance: { args: () => [{ key: "KEY", expectedUpdatedAt: timestamp }], paths: reviewPaths, result: results.success() },
+  humanTransition: { args: () => [{ key: "KEY", to: "on_hold", result: "", expectedUpdatedAt: timestamp }], paths: reviewPaths, result: results.success() },
+  approveGate: { args: () => [{ key: "KEY", gate: "before-implement", expectedUpdatedAt: timestamp }], paths: reviewPaths, result: results.success() },
+  discardItem: { args: () => ["KEY", timestamp], paths: reviewPaths.slice(0, 2), result: results.success() },
+  proposeItem: { args: () => [{ key: "KEY", agent: "dev", reason: "Evidence", pipelineId: "default" }], paths: [[routes.PROJECT_LAYOUT_REVALIDATE_PATH, "layout"]], result: results.success() },
+};
+const actions: ActionCase[] = guardedActions.map(({ file, name }) => ({ file, name, ...cases[name] }));
 
 type GuardOptions = {
   session?: "owner" | "guest";
@@ -264,8 +260,3 @@ for (const leaf of routeFiles) {
     }
   });
 }
-
-if (process.env.RDC_CHECK_ACTION_MANIFEST === "true") it("fresh build keeps every guarded Action registered and the guard private", () => {
-  for (const file of new Set(actions.map(target => target.file))) assertActions(file, actions.filter(target => target.file === file).map(target => target.name));
-  assert.equal(manifestEntries().filter(entry => entry.filename?.replaceAll("\\", "/").endsWith(guardPath)).length, 0);
-});

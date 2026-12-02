@@ -104,7 +104,7 @@ OS별 패키징 구현 전체를 공통화할 필요는 없다. 출하 범위를
 - [연결 해제 리허설](../../../scripts/rehearsals/rehearse-repository-disconnection.ts)
   52~57행은 대상 파일의 Action 개수를 2개로 고정하고, 자동 생성 이름
   `$$RSC_SERVER_ACTION_0`과 `$$RSC_SERVER_ACTION_1`을 각각 해제·재연결로 취급한다.
-- [기존 manifest helper](../../../tests/server/fixtures/action-manifest.ts)도 있지만,
+- [기존 manifest helper](../../../tests/build-output/fixtures/action-manifest.ts)도 있지만,
   모든 리허설이 이를 통해 빌드 정보를 해석하는 구조는 아니다.
 
 **영향과 확인 범위**

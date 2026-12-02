@@ -122,7 +122,7 @@ MCP의 공통 `project` 필드 설명은 `hu_`에서 매 호출 필수라는 점
 
 이 경계의 회귀 검사는 `src/server/rest/harness-init.test.ts`다. 실제 CLI를 로컬 HTTP 서버와 연결하고
 `makeTemplatesFor`·`makeRecordRunbook`의 실제 인증·스코프 코드를 실행한다. DB IO만 대체하며
-`npm run test:web`을 통해 CI에서 검사한다. 토큰 하나로 두 checkout을 연결하는 경우, 플랜별 첫 생성·재실행,
+`npm run test:server:colocated`를 통해 CI에서 검사한다. 토큰 하나로 두 checkout을 연결하는 경우, 플랜별 첫 생성·재실행,
 slug 누락, `hs_` 호환, dry-run 무쓰기, 타 프로젝트 거부를 포함한다. private 템플릿 검사는
 `HARNESS_RELEASE_SOURCE=<private checkout> HARNESS_RELEASE_COMMIT=<full SHA> npm run test:template-release`로
 실제 원본의 파싱·렌더와 양 client·모든 plan의 HTTP 설치를 검증한다. 기존 private repo의
