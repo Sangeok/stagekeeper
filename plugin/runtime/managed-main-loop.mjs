@@ -63,10 +63,14 @@ export function managedAcceptanceInstructions(client, key) {
   const instructions = [
     `Read pipeline_next({key:${itemKey}}). When its action is accept, you are the final reviewer. Perform the installed runbook's five acceptance checks yourself in this turn.`,
     "From board_get, read the approved plan at its planCommit and the recorded developer report at its path and commit. For resident_git diff, pass the exact planCommit as ref and the absolute paths expected by the plan and applicable role reports. coversCommittedChanges tells whether they cover all committed changes to that HEAD. For more than 50 paths, compare the sum of selectedChangedPaths from disjoint batches at the same head and ref to totalChangedPaths. Inspect the actual diffs, run the configured verification in a snapshot, and check backlog removal and the report records.",
+    `For check 4, call backlog_list({includeRemoved:false}) and look for the exact key ${itemKey}. Check removedAt in backlog_get({key:${itemKey}}) or board_get({key:${itemKey}}).backlogItem for that same key. Removed rows remain available by key. Pass when the key is absent from the active list and removedAt is a timestamp. A listed item with null removedAt fails. If the observations disagree, reread both before deciding and report an unresolved discrepancy as check 4.`,
     `On all five passes, read your output report ${report} with role_file_read using its absolute path. If exists is false, create the new report now with role_file_write and expectedHash:null. If exists is true, append your observations to the existing text using its observed hash. On a revision conflict, reread the file before writing. With commit permission, call resident_commit with the relative report path and the updated hash, then report_submit with this key, actor "main-loop", that relative path and the exact returned commit. With commit permission disabled, tell the owner which report needs a commit.`,
     "If a check fails, use acceptance_fail with its actual check numbers (1–5) and a concrete note of at most 150 characters. An unavailable check needs an explanation. Leave failed acceptance for the owner. A final chat message alone does not record either result.",
   ];
-  if (client === "codex") instructions.push("For deferred tools use functions.exec. On pass, set commit in the cell to the SHA returned by resident_commit and run:",
+  if (client === "codex") instructions.push("For deferred tools use functions.exec. Inspect the active backlog and the retained row for check 4:",
+    `text(await tools.mcp__harness__backlog_list({includeRemoved:false}));`,
+    `text(await tools.mcp__harness__backlog_get({key:${itemKey}}));`,
+    "On pass, set commit in the cell to the SHA returned by resident_commit and run:",
     `text(await tools.mcp__harness__report_submit({key:${itemKey}, actor:"main-loop", path:${report}, commit}));`,
     "On failure, set checks and note in the cell from your observations and run:",
     `text(await tools.mcp__harness__acceptance_fail({key:${itemKey}, checks, note}));`);

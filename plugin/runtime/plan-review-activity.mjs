@@ -30,6 +30,23 @@ function within(directory, file) {
   return !path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep);
 }
 
+function removalTimestamp(value) {
+  if (value === null) return true;
+  if (typeof value !== "string" || value.length !== 24) return false;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString() === value;
+}
+
+function backlogObservation(tool, args, value, key) {
+  if (tool === "backlog_list") {
+    const includeRemoved = args?.includeRemoved === undefined ? false : args.includeRemoved;
+    if (typeof includeRemoved !== "boolean" || !Array.isArray(value) || !value.every(item => typeof item?.key === "string" && item.key.length > 0)) return {};
+    return includeRemoved ? { includeRemoved } : { includeRemoved, inActiveList: value.some(item => item.key === key) };
+  }
+  const item = tool === "board_get" ? value?.backlogItem : tool === "backlog_get" ? value : undefined;
+  return args?.key === key && item?.key === key && removalTimestamp(item.removedAt) ? { removedAt: item.removedAt } : {};
+}
+
 function fileTarget(file, { root, key, scratch, verifier, slot }) {
   if (typeof file !== "string" || !path.isAbsolute(file)) return "other";
   if (path.relative(path.join(root, "docs/plans", key + ".md"), file) === "") return "plan";
@@ -53,6 +70,7 @@ export function startReviewTool(activity, name, args, scope) {
     returned(value) {
       row.outcome = tool === "role_file_write" && value?.written === false ? "not-written"
         : returnEvents.has(value?.event) ? value.event : "returned";
+      if (scope?.slot === "accept" && typeof scope.key === "string" && row.outcome === "returned") Object.assign(row, backlogObservation(tool, args, value, scope.key));
       if (tool === "role_file_read" && row.target === "acceptance-report" && typeof value?.exists === "boolean") row.exists = value.exists;
       if (row.decision === "request-verification" && value?.done === true) row.outcome = "done";
       if (row.decision === "blocked" && value?.status === "on_hold") row.outcome = "held";
@@ -77,11 +95,14 @@ export function startReviewTool(activity, name, args, scope) {
       delete row.coversCommittedChanges;
       delete row.commit;
       delete row.checks;
+      delete row.includeRemoved;
+      delete row.inActiveList;
+      delete row.removedAt;
     },
   };
 }
 
-export function readReviewActivity(value) {
+export function readReviewActivity(value, slot) {
   if (!Array.isArray(value) || value.length > 256 || !value.every(row => row && (tools.has(row.tool) || row.tool === "other") && outcomes.has(row.outcome))) return null;
   if (value.some(row => (row.outcome === "held" && (row.tool !== reviewDecisionTool.name || row.decision !== "blocked"))
     || (row.outcome === "done" && (row.tool !== reviewDecisionTool.name || row.decision !== "request-verification"))
@@ -90,7 +111,11 @@ export function readReviewActivity(value) {
   return value.map(row => {
     const { tool, outcome, target, operation, commandResult, submittedCommit } = row;
     const choice = tool === reviewDecisionTool.name ? decisionFields(row) : {};
+    const backlog = slot === "accept" && outcome === "returned";
     return { tool, outcome, ...(targets.has(target) && { target }), ...(tool === "resident_git" && gitOperations.has(operation) && { operation }),
+      ...(backlog && tool === "backlog_list" && typeof row.includeRemoved === "boolean" && { includeRemoved: row.includeRemoved,
+        ...(!row.includeRemoved && typeof row.inActiveList === "boolean" && { inActiveList: row.inActiveList }) }),
+      ...(backlog && (tool === "board_get" || tool === "backlog_get") && removalTimestamp(row.removedAt) && { removedAt: row.removedAt }),
       ...(tool === "role_file_read" && target === "acceptance-report" && outcome === "returned" && typeof row.exists === "boolean" && { exists: row.exists }),
       ...(outcome === "refused" && refusalCodes.has(row.rpcCode) && { rpcCode: row.rpcCode }),
       ...commandResultFields(tool, outcome, commandResult), ...choice,

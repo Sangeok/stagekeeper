@@ -602,15 +602,19 @@ it("gives the acceptance owner distinct calls to submit the committed report or 
   const snippets = guide.split("\n").filter(line => line.startsWith("text(await tools."));
   const calls = [];
   for (const code of snippets) await runInNewContext("(async () => {" + code + "})()", { text() {}, commit, checks, note, tools: {
+    mcp__harness__backlog_list: async args => calls.push(["backlog_list", JSON.parse(JSON.stringify(args))]),
+    mcp__harness__backlog_get: async args => calls.push(["backlog_get", JSON.parse(JSON.stringify(args))]),
     mcp__harness__report_submit: async args => calls.push(["report_submit", JSON.parse(JSON.stringify(args))]),
     mcp__harness__acceptance_fail: async args => calls.push(["acceptance_fail", JSON.parse(JSON.stringify(args))]),
   } }, { timeout: 1000 });
   assert.deepEqual(calls, [
+    ["backlog_list", { includeRemoved: false }], ["backlog_get", { key }],
     ["report_submit", { key, actor: "main-loop", path: "docs/agents/main-loop/FEAT-72.md", commit }],
     ["acceptance_fail", { key, checks, note }],
   ]);
   const claude = managedAcceptanceInstructions("claude", key);
   assert.match(claude, /five acceptance checks yourself/);
   assert.match(claude, /coversCommittedChanges/);
+  assert.ok(claude.includes('backlog_list({includeRemoved:false})') && claude.includes('backlog_get({key:"FEAT-72"})'));
   assert.doesNotMatch(claude, /functions\.exec/);
 });

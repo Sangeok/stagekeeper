@@ -9,6 +9,11 @@ test("exports only confirmed acceptance commits, failed check numbers and scoped
     return row.acceptanceActivity;
   };
   const diff = { tool: "resident_git", operation: "diff", outcome: "returned", coversCommittedChanges: false };
+  const list = { tool: "backlog_list", outcome: "returned", includeRemoved: false, inActiveList: false };
+  const retained = { tool: "backlog_get", outcome: "returned", removedAt: "2026-11-03T10:02:01.123Z" };
+  assert.deepEqual(await observe([{ ...list, keys: ["PRIVATE"] }, { ...retained, title: "PRIVATE" }]), [list, retained]);
+  assert.deepEqual(await observe([{ ...list, includeRemoved: true }, { ...retained, removedAt: "PRIVATE" }, { ...retained, outcome: "refused" }]),
+    [{ tool: "backlog_list", outcome: "returned", includeRemoved: true }, { tool: "backlog_get", outcome: "returned" }, { tool: "backlog_get", outcome: "refused" }]);
   const accepted = { tool: "report_submit", outcome: "accepted", commit: "a".repeat(40) };
   const failed = { tool: "acceptance_fail", outcome: "failure-recorded", checks: [1, 3] };
   assert.deepEqual(await observe([{ ...diff, output: "PRIVATE" }, { ...failed, note: "PRIVATE", path: "PRIVATE" }]), [diff, failed]);

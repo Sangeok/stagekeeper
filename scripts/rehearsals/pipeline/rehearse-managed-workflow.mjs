@@ -34,7 +34,7 @@ export function parseMixedOptions(args, env) {
   const acceptCase = values["accept-case"];
   const acceptOnly = Boolean(values["accept-only"]);
   assert.ok(!acceptOnly || (!values["first-step"] && !values["verify-only"]), "Select only one bounded live stage.");
-  assert.ok(acceptCase === undefined || ["passed", "failed", "no-decision"].includes(acceptCase));
+  assert.ok(acceptCase === undefined || ["passed", "failed", "active-backlog", "no-decision"].includes(acceptCase));
   for (const scenario of [planCase, implementCase]) assert.ok(scenario === undefined || ["no-dispatch", "wrong-key", "completed"].includes(scenario));
   assert.ok(verifyCase === undefined || ["no-review", "return-only", "review-only", "command-ok", "command-failed", "missing-paths", "completed",
     "revise", "blocked", "stale-decision", "legacy-completed"].includes(verifyCase));

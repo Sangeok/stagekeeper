@@ -134,6 +134,32 @@ test("records the command acknowledgement separately from the bridge outcome", (
   ]);
 });
 
+test("records only the acceptance item's active membership and removal timestamp", () => {
+  const parent = createStepDiagnostics({ entry: { slotId: "accept" } }, () => {}).attempt("main-loop", target.role);
+  const key = "ITEM-01", removedAt = "2026-11-03T10:02:01.123Z";
+  const trace = (tool, args = {}) => parent.startReviewTool(tool, args, { slot: "accept", key });
+  const other = { key: key + "0", title: "PRIVATE" };
+  trace("backlog_list").returned([other]);
+  trace("backlog_list", { includeRemoved: false }).returned([other, { key }]);
+  trace("backlog_list", { includeRemoved: true }).returned([{ key }]);
+  trace("backlog_list").returned([{}]);
+  trace("backlog_list").returned({ event: "step-advanced" });
+  trace("board_get", { key }).returned({ backlogItem: { key, removedAt } });
+  trace("backlog_get", { key }).returned({ key, removedAt: null });
+  trace("backlog_get", { key }).returned({ ...other, removedAt });
+  trace("backlog_get", other).returned({ key, removedAt });
+  trace("backlog_get", { key }).returned({ key, removedAt: "PRIVATE" });
+  trace("backlog_get", { key }).refused(-32004);
+  const returned = (tool, fields = {}) => ({ tool, outcome: "returned", ...fields });
+  assert.deepEqual(parent.finish("completed").acceptanceActivity, [
+    returned("backlog_list", { includeRemoved: false, inActiveList: false }),
+    returned("backlog_list", { includeRemoved: false, inActiveList: true }),
+    returned("backlog_list", { includeRemoved: true }), returned("backlog_list"), { tool: "backlog_list", outcome: "step-advanced" },
+    returned("board_get", { removedAt }), returned("backlog_get", { removedAt: null }),
+    returned("backlog_get"), returned("backlog_get"), returned("backlog_get"), { tool: "backlog_get", outcome: "refused", rpcCode: -32004 },
+  ]);
+});
+
 test("reports a missing decision for the reviewed commit only while its own review is due", () => {
   const parent = createStepDiagnostics(target, () => {}).attempt("main-loop", target.role);
   const a = "a".repeat(40), b = "b".repeat(40);

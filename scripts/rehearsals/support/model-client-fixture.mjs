@@ -9,7 +9,7 @@ import { acceptAsCoordinator } from "./model-acceptance-fixture.mjs";
 const [client, ...args] = process.argv.slice(2);
 const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
 const [, developerSlot, developerScenario] = /^(plan|implement)-(no-dispatch|wrong-key|completed)$/.exec(args[0]) ?? [];
-const [, acceptCase] = /^accept-(passed|failed|no-decision|prepare|final)$/.exec(args[0]) ?? [];
+const [, acceptCase] = /^accept-(passed|failed|active-backlog|no-decision|prepare|final)$/.exec(args[0]) ?? [];
 const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed",
   "verify-revise", "verify-blocked", "verify-stale-decision", "verify-legacy-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;

@@ -20,20 +20,26 @@ export async function acceptAsCoordinator(invoke, { key, repository }, scenario)
   assert.equal(typeof previous.exists, "boolean");
   if (previous.exists) assert.match(previous.hash, /^[0-9a-f]{64}$/);
   else assert.deepEqual([previous.hash, previous.text], [null, ""]);
-  const backlog = await invoke("backlog_list", {});
+  const backlog = await invoke("backlog_list", { includeRemoved: false });
+  const retainedItem = await invoke("backlog_get", { key });
+  assert.equal(retainedItem.key, key);
+  assert.equal(retainedItem.removedAt, board.backlogItem.removedAt);
   const recorded = await git("show", [report.path], report.commit);
   const checks = [
     diff.coversCommittedChanges && files.every(file => diff.output.includes("+++ b/" + file)),
     plan.output.includes('message = "ready"') && plan.output.includes("test/message.test.mjs")
       && diff.output.includes('+export const message = "ready"') && diff.output.includes('assert.equal(message, "ready")'),
     verify.status === "exited" && verify.exitCode === 0 && !verify.outputTruncated && verify.stdout.includes("exports the ready message"),
-    !backlog.some(item => item.key === key) && Boolean(board.backlogItem.removedAt),
+    !backlog.some(item => item.key === key) && typeof retainedItem.removedAt === "string" && Number.isFinite(Date.parse(retainedItem.removedAt)),
     report.path === expectedReport && recorded.ref === report.commit && recorded.output.includes("npm test passed"),
   ];
   if (scenario === "no-decision") return "Finished inspecting the acceptance evidence.";
   const failed = checks.flatMap((passed, index) => passed ? [] : [index + 1]);
   if (failed.length) {
-    const result = await invoke("acceptance_fail", { key, checks: failed, note: "The committed changes include a path outside the approved plan and role report." });
+    const reasons = ["Committed paths exceed the approved plan.", "The implementation differs from the plan.", "Verification failed.",
+      "Backlog removal was not confirmed.", "The recorded report could not be verified."];
+    const note = failed.map(number => reasons[number - 1]).join(" ").slice(0, 150);
+    const result = await invoke("acceptance_fail", { key, checks: failed, note });
     assert.deepEqual(result.checks, failed);
     return "Recorded the failed acceptance checks.";
   }
