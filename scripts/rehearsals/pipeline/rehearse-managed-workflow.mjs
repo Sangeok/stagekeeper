@@ -151,7 +151,7 @@ async function rehearse() {
     const catalog = await db(client => client.modelCatalog.findUniqueOrThrow({ where: { projectId_host_client: { projectId: fixture.projectId, host, client: "claude" } } }));
     const claude = catalog.aliases?.[claudeAlias];
     assert.ok(typeof claude === "string" && catalog.models.includes(claude));
-    if (options.acceptCase) seedAcceptanceNotes(fixture.root, key);
+    if (["passed", "failed"].includes(options.acceptCase)) seedAcceptanceNotes(fixture.root, key);
     git(fixture.root, ["add", "-A"]); git(fixture.root, ["commit", "-qm", "Install the two fixture clients"]);
     const startSession = async () => {
       session = last(await helper("session", ["--start", "--client", "codex", "--commit", "yes", "--propose", "yes"])).session;
@@ -168,8 +168,9 @@ async function rehearse() {
       const summary = await observeManagedStep(() => helper("managed-step", ["--client", "codex", "--session", session, ...(itemKey ? ["--key", itemKey] : [])], { useClaude: activeRun.node === "verify", finalClient }),
         () => db(conn => conn.modelAttempt.findMany({ where: { projectId: fixture.projectId, runId: activeRun.id, entryId: activeRun.entryId },
           select: { actor: true, client: true, requestedModel: true, observedModel: true, state: true }, orderBy: { createdAt: "asc" }, take: 32 })), codexModel);
-      emit("managed-step-result", { ...summary, slot: activeRun.node, index, ...(options.acceptOnly && { clientSource: finalClient && options.live ? "live" : "fixture" }) });
-      return summary;
+      const result = { ...summary, slot: activeRun.node, index, ...(options.acceptOnly && { clientSource: finalClient && options.live ? "live" : "fixture" }) };
+      emit("managed-step-result", result);
+      return result;
     };
     const readBoard = () => db(conn => conn.boardItem.findFirstOrThrow({ where: { projectId: fixture.projectId }, include: { run: true, backlogItem: true } }));
     if (options.planCase) {

@@ -210,7 +210,7 @@ export async function checkVerifyFixtureResult(db, fixture, board, summary, scen
       commandResult: { status: "exited", exitCode: scenario === "command-ok" ? 0 : 23, outputTruncated: false } }]);
   } else if (blocked || stale) {
     assert.deepEqual(afterReview, [{ tool: "resident_review_decide", decision: "blocked", blocker: "missing-input",
-      planCommit: stale ? "0".repeat(40) : planCommit, outcome: stale ? "refused" : "held" }]);
+      planCommit: stale ? "0".repeat(40) : planCommit, outcome: stale ? "refused" : "held", ...(stale && { rpcCode: -32602 }) }]);
   } else if (scenario) {
     const expected = [
       { tool: "pipeline_next", outcome: "returned" },
@@ -222,7 +222,7 @@ export async function checkVerifyFixtureResult(db, fixture, board, summary, scen
     if (revised) expected.push({ tool: "role_file_write", target: "scratch", outcome: "returned" },
       { tool: "resident_review_decide", decision: "revise-plan", planCommit, submittedCommit: after.planCommit, outcome: "submitted" },
       { tool: "resident_plan_review", outcome: "review" }, { tool: "resident_git", operation: "show", target: "plan", outcome: "returned" });
-    if (scenario === "missing-paths" || scenario === "legacy-completed") expected.push({ tool: "resident_dispatch", outcome: complete ? "returned" : "refused" });
+    if (scenario === "missing-paths" || scenario === "legacy-completed") expected.push({ tool: "resident_dispatch", outcome: complete ? "returned" : "refused", ...(!complete && { rpcCode: -32602 }) });
     else if (complete) expected.push({ tool: "resident_review_decide", decision: "request-verification", planCommit: after.planCommit, outcome: "done" });
     if (complete) expected.push({ tool: "validation_record", outcome: "returned" });
     assert.deepEqual(afterReview, expected);

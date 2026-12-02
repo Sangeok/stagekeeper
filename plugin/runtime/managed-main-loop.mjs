@@ -63,7 +63,7 @@ export function managedAcceptanceInstructions(client, key) {
   const instructions = [
     `Read pipeline_next({key:${itemKey}}). When its action is accept, you are the final reviewer. Perform the installed runbook's five acceptance checks yourself in this turn.`,
     "From board_get, read the approved plan at its planCommit and the recorded developer report at its path and commit. For resident_git diff, pass the exact planCommit as ref and the absolute paths expected by the plan and applicable role reports. coversCommittedChanges tells whether they cover all committed changes to that HEAD. For more than 50 paths, compare the sum of selectedChangedPaths from disjoint batches at the same head and ref to totalChangedPaths. Inspect the actual diffs, run the configured verification in a snapshot, and check backlog removal and the report records.",
-    `On all five passes, preserve existing text and append your observations to ${report} with role_file_write. Use the observed hash for an existing report and expectedHash:null for a new one. With commit permission, call resident_commit with the relative report path and the updated hash, then report_submit with this key, actor "main-loop", that relative path and the exact returned commit. With commit permission disabled, tell the owner which report needs a commit.`,
+    `On all five passes, read your output report ${report} with role_file_read using its absolute path. A -32004 (path missing) on this output means it is new: create it now with role_file_write and expectedHash:null. If the read succeeds, keep the existing text and append your observations using its observed hash. On a revision conflict, reread the file before writing. With commit permission, call resident_commit with the relative report path and the updated hash, then report_submit with this key, actor "main-loop", that relative path and the exact returned commit. With commit permission disabled, tell the owner which report needs a commit.`,
     "If a check fails, use acceptance_fail with its actual check numbers (1–5) and a concrete note of at most 150 characters. An unavailable check needs an explanation. Leave failed acceptance for the owner. A final chat message alone does not record either result.",
   ];
   if (client === "codex") instructions.push("For deferred tools use functions.exec. On pass, set commit in the cell to the SHA returned by resident_commit and run:",
@@ -112,7 +112,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
     if (!supportsManagedModelHost()) throw new Error("Managed model execution needs a Windows x64 or macOS arm64 Stagekeeper bundle.");
     const scratch = mkdtempSync(path.join(realpathSync.native(tmpdir()), "stagekeeper-main-loop-"));
     const grant = new AsyncLocalStorage();
-    let broker, bridge, refusal;
+    let broker, bridge, fatalRefusal, lastDecisionRefusal;
     try {
       readInstalledTemplate(root, parent.client);
       const installed = parent.client === "codex" ? verifierPackage() : verifierPackage(fileURLToPath(new URL("../skills/reconciling-proposals-with-codebase/", import.meta.url)));
@@ -176,10 +176,15 @@ async function executeStep(input, files, session, target, signal, record, diagno
       };
       const turnAbort = new AbortController();
       bridge = await createMainLoopBridge(tools, signal, event => {
-        if (event.event === "tool-refused") {
-          refusal = new Error(`Managed tool ${event.name} refused: ${event.reason}`);
-          if (event.name === "resident_dispatch") refusal.code = "dispatch-refused";
-          if (event.name === "resident_review_decide") refusal.code = "review-decision-refused";
+        const decisionCode = event.name === "resident_dispatch" ? "dispatch-refused"
+          : event.name === "resident_review_decide" ? "review-decision-refused" : null;
+        if (event.event === "tool-refused" && !signal.aborted && (event.rpcCode === -32000 || decisionCode)) {
+          const error = new Error(`Managed tool ${event.name} refused: ${event.reason}`);
+          if (decisionCode) error.code = decisionCode;
+          if (event.rpcCode === -32000) fatalRefusal ??= error;
+          else lastDecisionRefusal = error;
+        } else if (event.event === "tool-settled" || event.event === "tool-refused") {
+          lastDecisionRefusal = null;
         }
         record(event);
       }, () => turnAbort.abort());
@@ -199,10 +204,11 @@ async function executeStep(input, files, session, target, signal, record, diagno
       const sameEntry = next?.modelTarget?.entry.runId === target.entry.runId && next.modelTarget.entry.entryId === target.entry.entryId;
       if (sameEntry && ["dispatch", "accept"].includes(next.action)) {
         if (target.entry.slotId === "accept" && next.action === "accept") throw Object.assign(new Error("The main loop ended acceptance without recording a decision."), { code: "acceptance-decision-missing" });
+        if (lastDecisionRefusal) throw lastDecisionRefusal;
         if (trace.missingReviewDecision()) throw Object.assign(new Error("The main loop ended the plan review without a decision."), { code: "review-decision-missing" });
         throw new Error("The selected main loop finished without completing its assigned step.");
       }
       return { ...result, done: !sameEntry };
-    } catch (error) { trace.fail(refusal ?? error); throw refusal ?? error; } finally { try { await bridge?.close(); } finally { await broker?.close(); rmSync(scratch, { recursive: true, force: true }); } }
+    } catch (error) { trace.fail(fatalRefusal ?? error); throw fatalRefusal ?? error; } finally { try { await bridge?.close(); } finally { await broker?.close(); rmSync(scratch, { recursive: true, force: true }); } }
   });
 }

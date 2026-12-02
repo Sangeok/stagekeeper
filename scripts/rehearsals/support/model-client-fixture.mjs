@@ -19,6 +19,7 @@ async function call(url, name, id, args = {}) {
   const params = { name, arguments: args, ...(id ? { _meta: { "claudecode/toolUseId": id } } : {}) };
   const response = await fetch(url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: ++callId, method: "tools/call", params }) });
   const body = await response.json();
+  if (body.error) throw Object.assign(new Error("fixture tool call failed"), { code: body.error.code });
   assert.ok(body.result && !body.result.isError, "fixture tool call failed");
   return body.result.content[0].text;
 }

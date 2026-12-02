@@ -15,6 +15,11 @@ export async function acceptAsCoordinator(invoke, { key, repository }, scenario)
   const diff = await git("diff", files, board.planCommit);
   assert.equal(typeof diff.coversCommittedChanges, "boolean");
   const verify = await invoke("role_command_exec", { command: "npm test", cwd: "." });
+  const relative = `docs/agents/main-loop/${key}.md`, absolute = path.join(repository, relative);
+  const previous = await invoke("role_file_read", { path: absolute }).catch(error => {
+    if (error.code !== -32004) throw error;
+    return { text: "", hash: null };
+  });
   const backlog = await invoke("backlog_list", {});
   const recorded = await git("show", [report.path], report.commit);
   const checks = [
@@ -32,8 +37,6 @@ export async function acceptAsCoordinator(invoke, { key, repository }, scenario)
     assert.deepEqual(result.checks, failed);
     return "Recorded the failed acceptance checks.";
   }
-  const relative = `docs/agents/main-loop/${key}.md`, absolute = path.join(repository, relative);
-  const previous = scenario === "final" ? { text: "", hash: null } : await invoke("role_file_read", { path: absolute });
   const section = [
     "", "## Acceptance", "1. The selected implementation, test and report paths cover the committed changes.",
     "2. The implementation and test match the approved ready message.", "3. The independent npm test passed.",

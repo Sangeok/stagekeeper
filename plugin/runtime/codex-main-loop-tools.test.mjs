@@ -480,12 +480,18 @@ it("keeps the resident bridge usable after correctable Git input or a missing ba
 it("recovers guarded file writes after hash errors without relaxing protected paths", async () => {
   const root = mkdtempSync(path.join(realpathSync(tmpdir()), "resident-write-conflict-"));
   const target = path.join(root, "report.md"), protectedFile = path.join(root, "protected.md");
-  writeFileSync(target, "original"); writeFileSync(protectedFile, "protected");
+  writeFileSync(protectedFile, "protected");
   const files = createRoleFiles({ ":root": "deny", [root]: "read", [target]: "write" }, "dev");
   let refusals = 0;
-  const bridge = await createMainLoopBridge(files, new AbortController().signal, () => {}, () => { refusals++; });
+  const codes = [];
+  const bridge = await createMainLoopBridge(files, new AbortController().signal, event => {
+    if (event.event === "tool-refused") codes.push(event.rpcCode);
+  }, () => { refusals++; });
   const invoke = (name, args) => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) }).then(response => response.json());
   try {
+    assert.equal((await invoke("role_file_read", { path: target })).error.code, -32004);
+    writeFileSync(target, "original");
+    assert.equal((await invoke("role_file_write", { path: target, content: "overwrite", expectedHash: null })).error.code, -32005);
     assert.equal((await invoke("role_file_write", { path: target, content: "changed", expectedHash: "copied-incorrectly" })).error.code, -32602);
     assert.equal((await invoke("role_file_write", { path: target, content: "changed", expectedHash: "0".repeat(64) })).error.code, -32005);
     assert.equal(readFileSync(target, "utf8"), "original"); assert.equal(refusals, 0);
@@ -494,6 +500,7 @@ it("recovers guarded file writes after hash errors without relaxing protected pa
     assert.equal(readFileSync(target, "utf8"), "changed");
     assert.equal((await invoke("role_file_write", { path: protectedFile, content: "forbidden", expectedHash: null })).error.code, -32000);
     assert.equal(readFileSync(protectedFile, "utf8"), "protected"); assert.equal(refusals, 1);
+    assert.deepEqual(codes, [-32004, -32005, -32602, -32005, -32000]);
     assert.equal((await invoke("role_file_read", { path: target })).error.code, -32000);
   } finally { await bridge.close(); files.close(); }
 });

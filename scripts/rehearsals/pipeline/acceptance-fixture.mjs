@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { git } from "../support/repository-fixture.ts";
 import { codexModel } from "./mixed-workflow-fixture.mjs";
@@ -23,6 +23,8 @@ export async function rehearseAcceptanceCase({ fixture, db, readBoard, runStep, 
     git(fixture.root, ["commit", "-qm", "Introduce an unplanned committed change for acceptance"]);
   }
   const head = git(fixture.root, ["rev-parse", "HEAD"]);
+  const reportFile = path.join(fixture.root, reportPath(key));
+  const existingReport = existsSync(reportFile);
   const step = await runStep(board.run, key, 4);
   const isolated = scenario === "isolated", passed = scenario === "passed" || isolated, failed = scenario === "failed";
   const after = await db(conn => conn.boardItem.findUniqueOrThrow({ where: { id: board.id },
@@ -41,6 +43,17 @@ export async function rehearseAcceptanceCase({ fixture, db, readBoard, runStep, 
     assert.equal(step.dispatch.roleStarts, 0);
   } else assert.deepEqual(step.dispatch, { received: 0, roleTurnRequests: 0, roleStarts: 0, firstStop: null });
   const actions = step.acceptanceActivity;
+  if (step.clientSource !== "live") {
+    assert.equal(existingReport, scenario === "passed" || failed);
+    const reportOps = actions.filter(call => call.target === "acceptance-report" && ["role_file_read", "role_file_write"].includes(call.tool));
+    const read = { tool: "role_file_read", target: "acceptance-report", outcome: existingReport ? "returned" : "refused",
+      ...(!existingReport && { rpcCode: -32004 }) };
+    assert.deepEqual(reportOps, passed ? [read, { tool: "role_file_write", target: "acceptance-report", outcome: "returned" }] : [read]);
+    if (passed) {
+      const terminalTools = actions.filter(call => (call.tool === "role_file_write" && call.target === "acceptance-report") || ["resident_commit", "report_submit"].includes(call.tool));
+      assert.deepEqual(terminalTools.map(call => call.tool), ["role_file_write", "resident_commit", "report_submit"]);
+    }
+  }
   if (!isolated) assert.equal(actions.find(call => call.tool === "resident_git" && call.operation === "diff")?.coversCommittedChanges, !failed);
   assert.ok(actions.some(call => call.tool === "role_command_exec" && call.commandResult?.status === "exited"
     && call.commandResult.exitCode === 0 && call.commandResult.outputTruncated === false));
@@ -72,7 +85,8 @@ export async function rehearseAcceptanceCase({ fixture, db, readBoard, runStep, 
   } else {
     assert.equal(currentHead, head);
     assert.equal(after.run.entryId, board.run.entryId);
-    assert.equal(git(fixture.root, ["show", head + ":" + reportPath(key)]), previousNotes.trim());
+    if (existingReport) assert.equal(git(fixture.root, ["show", head + ":" + reportPath(key)]), previousNotes.trim());
+    else assert.equal(existsSync(reportFile), false);
     assert.deepEqual(decisions, failed ? [{ tool: "acceptance_fail", outcome: "failure-recorded", checks: [1] }] : []);
     if (failed) {
       assert.deepEqual(failures[0].checks, [1]);

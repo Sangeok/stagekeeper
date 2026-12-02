@@ -968,9 +968,9 @@ Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTI
 
 구현 단계의 모델 대역 인수(`--implement-case`)는 독립 검증과 소유자 승인 게이트를 거친다. 승인 전에는 모델 실행 0건을 확인한다. 승인 후 `completed`는 작업 키로 개발자를 호출하고, 검증 명령을 실행한 뒤 구현·테스트·보고서를 한 커밋으로 제출해 같은 AgentRun이 `accept`까지 진행하는지 검사한다. `no-dispatch`와 `wrong-key`는 구현 담당자 실행·구현 커밋이 0건이고 같은 `implement` 항목이 유지되는지 확인한다.
 
-최종 수락 대역(`--accept-case`)은 검증·승인·구현을 마친 같은 항목에서 메인 루프가 다섯 검사를 수행한다. `passed`는 기존 메인 루프 보고서에 결과를 추가하고 그 커밋을 제출해 `acceptedAt`과 실행 종료를 확인한다. `failed`는 구현 후 계획 밖 파일을 커밋해 1번 검사 실패와 소유자 대기를 확인한다. `no-decision`은 검사 후 결과를 제출하지 않아 `acceptance-decision-missing`으로 끝나고 미수락으로 남는다. `acceptanceActivity`는 도구 호출과 응답을 기록하며, 실패 사유 본문은 보드에서 확인한다.
+최종 수락 대역(`--accept-case`)은 검증·승인·구현을 마친 같은 항목에서 메인 루프가 다섯 검사를 수행한다. `passed`는 기존 메인 루프 보고서에 결과를 추가하고 그 커밋을 제출해 `acceptedAt`과 실행 종료를 확인한다. `failed`는 구현 후 계획 밖 파일을 커밋해 1번 검사 실패와 소유자 대기를 확인한다. `no-decision`은 아직 없는 수락 보고서를 먼저 읽고 다른 조회를 마친 뒤 결과를 제출하지 않아 `acceptance-decision-missing`으로 끝나고 미수락으로 남는다. `acceptanceActivity`는 도구 호출과 응답을 기록하며, 실패 사유 본문은 보드에서 확인한다.
 
-최종 수락 단독 실행(`--run-models --accept-only`)은 제출된 계획에서 시작한다. 빈 프로필의 Codex·Claude 대역이 계획 검증, 테스트용 소유자 승인, 구현 보고서 커밋까지 준비한다. 수락 단계에서만 CI의 Codex API 로그인과 Terra 모델 목록을 확인하고 실제 메인 루프를 1회 호출한다. `accept-only-result`에 수락 시각·보고서 시각·커밋을 기록하며, 실행 종료·보고서 커밋·수락 기록을 대조한 뒤 `accept-only-completed`를 남긴다. Windows PR의 `--accept-only` 검사는 준비와 수락에 서로 다른 대역 실행 파일과 프로필을 사용하며 외부 모델 호출은 0회다.
+최종 수락 단독 실행(`--run-models --accept-only`)은 제출된 계획에서 시작한다. 빈 프로필의 Codex·Claude 대역이 계획 검증, 테스트용 소유자 승인, 구현 보고서 커밋까지 준비한다. 수락 단계에서만 CI의 Codex API 로그인과 Terra 모델 목록을 확인하고 실제 메인 루프를 1회 호출한다. `accept-only-result`에 수락 시각·보고서 시각·커밋을 기록하며, 실행 종료·보고서 커밋·수락 기록을 대조한 뒤 `accept-only-completed`를 남긴다. Windows PR의 `--accept-only` 검사는 준비와 수락에 서로 다른 대역 실행 파일과 프로필을 사용하며 외부 모델 호출은 0회다. 수락 대역은 실제 파일 읽기에 대한 `-32004` 응답을 받으면 새 보고서를 `expectedHash:null`로 생성하고, 기존 보고서는 관측된 해시로 갱신한다. 도구 호출 기록의 `rpcCode`는 읽기 오류를 보존한다. 턴이 결론 없이 끝나면 최종 사유에 `acceptance-decision-missing`이 남는다.
 
 관리형 `accept`에서 승인된 계획 커밋을 `resident_git diff`의 `ref`로 지정하면 `coversCommittedChanges`가 선택한 파일이 그 커밋부터 관측된 HEAD까지의 모든 커밋 변경을 포함하는지 나타낸다. 50개가 넘는 경로는 동일 HEAD·ref에서 겹치지 않게 나눠 `selectedChangedPaths`의 합과 `totalChangedPaths`를 대조한다. diff 본문은 기존처럼 명시한 파일에 한정되며, 작업 트리의 변경 내용과 커밋 간 경로 범위는 각각 확인한다.
 

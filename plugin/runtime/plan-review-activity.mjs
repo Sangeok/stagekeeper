@@ -10,6 +10,7 @@ const targets = new Set(["plan", "verification-paths", "round-log", "acceptance-
 const gitOperations = new Set(["show", "head", "diff", "status"]);
 const returnEvents = new Set(["submitted", "review", "review-required", "not-reviewing", "waiting", "step-advanced", "blocked"]);
 const outcomes = new Set(["pending", "returned", "refused", "not-written", "done", "held", "accepted", "failure-recorded", ...returnEvents]);
+const refusalCodes = new Set([-32602, -32004, -32005, -32000]);
 
 function failedChecks(checks) {
   return Array.isArray(checks) && checks.length > 0 && checks.length <= 5 && new Set(checks).size === checks.length
@@ -66,8 +67,9 @@ export function startReviewTool(activity, name, args, scope) {
       }
       Object.assign(row, commandResultFields(tool, row.outcome, value));
     },
-    refused() {
+    refused(rpcCode) {
       row.outcome = "refused";
+      if (refusalCodes.has(rpcCode)) row.rpcCode = rpcCode;
       delete row.commandResult;
       delete row.submittedCommit;
       delete row.coversCommittedChanges;
@@ -87,6 +89,7 @@ export function readReviewActivity(value) {
     const { tool, outcome, target, operation, commandResult, submittedCommit } = row;
     const choice = tool === reviewDecisionTool.name ? decisionFields(row) : {};
     return { tool, outcome, ...(targets.has(target) && { target }), ...(tool === "resident_git" && gitOperations.has(operation) && { operation }),
+      ...(outcome === "refused" && refusalCodes.has(row.rpcCode) && { rpcCode: row.rpcCode }),
       ...commandResultFields(tool, outcome, commandResult), ...choice,
       ...(tool === "resident_git" && operation === "diff" && outcome === "returned" && typeof row.coversCommittedChanges === "boolean" && { coversCommittedChanges: row.coversCommittedChanges }),
       ...(outcome === "accepted" && { commit: row.commit }), ...(outcome === "failure-recorded" && { checks: [...row.checks] }),
