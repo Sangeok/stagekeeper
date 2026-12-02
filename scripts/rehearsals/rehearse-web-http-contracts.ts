@@ -11,7 +11,7 @@ import { config } from "dotenv";
 import { encode } from "next-auth/jwt";
 import { SLOT_FORMAT } from "../../packages/app-core/pipeline/pipeline.mjs";
 import { validateTestDatabase, validateTestDatabaseUrl } from "../lib/test-database.mjs";
-import { manifestEntries } from "../../tests/server/fixtures/action-manifest";
+import { manifestEntries } from "../../tests/build-output/fixtures/action-manifest";
 import type { Fixture } from "../../tests/server/integration/support";
 import { FLIGHT_PROBE_CASES, WEB_HTTP_USAGE, parseWebHttpArguments, prepareWebHttpReport, writeWebHttpReport, type WebHttpCaseResult, type WebHttpReportRun } from "./web-http-report";
 

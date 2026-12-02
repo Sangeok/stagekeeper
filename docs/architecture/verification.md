@@ -1,5 +1,7 @@
 # 아키텍처 검증
 
+PR·push·예약 실행 조건과 승격 전에 확인할 결과는 [GitHub Actions 워크플로 실행 시점](../../.github/workflows/README.md)을 참고한다.
+
 ## 자동 검사
 
 `scripts/checks/verify-fsd-boundaries.mjs`는 외부 package 없이 정적 import를 검사한다.
@@ -116,8 +118,10 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
 잡은 PR에서만 돌고 `dev`·`main` push에서는 건너뛴다. 어떤 잡과 실행이 있는지는 아래
 [CI 검사의 OS 범위](#ci-검사의-os-범위) 표가 기준이다.
 
-- `npm run test:web`: `src/**/*.test.ts`와 `src/**/*.test.mjs`를 실행하며 `check` workflow에
-  연결되어 있다. `.test.tsx`는 현재 포함하지 않는다. 해당 확장자 도입 시 실행 패턴과
+[핸드북의 병합 검사 시뮬레이터](../handbook/ci/check-required/index.html)에서 각 그룹의 결과를 바꿔 보거나 실행 명령과 실패 로그를 확인할 수 있다. 저장소를 내려받은 뒤 HTML 파일을 브라우저에서 연다.
+
+- `npm run test:fsd`: `src/fsd/**/*.test.ts`와 `src/fsd/**/*.test.mjs`를 실행하며 `check` workflow의
+  `fsd tests` 잡에 연결되어 있다. `.test.tsx`는 현재 포함하지 않는다. 해당 확장자 도입 시 실행 패턴과
   환경을 같은 변경에서 보완한다.
 - `npm test`: `packages/app-core/**/*.test.mjs`, `packages/shared/**/*.test.mjs`, `plugin/bin/*.test.mjs`, `plugin/runtime/**/*.test.mjs`를 실행하며 CI에 연결되어
   있다. shared/app-core/runtime의 하위 폴더도 재귀 탐색한다.
@@ -164,17 +168,23 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   `npm run test:project-availability`는 `scripts/project-ownership/project-availability*.test.ts`를 실행한다.
   두 부분 집합의 테스트는 `test:scripts`에도 포함되며 `check`에서 중복 실행하지 않는다.
   이 명령들 자체가 테스트 배치 규칙 전체를 검증하는 것은 아니다.
-- `npm run test:server`: 서버 전용 bootstrap과 함께 `tests/server/*.test.ts`를 실행하며
-  `check` workflow의 `server` 항목으로 연결되어 있다. build 뒤 manifest 검사는
-  같은 workflow의 `build` 작업에서 빌드 성공 후 실행한다. 이 단계에만
-  `RDC_CHECK_ACTION_MANIFEST`·`SRC_CHECK_INBOX_MANIFEST`·`GITHUB_CHECK_ACTION_MANIFEST`를
-  `true`로 지정하고, `--test-name-pattern='\bfresh\b'`로 기존 산출물 검사만 선택한다.
-  빌드 산출물 검사의 이름에는 독립된 단어 `fresh`를 포함하며, 현재 10개 검사가
-  실제 Action 등록·비공개 helper 비노출·클라이언트 경계·라우트 산출물을 확인한다.
-  빌드 실패 시 이 단계는 실행하지 않으며, 별도 `server` 작업의 일반 테스트는 그대로 유지한다.
+- `npm run test:server`: `test:server:colocated`와 `test:server:bootstrap`을 차례로 실행한다.
+  DB가 필요 없는 서버 시험 전체를 로컬에서 한 번에 실행하는 명령이며, 앞 명령이 실패하면 뒤 명령은 실행하지 않는다.
+  CI는 두 명령을 `check` workflow의 `server` job에서 별도 단계로 실행한다.
+- `npm run test:server:colocated`: `src/server/**/*.test.ts`와 `src/server/**/*.test.mjs`를 서버 전용
+  bootstrap 없이 실행한다. bootstrap이 없으므로 이 시험이 `server-only` 모듈을 불러오면 실패한다.
+  `server` job의 첫 시험 단계다.
+- `npm run test:server:bootstrap`: 서버 전용 bootstrap과 함께 `tests/server/*.test.ts`를 실행한다.
+  `server` job의 둘째 시험 단계이며, 앞 단계가 실패해도 의존성 설치와 Prisma Client 생성이 성공했으면 실행한다.
+- `npm run test:build-output`: `tests/build-output/*.test.ts`를 실행한다. 이 시험은 같은 checkout에서
+  `npm run build`가 만든 `.next`를 읽어 실제 Action 등록·비공개 helper 비노출·클라이언트 경계·라우트 산출물을
+  확인하므로 빌드 뒤에만 실행한다. `check` workflow의 `build` 작업이 빌드 성공 후 실행하며, 빌드가 실패하면
+  이 단계는 실행하지 않는다. 부정 검사에 쓰는 원본 경로는 파일이 있는지도 함께 확인한다.
 - `npm run test:server:integration`: 격리 PostgreSQL과 전용 실행 스크립트를 사용한다.
-  `check` workflow의 `server-integration` job이 일회용 PostgreSQL 18 서비스 컨테이너의
-  `stagekeeper_test_ci` DB로 실행한다. 운영 DB나 secret을 사용하지 않는다.
+  `check` workflow의 `server` job이 `test:server:bootstrap` 다음 단계에서 일회용 PostgreSQL 18 서비스 컨테이너의
+  `stagekeeper_test_ci` DB로 실행한다. 앞 단계가 실패해도 의존성 설치와 Prisma Client 생성이
+  성공했으면 실행해 세 시험의 결과를 함께 남긴다. `TEST_DATABASE_URL`은 이 단계에만 지정한다.
+  운영 DB나 secret을 사용하지 않는다.
   DB 안전 검사와 실행 절차는 아래 저장소 스크립트 설명을 따른다.
 - `npm run test:templates`: 별도 private 저장소인 `plugin/templates`의 실제 본문을 검사한다.
   서버 구조 또는 템플릿을 변경하면 Prisma 생성 후 실행하고, 통과 전에는 seed하지 않는다.
@@ -335,7 +345,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 기본 검사의 집계 | 공통 | | | `check/required` | | |
 | 작업 worktree·브랜치 정리 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | `scripts/pr/lifecycle.test.mjs`, `scripts/pr/merge.test.mjs`, `scripts/pr/cleanup.test.mjs`, `scripts/pr/recovery.test.mjs`, `scripts/pr/migration.test.mjs`, `scripts/pr/preservation.test.mjs`, `scripts/pr/sweep.test.mjs`, `scripts/pr/cli-integration.test.mjs`를 파일별 필수 step으로 실행. Windows는 각 step을 네 matrix 묶음 중 정확히 하나에서 실행. 실제 Git/파일/OS, GitHub 대역. Windows는 미지원 보존·수동 인수, qualified 자동 제거 positive는 별도 로컬 gate |
 | worktree 사용 관측 후보 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | 양 OS에서 `scripts/pr/process-usage/`의 `process-usage.test.mjs` runtime/`process-usage-probe.test.mjs` 경계 필수. macOS는 `process-usage-qualification.test.mjs`의 `STAGEKEEPER_USAGE_QUALIFICATION: "macos"` native 평가, Windows는 `windows-directory-usage.test.mjs`의 실제 누락 반례를 필수 실행한다. Windows 자동 삭제 미지원 결정으로 기존 정상 cwd 자격 평가는 명시적 `all` 모드로 분리하며 과거 FAIL은 유지한다. Linux는 공통 계약만 검증 |
-| 웹·서버 시험, 빌드, DB 통합 시험 | 공통 | | | `check/common`, `check/server-integration` | | |
+| FSD·서버 시험, 빌드와 빌드 산출물 검사, DB 통합 시험 | 공통 | | | `check/common`, `check/server` | | |
 | 제품 코드 시험 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `npm test`의 대상 묶음. 출시 이력을 읽는 시험이 건너뛰지 않도록 `fetch-depth: 0`과 `STAGEKEEPER_RELEASED_READERS: required`도 있어야 한다 |
 | smoke 서버 소유권·생명주기 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test scripts/rehearsals/support/smoke-server.test.mjs`로 실제 자식·IPC·loopback·종료를 검증한다 |
 | Windows 역할 런타임 | 단일 OS | `windows-role-runtime/native-runtime` | | | | Windows에만 있는 구현이다(전용 Node 빌드, 격리된 역할 명령) |
@@ -347,7 +357,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 병합 후 실패 기록 | 공통 | | | `post-merge-failure-record/record` | | |
 | 병합 후 실패 자동 수정 | 공통 | `post-merge-auto-fix/reproduce`, `post-merge-auto-fix/fix`, `post-merge-auto-fix/measure`, `post-merge-auto-fix/full-windows` | `post-merge-auto-fix/reproduce`, `post-merge-auto-fix/fix`, `post-merge-auto-fix/measure`, `post-merge-auto-fix/full-macos` | `post-merge-auto-fix/plan`, `post-merge-auto-fix/reproduce`, `post-merge-auto-fix/reproduction`, `post-merge-auto-fix/fix`, `post-merge-auto-fix/change`, `post-merge-auto-fix/measure`, `post-merge-auto-fix/branch`, `post-merge-auto-fix/pull-request`, `post-merge-auto-fix/record` | | 손으로 실행한다. 재현과 측정은 실패한 잡과 같은 종류의 러너에서만 돌고, `full-windows`와 `full-macos`는 그 OS의 검사 workflow를 수정 브랜치의 코드로 부른다 |
 | 템플릿 release 운영 | 공통 | | | `template-release/validate`, `template-release/deploy` | | |
-| 이동한 정책 계약 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `npm run test:policy-contracts`로 기존 core/GitHub의 서버·FSD 이동 사례를 실행. Linux는 test-web/server에서 같은 파일을 발견 |
+| 이동한 정책 계약 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common`, `check/server` | | `npm run test:policy-contracts`로 기존 core/GitHub의 서버·FSD 이동 사례를 실행. Linux는 fsd tests와 server 잡에서 같은 파일을 발견 |
 | 공유 모듈 배포와 경계 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `scripts/plugin-lib.test.mjs`, `scripts/lib/shared-module-graph.test.mjs`, `scripts/checks/verify-shared-boundaries.test.mjs`, `scripts/macos/package-plugin.test.mjs`, `scripts/windows/package-windows-plugin.test.mjs`. native package 사례는 해당 OS 결과를 구분 |
 | 공유 배포 실물 설치·서버 호환성 | OS별 | `shared-distribution-acceptance/acceptance` | `shared-distribution-acceptance/acceptance` | | | `scripts/rehearsals/rehearse-shared-distribution.mjs`: GitHub-hosted runner의 실제 Codex bundle 신규/update·캐시 inventory·포그라운드 스킬의 로더 경로·이전 서버 교체·pin·pending·정리. 고정된 과거 템플릿 비교와 별도로, 격리 DB에서 전환판 런북을 활성화한 뒤 이전 독립 역할의 receipt를 확인한다. 승인 대기 항목은 키로 재개해 같은 PipelineRun·entry·템플릿 고정을 유지하는지, 소유자 승인 후에는 단계가 한 번만 바뀌고 재조회에도 AgentRun이 하나인지 검사한다. 새 설치에서는 현황 조회와 실행기 호출 지침을 구분해 확인한다. private template 입력 step과 summary가 실제 PASS인 경우에만 인수 증거로 사용; 모델 호출 없음. 승격 필수 검사이며 PR이 아닌 실행은 template 입력이 없으면 실패 |
 <!-- ci-coverage:end -->
@@ -375,8 +385,8 @@ matrix의 인라인 매핑·`include` 형식과 `exclude`는 실패로 처리한
 
 실행·보호 정책은 [AGENTS.md](../../AGENTS.md)의 Branching and pull requests를 따른다.
 **로컬·원격 main/dev는 절대 삭제하지 않는다.** 현재 진입점은 Node ESM
-`scripts/pr/index.mjs`와 `npm run pr --`다. OpenClaw의 병합 확인 → 정리 → 완료
-구조를 포팅했으며 OpenClaw 설치, Bash/sh wrapper, 새 dependency는 없다.
+`scripts/pr/index.mjs`와 `npm run pr --`다. PR 병합과 로컬 정리의 성공 조건을
+분리한 이유는 [ADR-0009](../ADR/0009-separate-pr-merge-and-worktree-cleanup.md)에 기록한다.
 원격 feature branch는 GitHub의 기존 deleteBranchOnMerge 정책이 정리한다.
 
 ### 작업 시작과 worktree 선택
@@ -771,7 +781,7 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `checks/verify-ci-coverage.mjs`, `checks/verify-ci-coverage.test.mjs` | `npm run verify:ci-coverage`, `npm run check`; `test:scripts` | CI마다 | `.github/workflows/`의 job과 위 [CI 검사의 OS 범위](#ci-검사의-os-범위) 표를 대조한다. 표에 없는 job, 지원 OS의 job이나 확인 문자열이 없는 "OS별" 검사, 이유 없는 "단일 OS" 검사, 낡은 "미충족" 칸, gate job의 출력과 다른 `record` job의 `legs`에서 실패한다. 읽지 못하는 모양의 workflow도 실패로 처리한다. 파일을 읽기만 한다 |
 | `checks/find-green-dev-commit.mjs`, `checks/find-green-dev-commit.test.mjs` | `npm run find:green-dev [-- --limit <수> --json]`; `test:scripts`, `test:architecture` | 승격 전, 요청 시 | `git fetch origin` 뒤에 실행한다. `origin/dev`의 first-parent 커밋을 최신부터 읽어 `check`, `windows-role-runtime`, `macos-runtime-contracts`의 push 실행이 모두 성공한 가장 최근 커밋의 전체 SHA를 출력하고, 그보다 뒤의 커밋과 각 상태(failed, pending, missing)를 함께 출력한다. 다시 실행해 통과했으면 통과로 본다. 읽기만 하며 브랜치나 태그를 만들지 않는다. 토큰은 `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` 순으로 쓴다. 찾지 못하면 1로 끝난다 |
 | `checks/verify-plugin-version.mjs`, `checks/verify-plugin-version.test.mjs` | `npm run verify:plugin-version [-- --base <ref> --head <ref>]`; `test:scripts` | `main` 승격 직전 | `origin`의 `main`·`dev`를 fetch한 뒤 기본값 `origin/main`→`origin/dev` 사이에서 출하 대상 `plugin/` 파일(Windows 패키지와 같은 기준: `plugin/templates/`·`plugin/evals/`·`*.test.mjs` 제외)이 바뀌었으면 두 plugin manifest의 판이 같고 둘 다 base보다 높은지 검사한다. dev CI에는 넣지 않는다. 판은 배포 때 올리므로 dev는 이 검사에서 실패하는 상태일 수 있다 |
-| `tests/server/register-server-only.mjs` | `npm run test:server` | CI마다, 서버 변경 시 로컬 | server-only marker만 대체하며 일반 React를 유지하는 교차 모듈 테스트 |
+| `tests/server/register-server-only.mjs` | `npm run test:server:bootstrap` | CI마다, 서버 변경 시 로컬 | server-only marker만 대체하며 일반 React를 유지하는 교차 모듈 테스트 |
 | `test-server-integration.mjs` | `npm run test:server:integration` | CI마다(일회용 PostgreSQL 18), 격리 PostgreSQL에서 수동 | `TEST_DATABASE_URL`의 DB명이 `stagekeeper_test_*`이고 운영 URL과 host/port/database가 다른지 검사한 뒤 migrate deploy·직렬 통합 테스트. migrate 출력은 숨기고 시험 출력은 그대로 보인다. DB 생성·삭제·reset 없음 |
 | `build.test.mjs`, `plugin-lib.test.mjs`, `test-server-integration.test.mjs` | `npm run test:architecture` / `test:scripts` → check | CI마다 | 실제 CLI의 잘못된 인자·도움말을 작업 전에 처리하는지, check의 무쓰기·동기화 동작, 빌드 순서·실패 코드 보존, DB 검증 이후 migration→test 실행 순서·실패 중단 검사 |
 | `rehearsals/rehearse-client-init-smoke.ts`, `rehearsals/client-init/client-init-smoke-steps.mjs` | 저장소 루트에서 `node --import tsx scripts/rehearsals/rehearse-client-init-smoke.ts --client claude --scenario <new-user\|update> --templates <비공개 템플릿 절대 경로> --plugin-source github-branch --plugin-branch <브랜치> --plugin-commit <커밋> [--previous-ref <커밋>]`. `--plugin-branch`는 받기만 하고 받아 올 대상을 정하지 않는다. `TEST_DATABASE_URL`, `CI=true`(또는 `--allow-machine-changes`), PATH의 `claude`·`git`과 `npm run build` 산출물이 필요하다 | `client-init-smoke` workflow | 시험 DB에 템플릿을 시드하고 Free 사용자와 토큰을 만든 뒤 `next start`를 띄우고, GitHub에서 `--plugin-commit`의 커밋으로 설치한 플러그인으로 init 스킬 절차(등록·dry-run·생성·`HARNESS_SERVER` 저장·사용자 범위 MCP 등록·동기화)를 모델 없이 실행해 파일·DB·클라이언트 설정으로 판정한다. 러너 사용자 설정(`HARNESS_SERVER`, `~/.claude.json`, 플러그인 설치)을 바꾸므로 개발 PC에서 돌리지 않는다. 표준 출력은 허용 필드의 요약 한 줄이고 종료 시 자기 fixture 사용자와 서버를 정리한다 |
@@ -1034,9 +1044,8 @@ User 잠금 경쟁과 rollback을 검사한다. 경쟁 시험은 첫 writer의 �
 # TEST_DATABASE_URL은 stagekeeper_test_*이며 .env의 DATABASE_URL과 별도인 격리 DB.
 npm run test:server:integration
 npm run build
-$env:RDC_CHECK_ACTION_MANIFEST = 'true'
+npm run test:build-output
 npm run test:server
-Remove-Item Env:RDC_CHECK_ACTION_MANIFEST
 node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-repository-disconnection.ts --transport-loss
 # 화면 확인은 --interactive. Enter 또는 http://127.0.0.1:55439/finish로 서버/fixture를 정리한다.
 ```
@@ -1055,11 +1064,8 @@ AST와 새 build manifest는 loader가 원격 action이 아니며 두 mutation�
 # 별도 stagekeeper_test_* DB를 먼저 준비한다. 운영 URL과 다른 DB여야 한다.
 npm run test:server:integration
 npm run build
-$env:SRC_CHECK_INBOX_MANIFEST = 'true'
-$env:RDC_CHECK_ACTION_MANIFEST = 'true'
+npm run test:build-output
 npm run test:server
-Remove-Item Env:SRC_CHECK_INBOX_MANIFEST
-Remove-Item Env:RDC_CHECK_ACTION_MANIFEST
 node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-src-clean-code.ts --render-faults
 ```
 
@@ -1105,7 +1111,7 @@ listener·자식 Next·DB fixture를 정리한다. 실제 DB 리허설은 기존
 
 ```bash
 npm run build
-SRC_CHECK_INBOX_MANIFEST=true RDC_CHECK_ACTION_MANIFEST=true npm run test:server
+npm run test:build-output
 ```
 
 `rehearsals/rehearse-account-usage-and-tokens.ts --interactive`의 `http://127.0.0.1:55477/state`는
@@ -1143,9 +1149,9 @@ stale 응답 뒤 A의 초안이 보존되는지 확인한다. B의 저장은 ver
 이 시험은 원본 소스나 빌드 chunk를 계측하지 않는다.
 
 시험 후 Finish(`/finish`)로 보류 응답·root·listener·Next 자식·fixture DB와 connection을 정리한다.
-manifest 시험은 `tests/server/pipeline-save.test.ts`가 소유한다. graph save 1개·settings 4개·Run 5개 등록과
+manifest 시험은 `tests/build-output/pipeline-save.test.ts`가 소유한다. graph save 1개·settings 4개·Run 5개 등록과
 폐기된 `saveAutomaticScout`·`setAutomaticPickAction`, 내부 draft 모델의 비등록을 node/edge에서 검사한다.
-`RDC_CHECK_ACTION_MANIFEST=true npm run test:server`는 반드시 해당 fresh build 뒤에 실행한다.
+`npm run test:build-output`은 반드시 해당 fresh build 뒤에 실행한다.
 
 ## 프런트엔드 클린 코드 Core 검증
 
@@ -1171,7 +1177,7 @@ fixture의 refresh double은 실제 RSC state 보존의 증거가 아니므로, 
 
 `docs/conventions/product-copy.md`는 "코드는 이 파일에서 나온다"고 선언하지만 강제가 없어 두 번 어긋났다 —
 §13(PR #34)과 §9(2026-09-21: 문서·스킬만 고친 커밋 `a766a0e`·`6871680`이 화면 다섯 군데를 두고 갔다).
-아래 시험이 그 절들을 코드에 묶는다. 전부 `npm run test:web`(CI)에서 돈다.
+아래 시험이 그 절들을 코드에 묶는다. CI에서 `src/fsd`의 시험은 `npm run test:fsd`, `src/server`의 시험은 `npm run test:server:colocated`로 돈다.
 
 | 잠금 | 문서의 자리 | 시험 | 묶는 대상 |
 | --- | --- | --- | --- |
@@ -1269,7 +1275,7 @@ API를 추가하고 import를 정리한 뒤 진행한다. 사용자가 수정 �
 
 ## UX를 보존하는 page·pipeline 정리 검증
 
-- `tests/server/frontend-page-data.test.ts`는 상세·Backlog loader의 전체 표시 데이터, 조회 순서, null·오류 전파와 실제 route의 guard 선행·Action bind를 확인한다. `test:server`가 실행한다. `RDC_CHECK_ACTION_MANIFEST=true`인 fresh build 검사에는 loader·테스트 helper의 Action/Client registry 비노출도 포함한다.
+- `tests/server/frontend-page-data.test.ts`는 상세·Backlog loader의 전체 표시 데이터, 조회 순서, null·오류 전파와 실제 route의 guard 선행·Action bind를 확인한다. `test:server:bootstrap`이 실행한다. loader·테스트 helper의 Action/Client registry 비노출은 `tests/build-output/frontend-page-data.test.ts`가 fresh build에서 검사한다.
 - `tests/server/integration/frontend-page-data.test.ts`는 `test:server:integration`의 격리 PostgreSQL에서 실제 loader와 배너를 실행한다. 다른 fixture project의 데이터 격리, removed/edit·assignment·history·acceptance 전달, 초기 가상 Default의 무생성, 조회 전후 업무 행 불변을 검사하고 자기 사용자·연결을 정리한다. PipelineRule snapshot은 복합키 projectId/type으로 정렬한다.
 - `scripts/checks/frontend-ux-boundaries.test.mjs`는 `test:architecture`·`test:scripts`에서 새 서버 public API와 route의 책임 이동, 미사용 표시 props 제거, 다섯 설정 Action 보존, 테스트 router unit의 운영 graph 비유입과 배너 존재 확인을 검사한다.
 - `src/fsd/shared/lib/testing`은 13개 정적 UI 테스트의 AppRouterContext만 제공하는 테스트 전용 unit이다. 운영 코드에서 import하거나 제품 barrel로 재수출하지 않는다. pathname/search params와 각 화면 assertion은 원래 테스트가 소유한다.

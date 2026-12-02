@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { isValidElement } from "react";
 import type * as Detail from "@/fsd/pages/board-item/index.server";
 import type * as Backlog from "@/fsd/pages/project-backlog/index.server";
 import { readBacklogQuery } from "@/fsd/shared/routes/project";
 import { loadModule } from "./fixtures/load-module";
-import { manifestEntries } from "./fixtures/action-manifest";
-import { readClientManifests } from "./fixtures/client-manifest";
 
 const detailPath = "src/fsd/pages/board-item/api/board-item-page.server.ts";
 const backlogPath = "src/fsd/pages/project-backlog/api/project-backlog-page.server.ts";
@@ -181,13 +178,4 @@ it("backlog composition parses the URL after its guard and binds updates to the 
   assert.equal(element.props.includeRemoved, true); assert.ok(element.props.editing);
   await element.props.editing.update("previous", "form");
   assert.deepEqual(calls.at(-1), ["mine", "resolved", "previous", "form"]);
-});
-
-if (process.env.RDC_CHECK_ACTION_MANIFEST === "true") it("fresh page loaders and test helpers never become Actions or client references", () => {
-  const forbidden = [detailPath, backlogPath, "src/fsd/shared/lib/testing/app-router.ts", "src/fsd/shared/lib/testing/index.ts"];
-  for (const entry of manifestEntries()) for (const path of forbidden) assert.ok(!entry.filename?.replaceAll("\\", "/").endsWith(path));
-  const routes: Record<string, string> = JSON.parse(readFileSync(".next/server/app-paths-manifest.json", "utf8"));
-  for (const route of ["/(app)/p/[slug]/items/[key]/page", "/(app)/p/[slug]/backlog/page", "/(app)/p/[slug]/pipeline/page"]) assert.equal(typeof routes[route], "string");
-  const manifests = readClientManifests(); assert.ok(manifests.length > 0);
-  for (const name of manifests.flatMap(manifest => manifest.modules)) for (const path of forbidden) assert.ok(!name.replaceAll("\\", "/").includes(path));
 });

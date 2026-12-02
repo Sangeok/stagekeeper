@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PIPELINE_EDIT_PLAN_GATE } from "../../packages/app-core/pipeline/pipeline.mjs";
 import { loadModule } from "./fixtures/load-module";
-import { assertActions } from "./fixtures/action-manifest";
 
-const names = ["archivePipelineAction", "renamePipelineAction", "setDefaultPipelineAction", "setPipelineRuleAction"];
 it("all four settings actions enforce authority and plan before shape, use trusted identity, and refresh only success", async () => {
   let access = false, plan = "pro", calls = 0, succeeds = false;
   const refreshed: unknown[][] = [];
@@ -33,5 +31,3 @@ it("all four settings actions enforce authority and plan before shape, use trust
   for (const action of invoke) assert.deepEqual(await action(), { success: true, data: null });
   assert.equal(calls, 8); assert.deepEqual(refreshed, Array.from({ length: 4 }, () => ["/(app)/p/[slug]", "layout"]));
 });
-
-if (process.env.RDC_CHECK_ACTION_MANIFEST === "true") it("fresh build exposes the four settings actions", () => assertActions("src/fsd/features/edit-pipeline/api/pipeline-settings.server.ts", names));

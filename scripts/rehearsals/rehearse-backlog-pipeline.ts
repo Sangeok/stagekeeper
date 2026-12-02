@@ -1,4 +1,4 @@
-import { readActionRegistry, resolveActionId } from "../../tests/server/fixtures/action-manifest";
+import { readActionRegistry, resolveActionId } from "../../tests/build-output/fixtures/action-manifest";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";

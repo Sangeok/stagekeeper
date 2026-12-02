@@ -69,7 +69,7 @@ Next가 만드는 두 빌드 링크가 **병합 인계는 막지 않고 자동 �
 
 ### Node 버전에 따른 장치 번호
 
-- Node v22.13.1의 Windows `lstat`은 일반 디렉터리의 `dev`를 `0`으로, 정션은 볼륨 값으로 보고한다. 그래서 `filesystem-inventory.mjs`의 같은 장치 검사([filesystem-inventory.mjs:18](../../../scripts/pr/filesystem-inventory.mjs#L18))가 링크 규칙보다 먼저 정션을 `foreign-filesystem`으로 거부한다.
+- Node v22.13.1의 Windows `lstat`은 일반 디렉터리의 `dev`를 `0`으로, 정션은 볼륨 값으로 보고한다. 그래서 [같은 장치 검사](../../../scripts/pr/scan-worktree-files.mjs#L19)가 링크 규칙보다 먼저 정션을 `foreign-filesystem`으로 거부한다.
 - 이 PC의 `scripts/pr` 전체 시험 4건 실패(cleanup.test.mjs의 세 시험, preservation.test.mjs 첫 시험)가 모두 이 원인이다.
 - CI의 Windows 기록(Server 2022, Node v22.23.4)과, 같은 PC에서 받은 Node v22.23.4에서는 일반 디렉터리도 볼륨 값을 보고하고 시험이 통과한다.
 - `package.json` `engines`·`.nvmrc`는 없다. CI는 `node-version: 22`를 쓴다.
