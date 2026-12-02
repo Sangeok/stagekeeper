@@ -12,7 +12,7 @@ export function seedAcceptanceNotes(root, key) {
   writeFileSync(path.join(root, reportPath(key)), previousNotes);
 }
 
-export async function rehearseAcceptanceCase({ fixture, db, readBoard, runStep, key, implementationCommit, scenario }) {
+export async function rehearseAcceptanceCase({ fixture, db, readBoard, runStep, key, implementationCommit, scenario, observe }) {
   const board = await readBoard();
   assert.equal(board.run.node, "accept");
   assert.equal(board.acceptedAt, null);
@@ -24,19 +24,26 @@ export async function rehearseAcceptanceCase({ fixture, db, readBoard, runStep, 
   }
   const head = git(fixture.root, ["rev-parse", "HEAD"]);
   const step = await runStep(board.run, key, 4);
-  const passed = scenario === "passed", failed = scenario === "failed";
-  assert.equal(step.outcome, passed ? "completed" : failed ? "paused" : "failed");
-  assert.equal(step.reason, passed || failed ? null : "acceptance-decision-missing");
-  assert.deepEqual(step.attempts, [{ actor: "main-loop", client: "codex", requestedModel: codexModel, observedModel: codexModel,
-    state: passed ? "done" : failed ? "paused" : "failed" }]);
-  assert.deepEqual(step.dispatch, { received: 0, roleTurnRequests: 0, roleStarts: 0, firstStop: null });
-  const actions = step.acceptanceActivity;
-  assert.equal(actions.find(call => call.tool === "resident_git" && call.operation === "diff")?.coversCommittedChanges, !failed);
-  assert.deepEqual(actions.find(call => call.tool === "role_command_exec")?.commandResult, { status: "exited", exitCode: 0, outputTruncated: false });
+  const isolated = scenario === "isolated", passed = scenario === "passed" || isolated, failed = scenario === "failed";
   const after = await db(conn => conn.boardItem.findUniqueOrThrow({ where: { id: board.id },
     include: { run: true, reports: true, acceptanceFailures: true, events: true, backlogItem: true } }));
   const reports = after.reports.filter(row => row.isAcceptance);
   const failures = after.acceptanceFailures.filter(row => row.clearedAt === null);
+  if (observe) observe({ key, planCommit: board.planCommit, implementationCommit, outcome: step.outcome, reason: step.reason,
+    acceptedAt: after.acceptedAt, closedAt: after.run?.closedAt ?? null, acceptanceCommit: reports[0]?.commit ?? null,
+    reportAt: reports[0]?.at ?? null, failedChecks: failures[0]?.checks ?? [] });
+  assert.equal(step.outcome, passed ? "completed" : failed ? "paused" : "failed");
+  assert.equal(step.reason, passed || failed ? null : "acceptance-decision-missing");
+  assert.deepEqual(step.attempts, [{ actor: "main-loop", client: "codex", requestedModel: codexModel, observedModel: codexModel,
+    state: passed ? "done" : failed ? "paused" : "failed" }]);
+  if (isolated) {
+    assert.equal(step.dispatch.roleTurnRequests, 0);
+    assert.equal(step.dispatch.roleStarts, 0);
+  } else assert.deepEqual(step.dispatch, { received: 0, roleTurnRequests: 0, roleStarts: 0, firstStop: null });
+  const actions = step.acceptanceActivity;
+  if (!isolated) assert.equal(actions.find(call => call.tool === "resident_git" && call.operation === "diff")?.coversCommittedChanges, !failed);
+  assert.ok(actions.some(call => call.tool === "role_command_exec" && call.commandResult?.status === "exited"
+    && call.commandResult.exitCode === 0 && call.commandResult.outputTruncated === false));
   assert.equal(after.run.id, board.run.id);
   assert.equal(after.status, "done");
   assert.ok(after.backlogItem.removedAt);
@@ -54,11 +61,14 @@ export async function rehearseAcceptanceCase({ fixture, db, readBoard, runStep, 
     assert.equal(report.path, reportPath(key));
     assert.equal(report.commit, currentHead);
     assert.equal(report.at.getTime(), after.acceptedAt.getTime());
-    assert.equal(git(fixture.root, ["rev-parse", "HEAD^"]), head);
+    if (isolated) git(fixture.root, ["merge-base", "--is-ancestor", head, currentHead]);
+    else assert.equal(git(fixture.root, ["rev-parse", "HEAD^"]), head);
     assert.equal(git(fixture.root, ["diff", "--name-only", head, currentHead]), report.path);
     const contents = git(fixture.root, ["show", currentHead + ":" + report.path]);
-    assert.ok(contents.startsWith(previousNotes) && contents.includes(implementationCommit));
-    assert.deepEqual(decisions, [{ tool: "report_submit", outcome: "accepted", commit: report.commit }]);
+    if (isolated) assert.ok(contents.trim().length > 0);
+    else assert.ok(contents.startsWith(previousNotes) && contents.includes(implementationCommit));
+    const recorded = isolated ? decisions.filter(call => ["accepted", "failure-recorded"].includes(call.outcome)) : decisions;
+    assert.deepEqual(recorded, [{ tool: "report_submit", outcome: "accepted", commit: report.commit }]);
   } else {
     assert.equal(currentHead, head);
     assert.equal(after.run.entryId, board.run.entryId);

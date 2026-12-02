@@ -24,7 +24,7 @@ const maxSteps = 12;
 const limit = 45 * 60000;
 
 export function parseMixedOptions(args, env) {
-  const { values } = parseArgs({ args, options: { bundle: { type: "string" }, "prepare-only": { type: "boolean" }, "run-models": { type: "boolean" }, "scout-case": { type: "string" }, "plan-case": { type: "string" }, "implement-case": { type: "string" }, "accept-case": { type: "string" }, "verify-case": { type: "string" }, "first-step": { type: "boolean" }, "verify-only": { type: "boolean" }, "check-api-login": { type: "boolean" } } });
+  const { values } = parseArgs({ args, options: { bundle: { type: "string" }, "prepare-only": { type: "boolean" }, "run-models": { type: "boolean" }, "scout-case": { type: "string" }, "plan-case": { type: "string" }, "implement-case": { type: "string" }, "accept-case": { type: "string" }, "verify-case": { type: "string" }, "first-step": { type: "boolean" }, "verify-only": { type: "boolean" }, "accept-only": { type: "boolean" }, "check-api-login": { type: "boolean" } } });
   assert.ok(values.bundle && path.isAbsolute(values.bundle));
   assert.ok(!values["first-step"] || values["run-models"], "--first-step requires --run-models.");
   assert.ok(!values["verify-only"] || (values["run-models"] && !values["first-step"]), "--verify-only requires --run-models and a single verify stage.");
@@ -32,18 +32,29 @@ export function parseMixedOptions(args, env) {
   const scoutCase = values["scout-case"], verifyCase = values["verify-case"];
   const planCase = values["plan-case"], implementCase = values["implement-case"];
   const acceptCase = values["accept-case"];
+  const acceptOnly = Boolean(values["accept-only"]);
+  assert.ok(!acceptOnly || (!values["first-step"] && !values["verify-only"]), "Select only one bounded live stage.");
   assert.ok(acceptCase === undefined || ["passed", "failed", "no-decision"].includes(acceptCase));
   for (const scenario of [planCase, implementCase]) assert.ok(scenario === undefined || ["no-dispatch", "wrong-key", "completed"].includes(scenario));
   assert.ok(verifyCase === undefined || ["no-review", "return-only", "review-only", "command-ok", "command-failed", "missing-paths", "completed",
     "revise", "blocked", "stale-decision", "legacy-completed"].includes(verifyCase));
   assert.ok(scoutCase === undefined || ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(scoutCase));
-  assert.equal([values["prepare-only"], values["run-models"], scoutCase, verifyCase, planCase, implementCase, acceptCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
+  assert.equal([values["prepare-only"], values["run-models"] || acceptOnly, scoutCase, verifyCase, planCase, implementCase, acceptCase].filter(Boolean).length, 1, "Select exactly one rehearsal mode.");
   const selectedCase = [["plan", planCase], ["implement", implementCase], ["verify", verifyCase], ["accept", acceptCase]].find(([, scenario]) => scenario);
-  const suffix = selectedCase ? selectedCase.join("-") : scoutCase;
+  const fixtureClient = acceptOnly ? "accept-prepare" : selectedCase?.join("-") ?? scoutCase;
+  const suffix = acceptOnly ? (values["run-models"] ? undefined : "accept-only") : fixtureClient;
   const database = validateTestDatabase(env), url = new URL(database);
   assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) && url.pathname === "/stagekeeper_test_mixed_models" + (suffix ? "_" + suffix.replaceAll("-", "_") : ""),
     "Use a fresh migrated stagekeeper_test_mixed_models database on loopback.");
-  return { database, scoutCase, verifyCase, planCase, implementCase, acceptCase, fixtureClient: suffix, verifyOnly: Boolean(values["verify-only"] || verifyCase), checkLogin: Boolean(values["check-api-login"]), firstStep: Boolean(values["first-step"]), bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
+  return { database, scoutCase, verifyCase, planCase, implementCase, acceptCase, acceptOnly, fixtureClient, verifyOnly: Boolean(values["verify-only"] || verifyCase), checkLogin: Boolean(values["check-api-login"]), firstStep: Boolean(values["first-step"]), bundle: realpathSync.native(values.bundle), live: Boolean(values["run-models"]) };
+}
+
+function emptyClientHome(home) {
+  const profile = path.join(home, ".codex");
+  const roaming = path.join(home, "AppData", "Roaming"), local = path.join(home, "AppData", "Local");
+  for (const target of [roaming, local, profile]) mkdirSync(target, { recursive: true });
+  writeFileSync(path.join(profile, "config.toml"), 'cli_auth_credentials_store = "file"\nforced_login_method = "api"\nopenai_base_url = "http://127.0.0.1:9/v1"\n');
+  return { profile, env: { HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, XDG_CONFIG_HOME: home } };
 }
 
 async function rehearse() {
@@ -52,41 +63,51 @@ async function rehearse() {
   const db = work => withPrisma(work, options.database);
   let stage = "setup", server, session, fixture;
   const deadline = Date.now() + limit;
-  const baseEnv = { ...childEnvironment(), STAGEKEEPER_MODEL_ROUTING: "on", NEXT_TELEMETRY_DISABLED: "1" };
-  let codexHome = process.env.CODEX_HOME;
+  const callerEnv = { ...childEnvironment(), STAGEKEEPER_MODEL_ROUTING: "on", NEXT_TELEMETRY_DISABLED: "1" };
+  const baseEnv = { ...callerEnv };
+  const loginHome = process.env.CODEX_HOME;
+  let codexHome = loginHome;
   let emptyProfile;
-  if (!options.live) {
-    const home = path.join(directory, "empty-home");
-    const roaming = path.join(home, "AppData", "Roaming"), local = path.join(home, "AppData", "Local");
-    emptyProfile = path.join(home, ".codex");
+  if (!options.live || options.acceptOnly) {
+    const empty = emptyClientHome(path.join(directory, "empty-home"));
+    emptyProfile = empty.profile;
     if (!options.checkLogin) codexHome = emptyProfile;
-    for (const target of [roaming, local, emptyProfile]) mkdirSync(target, { recursive: true });
-    writeFileSync(path.join(emptyProfile, "config.toml"), 'cli_auth_credentials_store = "file"\nforced_login_method = "api"\nopenai_base_url = "http://127.0.0.1:9/v1"\n');
-    Object.assign(baseEnv, { HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, XDG_CONFIG_HOME: home });
+    Object.assign(baseEnv, empty.env);
   }
-  let modelPath;
+  let modelPath, acceptanceClient;
   if (options.fixtureClient) {
     const bin = path.join(directory, "fixture-bin");
     installFixtureClient(bin, options.fixtureClient);
-    const mixedClients = options.verifyCase || options.implementCase || options.acceptCase;
+    const mixedClients = options.verifyCase || options.implementCase || options.acceptCase || options.acceptOnly;
     if (mixedClients) installFixtureVerifier(bin);
     const pathKey = Object.keys(baseEnv).find(key => key.toUpperCase() === "PATH");
     const names = process.platform === "win32" ? ["codex.exe", "codex.cmd"] : ["codex"];
     if (mixedClients) names.push(...(process.platform === "win32" ? ["claude.exe", "claude.cmd"] : ["claude"]));
     const directories = baseEnv[pathKey].split(path.delimiter).filter(dir => path.isAbsolute(dir) && !names.some(name => existsSync(path.join(dir, name))));
     modelPath = { [pathKey]: [bin, ...directories].join(path.delimiter) };
-    baseEnv[pathKey] = bin + path.delimiter + baseEnv[pathKey];
+    if (options.acceptOnly) {
+      baseEnv[pathKey] = modelPath[pathKey];
+      if (options.live) {
+        assert.ok(loginHome && path.isAbsolute(loginHome), "The isolated CI Codex login profile is required for final acceptance.");
+        acceptanceClient = { env: callerEnv, profile: loginHome };
+      } else {
+        const finalBin = path.join(directory, "accept-only-bin");
+        installFixtureClient(finalBin, "accept-final");
+        const finalHome = emptyClientHome(path.join(directory, "accept-only-home"));
+        acceptanceClient = { env: { ...baseEnv, ...finalHome.env, [pathKey]: [finalBin, ...directories].join(path.delimiter) }, profile: finalHome.profile };
+      }
+    } else baseEnv[pathKey] = bin + path.delimiter + baseEnv[pathKey];
   }
   const claudeToken = process.env.CLAUDE_CODE_OAUTH_TOKEN;
   delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
   const emit = (event, details = {}) => console.log(JSON.stringify({ event, ...details }));
-  const helper = async (task, args, { cleanup = false, useClaude = false, profile = codexHome } = {}) => {
+  const helper = async (task, args, { cleanup = false, useClaude = false, finalClient = false, profile = finalClient ? acceptanceClient.profile : codexHome } = {}) => {
     stage = task;
     const command = nativeBundleCommand(options.bundle, task, [...args, "--root", fixture.root]);
-    const env = { ...baseEnv, ...(task === "managed-step" ? modelPath : {}), HARNESS_SERVER: server.origin, HARNESS_TOKEN: fixture.token };
+    const env = { ...(finalClient ? acceptanceClient.env : baseEnv), ...(task === "managed-step" && !finalClient ? modelPath : {}), HARNESS_SERVER: server.origin, HARNESS_TOKEN: fixture.token };
     const needsCodexProfile = task === "managed-step" || (["init", "models"].includes(task) && args.includes("codex"));
     if (needsCodexProfile && profile) env.CODEX_HOME = profile;
-    if (options.live && useClaude && claudeToken) env.CLAUDE_CODE_OAUTH_TOKEN = claudeToken;
+    if (options.live && !options.acceptOnly && useClaude && claudeToken) env.CLAUDE_CODE_OAUTH_TOKEN = claudeToken;
     if (Date.now() >= deadline && !cleanup) throw Error("rehearsal-deadline");
     const timeout = cleanup ? 30000 : Math.min(task === "managed-step" ? 25 * 60000 : 120000, deadline - Date.now());
     const output = await execute(command.file, command.args, { cwd: fixture.root, env, windowsHide: true, timeout, maxBuffer: 1024 * 1024 });
@@ -96,7 +117,8 @@ async function rehearse() {
   let primaryFailure = false;
   try {
     assert.equal(process.env.STAGEKEEPER_MODEL_ROUTING, "on");
-    if (options.live) assert.ok(claudeToken, "Claude CI authentication is required.");
+    const livePreparation = options.live && !options.acceptOnly;
+    if (livePreparation) assert.ok(claudeToken, "Claude CI authentication is required.");
     await db(async client => {
       assert.equal(await client.user.count(), 0);
       assert.equal(await client.project.count(), 0);
@@ -104,7 +126,7 @@ async function rehearse() {
       fixture = await createMixedFixture(client, directory);
     });
     server = await startSmokeServer({ databaseUrl: options.database, log: path.join(directory, "server.log"), env: baseEnv });
-    if (options.live || options.checkLogin) {
+    if (livePreparation || options.checkLogin) {
       assert.ok(codexHome && path.isAbsolute(codexHome), "The CI login profile must be explicit.");
       const args = ["--client", "codex", "--check-api-login"];
       if (options.checkLogin) {
@@ -118,7 +140,7 @@ async function rehearse() {
     }
     for (const client of ["codex", "claude"]) await helper("init", ["--client", client]);
     const host = runnerHost();
-    if (options.live) {
+    if (livePreparation) {
       for (const client of ["codex", "claude"]) await helper("models", ["--client", client], { useClaude: client === "claude" });
     } else {
       for (const [client, models] of [["codex", [codexModel]], ["claude", [claudeAlias, "fixture-opus"]]]) {
@@ -135,11 +157,18 @@ async function rehearse() {
       session = last(await helper("session", ["--start", "--client", "codex", "--commit", "yes", "--propose", "yes"])).session;
       assert.match(session, /^[0-9a-f-]{36}$/);
     };
+    let acceptanceRequested = false;
     const runStep = async (activeRun, itemKey, index) => {
-      const summary = await observeManagedStep(() => helper("managed-step", ["--client", "codex", "--session", session, ...(itemKey ? ["--key", itemKey] : [])], { useClaude: activeRun.node === "verify" }),
+      const finalClient = options.acceptOnly && activeRun.node === "accept";
+      if (finalClient) {
+        assert.equal(itemKey, key);
+        assert.equal(acceptanceRequested, false, "Final acceptance already requested.");
+        acceptanceRequested = true;
+      }
+      const summary = await observeManagedStep(() => helper("managed-step", ["--client", "codex", "--session", session, ...(itemKey ? ["--key", itemKey] : [])], { useClaude: activeRun.node === "verify", finalClient }),
         () => db(conn => conn.modelAttempt.findMany({ where: { projectId: fixture.projectId, runId: activeRun.id, entryId: activeRun.entryId },
           select: { actor: true, client: true, requestedModel: true, observedModel: true, state: true }, orderBy: { createdAt: "asc" }, take: 32 })), codexModel);
-      emit("managed-step-result", { ...summary, slot: activeRun.node, index });
+      emit("managed-step-result", { ...summary, slot: activeRun.node, index, ...(options.acceptOnly && { clientSource: finalClient && options.live ? "live" : "fixture" }) });
       return summary;
     };
     const readBoard = () => db(conn => conn.boardItem.findFirstOrThrow({ where: { projectId: fixture.projectId }, include: { run: true, backlogItem: true } }));
@@ -157,7 +186,7 @@ async function rehearse() {
       emit("plan-fixture-checked", { ...evidence, scenario: options.planCase, externalModelCalls: 0 });
       return;
     }
-    const implementationScenario = options.implementCase ?? (options.acceptCase && "completed");
+    const implementationScenario = options.implementCase ?? ((options.acceptCase || options.acceptOnly) && "completed");
     if (options.verifyOnly || implementationScenario) {
       stage = "prepare-submitted-plan";
       const planCommit = await db(client => submitVerifyFixturePlan(client, fixture, key));
@@ -189,7 +218,19 @@ async function rehearse() {
         const implementation = await runStep(implementing.run, key, 3);
         stage = "implement-result";
         const checked = await db(conn => checkDeveloperFixtureResult(conn, fixture, implementing, implementation, implementationScenario, planCommit));
-        if (options.acceptCase) {
+        if (options.acceptOnly) {
+          stage = "accept-only-preflight";
+          const login = last(await helper("models", ["--client", "codex", "--check-api-login"], { finalClient: true }));
+          assert.deepEqual(login, { event: "codex-login-checked", accountType: "apiKey" });
+          const catalog = last(await helper("models", ["--client", "codex"], { finalClient: true }));
+          assert.ok(catalog.models.includes(codexModel), "Terra is unavailable in the acceptance client.");
+          emit("accept-only-ready", { key, planCommit, implementationCommit: checked.implementationCommit, model: codexModel, preparationModelCalls: 0 });
+          stage = "accept-only-result";
+          const receipt = await rehearseAcceptanceCase({ fixture, db, readBoard, runStep, key, implementationCommit: checked.implementationCommit,
+            scenario: "isolated", observe: evidence => emit("accept-only-result", evidence) });
+          assert.ok(acceptanceRequested);
+          emit("accept-only-completed", { ...receipt, model: codexModel, live: options.live, ...(!options.live && { externalModelCalls: 0 }) });
+        } else if (options.acceptCase) {
           stage = "acceptance";
           const acceptance = await rehearseAcceptanceCase({ fixture, db, readBoard, runStep, key, implementationCommit: checked.implementationCommit, scenario: options.acceptCase });
           emit("accept-fixture-checked", { ...acceptance, scenario: options.acceptCase, externalModelCalls: 0 });

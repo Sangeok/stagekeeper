@@ -33,7 +33,7 @@ export async function acceptAsCoordinator(invoke, { key, repository }, scenario)
     return "Recorded the failed acceptance checks.";
   }
   const relative = `docs/agents/main-loop/${key}.md`, absolute = path.join(repository, relative);
-  const previous = await invoke("role_file_read", { path: absolute });
+  const previous = scenario === "final" ? { text: "", hash: null } : await invoke("role_file_read", { path: absolute });
   const section = [
     "", "## Acceptance", "1. The selected implementation, test and report paths cover the committed changes.",
     "2. The implementation and test match the approved ready message.", "3. The independent npm test passed.",

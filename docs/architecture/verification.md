@@ -970,6 +970,8 @@ Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTI
 
 최종 수락 대역(`--accept-case`)은 검증·승인·구현을 마친 같은 항목에서 메인 루프가 다섯 검사를 수행한다. `passed`는 기존 메인 루프 보고서에 결과를 추가하고 그 커밋을 제출해 `acceptedAt`과 실행 종료를 확인한다. `failed`는 구현 후 계획 밖 파일을 커밋해 1번 검사 실패와 소유자 대기를 확인한다. `no-decision`은 검사 후 결과를 제출하지 않아 `acceptance-decision-missing`으로 끝나고 미수락으로 남는다. `acceptanceActivity`는 도구 호출과 응답을 기록하며, 실패 사유 본문은 보드에서 확인한다.
 
+최종 수락 단독 실행(`--run-models --accept-only`)은 제출된 계획에서 시작한다. 빈 프로필의 Codex·Claude 대역이 계획 검증, 테스트용 소유자 승인, 구현 보고서 커밋까지 준비한다. 수락 단계에서만 CI의 Codex API 로그인과 Terra 모델 목록을 확인하고 실제 메인 루프를 1회 호출한다. `accept-only-result`에 수락 시각·보고서 시각·커밋을 기록하며, 실행 종료·보고서 커밋·수락 기록을 대조한 뒤 `accept-only-completed`를 남긴다. Windows PR의 `--accept-only` 검사는 준비와 수락에 서로 다른 대역 실행 파일과 프로필을 사용하며 외부 모델 호출은 0회다.
+
 관리형 `accept`에서 승인된 계획 커밋을 `resident_git diff`의 `ref`로 지정하면 `coversCommittedChanges`가 선택한 파일이 그 커밋부터 관측된 HEAD까지의 모든 커밋 변경을 포함하는지 나타낸다. 50개가 넘는 경로는 동일 HEAD·ref에서 겹치지 않게 나눠 `selectedChangedPaths`의 합과 `totalChangedPaths`를 대조한다. diff 본문은 기존처럼 명시한 파일에 한정되며, 작업 트리의 변경 내용과 커밋 간 경로 범위는 각각 확인한다.
 
 관리형 계획 검증의 종료 요약에서 `planReview.afterReview`는 첫 유효한 계획 커밋을 반환한 뒤 메인 루프의 Stagekeeper 브리지가 처리한 도구 호출을 순서대로 보여준다. 빈 배열이면 후속 호출이 0건이고, `null`이면 해당 구간의 기록이 없다. 파일은 계획·검증 경로 문서·임시 파일 등의 용도로만 분류한다. `returned`는 도구가 응답했다는 뜻이며, 계획 검토 결과는 독립 검증 영수증과 함께 확인한다. `role_command_exec`의 `commandResult`에는 명령 종료 상태(`status`), 종료 코드(`exitCode`), 출력 잘림 여부(`outputTruncated`)가 담긴다. 명령 성공은 `exited`·코드 0·출력 잘림 없음으로 판정한다. 구버전 기록이나 명령 실행 확인이 없는 호출에서는 이 필드가 생략된다.

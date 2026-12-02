@@ -9,7 +9,7 @@ import { acceptAsCoordinator } from "./model-acceptance-fixture.mjs";
 const [client, ...args] = process.argv.slice(2);
 const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
 const [, developerSlot, developerScenario] = /^(plan|implement)-(no-dispatch|wrong-key|completed)$/.exec(args[0]) ?? [];
-const [, acceptCase] = /^accept-(passed|failed|no-decision)$/.exec(args[0]) ?? [];
+const [, acceptCase] = /^accept-(passed|failed|no-decision|prepare|final)$/.exec(args[0]) ?? [];
 const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed",
   "verify-revise", "verify-blocked", "verify-stale-decision", "verify-legacy-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
@@ -193,6 +193,10 @@ async function codex() {
         result = { account: args.includes("signed-out-api") ? null : { type: "apiKey" }, requiresOpenaiAuth: true };
         break;
       case "skills/list": result = { data: [] }; break;
+      case "model/list":
+        assert.equal(acceptCase, "final");
+        result = { data: [{ model: "gpt-6.1-terra", hidden: false }], nextCursor: null };
+        break;
       case "thread/start":
         if (apiLogin) assert.ok(accountChecked);
         instructions = params.baseInstructions;
@@ -206,6 +210,8 @@ async function codex() {
         if (developerSlot || acceptCase) {
           const briefing = JSON.parse(params.input[0].text);
           const invoke = async (name, input) => JSON.parse(await call(url, name, null, input));
+          if (acceptCase === "prepare") assert.notEqual(briefing.entry.slotId, "accept");
+          if (acceptCase === "final") assert.equal(briefing.entry.slotId, "accept");
           if (acceptCase && briefing.entry.slotId === "accept") {
             assert.ok(instructions.includes("coversCommittedChanges"));
             report = await acceptAsCoordinator(invoke, briefing, acceptCase);
