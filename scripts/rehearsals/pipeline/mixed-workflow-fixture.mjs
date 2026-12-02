@@ -16,7 +16,7 @@ export const claudeAlias = "opus";
 const requirement = 'Export the named string message = "ready" from message.mjs. Create test/message.test.mjs using node:test and assert the exact string. Run npm test.';
 const roleSteps = {
   "feature-scout": "## step:report\nRead README.md and add exactly one backlog feature with that Source, area \".\" and your receipt.runId. Complete agent_next.\nnext: done",
-  pm: "## step:report\nRead assignment_context. Use board_propose to select the eligible candidate, its Source and your own receipt.runId, then complete agent_next.\nnext: done",
+  pm: "## step:start\nFollow the assignment contract to select and register one eligible candidate. After board_propose succeeds, finish this step with its receipt.\nnext: report\n## step:report\nSummarize the registered assignment and finish with the report receipt.\nnext: done",
   dev: "## step:plan requires: planning\nWrite docs/plans/<KEY>.md to satisfy README.md. Include the exact module path message.mjs, test path test/message.test.mjs, expected named export, import from ../message.mjs and npm test. Request commit handoff with only the relative plan path. After commit use plan_submit and finish.\nnext: done\n## step:implement requires: implementing\nImplement the approved plan, matching its paths exactly.\nnext: verify\n## step:verify requires: implementing\nRun npm test in a snapshot and record the outcome.\nnext: report\n## step:report requires: implementing\nWrite docs/agents/app-dev/<KEY>.md. Ask for commit handoff with only that path. Submit the committed report and finish.\nnext: done",
   "plan-verifier": "## step:verify requires: in_review\nIndependently verify the committed plan against the README requirement, exact implementation/test paths, and selected verification paths. Check the promised test would detect an incorrect export. Complete with agent_next.\nnext: report\n## step:report\nReport only verified findings and close the step with agent_next.\nnext: done",
 };
@@ -79,6 +79,26 @@ export async function startMixedFixture(db, fixture) {
   const { pipelineId, graphKey } = await prepareFixturePipeline(db, fixture, ["feature-scout", "assign-work", "plan", "verify", "implement", "accept"]);
   const started = await startProjectWork(db, fixture.projectId, fixture.userId, pipelineId, graphKey);
   if (!started.ok) throw Error("Unable to start the mixed workflow.");
+}
+
+export async function checkAssignmentFixtureResult(db, fixture, activeRun, summary, key) {
+  const items = await db.boardItem.findMany({ where: { projectId: fixture.projectId }, include: { run: true, backlogItem: true } });
+  assert.equal(items.length, 1);
+  const [item] = items;
+  const work = await db.pipelineWorkRun.findUniqueOrThrow({ where: { id: activeRun.id } });
+  assert.equal(work.assignedBoardItemId, item.id);
+  assert.equal(item.run.modelWorkRunId, work.id);
+  assert.equal(item.run.node, "plan");
+  assert.equal(item.backlogItem.key, key);
+  assert.equal(item.agent, "app-dev");
+  assert.deepEqual(item.selectionDecision.evidence, [{ key, quote: item.backlogItem.source }]);
+  const roles = await db.agentRun.findMany({ where: { workRunId: work.id, workEntryId: activeRun.entryId, agent: "work-assigner" },
+    include: { steps: { orderBy: { at: "asc" } } } });
+  assert.equal(roles.length, 1);
+  assert.ok(roles[0].closedAt);
+  assert.deepEqual(roles[0].steps.map(step => [step.stepId, step.outcome, step.accepted]), [["start", "ok", true], ["report", "ok", true]]);
+  assert.deepEqual(summary.attempts.filter(row => row.actor === "work-assigner").map(row => [row.state, row.observedModel]), [["done", codexModel]]);
+  return { key, assignedItems: items.length, next: item.run.node };
 }
 
 export async function startPlanningFixture(db, fixture, key) {

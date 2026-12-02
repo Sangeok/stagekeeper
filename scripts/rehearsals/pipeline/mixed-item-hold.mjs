@@ -1,4 +1,4 @@
-import { createPublicKey, publicEncrypt } from "node:crypto";
+import { createCipheriv, createPublicKey, publicEncrypt, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 export function mixedHoldRecipient(file) {
@@ -19,4 +19,17 @@ export function mixedItemHold(board, previous, recipient) {
   return { key: board.backlogItem.key, runId: run?.id ?? null, slot: run?.node ?? null, planCommit: board.planCommit,
     blocker: decision?.blocker ?? null, reasonStatus: !hasReason ? "missing" : recipient ? "encrypted" : "no-recipient",
     encryptedReason: hasReason && recipient ? publicEncrypt({ key: recipient, oaepHash: "sha256" }, Buffer.from(reason, "utf16le")).toString("base64") : null };
+}
+
+export function mixedAssignmentWait(run, advice, recipient) {
+  const reason = run.waitReason || advice;
+  const record = { runId: run.id, slot: "assign-work", reasonSource: run.waitReason ? "work-run" : advice ? "helper" : null };
+  if (!reason || !recipient) return { ...record, reasonStatus: reason ? "no-recipient" : "missing", encryptedReason: null };
+  const key = randomBytes(32), iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const data = Buffer.concat([cipher.update(reason, "utf16le"), cipher.final()]);
+  return { ...record, reasonStatus: "encrypted", encryptedReason: {
+    key: publicEncrypt({ key: recipient, oaepHash: "sha256" }, key).toString("base64"), iv: iv.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64"), data: data.toString("base64"),
+  } };
 }

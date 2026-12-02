@@ -5,11 +5,13 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { coordinateDeveloper, implementAsDeveloper, planAsDeveloper } from "./model-developer-fixture.mjs";
 import { acceptAsCoordinator } from "./model-acceptance-fixture.mjs";
+import { assignAsRole } from "./model-assignment-fixture.mjs";
 
 const [client, ...args] = process.argv.slice(2);
 const scoutCase = ["waiting", "no-dispatch", "rejected-dispatch", "failed", "completed"].includes(args[0]) ? args[0] : null;
 const [, developerSlot, developerScenario] = /^(plan|implement)-(no-dispatch|wrong-key|completed)$/.exec(args[0]) ?? [];
 const [, acceptCase] = /^accept-(passed|failed|active-backlog|no-decision|prepare|final)$/.exec(args[0]) ?? [];
+const [, assignCase] = /^assign-(completed|waiting)$/.exec(args[0]) ?? [];
 const verifyCase = ["verify-no-review", "verify-return-only", "verify-review-only", "verify-command-ok", "verify-command-failed", "verify-missing-paths", "verify-completed",
   "verify-revise", "verify-blocked", "verify-workflow-held", "verify-stale-decision", "verify-legacy-completed"].includes(args[0]) ? args[0] : null;
 let callId = 0;
@@ -168,7 +170,7 @@ async function claude() {
 
 async function codex() {
   const settings = args.filter((_, i) => args[i - 1] === "-c");
-  const fixtureWorkflow = scoutCase || verifyCase || developerSlot || acceptCase;
+  const fixtureWorkflow = scoutCase || assignCase || verifyCase || developerSlot || acceptCase;
   const apiLogin = fixtureWorkflow || args.includes("signed-out-api");
   let accountChecked = false, instructions;
   const config = apiLogin ? { forced_login_method: "api", model_provider: "openai" } : {};
@@ -231,7 +233,9 @@ async function codex() {
         } else if (verifyCase) {
           assert.ok(enabled_tools.includes("resident_plan_review") && enabled_tools.includes("resident_dispatch"));
           report = await verifyAsCoordinator(url, JSON.parse(params.input[0].text));
-        } else if (scoutCase && enabled_tools.includes("resident_dispatch")) {
+        } else if (assignCase && enabled_tools.includes("assignment_context")) {
+          report = await assignAsRole(async (name, input = {}) => JSON.parse(await call(url, name, null, input)), assignCase);
+        } else if ((scoutCase || assignCase) && enabled_tools.includes("resident_dispatch")) {
           if (scoutCase === "no-dispatch") report = "Finished without requesting a role.";
           else if (scoutCase === "rejected-dispatch") {
             await assert.rejects(call(url, "resident_dispatch", null, { requiredVerificationPaths: ["fixture"] }), /fixture tool call failed/);
@@ -240,7 +244,7 @@ async function codex() {
             try { report = await call(url, "resident_dispatch"); }
             catch (error) { if (scoutCase !== "failed") throw error; report = "Scout failed"; }
           }
-        } else if (scoutCase) {
+        } else if (scoutCase || assignCase) {
           assert.notEqual(scoutCase, "waiting");
           assert.ok(enabled_tools.includes("backlog_add"));
           if (scoutCase === "failed") {

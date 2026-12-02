@@ -34,7 +34,7 @@ export function readStepDiagnostics(stderr) {
   return rows;
 }
 
-export async function observeManagedStep(run, attempts, expectedModel) {
+export async function observeManagedStep(run, attempts, expectedModel, onWait) {
   let stdout, stderr, exitCode = 0, signal = null;
   try { ({ stdout, stderr } = await run()); }
   catch (error) {
@@ -51,7 +51,10 @@ export async function observeManagedStep(run, attempts, expectedModel) {
   let reason;
   if (detail?.outcome === "failed") reason = detail.reason ?? "failed-attempt";
   else if (exitCode !== 0 || signal) reason = detail?.reason ?? "helper-exit";
-  else if (result?.event === "waiting") reason = detail?.reason ?? "no-ready-work";
+  else if (result?.event === "waiting") {
+    reason = detail?.reason ?? "no-ready-work";
+    if (typeof result.reason === "string") onWait?.(result.reason);
+  }
   else if (result?.event !== "model-step") reason = "invalid-helper-output";
   else if (result.model !== expectedModel) reason = "model-mismatch";
   else if (!detail || !["completed", "paused"].includes(detail.outcome)) reason = "missing-terminal-diagnostic";

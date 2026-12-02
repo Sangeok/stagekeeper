@@ -2,6 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { finishRehearsal, observeManagedStep } from "./managed-step-result.mjs";
 
+test("passes confirmed wait advice to the caller without exposing it in the step log", async () => {
+  const advice = [];
+  const stdout = JSON.stringify({ event: "waiting", reason: "PRIVATE_WAIT" });
+  const capture = text => advice.push(text);
+  const waiting = await observeManagedStep(async () => ({ stdout }), async () => [], "terra", capture);
+  const failed = await observeManagedStep(async () => { throw Object.assign(Error(), { stdout, code: 1 }); }, async () => [], "terra", capture);
+  assert.deepEqual(advice, ["PRIVATE_WAIT"]);
+  assert.equal(waiting.outcome, "waiting");
+  assert.equal(failed.outcome, "failed");
+  assert.doesNotMatch(JSON.stringify([waiting, failed]), /PRIVATE_WAIT/);
+});
+
 test("exports only confirmed acceptance commits, failed check numbers and scoped diff coverage", async () => {
   const observe = async acceptanceActivity => {
     const diagnostic = { event: "managed-step-diagnostic", slot: "accept", outcome: "completed", turn: "accepted", acceptanceActivity };

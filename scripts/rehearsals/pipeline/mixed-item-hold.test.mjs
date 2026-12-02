@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync, privateDecrypt } from "node:crypto";
+import { createDecipheriv, generateKeyPairSync, privateDecrypt } from "node:crypto";
 import test from "node:test";
-import { mixedItemHold } from "./mixed-item-hold.mjs";
+import { mixedAssignmentWait, mixedItemHold } from "./mixed-item-hold.mjs";
 
 const commit = "a".repeat(40);
 const board = { backlogItem: { key: "ITEM-01" }, run: { id: "run", entryId: "entry", node: "verify" }, planCommit: commit, results: [] };
@@ -29,4 +29,23 @@ test("keeps absent reasons and unrelated or missing review decisions distinct", 
     assert.deepEqual([record.blocker, record.reasonStatus, record.encryptedReason], [null, "no-recipient", null]);
     assert.doesNotMatch(JSON.stringify(record), /PRIVATE/);
   }
+});
+
+test("keeps the full server assignment reason and falls back to the current wait advice", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 3072 });
+  const stored = "PRIVATE_DATABASE_🚧".padEnd(500, "한"), advice = "PRIVATE_HELPER";
+  for (const [waitReason, expected, source] of [[stored, stored, "work-run"], [null, advice, "helper"]]) {
+    const record = mixedAssignmentWait({ id: "run", waitReason }, advice, publicKey);
+    assert.equal(record.reasonSource, source);
+    assert.equal(record.reasonStatus, "encrypted");
+    assert.doesNotMatch(JSON.stringify(record), /PRIVATE|한/);
+    const { key, iv, tag, data } = record.encryptedReason;
+    const unwrapped = privateDecrypt({ key: privateKey, oaepHash: "sha256" }, Buffer.from(key, "base64"));
+    const cipher = createDecipheriv("aes-256-gcm", unwrapped, Buffer.from(iv, "base64"), { authTagLength: 16 });
+    cipher.setAuthTag(Buffer.from(tag, "base64"));
+    assert.equal(Buffer.concat([cipher.update(Buffer.from(data, "base64")), cipher.final()]).toString("utf16le"), expected);
+  }
+  assert.equal(mixedAssignmentWait({ id: "run" }, null, publicKey).reasonStatus, "missing");
+  const unsealed = mixedAssignmentWait({ id: "run", waitReason: stored }, advice, null);
+  assert.deepEqual([unsealed.reasonStatus, unsealed.encryptedReason], ["no-recipient", null]);
 });
