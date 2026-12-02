@@ -46,8 +46,7 @@ export async function rehearseAcceptanceCase({ fixture, db, readBoard, runStep, 
   if (step.clientSource !== "live") {
     assert.equal(existingReport, scenario === "passed" || failed);
     const reportOps = actions.filter(call => call.target === "acceptance-report" && ["role_file_read", "role_file_write"].includes(call.tool));
-    const read = { tool: "role_file_read", target: "acceptance-report", outcome: existingReport ? "returned" : "refused",
-      ...(!existingReport && { rpcCode: -32004 }) };
+    const read = { tool: "role_file_read", target: "acceptance-report", outcome: "returned", exists: existingReport };
     assert.deepEqual(reportOps, passed ? [read, { tool: "role_file_write", target: "acceptance-report", outcome: "returned" }] : [read]);
     if (passed) {
       const terminalTools = actions.filter(call => (call.tool === "role_file_write" && call.target === "acceptance-report") || ["resident_commit", "report_submit"].includes(call.tool));

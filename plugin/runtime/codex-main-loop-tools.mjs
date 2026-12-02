@@ -11,7 +11,7 @@ import { commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlan
 import { residentRoleReportPath } from "./report-artifacts.mjs";
 import { verifierTarget, RoleBriefingInputError } from "./verifier-dispatch.mjs";
 import { createQaBrowser } from "./qa-browser.mjs";
-import { RoleFileInputError } from "./role-files.mjs";
+import { RoleFileInputError, RolePathMissingError } from "./role-files.mjs";
 import { PLAN_REVIEW_LIMIT, clearPlanReview, planReviewSummary, readPlanReview, recordPlanReviewPass, reviewRound } from "./plan-review-state.mjs";
 import { checkDecisionPlan, resolveReviewDecision, reviewDecisionInstructions, reviewDecisionTool } from "./managed-review-decision.mjs";
 
@@ -37,7 +37,8 @@ const validKey = key => typeof key === "string" && /^[A-Za-z0-9_-]+$/.test(key);
 const digest = value => createHash("sha256").update(value.replaceAll("\r\n", "\n")).digest("hex");
 
 export async function createMainLoopTools(context, operations = {}) {
-  const { input, files, session, branch, scratch, fileBroker, commandBroker, guard, lifecycle, signal } = context;
+  const { input, files, session, branch, scratch, fileBroker, commandBroker, guard, lifecycle, signal, itemKey } = context;
+  const acceptanceReport = context.managedAccept === true && validKey(itemKey) ? path.join(input.binding.root, "docs/agents/main-loop", itemKey + ".md") : null;
   const runtime = { callTool, listTools, dispatchFreshRole, commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlanReviewRound, recordResidentRoleReport, createRoleGit, verifierTarget, createQaBrowser, ...operations };
   const reviews = () => path.join(path.dirname(files.lock), "plan-review");
   let qaObservation = null;
@@ -60,6 +61,17 @@ export async function createMainLoopTools(context, operations = {}) {
     const value = await request("pipeline_next", key === undefined ? {} : { key });
     return key === undefined ? value.head : value;
   };
+  async function readAcceptanceReport(args) {
+    const next = await nextFor(itemKey);
+    if (next.action !== "accept" || next.key !== itemKey) return commandBroker.call("role_file_read", args, signal);
+    try {
+      const file = await commandBroker.call("role_file_read", args, signal);
+      return { ...file, exists: true };
+    } catch (error) {
+      if (!(error instanceof RolePathMissingError)) throw error;
+      return { path: acceptanceReport, exists: false, hash: null, text: "", startLine: args.startLine ?? 1, totalLines: 0, nextLine: null };
+    }
+  }
   const reviewing = (next, board, key) => next.action === "dispatch" && next.agent === "plan-verifier" && board.status === "in_review" && board.planPath === `docs/plans/${key}.md`;
   const reviewNode = async key => {
     if (!validKey(key)) throw new Error("Safe item key required");
@@ -306,7 +318,9 @@ export async function createMainLoopTools(context, operations = {}) {
       }
       await guard({ remote: true });
     }
-    const value = await commandBroker.call(name, args, signal);
+    const readingOutput = name === "role_file_read" && acceptanceReport !== null && typeof args.path === "string"
+      && path.isAbsolute(args.path) && path.relative(acceptanceReport, args.path) === "";
+    const value = readingOutput ? await readAcceptanceReport(args) : await commandBroker.call(name, args, signal);
     await guard();
     return value;
   } };

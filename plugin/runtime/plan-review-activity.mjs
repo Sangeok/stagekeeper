@@ -53,6 +53,7 @@ export function startReviewTool(activity, name, args, scope) {
     returned(value) {
       row.outcome = tool === "role_file_write" && value?.written === false ? "not-written"
         : returnEvents.has(value?.event) ? value.event : "returned";
+      if (tool === "role_file_read" && row.target === "acceptance-report" && typeof value?.exists === "boolean") row.exists = value.exists;
       if (row.decision === "request-verification" && value?.done === true) row.outcome = "done";
       if (row.decision === "blocked" && value?.status === "on_hold") row.outcome = "held";
       if (row.decision === "revise-plan" && value?.event === "submitted" && typeof value.commit === "string" && /^[0-9a-f]{40}$/.test(value.commit)) row.submittedCommit = value.commit;
@@ -70,6 +71,7 @@ export function startReviewTool(activity, name, args, scope) {
     refused(rpcCode) {
       row.outcome = "refused";
       if (refusalCodes.has(rpcCode)) row.rpcCode = rpcCode;
+      delete row.exists;
       delete row.commandResult;
       delete row.submittedCommit;
       delete row.coversCommittedChanges;
@@ -89,6 +91,7 @@ export function readReviewActivity(value) {
     const { tool, outcome, target, operation, commandResult, submittedCommit } = row;
     const choice = tool === reviewDecisionTool.name ? decisionFields(row) : {};
     return { tool, outcome, ...(targets.has(target) && { target }), ...(tool === "resident_git" && gitOperations.has(operation) && { operation }),
+      ...(tool === "role_file_read" && target === "acceptance-report" && outcome === "returned" && typeof row.exists === "boolean" && { exists: row.exists }),
       ...(outcome === "refused" && refusalCodes.has(row.rpcCode) && { rpcCode: row.rpcCode }),
       ...commandResultFields(tool, outcome, commandResult), ...choice,
       ...(tool === "resident_git" && operation === "diff" && outcome === "returned" && typeof row.coversCommittedChanges === "boolean" && { coversCommittedChanges: row.coversCommittedChanges }),

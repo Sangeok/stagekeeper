@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { delegatedRoleInstructions, managedAcceptanceInstructions, managedImplementationInstructions, managedPlanInstructions, managedVerifyInstructions } from "./managed-main-loop.mjs";
 import assert from "node:assert/strict";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
-import { createRoleFiles, RoleFileInputError } from "./role-files.mjs";
+import { createRoleFiles, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -419,6 +419,47 @@ it("checks the lease again after a remote response and before any dependent muta
   state = f.state;
   await assert.rejects(f.tools.call("resident_commit", { key: "K-1", files: [] }), /Lease/);
   assert.equal(f.commits.length, 0);
+});
+
+it("returns absence only for the bound managed acceptance output and preserves guarded writes", async t => {
+  const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), "managed-acceptance-read-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const key = "ITEM-01", file = path.join(root, "docs/agents/main-loop", key + ".md");
+  const files = createRoleFiles({ ":root": "deny", [root]: "read", [file]: "write" }, "main-loop");
+  t.after(() => files.close());
+  let next = { action: "accept", key };
+  const makeTools = (managedAccept, commandBroker = files) => createMainLoopTools({
+    input: { binding: { root } }, scratch: path.join(root, "scratch"), guard: async () => ({}), signal: new AbortController().signal,
+    itemKey: key, managedAccept, commandBroker,
+  }, { listTools: async () => names.map(name => ({ name })), callTool: async () => next });
+  const managed = await makeTools(true);
+  const read = (tools, target = file, options = {}) => tools.call("role_file_read", { path: target, ...options });
+  assert.deepEqual(await read(managed), { path: file, exists: false, hash: null, text: "", startLine: 1, totalLines: 0, nextLine: null });
+  assert.equal(existsSync(path.dirname(file)), false);
+  await assert.rejects(read(managed, file, { maxLines: 0 }), RoleFileInputError);
+  await assert.rejects(read(managed, path.join(path.dirname(file), "ITEM-02.md")), RolePathMissingError);
+  await assert.rejects(read(managed, path.join(root, "docs/agents/app-dev", key + ".md")), RolePathMissingError);
+  await assert.rejects(read(await makeTools(false)), RolePathMissingError);
+  const denied = createRoleFiles({ ":root": "deny", [root]: "read", [file]: "deny" }, "main-loop");
+  t.after(() => denied.close());
+  await assert.rejects(read(await makeTools(true, denied)), /permission refused/);
+  next = { action: "wait", key };
+  await assert.rejects(read(managed), RolePathMissingError);
+  next = { action: "accept", key: "OTHER-02" };
+  await assert.rejects(read(managed), RolePathMissingError);
+  next = { action: "accept", key };
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "");
+  await assert.rejects(managed.call("role_file_write", { path: file, content: "stale creation", expectedHash: null }), RoleFileRevisionError);
+  const empty = await read(managed);
+  assert.equal(empty.exists, true);
+  assert.equal(empty.hash, createHash("sha256").update("").digest("hex"));
+  await managed.call("role_file_write", { path: file, content: "first\nsecond", expectedHash: empty.hash });
+  const page = await read(managed, file, { startLine: 2, maxLines: 1 });
+  assert.equal(page.exists, true);
+  assert.equal(page.text, "second");
+  assert.equal(page.hash, createHash("sha256").update("first\nsecond").digest("hex"));
+  assert.equal(Object.hasOwn(await read(await makeTools(false)), "exists"), false);
 });
 
 it("requires stored commit permission and fresh acceptance for report writes or acceptance results", async () => {

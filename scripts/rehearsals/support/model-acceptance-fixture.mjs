@@ -16,10 +16,10 @@ export async function acceptAsCoordinator(invoke, { key, repository }, scenario)
   assert.equal(typeof diff.coversCommittedChanges, "boolean");
   const verify = await invoke("role_command_exec", { command: "npm test", cwd: "." });
   const relative = `docs/agents/main-loop/${key}.md`, absolute = path.join(repository, relative);
-  const previous = await invoke("role_file_read", { path: absolute }).catch(error => {
-    if (error.code !== -32004) throw error;
-    return { text: "", hash: null };
-  });
+  const previous = await invoke("role_file_read", { path: absolute });
+  assert.equal(typeof previous.exists, "boolean");
+  if (previous.exists) assert.match(previous.hash, /^[0-9a-f]{64}$/);
+  else assert.deepEqual([previous.hash, previous.text], [null, ""]);
   const backlog = await invoke("backlog_list", {});
   const recorded = await git("show", [report.path], report.commit);
   const checks = [

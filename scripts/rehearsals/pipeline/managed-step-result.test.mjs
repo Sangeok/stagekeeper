@@ -79,6 +79,11 @@ test("projects review calls through a closed vocabulary and distinguishes zero c
   const base = { tool: "role_file_read", outcome: "returned" };
   const missing = { tool: "role_file_read", target: "acceptance-report", outcome: "refused" };
   assert.deepEqual(await summary([{ ...missing, rpcCode: -32004, message: "PRIVATE" }]), [{ ...missing, rpcCode: -32004 }]);
+  const report = { ...missing, outcome: "returned" };
+  for (const exists of [false, true]) assert.deepEqual(await summary([{ ...report, exists, text: "PRIVATE", hash: "PRIVATE" }]), [{ ...report, exists }]);
+  assert.deepEqual(await summary([{ ...report, exists: "PRIVATE" }]), [report]);
+  assert.deepEqual(await summary([{ ...missing, exists: false }]), [missing]);
+  assert.deepEqual(await summary([{ ...base, exists: true }]), [base]);
   for (const rpcCode of ["PRIVATE", -42, null]) assert.deepEqual(await summary([{ ...missing, rpcCode }]), [missing]);
   assert.deepEqual(await summary([{ ...base, rpcCode: -32004 }]), [base]);
   assert.deepEqual(await summary([{ ...base, target: "PRIVATE", operation: "PRIVATE", path: "PRIVATE" }]), [base]);
