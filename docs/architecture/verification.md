@@ -169,16 +169,19 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   두 부분 집합의 테스트는 `test:scripts`에도 포함되며 `check`에서 중복 실행하지 않는다.
   이 명령들 자체가 테스트 배치 규칙 전체를 검증하는 것은 아니다.
 - `npm run test:server`: 서버 전용 bootstrap과 함께 `tests/server/*.test.ts`를 실행하며
-  `check` workflow의 `server` 항목으로 연결되어 있다. build 뒤 manifest 검사는
+  `check` workflow의 `server` job에서 실행한다. 이 job은 서버 시험을 한곳에 모으기 위해 DB가 필요 없는
+  이 시험도 PostgreSQL 서비스가 있는 같은 job의 첫 시험 단계로 실행한다. build 뒤 manifest 검사는
   같은 workflow의 `build` 작업에서 빌드 성공 후 실행한다. 이 단계에만
   `RDC_CHECK_ACTION_MANIFEST`·`SRC_CHECK_INBOX_MANIFEST`·`GITHUB_CHECK_ACTION_MANIFEST`를
   `true`로 지정하고, `--test-name-pattern='\bfresh\b'`로 기존 산출물 검사만 선택한다.
-  빌드 산출물 검사의 이름에는 독립된 단어 `fresh`를 포함하며, 현재 10개 검사가
+  빌드 산출물 검사의 이름에는 독립된 단어 `fresh`를 포함하며, 이 검사들은
   실제 Action 등록·비공개 helper 비노출·클라이언트 경계·라우트 산출물을 확인한다.
-  빌드 실패 시 이 단계는 실행하지 않으며, 별도 `server` 작업의 일반 테스트는 그대로 유지한다.
+  빌드 실패 시 이 단계는 실행하지 않으며, `server` job의 일반 테스트는 그대로 유지한다.
 - `npm run test:server:integration`: 격리 PostgreSQL과 전용 실행 스크립트를 사용한다.
-  `check` workflow의 `server-integration` job이 일회용 PostgreSQL 18 서비스 컨테이너의
-  `stagekeeper_test_ci` DB로 실행한다. 운영 DB나 secret을 사용하지 않는다.
+  `check` workflow의 `server` job이 `test:server` 다음 단계에서 일회용 PostgreSQL 18 서비스 컨테이너의
+  `stagekeeper_test_ci` DB로 실행한다. 앞 단계가 실패해도 의존성 설치와 Prisma Client 생성이
+  성공했으면 실행해 두 시험의 결과를 함께 남긴다. `TEST_DATABASE_URL`은 이 단계에만 지정한다.
+  운영 DB나 secret을 사용하지 않는다.
   DB 안전 검사와 실행 절차는 아래 저장소 스크립트 설명을 따른다.
 - `npm run test:templates`: 별도 private 저장소인 `plugin/templates`의 실제 본문을 검사한다.
   서버 구조 또는 템플릿을 변경하면 Prisma 생성 후 실행하고, 통과 전에는 seed하지 않는다.
@@ -339,7 +342,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 기본 검사의 집계 | 공통 | | | `check/required` | | |
 | 작업 worktree·브랜치 정리 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | `scripts/pr/lifecycle.test.mjs`, `scripts/pr/merge.test.mjs`, `scripts/pr/cleanup.test.mjs`, `scripts/pr/recovery.test.mjs`, `scripts/pr/migration.test.mjs`, `scripts/pr/preservation.test.mjs`, `scripts/pr/sweep.test.mjs`, `scripts/pr/cli-integration.test.mjs`를 파일별 필수 step으로 실행. Windows는 각 step을 네 matrix 묶음 중 정확히 하나에서 실행. 실제 Git/파일/OS, GitHub 대역. Windows는 미지원 보존·수동 인수, qualified 자동 제거 positive는 별도 로컬 gate |
 | worktree 사용 관측 후보 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | 양 OS에서 `scripts/pr/process-usage/`의 `process-usage.test.mjs` runtime/`process-usage-probe.test.mjs` 경계 필수. macOS는 `process-usage-qualification.test.mjs`의 `STAGEKEEPER_USAGE_QUALIFICATION: "macos"` native 평가, Windows는 `windows-directory-usage.test.mjs`의 실제 누락 반례를 필수 실행한다. Windows 자동 삭제 미지원 결정으로 기존 정상 cwd 자격 평가는 명시적 `all` 모드로 분리하며 과거 FAIL은 유지한다. Linux는 공통 계약만 검증 |
-| 웹·서버 시험, 빌드, DB 통합 시험 | 공통 | | | `check/common`, `check/server-integration` | | |
+| 웹·서버 시험, 빌드, DB 통합 시험 | 공통 | | | `check/common`, `check/server` | | |
 | 제품 코드 시험 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `npm test`의 대상 묶음. 출시 이력을 읽는 시험이 건너뛰지 않도록 `fetch-depth: 0`과 `STAGEKEEPER_RELEASED_READERS: required`도 있어야 한다 |
 | smoke 서버 소유권·생명주기 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test scripts/rehearsals/support/smoke-server.test.mjs`로 실제 자식·IPC·loopback·종료를 검증한다 |
 | Windows 역할 런타임 | 단일 OS | `windows-role-runtime/native-runtime` | | | | Windows에만 있는 구현이다(전용 Node 빌드, 격리된 역할 명령) |
@@ -351,7 +354,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 병합 후 실패 기록 | 공통 | | | `post-merge-failure-record/record` | | |
 | 병합 후 실패 자동 수정 | 공통 | `post-merge-auto-fix/reproduce`, `post-merge-auto-fix/fix`, `post-merge-auto-fix/measure`, `post-merge-auto-fix/full-windows` | `post-merge-auto-fix/reproduce`, `post-merge-auto-fix/fix`, `post-merge-auto-fix/measure`, `post-merge-auto-fix/full-macos` | `post-merge-auto-fix/plan`, `post-merge-auto-fix/reproduce`, `post-merge-auto-fix/reproduction`, `post-merge-auto-fix/fix`, `post-merge-auto-fix/change`, `post-merge-auto-fix/measure`, `post-merge-auto-fix/branch`, `post-merge-auto-fix/pull-request`, `post-merge-auto-fix/record` | | 손으로 실행한다. 재현과 측정은 실패한 잡과 같은 종류의 러너에서만 돌고, `full-windows`와 `full-macos`는 그 OS의 검사 workflow를 수정 브랜치의 코드로 부른다 |
 | 템플릿 release 운영 | 공통 | | | `template-release/validate`, `template-release/deploy` | | |
-| 이동한 정책 계약 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `npm run test:policy-contracts`로 기존 core/GitHub의 서버·FSD 이동 사례를 실행. Linux는 test-web/server에서 같은 파일을 발견 |
+| 이동한 정책 계약 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common`, `check/server` | | `npm run test:policy-contracts`로 기존 core/GitHub의 서버·FSD 이동 사례를 실행. Linux는 test-web/server에서 같은 파일을 발견 |
 | 공유 모듈 배포와 경계 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `scripts/plugin-lib.test.mjs`, `scripts/lib/shared-module-graph.test.mjs`, `scripts/checks/verify-shared-boundaries.test.mjs`, `scripts/macos/package-plugin.test.mjs`, `scripts/windows/package-windows-plugin.test.mjs`. native package 사례는 해당 OS 결과를 구분 |
 | 공유 배포 실물 설치·서버 호환성 | OS별 | `shared-distribution-acceptance/acceptance` | `shared-distribution-acceptance/acceptance` | | | `scripts/rehearsals/rehearse-shared-distribution.mjs`: GitHub-hosted runner의 실제 Codex bundle 신규/update·캐시 inventory·포그라운드 스킬의 로더 경로·이전 서버 교체·pin·pending·정리. 고정된 과거 템플릿 비교와 별도로, 격리 DB에서 전환판 런북을 활성화한 뒤 이전 독립 역할의 receipt를 확인한다. 승인 대기 항목은 키로 재개해 같은 PipelineRun·entry·템플릿 고정을 유지하는지, 소유자 승인 후에는 단계가 한 번만 바뀌고 재조회에도 AgentRun이 하나인지 검사한다. 새 설치에서는 현황 조회와 실행기 호출 지침을 구분해 확인한다. private template 입력 step과 summary가 실제 PASS인 경우에만 인수 증거로 사용; 모델 호출 없음. 승격 필수 검사이며 PR이 아닌 실행은 template 입력이 없으면 실패 |
 <!-- ci-coverage:end -->
