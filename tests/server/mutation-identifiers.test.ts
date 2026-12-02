@@ -5,7 +5,6 @@ import * as results from "../../src/fsd/shared/api/result";
 import { renameProjectToken, renameUserToken } from "../../src/server/tokens/api";
 import { createBoardService as createBoardQueries } from "../../src/server/pipeline/api";
 import { loadModule } from "./fixtures/load-module";
-import { assertActions } from "./fixtures/action-manifest";
 
 const projectPath = "src/fsd/features/manage-token/api/manage-token.server.ts";
 const userPath = "src/fsd/features/manage-user-token/api/manage-user-token.server.ts";
@@ -48,10 +47,4 @@ it("direct rename and backlog services reject malformed selectors without even r
     assert.equal((await board.updateBacklog("p", id, { title: "title", area: "", source: "", type: null, typeBefore: null })).ok, false);
     assert.equal((await board.removeBacklog("p", id)).ok, false);
   }
-});
-
-if (process.env.RDC_CHECK_ACTION_MANIFEST === "true") it("fresh build exposes the guarded eight mutation exports", () => {
-  assertActions(projectPath, ["revokeToken", "revokeOwnerToken", "renameToken", "renameOwnerToken"]);
-  assertActions(userPath, ["revokeUserToken", "renameUserToken"]);
-  assertActions(backlogPath, ["updateBacklogItem", "removeBacklogItem"]);
 });

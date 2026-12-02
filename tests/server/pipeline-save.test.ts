@@ -4,7 +4,6 @@ import type { PrismaClient } from "../../src/generated/prisma/client";
 import { savePipelineDefinition } from "../../src/server/pipeline/api";
 import * as state from "../../src/fsd/features/edit-pipeline/model/pipeline-save-state";
 import { loadModule } from "./fixtures/load-module";
-import { assertActions, manifestEntries } from "./fixtures/action-manifest";
 
 it("rejects malformed definitions and baselines before a transaction", async () => {
   let transactions = 0;
@@ -50,19 +49,4 @@ it("actual action preserves authority, accepts fragments and revalidates success
   response = { status: "error", reason: "validation" }; await action.savePipeline("mine", valid); assert.equal(refreshes.length, 0);
   response = { status: "success", pipelineId: "new", version: 1 }; await action.savePipeline("mine", valid);
   assert.deepEqual(refreshes, [["/(app)/p/[slug]", "layout"]]);
-});
-
-if (process.env.RDC_CHECK_ACTION_MANIFEST === "true") it("fresh build exposes ten live pipeline Actions without legacy automation or private draft exports", () => {
-  const actions = {
-    "edit-pipeline.server.ts": ["savePipeline"],
-    "pipeline-settings.server.ts": ["archivePipelineAction", "renamePipelineAction", "setDefaultPipelineAction", "setPipelineRuleAction"],
-    "run-pipeline.server.ts": ["prepareRunAction", "startRunAction", "startProjectRunAction", "stopProjectRunAction", "approveProjectGateAction"],
-  };
-  for (const [file, names] of Object.entries(actions)) assertActions(`src/fsd/features/edit-pipeline/api/${file}`, names);
-  const entries = manifestEntries().filter(entry => entry.filename?.replaceAll("\\", "/").includes("src/fsd/features/edit-pipeline/"));
-  for (const entry of entries) {
-    const owner = Object.entries(actions).find(([file]) => entry.filename?.replaceAll("\\", "/").endsWith(`src/fsd/features/edit-pipeline/api/${file}`));
-    assert.ok(owner && entry.exportedName && owner[1].includes(entry.exportedName), "only live Action owners may be registered");
-  }
-  assert.deepEqual([...new Set(entries.map(entry => entry.exportedName))].sort(), Object.values(actions).flat().sort());
 });

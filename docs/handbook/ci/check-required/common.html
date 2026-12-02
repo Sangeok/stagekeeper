@@ -30,15 +30,15 @@
           <dd><code class="command">npm test</code>
             <p>공유 패키지, 앱 정책 패키지, 플러그인 명령과 런타임을 검사합니다. 출시 버전과의 호환성 시험은 Git 이력을 읽습니다.</p></dd>
         </div>
-        <div id="web-tests">
-          <dt><code>web tests</code></dt>
-          <dd><code class="command">npm run test:web</code>
-            <p><code>src/</code> 아래의 <code>*.test.ts</code>와 <code>*.test.mjs</code>를 실행합니다. 웹 화면과 같은 위치에 둔 테스트가 이 작업에 포함됩니다.</p></dd>
+        <div id="fsd-tests">
+          <dt><code>fsd tests</code></dt>
+          <dd><code class="command">npm run test:fsd</code>
+            <p><code>src/fsd/</code> 아래의 <code>*.test.ts</code>와 <code>*.test.mjs</code>를 실행합니다. 화면과 기능 코드 옆에 둔 테스트가 이 작업에 포함됩니다. <code>src/server/</code> 옆에 둔 테스트는 <a href="server.html">server</a> 작업에서 실행합니다.</p></dd>
         </div>
         <div id="build">
           <dt><code>build</code></dt>
           <dd><code class="command">npm run build</code>
-            <p>배포용 앱을 빌드합니다. 빌드가 성공하면 CI의 <code>Check fresh build manifests</code> 단계가 새로 생성한 라우트와 서버 액션 등록 정보를 검사합니다.</p></dd>
+            <p>배포용 앱을 빌드합니다. 빌드가 성공하면 CI의 <code>Check build output</code> 단계가 <code>npm run test:build-output</code>으로 <code>tests/build-output/</code>의 검사를 실행합니다. 이 검사는 새로 생성한 라우트와 서버 액션 등록 정보를 확인합니다.</p></dd>
         </div>
       </dl>
     </section>
@@ -46,7 +46,7 @@
     <section class="chapter">
       <h2>CI와 같은 조건에서 확인하기</h2>
       <p>각 작업은 Node.js 22에서 <code>npm ci</code>로 의존성을 설치합니다. 빌드 작업은 빌드 중에 Prisma Client를 생성합니다. 나머지 작업은 먼저 <code>npm run db:generate</code>를 실행합니다.</p>
-      <p>최종 로그가 <code>not passed: common=failure</code>이면 PR의 Checks에서 실패한 개별 작업을 엽니다. 예를 들어 <code>web tests</code> 로그에는 실패한 테스트 이름이 표시됩니다. 빌드 작업은 앱 빌드와 산출물 검사가 별도 단계이므로 실패한 단계 이름도 확인합니다.</p>
+      <p>최종 로그가 <code>not passed: common=failure</code>이면 PR의 Checks에서 실패한 개별 작업을 엽니다. 예를 들어 <code>fsd tests</code> 로그에는 실패한 테스트 이름이 표시됩니다. 빌드 작업은 앱 빌드와 산출물 검사가 별도 단계이므로 실패한 단계 이름도 확인합니다.</p>
     </section>
 
     <footer>

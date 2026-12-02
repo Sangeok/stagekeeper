@@ -205,5 +205,5 @@ literal dynamic import/require, 방향·순환·공개 경로·runtime 초기화
 미추적 파일도 검사하며 generated·dependency·build 출력은 제외한다.
 
 VM mock 키·빌드 chunk 정규식·상대 파일 읽기의 동작은 관련 시험과 리허설로 따로 확인한다.
-주입형 API는 bootstrap 없는 `test:web`·seed 시험으로, runtime API는 `test:server`와 실제
+주입형 API는 bootstrap 없는 `test:server:colocated`·seed 시험으로, runtime API는 `test:server:bootstrap`과 실제
 Next production build·격리 DB 인수로 확인한다. 구조 검사 통과가 인증·원자성 인수를 대신하지 않는다.
