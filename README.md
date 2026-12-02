@@ -320,9 +320,12 @@ npm run dev              # http://localhost:3000
 | `npm run lint` | ESLint, then FSD and server boundary checks |
 | `npm run docs:check` | Test-report front matter rules and every relative link in tracked Markdown (included in `check`) |
 | `npm test` | Shared/app policy and recursive plugin runtime tests |
-| `npm run test:web` | `src/**/*.test.ts` and `src/**/*.test.mjs` |
-| `npm run test:server` | `tests/server/*.test.ts` with the server-only bootstrap |
+| `npm run test:fsd` | `src/fsd/**/*.test.ts` and `src/fsd/**/*.test.mjs` |
+| `npm run test:server` | `test:server:colocated`, then `test:server:bootstrap` |
+| `npm run test:server:colocated` | `src/server/**/*.test.ts` and `src/server/**/*.test.mjs` without the server-only bootstrap |
+| `npm run test:server:bootstrap` | `tests/server/*.test.ts` with the server-only bootstrap |
 | `npm run test:server:integration` | Integration tests on an isolated PostgreSQL; `TEST_DATABASE_URL` must name a `stagekeeper_test_*` database |
+| `npm run test:build-output` | `tests/build-output/*.test.ts` against the `.next` output of `npm run build` |
 | `npm run sync:plugin-lib` | Sync the declared shared module closure into `plugin/lib` |
 | `npm run db:generate` · `db:validate` · `db:migrate` | `prisma generate` · `prisma validate` · `prisma migrate dev` |
 | `npm run pr -- status` | The registered task worktrees. `create`, `complete`, and the other task commands are described in [`AGENTS.md`](./AGENTS.md) |

@@ -4,12 +4,10 @@ import { it } from "node:test";
 import ts from "typescript";
 import { buildBriefing } from "../../src/fsd/pages/project-board/model/briefing";
 import { loadModule } from "./fixtures/load-module";
-import { manifestEntries } from "./fixtures/action-manifest";
 import { loadExecutionFacts } from "../../src/server/pipeline/api";
 import { SLOT_FORMAT } from "../../packages/app-core/pipeline/pipeline.mjs";
 
 const boardPath = "src/fsd/pages/project-board/api/project-board.server.ts";
-const historyPath = "src/fsd/pages/project-history/api/project-history.server.ts";
 
 it("Board loader queries all open project runs and binds only null-key project slots to the current entry", async () => {
   const at = new Date("2026-10-04T00:00:00Z");
@@ -78,9 +76,4 @@ it("thin owner routes call loaders only after authorization and public barrels s
     assert.ok(!calls.some(name => /latestBoard|buildBriefing|projectHistory|readHistoryQuery|parseHistory|formatHistory|historyCutoff/.test(name)));
     assert.ok(!readFileSync(`src/fsd/pages/${slice}/index.ts`, "utf8").includes(symbol));
   }
-});
-
-if (process.env.RDC_CHECK_ACTION_MANIFEST === "true") it("fresh manifest never registers Board/History loaders as remote actions", () => {
-  const entries = manifestEntries();
-  for (const path of [boardPath, historyPath]) assert.equal(entries.filter(entry => entry.filename?.replaceAll("\\", "/").endsWith(path)).length, 0);
 });

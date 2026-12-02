@@ -191,7 +191,7 @@ Windows와 macOS의 연결된 시험 저장소에 후보를 설치하고 새 대
 
 깨끗한 검증 체크아웃에서 `npm ci` 후 `npm run db:generate`를 완료하고 공용 파일 동기화·구조 검사를 실행한다. 서버 통합 시험에는 루프백 전용 `stagekeeper_test_*` DB를 `TEST_DATABASE_URL`로 제공한다. `DATABASE_URL`을 설정하면 시험 DB와 달라야 한다.
 
-구현 시 로컬 검사는 `npm run verify:fsd`, `npm run verify:server`, `npm run verify:shared`, `npm run test:architecture`, `npm run check`, `npm test`, `npm run test:web`, `npm run build`와 격리된 시험 DB의 `npm run test:server:integration`을 따른다.
+구현 시 로컬 검사는 `npm run verify:fsd`, `npm run verify:server`, `npm run verify:shared`, `npm run test:architecture`, `npm run check`, `npm test`, `npm run test:fsd`, `npm run test:server:colocated`, `npm run build`와 격리된 시험 DB의 `npm run test:server:integration`을 따른다.
 
 비공개 런북 후보는 깨끗한 원본 경로를 `HARNESS_RELEASE_SOURCE`, 해당 40자리 커밋을 `HARNESS_RELEASE_COMMIT`에 설정하고 공개 저장소의 `npm run test:template-release`를 실행한다. 후보 원본의 시험이 skip 없이 실행됐는지 확인한다. 이는 [운영 릴리스 검증 경로](../../../.github/workflows/template-release.yml)다. 과거 `8ccb37a4` 자체의 시험 파일은 현재 사라진 `packages/core`를 import하므로 이 파일을 실행하는 `test:templates`를 후보 합격 근거로 사용하지 않는다. 과거 원본의 호환 시험 두 건은 공유 배포 리허설에서 별도로 유지한다. 배포 시 `npm run verify:plugin-version`과 [저장소의 승격 검사](../../architecture/verification.md)를 적용한다.
 

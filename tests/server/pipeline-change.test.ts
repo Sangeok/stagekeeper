@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { loadModule } from "./fixtures/load-module";
-import { assertActions } from "./fixtures/action-manifest";
 
 it("change action rejects inaccessible projects and malformed payloads without service writes, then maps stale and trusts server identity", async () => {
   let denied: string | null = "This project is not selected.";
@@ -29,5 +28,3 @@ it("change action rejects inaccessible projects and malformed payloads without s
   assert.deepEqual(await action.changeItemPipeline("mine", valid), { success: true, data: null });
   assert.deepEqual(refreshed, [["/(app)/p/[slug]", "layout"]]);
 });
-
-if (process.env.RDC_CHECK_ACTION_MANIFEST === "true") it("fresh build exposes only the change mutation", () => assertActions("src/fsd/features/change-item-pipeline/api/change-item-pipeline.server.ts", ["changeItemPipeline"]));

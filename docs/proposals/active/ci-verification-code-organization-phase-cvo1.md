@@ -569,7 +569,7 @@ npm run verify:shared
 npm run test:architecture
 npm run check
 npm test
-npm run test:web
+npm run test:fsd
 npm run test:server
 npm run build
 npm run verify:ci-coverage

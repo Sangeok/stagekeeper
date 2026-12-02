@@ -14,7 +14,7 @@
         <a href="index.html">check (required)</a>
       </nav>
       <h1>server</h1>
-      <p class="lead">서버 테스트를 한 작업에서 실행합니다. 먼저 DB 없이 서버 모듈의 조합을 검사하고, 이어서 서버 코드가 PostgreSQL 18에서 데이터를 올바르게 읽고 쓰는지 확인합니다. 예를 들어 동시 요청이 마지막 사용 가능 횟수를 놓고 경쟁할 때 한 요청만 승인되는지 검사합니다.</p>
+      <p class="lead">서버 테스트를 한 작업에서 실행합니다. 먼저 DB 없이 원본 옆 서버 테스트와 서버 모듈의 조합을 검사하고, 이어서 서버 코드가 PostgreSQL 18에서 데이터를 올바르게 읽고 쓰는지 확인합니다. 예를 들어 동시 요청이 마지막 사용 가능 횟수를 놓고 경쟁할 때 한 요청만 승인되는지 검사합니다.</p>
     </header>
 
     <section class="chapter">
@@ -22,11 +22,11 @@
       <ol class="sequence">
         <li><strong>테스트 데이터베이스를 준비합니다.</strong> Ubuntu에서 일회용 PostgreSQL 서비스를 시작합니다. <code>pg_isready</code>로 <code>stagekeeper_test_ci</code>의 준비 상태를 확인합니다.</li>
         <li><strong>서버 코드를 준비합니다.</strong> Node.js 22에서 <code>npm ci</code>와 <code>npm run db:generate</code>를 차례로 실행합니다.</li>
-        <li><strong>DB 없는 서버 테스트를 실행합니다.</strong> <code>npm run test:server</code>가 서버 전용 모듈을 읽을 수 있게 준비한 뒤 <code>tests/server/*.test.ts</code>를 실행합니다. 이름에 <code>fresh</code>가 들어간 빌드 산출물 검사는 여기서 건너뛰고 <a href="common.html#build">build</a> 작업에서 실행합니다.</li>
+        <li><strong>원본 옆 서버 테스트를 실행합니다.</strong> <code>npm run test:server:colocated</code>가 <code>src/server/</code> 아래의 <code>*.test.ts</code>와 <code>*.test.mjs</code>를 서버 전용 준비 없이 실행합니다.</li>
+        <li><strong>DB 없는 서버 조합 테스트를 실행합니다.</strong> 앞 단계가 실패해도 이 단계부터 실행합니다. <code>npm run test:server:bootstrap</code>이 서버 전용 모듈을 읽을 수 있게 준비한 뒤 <code>tests/server/*.test.ts</code>를 실행합니다. 빌드 결과를 읽는 검사는 <code>tests/build-output/</code>에 있으며 <a href="common.html#build">build</a> 작업에서 실행합니다.</li>
         <li><strong>마이그레이션을 적용합니다.</strong> 앞 단계가 실패해도 이 단계부터 실행합니다. <code>npm run test:server:integration</code>이 <code>TEST_DATABASE_URL</code>을 검증한 뒤 테스트 DB에 <code>prisma migrate deploy</code>를 실행합니다.</li>
         <li><strong>테스트 파일을 하나씩 실행합니다.</strong> 실행 대상은 <code>tests/server/integration/*.test.ts</code>입니다. 서버의 쓰기 결과, 트랜잭션 롤백, 마이그레이션 이후 상태 등을 실제 DB에서 확인합니다. 파일별 역할은 <a href="#files">DB 통합 테스트 파일과 역할</a>에 있습니다.</li>
       </ol>
-      <p>원본 파일 옆에 둔 <code>src/server/</code> 테스트는 이 작업이 아니라 <a href="common.html#web-tests">web tests</a>에서 실행합니다.</p>
     </section>
 
     <section class="chapter">
@@ -275,7 +275,7 @@
         </div>
         <div id="server-tests">
           <dt>DB 없는 서버 테스트 실패</dt>
-          <dd><code>npm run test:server</code> 단계의 로그에서 실패한 파일과 테스트 이름을 확인합니다. 이 단계가 실패해도 다음 단계의 DB 통합 테스트는 실행되므로 두 결과를 함께 볼 수 있습니다.</dd>
+          <dd><code>npm run test:server:colocated</code> 또는 <code>npm run test:server:bootstrap</code> 단계의 로그에서 실패한 파일과 테스트 이름을 확인합니다. 한 단계가 실패해도 다음 단계는 실행되므로 세 단계의 결과를 함께 볼 수 있습니다.</dd>
         </div>
         <div id="migration">
           <dt>마이그레이션 실패</dt>
@@ -290,7 +290,7 @@
 
     <section class="chapter">
       <h2>로컬에서 실행하기</h2>
-      <p>DB 없는 서버 테스트는 데이터베이스 없이 실행합니다.</p>
+      <p>DB 없는 서버 테스트는 데이터베이스 없이 실행합니다. 이 명령은 <code>test:server:colocated</code>와 <code>test:server:bootstrap</code>을 차례로 실행합니다.</p>
       <pre><code>npm run test:server</code></pre>
       <p>DB 통합 테스트는 별도로 준비한 PostgreSQL 테스트 DB를 <code>TEST_DATABASE_URL</code>에 지정합니다. DB 이름은 <code>stagekeeper_test_</code>로 시작해야 합니다. <code>DATABASE_URL</code>도 설정했다면 두 URL은 서로 다른 DB를 가리켜야 합니다. 명령은 대상 DB에 마이그레이션을 적용합니다.</p>
       <pre><code>npm run test:server:integration</code></pre>

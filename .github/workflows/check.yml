@@ -84,9 +84,9 @@ jobs:
           - part: test
             label: package and plugin tests
             command: npm test
-          - part: test-web
-            label: web tests
-            command: npm run test:web
+          - part: test-fsd
+            label: fsd tests
+            command: npm run test:fsd
           - part: build
             label: build
             command: npm run build
@@ -104,15 +104,9 @@ jobs:
       - run: ${{ matrix.command }}
         env:
           STAGEKEEPER_RELEASED_READERS: required
-      - name: Check fresh build manifests
+      - name: Check build output
         if: matrix.part == 'build'
-        env:
-          RDC_CHECK_ACTION_MANIFEST: "true"
-          SRC_CHECK_INBOX_MANIFEST: "true"
-          GITHUB_CHECK_ACTION_MANIFEST: "true"
-        run: >-
-          node --import ./tests/server/register-server-only.mjs --import tsx
-          --test --test-name-pattern='\bfresh\b' "tests/server/*.test.ts"
+        run: npm run test:build-output
 
   server:
     name: server tests
@@ -140,7 +134,9 @@ jobs:
       - run: npm ci
       - id: generate
         run: npm run db:generate
-      - run: npm run test:server
+      - run: npm run test:server:colocated
+      - if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: npm run test:server:bootstrap
       - if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: npm run test:server:integration
         env:
