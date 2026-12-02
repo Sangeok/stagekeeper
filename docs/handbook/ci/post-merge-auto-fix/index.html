@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>병합 후 CI가 실패하면 · Stagekeeper 핸드북</title>
+  <link rel="stylesheet" href="../../handbook.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="masthead"><a href="../../index.html">Stagekeeper 핸드북</a><span>지속적 통합(CI)</span></div>
+      <h1>병합 후 CI가 <span>실패하면</span></h1>
+      <p class="lead"><code>dev</code>에 병합한 뒤 테스트가 실패했습니다. CI는 실패한 작업을 한 번 더 돌립니다. 그 결과에 따라 다음 행동이 달라집니다.</p>
+    </header>
+
+    <figure class="flow recovery" aria-labelledby="rerun-title">
+      <figcaption>
+        <h2 id="rerun-title">실패 기록 <span aria-hidden="true">→</span> 한 번 재실행</h2>
+        <p>CI가 <code>[post-merge]</code> 이슈에 실패를 기록합니다. 이슈 맨 위에 현재 상태와 다음 행동이 표시됩니다.</p>
+      </figcaption>
+      <div class="rerun-paths">
+        <section>
+          <h3>재실행에서 통과</h3>
+          <p>우선 기록을 모읍니다. 같은 이슈에 ‘<code>dev</code>에서 실패했다가 재실행에서 통과한 경우’가 <strong>3건</strong> 쌓이면 자동 수정 대상이 됩니다.</p>
+        </section>
+        <section>
+          <h3>재실행에서도 실패</h3>
+          <p>같은 작업의 <strong>가장 최근 검사도 실패</strong>했다면 자동 수정 대상입니다. 이후 검사에서 이미 통과했다면 담당자가 해결 여부를 확인합니다.</p>
+        </section>
+      </div>
+      <div class="fix-step">
+        <h2>자동 수정 대상이 되면</h2>
+        <p>자동 수정이 켜져 있으면 먼저 실패를 재현합니다. 에이전트가 수정안을 만들면 CI가 같은 시험을 수정 전후에 반복해 실패가 줄었는지 확인합니다.</p>
+      </div>
+      <div class="review-paths">
+        <section>
+          <h3>수정 PR이 열리면 <span>→ 사람이 PR 검토</span></h3>
+          <p>변경 내용과 측정 결과를 읽고 병합하거나 닫습니다.</p>
+        </section>
+        <section>
+          <h3>자동 시도가 중단되면 <span>→ 사람이 이슈 확인</span></h3>
+          <p><code>auto-fix:needs-person</code> 라벨이 붙은 이슈에서 멈춘 이유와 시도 기록을 확인합니다.</p>
+        </section>
+      </div>
+    </figure>
+    <footer>
+      <nav aria-label="구현 근거">
+        <a href="../../../../.github/actions/post-merge-failure-record/record.mjs">재실행과 자동 수정 시작 조건</a>
+        <a href="../../../../.github/workflows/post-merge-auto-fix.yml">수정 검증과 PR 생성 절차</a>
+      </nav>
+    </footer>
+  </main>
+</body>
+</html>
