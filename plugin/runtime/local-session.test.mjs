@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { it } from "node:test";
 import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { PROCESS_START_LIMIT, PROCESS_START_TOLERANCE, readState, recordAlive, replacedProcesses, residentLock, stateFiles, WatchFailure, withGuard } from "./local-session.mjs";
+import { atomicWrite, PROCESS_START_LIMIT, PROCESS_START_TOLERANCE, readState, recordAlive, replacedProcesses, residentLock, stateFiles, WatchFailure, withGuard } from "./local-session.mjs";
 
 const systemError = code => Object.assign(new Error(code), { code });
 
@@ -95,6 +96,65 @@ it("propagates a guard removal error outside Windows without retrying", async t 
 
   await assert.rejects(withGuard(files, () => "lost"), error => error.code === "EBUSY");
   assert.equal(rmdir.callCount(), 1);
+});
+
+const statusPath = files => path.join(path.dirname(files.lock), "background.json");
+const readStatus = files => JSON.parse(readFileSync(statusPath(files), "utf8"));
+
+it("retries Windows errors from replacing a state file and writes the new value once", t => {
+  const files = guardFixture(t, "win32");
+  atomicWrite(statusPath(files), { state: "working" });
+  const rename = failFirst(t, "renameSync", ["EPERM", "EACCES", "EBUSY"]);
+
+  atomicWrite(statusPath(files), { state: "stopped" });
+
+  assert.deepEqual(readStatus(files), { state: "stopped" });
+  assert.equal(rename.callCount(), 4);
+  assert.equal(existsSync(`${statusPath(files)}.tmp`), false);
+});
+
+it("reports a Windows state replacement error that persists past the retry limit as corrupt state and keeps the previous value", t => {
+  const files = guardFixture(t, "win32");
+  atomicWrite(statusPath(files), { state: "working" });
+  const rename = failFirst(t, "renameSync", Array(100).fill("EPERM"));
+  let clock = 0;
+  t.mock.method(performance, "now", () => (clock += 1000));
+
+  assert.throws(() => atomicWrite(statusPath(files), { state: "stopped" }), error => {
+    assert.ok(error instanceof WatchFailure);
+    assert.equal(error.code, "corrupt-state");
+    assert.deepEqual({ ...error.diagnostic }, { phase: "state-write", target: "status", errorKind: "Error", systemCode: "EPERM" });
+    return true;
+  });
+  assert.ok(rename.callCount() > 1);
+  assert.deepEqual(readStatus(files), { state: "working" });
+  assert.equal(existsSync(`${statusPath(files)}.tmp`), false);
+});
+
+it("fails a state replacement EPERM outside Windows on the first attempt", t => {
+  const files = guardFixture(t, "linux");
+  atomicWrite(statusPath(files), { state: "working" });
+  const rename = failFirst(t, "renameSync", ["EPERM"]);
+
+  assert.throws(() => atomicWrite(statusPath(files), { state: "stopped" }), error => error.code === "corrupt-state"
+    && error.diagnostic.phase === "state-write" && error.diagnostic.systemCode === "EPERM");
+  assert.equal(rename.callCount(), 1);
+  assert.deepEqual(readStatus(files), { state: "working" });
+});
+
+it("replaces a state file while another process has it open for reading", async t => {
+  const files = guardFixture(t, process.platform);
+  atomicWrite(statusPath(files), { state: "working" });
+  const holder = spawn(process.execPath, ["-e", "const fs = require('node:fs'); const fd = fs.openSync(process.argv[1], 'r'); process.stdout.write('open'); setTimeout(() => fs.closeSync(fd), 500);", statusPath(files)],
+    { stdio: ["ignore", "pipe", "inherit"] });
+  const exited = once(holder, "exit");
+  await once(holder.stdout, "data");
+
+  atomicWrite(statusPath(files), { state: "stopped" });
+
+  const [code] = await exited;
+  assert.equal(code, 0);
+  assert.deepEqual(readStatus(files), { state: "stopped" });
 });
 
 async function liveHelper(t) {
