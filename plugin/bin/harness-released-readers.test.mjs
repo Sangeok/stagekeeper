@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +20,22 @@ const git = (args, env = process.env) => execFileSync("git", ["-C", REPOSITORY, 
   { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26, windowsHide: true }).trim();
 const attempt = args => { try { return git(args); } catch { return null; } };
 
+const READER_CONCURRENCY = 3;
+
+const execute = (command, args, options = {}) => new Promise((resolve, reject) => {
+  const child = spawn(command, args, { ...options, windowsHide: true });
+  let stdout = "", stderr = "";
+  child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  child.on("error", reject);
+  child.on("close", status => resolve({ stdout, stderr, status }));
+  child.stdin.end();
+});
+const runGit = async (args, env = process.env) => {
+  const result = await execute("git", args, { env });
+  assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
+};
+
 function releasedReaders() {
   if (!attempt(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"])) return null;
   const bumps = git(["log", "--first-parent", "--format=%H", "origin/main", "--", MANIFEST]).split("\n").filter(Boolean);
@@ -39,11 +55,11 @@ function releasedReaders() {
   return readers;
 }
 
-function extractPlugin(commit, scratch) {
+async function extractPlugin(commit, scratch) {
   const target = path.join(scratch, commit).replaceAll("\\", "/");
   const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, `${commit}.index`) };
-  git(["read-tree", "--prefix=plugin/", `${commit}:plugin`], env);
-  git(["checkout-index", "--all", `--prefix=${target}/`], env);
+  await runGit(["-C", REPOSITORY, "read-tree", "--prefix=plugin/", `${commit}:plugin`], env);
+  await runGit(["-C", REPOSITORY, "checkout-index", "--all", `--prefix=${target}/`], env);
   return path.join(target, "plugin");
 }
 
@@ -79,32 +95,32 @@ const installedLock = repository => {
   try { return JSON.parse(readFileSync(path.join(repository, ".git", "harness", "watch.lock.json"), "utf8")); } catch { return null; }
 };
 
-function runReader(plugin, script, args, repository) {
+async function runReader(plugin, script, args, repository) {
   const file = path.join(plugin, "bin", script);
   if (!existsSync(file)) return null;
-  const result = spawnSync(process.execPath, [file, ...args, "--root", repository], { encoding: "utf8", env: READER_ENV, windowsHide: true, timeout: 60_000 });
+  const result = await execute(process.execPath, [file, ...args, "--root", repository], { env: READER_ENV, timeout: 60_000 });
   const events = `${result.stdout}\n${result.stderr}`.split(/\r?\n/).flatMap(line => {
     try { const value = JSON.parse(line); return value?.event ? [value] : []; } catch { return []; }
   });
   return events.at(-1) ?? { event: "none", exit: result.status, stderr: result.stderr.slice(0, 500) };
 }
 
-function checkReader(t, version, plugin) {
+async function checkReader(t, version, plugin) {
   const repository = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-released-reader-"));
   t.after(() => rmSync(repository, { recursive: true, force: true }));
-  execFileSync("git", ["init", "-q", repository], { stdio: "ignore", windowsHide: true });
+  await runGit(["init", "-q", repository]);
 
   for (const [shape, build] of Object.entries(UNRECLAIMABLE)) {
     const lock = build(repository);
     install(repository, lock);
     for (const [script, args] of [["harness-session.mjs", ["--release", "--session", lock.id]], ["harness-watch.mjs", ["--stop", "--session", lock.id]],
       ["harness-background.mjs", ["--status"]], ["harness-background.mjs", ["--stop"]]]) {
-      const event = runReader(plugin, script, args, repository);
+      const event = await runReader(plugin, script, args, repository);
       assert.equal(installedLock(repository)?.id, lock.id, `${version} ${script} ${args[0]} removed ${shape}: ${JSON.stringify(event)}`);
       if (args[0] === "--status" && lock.schemaVersion === 1) assert.equal(event?.session, lock.id, `${version} status lost ${shape}: ${JSON.stringify(event)}`);
     }
     if (lock.schemaVersion === 2) for (const [script, args] of [["harness-background.mjs", ["--release", "--session", lock.id]], ["harness-codex.mjs", ["release", "--session", lock.id, "--abandoned", "yes"]]]) {
-      const event = runReader(plugin, script, args, repository);
+      const event = await runReader(plugin, script, args, repository);
       assert.equal(installedLock(repository)?.id, lock.id, `${version} removed unconfirmed macOS ownership: ${JSON.stringify(event)}`);
     }
   }
@@ -112,30 +128,42 @@ function checkReader(t, version, plugin) {
   const live = lockFor(repository, "codex");
   live.poller = child(process.pid);
   install(repository, live);
-  const status = runReader(plugin, "harness-background.mjs", ["--status"], repository);
+  const status = await runReader(plugin, "harness-background.mjs", ["--status"], repository);
   assert.equal(status.running, true, `${version} status: ${JSON.stringify(status)}`);
-  const stopping = runReader(plugin, "harness-background.mjs", ["--stop"], repository);
+  const stopping = await runReader(plugin, "harness-background.mjs", ["--stop"], repository);
   assert.deepEqual([stopping.event, installedLock(repository)?.id, installedLock(repository)?.lifecycle], ["stopping", live.id, "stopping"],
     `${version} stop of a live Codex runner: ${JSON.stringify(stopping)}`);
 
   const reclaimable = crashed(lockFor(repository, "claude"));
   install(repository, reclaimable);
-  const stopped = runReader(plugin, "harness-background.mjs", ["--stop"], repository);
+  const stopped = await runReader(plugin, "harness-background.mjs", ["--stop"], repository);
   assert.deepEqual([stopped.event, installedLock(repository)], ["stopped", null], `${version} kept a crashed Claude runner: ${JSON.stringify(stopped)}`);
+}
+
+async function forEachConcurrently(items, limit, task) {
+  let next = 0, failure = null;
+  const worker = async () => {
+    while (failure === null && next < items.length) {
+      const item = items[next++];
+      try { await task(item); } catch (error) { failure ??= error; }
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+  if (failure !== null) throw failure;
 }
 
 const readers = releasedReaders();
 const historyMissing = readers === null && process.env.STAGEKEEPER_RELEASED_READERS !== "required" ? "origin/main history is unavailable" : false;
 
-it("current readers keep unsettled and Codex locks and still stop and reclaim the rest", t => {
-  checkReader(t, "current", CURRENT_PLUGIN);
+it("current readers keep unsettled and Codex locks and still stop and reclaim the rest", async t => {
+  await checkReader(t, "current", CURRENT_PLUGIN);
 });
 
-it("released readers keep unsettled and Codex locks and still stop and reclaim the rest", { skip: historyMissing }, t => {
+it("released readers keep unsettled and Codex locks and still stop and reclaim the rest", { skip: historyMissing }, async t => {
   assert.ok(readers, "origin/main history is required to find the released readers");
   assert.ok(readers.some(reader => reader.version === FIRST_RESIDENT_RELEASE), `released readers: ${readers.map(reader => reader.version).join(", ")}`);
   t.diagnostic(`released readers: ${readers.map(reader => reader.version).join(", ")}`);
   const scratch = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-released-plugins-"));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
-  for (const reader of readers) checkReader(t, reader.version, extractPlugin(reader.commit, scratch));
+  await forEachConcurrently(readers, READER_CONCURRENCY, async reader => checkReader(t, reader.version, await extractPlugin(reader.commit, scratch)));
 });
