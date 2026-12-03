@@ -957,7 +957,7 @@ live acceptance               → VFY 12
 - unblock: 현재 반례를 해소하는 새로운 수단의 가시성 근거·필수 native 사례·권한/profile 검증과 별도 자동 정리 범위 승인.
 - owner: 후속 플랫폼 구현 담당자.
 - stop: Windows 자동 삭제는 비활성. unknown 우회·권한 상승·silent skip 금지. 조건부 범위 승인 전에는 REPLACE 전체 보류를 유지한다.
-- resolution (2026-12-02): [자동 정리 제안](./worktree-auto-removal.md)에서 해소했다. 새 수단은 OS가 사용 중인 폴더의 이동을 거부하는 성질이고, Windows Server 2022·2025와 Windows 11의 실제 실행으로 현재 폴더·하위 폴더·열린 파일의 거부를 확인했다. 실행 때마다 같은 드라이브에서 이 거부를 자체 점검한다. 이동하는 순간 시작한 프로세스는 막지 못하며, macOS의 관측~제거 틈과 같은 수준의 위험으로 승인됐다.
+- resolution (2026-12-02): [자동 정리 제안](../completed/2026-12-03-worktree-auto-removal.md)에서 해소했다. 새 수단은 OS가 사용 중인 폴더의 이동을 거부하는 성질이고, Windows Server 2022·2025와 Windows 11의 실제 실행으로 현재 폴더·하위 폴더·열린 파일의 거부를 확인했다. 실행 때마다 같은 드라이브에서 이 거부를 자체 점검한다. 이동하는 순간 시작한 프로세스는 막지 못하며, macOS의 관측~제거 틈과 같은 수준의 위험으로 승인됐다.
 
 ### BLK-PWC-02: old writer와 활성 작업 전환
 
@@ -1104,7 +1104,7 @@ REQ/INV/CON의 canonical 의미는 변경하지 않았다.
 
 ## Windows 이동 기반 자동 정리와 macOS 자체 점검 — 2026-12-02
 
-[자동 정리 제안](./worktree-auto-removal.md)이 승인돼 이 SDD의 자동 정리 범위를 바꾼다. REQ/INV/CON의 의미는 유지한다.
+[자동 정리 제안](../completed/2026-12-03-worktree-auto-removal.md)이 승인돼 이 SDD의 자동 정리 범위를 바꾼다. REQ/INV/CON의 의미는 유지한다.
 
 - macOS 자동 정리는 고정한 OS·CPU·Node·`lsof`·Apple Git 판 대신, 관측이 자기 표지 프로세스를 찾는지로 자격을 정한다. 관측 방식(현재 계정의 현재 폴더, `ps` 앞뒤 대조)은 그대로다.
 - Windows 자동 정리를 켠다. 작업 폴더를 옆 이름으로 `git worktree move`하고, OS가 거부하면 사용 중으로 보존한다(REQ-PWC-015). BLK-PWC-01은 위 resolution으로 해소했다.

@@ -449,7 +449,7 @@ Windows는 작업 폴더의 부모 폴더에서 표지 프로세스가 쓰는 �
 거부하고, 도구는 그 작업을 사용 중(`worktree-in-use`)으로 보존한다. **busy/unknown, 자체 점검 실패,
 그 밖의 OS는 worktree와 branch를 보존한다.** PR 병합이 성공해도 cleanup-pending/exit 2일 수 있다.
 이동하는 순간에 시작한 프로세스는 이동을 막지 못하며, macOS의 관측과 제거 사이 틈과 같은
-수준의 위험으로 받아들였다([제안](../proposals/active/worktree-auto-removal.md)).
+수준의 위험으로 받아들였다([제안](../proposals/completed/2026-12-03-worktree-auto-removal.md)).
 
 파일 검사는 staged/unstaged/untracked, Git 진행/lock, hidden index flags, sparse,
 submodule/nested repository, ignored 사용자 자료와 외부 filesystem 경계를 차단한다.
