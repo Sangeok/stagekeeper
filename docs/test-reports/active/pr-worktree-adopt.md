@@ -8,8 +8,8 @@ test-levels: ['integration', 'end-to-end']
 test-tools: ['Git', 'gh', 'Node.js', 'npm run pr', 'npm run check', 'npm test', 'npm run build']
 created-at: '2026-11-18'
 completed-at: null
-last-executed-at: '2026-11-18T05:26:08Z'
-tested-revision: 'aaa0e46bbba5135ec508fad3b6b880cc38f467a6'
+last-executed-at: '2026-12-03T01:44:36Z'
+tested-revision: 'd84623829211ff87c4f8604ad9d5ad90e722bdc4'
 owners: ['user:Sangeok']
 related:
   - 'docs/proposals/active/pr-worktree-closeout-phase-adopt.md'
@@ -34,7 +34,7 @@ follow-up: ['docs/proposals/active/pr-worktree-closeout-phase-adopt.md']
 | --- | --- |
 | R1 · VFY-PWC-10 | 활성 세 작업의 신원·경로·HEAD·자료를 보존하며 working으로 이관하고, 같은 plan을 재실행해도 상태가 유지된다. |
 | R2 · VFY-PWC-12, Mac | 작업 A에서 빌드 산출물을 유지한 채 승인된 PR을 완료한다. 한 호출에서 dev 병합과 A의 worktree·branch 부재를 확인하고, 기존 작업 B가 보존된다. |
-| R3 · VFY-PWC-12, Windows | 실제 PR 병합 후 보류된 작업을 사용자가 외부에서 제거한다. 인수 호출이 receipt를 기록하고, 후속 cleanup이 branch만 정리한다. |
+| R3 · VFY-PWC-12, Windows | 일반 사용자 권한의 실제 Windows 개발 PC에서 빌드한 작업의 열린 PR을 `complete`하면, 같은 호출에서 병합과 이동 기반 자동 정리가 끝난다. 작업 폴더를 쓰는 프로세스가 있으면 `worktree-in-use`로 보존하고 사용이 끝난 뒤 `cleanup`이 지운다. 2026-12-02 전 기준(보류 뒤 수동 제거 인수)은 [자동 정리 제안](../../proposals/completed/2026-12-03-worktree-auto-removal.md)으로 바뀌었다. |
 
 기준은 [ADOPT 상세 계획](../../proposals/active/pr-worktree-closeout-phase-adopt.md)과 [상위 SDD](../../proposals/active/pr-worktree-closeout.md)를 따른다.
 
@@ -57,9 +57,10 @@ follow-up: ['docs/proposals/active/pr-worktree-closeout-phase-adopt.md']
 | T1 | R1 | required | 실제 이관 및 동일 plan 재실행(E1) | PASS |
 | T2 | R1 | required | 작업 신원 및 이관 전후 자료 대조(E2) | PASS |
 | T3a | R2 | required | 일반 빌드 직후 파일 보존 전제 충족 여부. 동일 HEAD에서 빌드 전후 결과가 달라졌다(E4). | FAIL |
-| T3b | R2 | required | 실제 Mac 병합·자동 정리. 사전 검사에서 보류돼 `complete`를 호출하기 전 중단했다(E5). | BLOCKED |
+| T3b | R2 | required | 실제 Mac 병합·자동 정리. 최초 시도는 사전 검사에서 보류돼 `complete` 전에 중단했다(E5). 링크 정책 수정 뒤 빌드 링크가 있는 A2의 열린 PR #374에서 한 호출로 병합·정리를 마쳤다(E6). | PASS |
+| T3c | R2 | required | 자격 방식을 표지 프로세스 자체 점검으로 바꾼 뒤(#531) 실제 Mac의 단일 호출 병합·정리(E7) | PASS |
 | T4 | R2 | required | A 생성 전과 PR 검사 시점의 B 보존 대조(E3) | PASS |
-| T5 | R3 | required | 실제 Windows PR 및 외부 제거 인수 | NOT RUN |
+| T5 | R3 | required | 실제 Windows PR의 병합과 이동 기반 자동 정리. 전용 시험 대신 Windows 개발 PC의 다음 실제 작업으로 확인한다(2026-12-03 결정). | NOT RUN |
 
 ## Commands and Static Checks
 
@@ -75,6 +76,8 @@ follow-up: ['docs/proposals/active/pr-worktree-closeout-phase-adopt.md']
 - **E2.** 이관 및 재호출 전후의 task별 경로·HEAD·instance·Git 인덱스·파일 metadata, Git worktree 등록 목록과 로컬 branch refs, 기존 원장·marker를 대조했다. 세 작업 모두 `working`이며 종료 인계는 비어 있었다. `ci-verification`의 미커밋 문서 2개의 내용 SHA-256도 일치했다.
 - **E3.** A 생성 전 B의 task OID는 `5e6dff9d`, HEAD는 `5f2d527`이었다. B의 작업 트리 metadata 39,286개 항목과 Git 인덱스 지문, 경로와 admin의 신원을 기록했다. PR을 연결한 검사 직후 B의 모든 비교값이 생성 전과 일치했다.
 - **E4.** `e2c6f41`에서 빌드 전 `local.reasons=[]`와 파일 지문을 받았다. 같은 HEAD의 빌드 후에는 `local.reasons=["linked-path"]`였다. `.next/node_modules/pg-587764f78a6c7a9c`와 `.next/node_modules/@prisma/client-2c3a283f134fdcb6`가 각각 동일 worktree의 `node_modules/pg`와 `node_modules/@prisma/client` 디렉터리를 가리켰다.
+- **E6.** [#374](https://github.com/Sangeok/stagekeeper/pull/374)(task `c3ef5059`, 2026-11-18): `.next/node_modules`의 pg·Prisma 링크를 둔 채 첫 `complete`가 exit 0, `phase=complete`로 끝났다. 병합 커밋 `bce2bef8`의 dev 도달성, A2 경로·admin·등록·로컬 ref 부재, #369의 39,286개 항목 지문 일치, 같은 요청 재전송의 무효과를 확인했다. 당시 자격은 고정 profile(Darwin 25.2.0 arm64 / Node v26.4.0 / Apple Git 2.50.1)이었다. 세부 표는 #374 본문에 있다.
+- **E7.** [#535](https://github.com/Sangeok/stagekeeper/pull/535)(task `f0d7e023`, 2026-12-03): control `d8462382`에서 `complete` 한 번이 exit 0, `phase=complete`였다. 병합 커밋 `5f7419e0`의 dev 도달성과 작업 폴더·로컬 branch 부재를 확인했고, GitHub가 원격 branch를 지웠다. 관측은 `qualified`·`clear`, profile `darwin-lsof-cwd-canary-v1`였다. 같은 시점의 다른 작업(`harness/auto-fix-ci-harness-paths`)은 sweep에서 `no-merged-pr`로 보존됐다. 이 작업은 문서 변경이라 빌드 산출물이 없었고, 빌드 링크가 있는 제거는 #531의 CI(Windows·macOS cleanup 시험)가 검증했다. 직전 #531은 옛 control source로 `complete`해 `unqualified-profile`로 보류됐고, control을 올린 뒤 `cleanup` 한 번이 같은 profile로 정리했다.
 - **E5.** 원격 검사에서 #372는 `OPEN`, base `dev`, head `e2c6f41`로 연결됐다. 검사 명령은 exit 0이었지만 `local.reasons`에 `linked-path`가 있었고 A는 `working`, state OID `65194cae`, path/admin/ref 존재 상태였다. `observationPerformed=false`, 봉인·병합·제거 receipt는 없었다. GitHub의 `mergeCommit`은 null이었다. 이 증거는 읽기 전용 검사 시점에 해당한다.
 
 ## Findings and Follow-up
@@ -87,7 +90,7 @@ follow-up: ['docs/proposals/active/pr-worktree-closeout-phase-adopt.md']
 
 ## Conclusion
 
-VFY-PWC-10은 운영 Mac에서 통과했다. VFY-PWC-12에서는 빌드 후 파일 검사(T3a)가 실패해 Mac 병합·제거(T3b)를 실행하지 않았다. Windows 실 PR 인수(T5)는 아직 실행 전이다.
+VFY-PWC-10은 운영 Mac에서 통과했다. VFY-PWC-12의 Mac 부분은 최초 빌드 후 파일 검사(T3a)가 실패했으나, 링크 정책 수정 뒤 #374(T3b)와 자격 방식 변경 뒤 #535(T3c)에서 단일 호출 병합·정리가 통과했다. Windows 실 PR 인수(T5)는 Windows 개발 PC의 다음 실제 작업에서 확인하며 그때까지 이 보고서는 blocked다.
 
 ## Mac 링크 정책 변경 후 재검사
 
