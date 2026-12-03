@@ -1,3 +1,4 @@
+import type { ModelTarget } from "@harness/shared/execution/model-selection.mjs";
 import { z } from "zod";
 import type { ActionResult } from "@/fsd/shared/api/result";
 
@@ -8,7 +9,7 @@ export const startPipelineInputSchema = z.object({
 });
 export type StartPipelineInput = z.infer<typeof startPipelineInputSchema>;
 export type RunTarget = { id: string; kind: "backlog" | "board"; key: string; title: string; agent: string | null; updatedAt: string | null; reason: string | null };
-export type RunPreparation = { pipelineId: string; name: string; graphKey: string; nodes: string[]; gates: string[]; agents: string[]; targets: RunTarget[]; canStartWithoutWork?: boolean; projectRun?: { id: string; pipelineName: string; entryId: string; node: string; reason: string | null; closed: boolean } };
+export type RunPreparation = { modelPreview?: { step: string; source: string; targets: ModelTarget[] }[]; pipelineId: string; name: string; graphKey: string; nodes: string[]; gates: string[]; agents: string[]; targets: RunTarget[]; canStartWithoutWork?: boolean; projectRun?: { id: string; pipelineName: string; entryId: string; node: string; reason: string | null; closed: boolean } };
 export type PipelineRunActions = {
   prepare: (pipelineId: string) => Promise<ActionResult<RunPreparation>>;
   start: (input: StartPipelineInput) => Promise<ActionResult<{ href: string }>>;

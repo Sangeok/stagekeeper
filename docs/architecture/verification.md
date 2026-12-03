@@ -979,6 +979,28 @@ source만 바꾼 PR에서는 실행하지 않는다. 그런 변경의 LPAC 전�
 범위 격리를 유지하고 `pull_request_target`에서 PR 코드를 실행해 공유 캐시를 만들지 않는다.
 
 검증과 child-process smoke를 통과한 런타임은 후속 프로젝트 테스트 전에 캐시한다.
+공유 배포 인수는 일회용 DB에 고정된 이전 checkout의 마이그레이션을 먼저 적용한다. 이전 서버에서 역할 영수증과 승인 대기 항목을 만든 뒤 후보의 `migrate deploy`를 실행한다. 같은 이전 서버에서 새 프로젝트를 등록하고 기존 영수증과 게이트를 다시 읽은 다음, 후보 서버로 교체해 구형 플러그인의 재개를 확인한다. CI는 모델 라우팅 migration의 SQL·Prisma 스키마를 검토한 Git 객체와 대조한다. 다른 migration이나 네이티브 런타임 변경은 별도 호환성 검증이 필요하다.
+
+Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTIME`으로 준비한 런타임 경로를 전달한다. macOS job은 `STAGEKEEPER_MACOS_RUNTIME_REQUIRED=1`로 준비한 번들 런타임을 사용한다. [관리형 단계 시험](../../plugin/bin/harness-managed-step.test.mjs)은 Windows x64·macOS arm64에서 해당 런타임을 포함한 번들을 만들고 설치 런처로 `managed-step`을 호출한다. 격리된 `npm test`의 출력, 요청 모델, 서버 종료 통지 및 세션 반납을 확인한다. [양방향 전송 시험](../../plugin/runtime/model-transport.test.mjs)은 모델 대역으로 Codex와 Claude 사이의 도구 호출과 종료를 검사한다. Windows에서는 PowerShell 표준 입출력, 긴 지시문, Job Object의 하위 프로세스 종료도 검사한다. 실모델 전송 시험은 두 클라이언트에 로그인한 호스트에서 `node scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs --run-models <Codex 모델 ID> <Claude 모델 ID 또는 별칭>`으로 실행한다.
+
+계획 작성 단계의 모델 대역 인수는 실행 중인 작업 키로 개발자에게 계획 작성을 위임하고, 계획만 커밋한 뒤 같은 AgentRun을 재개해 `verify`에 진입하는지 확인한다. `--plan-case no-dispatch`와 `wrong-key`는 계획 작성 담당자 실행과 커밋이 모두 0건이어야 하고, `completed`는 제출된 계획과 Git 커밋이 일치해야 한다.
+
+구현 단계의 모델 대역 인수(`--implement-case`)는 독립 검증과 소유자 승인 게이트를 거친다. 승인 전에는 모델 실행 0건을 확인한다. 승인 후 `completed`는 작업 키로 개발자를 호출하고, 검증 명령을 실행한 뒤 구현·테스트·보고서를 한 커밋으로 제출해 같은 AgentRun이 `accept`까지 진행하는지 검사한다. `no-dispatch`와 `wrong-key`는 구현 담당자 실행·구현 커밋이 0건이고 같은 `implement` 항목이 유지되는지 확인한다.
+
+혼합 E2E에서 `work-assigner`는 `start` 단계에서 서버의 배정 지침을 받아 `assignment_context`의 정책과 Source를 확인하고 `board_propose`로 한 건을 등록한다. `report`는 등록 결과를 정리하고 실행을 끝낸다. `--assign-case completed`는 실제 서비스와 모델 대역으로 탐색부터 시작해 보드 한 건과 원래 작업 실행이 연결되고 계획 단계에 진입하는지 확인한다. `--assign-case waiting`은 배정 역할이 대기를 기록하는 경우다. 전체 실행기는 아직 배정되지 않은 현재 실행의 대기 사유를 `assignment-wait`로 기록하고 실패로 종료한다. `reasonSource`는 저장된 `PipelineWorkRun.waitReason`이면 `work-run`, 해당 값 없이 실행기가 전달한 대기 응답이면 `helper`다. 사유 전문은 AES-256-GCM으로 암호화하고 해당 키를 보류 진단용 RSA 공개키로 암호화한다. 소유자는 기존 로컬 판독기로 확인할 수 있다.
+
+전체 혼합 모델 리허설은 각 단계 뒤 현재 보드를 다시 읽는다. 항목이 `on_hold`이면 `item-held`를 한 번 기록하고 실패로 종료한다. 이 기록에는 현재 항목·단계·계획 커밋이 들어간다. 같은 실행·단계·계획에서 확인한 검토 보류 결정이 있으면 그 분류도 남긴다. 보드에 저장된 마지막 보류 사유는 `MIXED_HOLD_PUBLIC_KEY`로 지정한 RSA 공개키(OAEP SHA-256, 3072비트 이상)로 암호화한다. 사유의 UTF-16LE 인코딩은 보드의 150자 제한을 그대로 보존한다. 로컬에서 수신 키를 생략하면 `reasonStatus`는 `no-recipient`, 사유가 없으면 `missing`이다. Windows 비공개 CI는 저장소에 고정한 공개키를 사용한다. `--verify-case workflow-held` 대역은 실제 보드 보류 후 추가 모델 단계 없이 종료하는 경로를 시험한다.
+
+최종 수락 대역(`--accept-case`)은 검증·승인·구현을 마친 같은 항목에서 메인 루프가 다섯 검사를 수행한다. `passed`는 기존 메인 루프 보고서에 결과를 추가하고 그 커밋을 제출해 `acceptedAt`과 실행 종료를 확인한다. `failed`는 구현 후 계획 밖 파일을 커밋해 1번 검사 실패와 소유자 대기를 확인한다. `active-backlog`는 구현을 마친 테스트 항목을 활성 목록에 복원한다. 메인 루프가 4번 실패만 기록하고, 수락 보고서 커밋과 `acceptedAt` 없이 소유자를 기다리는지 확인한다. `no-decision`은 아직 없는 수락 보고서를 먼저 읽고 다른 조회를 마친 뒤 결과를 제출하지 않아 `acceptance-decision-missing`으로 끝나고 미수락으로 남는다. `acceptanceActivity`는 도구 호출과 응답을 기록하며, 실패 사유 본문은 보드에서 확인한다.
+
+최종 수락 단독 실행(`--run-models --accept-only`)은 제출된 계획에서 시작한다. 빈 프로필의 Codex·Claude 대역이 계획 검증, 테스트용 소유자 승인, 구현 보고서 커밋까지 준비한다. 수락 단계에서만 CI의 Codex API 로그인과 Terra 모델 목록을 확인하고 실제 메인 루프를 1회 호출한다. 4번 검사에서 메인 루프는 `backlog_list({includeRemoved:false})`로 현재 키의 활성 목록 포함 여부를 확인하고 같은 항목의 `removedAt`과 대조한다. 제거된 항목도 키로 조회할 수 있다. 도구가 반환한 목록 포함 여부와 제거 시각은 `acceptanceActivity`에 남고, `accept-only-result`에는 데이터베이스에서 다시 확인한 두 값과 수락 시각·보고서 시각·커밋을 기록하며, 실행 종료·보고서 커밋·수락 기록을 대조한 뒤 `accept-only-completed`를 남긴다. Windows PR의 `--accept-only` 검사는 준비와 수락에 서로 다른 대역 실행 파일과 프로필을 사용하며 외부 모델 호출은 0회다. 관리형 메인 루프가 현재 `accept` 항목의 수락 보고서를 읽으면, 새 파일은 정상 응답 `exists:false`·`hash:null`·빈 텍스트로 표시된다. 실제 파일은 `exists:true`와 기존 읽기 결과를 반환한다. 대역은 이 응답을 읽고 새 파일을 `expectedHash:null`로 생성하거나 기존 파일의 관측된 해시로 갱신한다. `acceptanceActivity`는 수락 보고서를 읽은 결과의 `exists`와 거부된 호출의 `rpcCode`를 구분해 기록한다. 다른 누락 파일은 기존 `-32004`를 반환하고 권한·해시 검사는 그대로 적용된다. 턴이 결론 없이 끝나면 최종 사유에 `acceptance-decision-missing`이 남는다.
+
+관리형 `accept`에서 승인된 계획 커밋을 `resident_git diff`의 `ref`로 지정하면 `coversCommittedChanges`가 선택한 파일이 그 커밋부터 관측된 HEAD까지의 모든 커밋 변경을 포함하는지 나타낸다. 50개가 넘는 경로는 동일 HEAD·ref에서 겹치지 않게 나눠 `selectedChangedPaths`의 합과 `totalChangedPaths`를 대조한다. diff 본문은 기존처럼 명시한 파일에 한정되며, 작업 트리의 변경 내용과 커밋 간 경로 범위는 각각 확인한다.
+
+관리형 계획 검증의 종료 요약에서 `planReview.afterReview`는 첫 유효한 계획 커밋을 반환한 뒤 메인 루프의 Stagekeeper 브리지가 처리한 도구 호출을 순서대로 보여준다. 빈 배열이면 후속 호출이 0건이고, `null`이면 해당 구간의 기록이 없다. 파일은 계획·검증 경로 문서·임시 파일 등의 용도로만 분류한다. `returned`는 도구가 응답했다는 뜻이며, 계획 검토 결과는 독립 검증 영수증과 함께 확인한다. `role_command_exec`의 `commandResult`에는 명령 종료 상태(`status`), 종료 코드(`exitCode`), 출력 잘림 여부(`outputTruncated`)가 담긴다. 명령 성공은 `exited`·코드 0·출력 잘림 없음으로 판정한다. 구버전 기록이나 명령 실행 확인이 없는 호출에서는 이 필드가 생략된다.
+
+관리형 `verify`의 메인 루프는 `resident_plan_review`로 읽은 작업 키와 계획 커밋을 `resident_review_decide`에 전달한다. `request-verification`은 선택한 검증 경로를 독립 검증자에게 전달하고, `revise-plan`은 임시 파일의 수정안을 커밋해 제출한다. 수정 후에는 새 커밋을 읽고 다시 검토한다. `blocked`는 보드에 소유자용 사유를 남기고 항목을 보류한다. 실행 요약은 결론·대상 커밋·동작 결과를 기록한다. 수정 시 새 커밋, 보류 시 사유 분류가 포함된다. 소유자용 사유 본문은 보드에서 확인한다. 커밋을 읽은 뒤 결론이나 기존 후속 도구 호출 없이 턴을 끝내면 `review-decision-missing`으로 실패한다. 이전 클라이언트의 직접 위임·수정·보류 호출도 지원한다.
+
 실제 Windows 역할 명령·파일 격리·readlink·IPC 회귀와 네트워크가 차단된 전체 프로젝트
 빌드는 캐시 여부와 관계없이 매번 실행한다. 의존성을 설치한 뒤에는 `npm test`의 대상 묶음
 전체(`packages/shared`, `packages/app-core`, `plugin/bin`, `plugin/runtime`)를 macOS와 같이 한 파일씩

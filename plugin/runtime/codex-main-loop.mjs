@@ -17,8 +17,13 @@ import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { RoleBriefingInputError } from "./verifier-dispatch.mjs";
 import { McpInputError } from "./mcp-client.mjs";
 
-const correctableInput = error => error instanceof RoleFileInputError || error instanceof RoleCommandInputError || error instanceof ResidentCommitInputError
-  || error instanceof RolePathMissingError || error instanceof RoleGitInputError || error instanceof RoleGitPathMissingError || error instanceof RoleFileRevisionError || error instanceof RoleBriefingInputError || error instanceof McpInputError;
+function toolErrorCode(error) {
+  if (error instanceof RolePathMissingError || error instanceof RoleGitPathMissingError) return -32004;
+  if (error instanceof RoleFileRevisionError) return -32005;
+  if (error instanceof RoleFileInputError || error instanceof RoleCommandInputError || error instanceof ResidentCommitInputError
+    || error instanceof RoleGitInputError || error instanceof RoleBriefingInputError || error instanceof McpInputError) return -32602;
+  return -32000;
+}
 
 export async function createMainLoopBridge(tools, signal, record = () => {}, onRefusal = () => {}) {
   const capability = randomUUID(), pending = new Set();
@@ -26,7 +31,7 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
   async function handle(request, response) {
     if (request.url !== `/mcp/${capability}`) { response.writeHead(404); response.end(); return; }
     if (request.method !== "POST") { response.writeHead(405); response.end(); return; }
-    let id = null;
+    let id = null, dispatchReceipt, reviewReturned;
     try {
       if (closing || signal.aborted || pending.size > 32) throw new Error("Cycle closed");
       const chunks = []; let bytes = 0;
@@ -37,20 +42,33 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
       else if (message.method?.startsWith("notifications/")) { response.writeHead(202); response.end(); return; }
       else if (message.method === "tools/list") result = { tools: tools.tools };
       else if (message.method === "tools/call") {
-        if (++count > 256 || queued >= 32) throw new Error("Tool request limit");
+        if (message.params?.name === "resident_plan_review") reviewReturned = tools.receivePlanReview?.();
+        if (message.params?.name === "resident_dispatch" || (message.params?.name === "resident_review_decide" && message.params.arguments?.decision === "request-verification")) dispatchReceipt = tools.receiveDispatch?.();
+        if (++count > 256 || queued >= 32) {
+          dispatchReceipt?.stop("request-limit");
+          throw new Error("Tool request limit");
+        }
         queued++;
         const task = queue.then(async () => {
+          if (signal.aborted || closing) dispatchReceipt?.stop("cycle-closed");
           signal.throwIfAborted();
           if (closing) throw new Error("Cycle closed");
           const name = message.params?.name, started = Date.now();
+          const reviewTool = tools.startReviewTool?.(name, message.params?.arguments);
           try {
-            const value = await tools.call(name, message.params?.arguments);
+            const value = await tools.call(name, message.params?.arguments, message, dispatchReceipt);
+            reviewTool?.returned(value);
+            dispatchReceipt?.returned(value?.event);
             signal.throwIfAborted();
+            reviewReturned?.(value);
             record({ event: "tool-settled", name, milliseconds: Date.now() - started });
             return value;
           } catch (error) {
-            record({ event: "tool-refused", name, reason: String(error?.message ?? "Tool failed").slice(0, 500).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]") });
-            if (!correctableInput(error) && !signal.aborted) { closing = true; onRefusal(); }
+            const rpcCode = toolErrorCode(error);
+            reviewTool?.refused(rpcCode);
+            dispatchReceipt?.refused(error);
+            record({ event: "tool-refused", name, rpcCode, reason: String(error?.message ?? "Tool failed").slice(0, 500).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]") });
+            if (rpcCode === -32000 && !signal.aborted) { closing = true; onRefusal(); }
             throw error;
           }
         });
@@ -63,12 +81,10 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
       response.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
     } catch (error) {
       if (response.destroyed) return;
-      const invalid = error instanceof RoleFileInputError || error instanceof RoleCommandInputError || error instanceof ResidentCommitInputError || error instanceof RoleGitInputError || error instanceof RoleBriefingInputError || error instanceof McpInputError;
-      const missing = error instanceof RolePathMissingError || error instanceof RoleGitPathMissingError;
-      const conflict = error instanceof RoleFileRevisionError;
+      const code = toolErrorCode(error);
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: invalid ? -32602 : missing ? -32004 : conflict ? -32005 : -32000,
-        message: invalid || missing || conflict ? error.message : "Resident request refused. Stop this cycle without bypassing ownership, permissions or a required handoff." } }));
+      response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code,
+        message: code === -32000 ? "Resident request refused. Stop this cycle without bypassing ownership, permissions or a required handoff." : error.message } }));
     }
   }
   const server = createServer((request, response) => {

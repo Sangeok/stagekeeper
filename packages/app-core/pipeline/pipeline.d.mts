@@ -1,6 +1,7 @@
-export type Graph = { nodes: string[]; gates: string[]; selectionPolicy?: string };
+import type { ModelPolicy, PipelineModelRouting } from "./model-policy.mjs";
+export type Graph = { nodes: string[]; gates: string[]; selectionPolicy?: string; modelRouting?: PipelineModelRouting };
 
-export type GraphInput = { readonly nodes: readonly string[]; readonly gates: readonly string[]; readonly selectionPolicy?: string | null };
+export type GraphInput = { readonly nodes: readonly string[]; readonly gates: readonly string[]; readonly selectionPolicy?: string | null; readonly modelRouting?: unknown };
 
 export const DEFAULT_SELECTION_POLICY: string;
 
@@ -82,9 +83,9 @@ export function nodeDone(kind: string, facts: NodeFacts): boolean;
 
 export function advance(graph: GraphInput, cursor: string | null, facts: AdvanceFacts): Advance;
 
-export type Definition = { steps: string[]; gates: string[]; selectionPolicy?: string };
+export type Definition = { steps: string[]; gates: string[]; selectionPolicy?: string; modelPolicy?: ModelPolicy };
 
-export type DefinitionInput = { readonly steps: readonly string[]; readonly gates: readonly string[]; readonly selectionPolicy?: string };
+export type DefinitionInput = { readonly steps: readonly string[]; readonly gates: readonly string[]; readonly selectionPolicy?: string; readonly modelPolicy?: ModelPolicy };
 
 export type Definitions = Readonly<Record<string, DefinitionInput>>;
 

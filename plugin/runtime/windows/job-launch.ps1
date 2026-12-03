@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$RequestPath)
+param([Parameter(Mandatory=$true)][string]$RequestPath, [switch]$ForwardInput)
 # 상주 실행기의 `claude -p` 하나를 kill-on-close job 안에서 띄운다(제안서 B-3, 결정 B3).
 # 이 런처가 어떤 이유로 끝나도 job handle이 닫히며 kernel이 job 안의 프로세스를 모두 끝낸다 — claude.exe와
 # 그것이 띄운 도구 셸까지. job은 breakaway를 허용하지 않는다. 상주 프로세스가 먼저 끝나도 job을 끝낸다.
@@ -10,6 +10,7 @@ try {
   Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1"
   $phase = 'request'
   $request = Get-Content -LiteralPath $RequestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($ForwardInput) { [IO.File]::Delete($RequestPath) }
   # 상주 프로세스의 handle을 먼저 잡는다 — pid가 재사용돼도 다른 프로세스와 헷갈리지 않게.
   $owner = [Diagnostics.Process]::GetProcessById([int]$request.resident)
   $phase = 'job'
@@ -28,6 +29,20 @@ public static class StagekeeperRunnerJob {
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool TerminateJobObject(IntPtr job, uint code);
   [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  public static System.Threading.Tasks.Task ForwardInput(System.IO.Stream input, System.IO.Stream target) {
+    return System.Threading.Tasks.Task.Run(() => {
+      try {
+        byte[] buffer = new byte[8192];
+        int count;
+        while ((count = input.Read(buffer, 0, buffer.Length)) != 0) {
+          target.Write(buffer, 0, count);
+          target.Flush();
+        }
+      }
+      catch (System.IO.IOException) {}
+      finally { target.Close(); }
+    });
+  }
   // kill-on-close만 켠 job을 만들고 이 프로세스를 넣는다. 이후 자식은 모두 이 job에 들어간다.
   public static IntPtr Enter() {
     IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
@@ -57,9 +72,12 @@ public static class StagekeeperRunnerJob {
   $info.RedirectStandardInput = $true
   $info.RedirectStandardOutput = $true
   $info.RedirectStandardError = $true
+  if ($ForwardInput) { [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false) }
   $proc = [Diagnostics.Process]::Start($info)
   # stdin을 닫는다 — 열어 두면 `claude -p`가 3초를 기다린다(spike).
-  $proc.StandardInput.Close()
+  if ($ForwardInput) {
+    $copyIn = [StagekeeperRunnerJob]::ForwardInput([Console]::OpenStandardInput(), $proc.StandardInput.BaseStream)
+  } else { $proc.StandardInput.Close() }
   $stdout = [Console]::OpenStandardOutput()
   $stderr = [Console]::OpenStandardError()
   $copyOut = $proc.StandardOutput.BaseStream.CopyToAsync($stdout)

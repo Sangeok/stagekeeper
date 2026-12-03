@@ -39,9 +39,12 @@ native macOS 경계에 맞춘다. 서버의 단계 본문, 인수 다섯 조건,
 resident main loop는 같은 선택기를 사용한다. macOS 역할은 shell tool을 끄고 기존
 `role_file_*`·`role_git_read`와 snapshot 명령 도구를 사용한다. 원본 Git metadata는
 역할의 직접 파일 접근에서 거부하고 Git 근거는 기존 scoped reader를 거친다.
-resident main loop의 `resident_git`은 그 항목의 `planCommit`과, `board_get`에 기록된 보고의 커밋을
-그 보고 경로에 한해 읽는다. 수락 확인 5번이 기록된 보고 파일을 그 커밋에서 연다. 그 밖의 ref와 보고 커밋의 다른
-경로는 지금처럼 cycle을 끝내는 거부다.
+resident main loop의 `resident_git`은 현재 `HEAD`, 승인된 `planCommit`, 해당 항목의
+`board_get`에 기록된 보고 커밋을 읽는다. 수락 확인 5번에서는 기록된 커밋과 그 보고 경로를
+함께 사용한다. 보고 커밋에서 다른 경로를 요청하면 실행을 중단한다.
+모델을 지정한 메인 루프는 현재 `HEAD`의 전체 SHA도 사용할 수 있다. 그 SHA가 기록된 보고
+커밋이면 보고 경로 제한을 적용한다. 그 밖의 SHA를 요청하면 허용된 ref로 정정하도록 안내한다.
+기본 resident 실행에서는 허용되지 않은 ref를 요청하면 실행을 중단한다.
 
 역할 thread에는 installed helper가 이미 진입·설치·권한·backend 검사를 끝냈음을 명시한다.
 역할 안에서 helper를 다시 찾거나 중첩 호출하지 않고, bound MCP `agent_next`로 현재 단계를 받는다.

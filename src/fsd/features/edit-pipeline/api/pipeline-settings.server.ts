@@ -4,6 +4,8 @@ import { allowsPipelineEdit, PIPELINE_EDIT_PLAN_GATE } from "@harness/app-core/p
 import { ITEM_TYPES } from "@harness/app-core/pipeline/backlog.mjs";
 import { failure, success, type ActionResult } from "@/fsd/shared/api/result";
 import { PROJECT_LAYOUT_REVALIDATE_PATH } from "@/fsd/shared/routes/project";
+import type { ModelDefaults } from "@harness/shared/execution/model-selection.mjs";
+import { saveProjectModels } from "@/server/pipeline/api";
 import { requireProjectWrite } from "@/server/auth/guard";
 import { prisma } from "@/server/db";
 import { planForProject } from "@/server/projects/api.server";
@@ -31,4 +33,14 @@ export async function setDefaultPipelineAction(slug: string, pipelineId: string)
 }
 export async function setPipelineRuleAction(slug: string, type: string, pipelineId: string | null): Promise<ActionResult<null>> {
   return change(slug, ITEM_TYPES.some(value => value === type) && (pipelineId === null || typeof pipelineId === "string"), identity => setPipelineRule(prisma, { type, pipelineId, ...identity }));
+}
+
+
+export async function saveProjectModelsAction(slug: string, revision: number, defaults: ModelDefaults): Promise<ActionResult<number>> {
+  const access = await requireProjectWrite(slug);
+  if (!access.ok) return failure(access.reason);
+  const result = await saveProjectModels(prisma, access.projectId, access.userId, revision, defaults);
+  if (!result.ok) return failure(result.reason);
+  revalidatePath(PROJECT_LAYOUT_REVALIDATE_PATH, "layout");
+  return success(result.revision);
 }

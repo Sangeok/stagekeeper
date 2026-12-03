@@ -12,7 +12,7 @@ const identity = stat => [process.platform === "win32" ? "" : stat.dev, stat.ino
 const check = signal => signal?.throwIfAborted();
 const canonical = value => process.platform === "win32" ? value.toLowerCase() : value;
 export class RoleGitInputError extends Error {
-  constructor() { super("Invalid scoped Git parameters. head accepts no paths or ref; show requires exactly one absolute file; diff/status require 1 through 50 absolute files; only show/diff accept ref. Correct the parameters within the existing scope."); }
+  constructor(message = "Invalid scoped Git parameters. head accepts no paths or ref; show requires exactly one absolute file; diff/status require 1 through 50 absolute files; only show/diff accept ref. Correct the parameters within the existing scope.") { super(message); }
 }
 export class RoleGitPathMissingError extends Error {
   constructor() { super("The selected file does not exist at this permitted commit. This is not a permission denial. Record its absence or use scoped diff/status for an added file; do not widen the ref or path scope."); }
@@ -208,7 +208,7 @@ const recordedReport = report => oid(report?.commit) && /^docs\/agents\/[a-z][a-
 export function recordedReportCommits(reports) {
   return (Array.isArray(reports) ? reports : []).filter(recordedReport).map(report => ({ commit: report.commit, path: report.path }));
 }
-export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, planCommit = null, commitHandoff = null, reportCommits = [], commonDirectory = null }, lifecycle = {}) {
+export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, planCommit = null, commitHandoff = null, reportCommits = [], allowHeadCommit = false, acceptance = false, commonDirectory = null }, lifecycle = {}) {
   if (["pm", "work-assigner"].includes(agent)) throw new Error("PM Git operations refused");
   root = realpathSync(root);
   if (planCommit !== null && !oid(planCommit)) throw new Error("Bound plan commit refused");
@@ -222,7 +222,10 @@ export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, p
     const operation = args.operation, names = args.paths ?? [];
     if (!Array.isArray(names) || names.length > 50 || (operation === "head" ? names.length !== 0 || args.ref !== undefined : !names.length)
       || (operation === "show" && names.length !== 1) || (operation === "status" && args.ref !== undefined)) throw new RoleGitInputError();
-    if (args.ref !== undefined && args.ref !== "HEAD" && args.ref !== planCommit && args.ref !== commitHandoff?.commit && !reportPaths(args.ref).length) throw new Error("Invalid scoped Git selection");
+    const boundRef = args.ref === undefined || args.ref === "HEAD" || args.ref === planCommit || args.ref === commitHandoff?.commit;
+    const pathsForReport = boundRef ? [] : reportPaths(args.ref);
+    const needsHeadMatch = !boundRef && !pathsForReport.length;
+    if (needsHeadMatch && !allowHeadCommit) throw new Error("Invalid scoped Git selection");
     const selected = names.map(name => {
       const target = fileBroker.resolveRead(name), relative = path.relative(root, target);
       if (!relative || relative.startsWith(".." + path.sep) || path.isAbsolute(relative) || relative.split(path.sep).some(part => [".git", ".codex", ".claude"].includes(part.toLowerCase()))
@@ -235,9 +238,9 @@ export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, p
     const timeout = AbortSignal.timeout(300000), combined = AbortSignal.any([signal, timeout]);
     check(combined); await lifecycle.beforeActivate?.();
     if (commitHandoff && args.ref === commitHandoff.commit && (selected.length !== 1 || selected[0].relative.replaceAll("\\", "/") !== commitHandoff.path)) throw new Error("Git handoff path differs");
-    if (args.ref !== undefined && args.ref !== "HEAD" && args.ref !== planCommit && args.ref !== commitHandoff?.commit
-      && (selected.length !== 1 || !reportPaths(args.ref).includes(selected[0].relative.replaceAll("\\", "/")))) throw new Error("Git report path differs");
+    if (pathsForReport.length && (selected.length !== 1 || !pathsForReport.includes(selected[0].relative))) throw new Error("Git report path differs");
     const location = await layout(root, combined), ref = args.ref === undefined || args.ref === "HEAD" ? location.head : args.ref;
+    if (needsHeadMatch && ref !== location.head) throw new RoleGitInputError("Use HEAD, the approved plan commit, or the recorded report commit with its recorded path.");
     if (commonDirectory !== null) {
       const expected = regularPath(commonDirectory);
       if (canonical(realpathSync.native(location.common)) !== canonical(realpathSync.native(expected))) throw new Error("Git metadata does not match session binding");
@@ -289,6 +292,14 @@ export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, p
       if (operation === "diff") command = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--no-color", ref, "--", ...selected.map(row => row.relative)];
       if (operation === "status") command = ["status", "--porcelain=v1", "--untracked-files=all", "--no-renames", "--ignore-submodules=all", "--", ...selected.map(row => row.relative)];
       const output = text(await gitRead(directory, git, command, lifecycle, combined));
+      let committedScope;
+      if (acceptance && agent === "main-loop" && operation === "diff" && planCommit && args.ref === planCommit) {
+        const changed = ["diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=none", planCommit, location.head, "--"];
+        const all = await gitRead(directory, git, changed, lifecycle, combined);
+        const scoped = await gitRead(directory, git, [...changed, ...selected.map(row => row.relative)], lifecycle, combined);
+        const pathCount = names => names.reduce((count, byte) => count + Number(byte === 0), 0);
+        committedScope = { coversCommittedChanges: all.equals(scoped), totalChangedPaths: pathCount(all), selectedChangedPaths: pathCount(scoped) };
+      }
       if ((await layout(root, combined)).head !== location.head) throw new Error("Git HEAD changed during query");
       if (operation === "status" && (existsSync(indexPath) ? hash(await bytesAt(indexPath, MAX_OBJECT, combined)) : null) !== indexHash)
         throw new Error("Git index changed during query");
@@ -299,7 +310,7 @@ export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, p
       }
       check(combined); await lifecycle.beforeActivate?.();
       return { operation, head: location.head, ref: operation === "show" || operation === "diff" ? ref : null, output, files: snapshot, indexSnapshotHash: indexHash,
-        scope: "explicit-files", lineEndingConversion: false, originalRepositoryWrites: false, quiescent: true };
+        ...committedScope, scope: "explicit-files", lineEndingConversion: false, originalRepositoryWrites: false, quiescent: true };
     } finally {
       if (realpathSync(directory) !== directory || JSON.parse(await readFile(path.join(directory, "owner.json"), "utf8")).own !== own) throw new Error("Git snapshot owner changed");
       await rm(directory, { recursive: true });

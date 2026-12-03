@@ -153,7 +153,7 @@ it("starts, checks, polls matching SSE and stops with one JSON event; sends the 
     assert.equal(call.headers.authorization, `Bearer ${TOKEN}`);
     assert.equal(call.headers.accept, "application/json, text/event-stream");
     assert.equal(call.request.jsonrpc, "2.0"); assert.equal(call.request.method, "tools/call");
-    assert.deepEqual(call.request.params.arguments, call.request.params.name === "project_get" ? { project: "owner-repo" } : { project: "owner-repo", runbook: VERSION, client: "claude", installation: fixtureInstallation });
+    assert.deepEqual(call.request.params.arguments, call.request.params.name === "project_get" ? { project: "owner-repo" } : { project: "owner-repo", runbook: VERSION, client: "claude", installation: fixtureInstallation, modelControl: { protocol: "role-models-v1", action: "advice", client: "claude", mode: "foreground", session: event.session, host: runnerHost() } });
   }
   assert.equal(new Set(f.calls.map((call) => call.request.id)).size, f.calls.length);
   assert.equal((await f.run(["--stop", "--session", event.session]).result).event.event, "stopped");

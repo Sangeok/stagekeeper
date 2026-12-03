@@ -85,12 +85,23 @@ function safeDomainFailure(error, token) {
     ...(error.domainCode === "RATE_LIMITED" ? { code: error.domainCode, retryAfterSec: error.retryAfterSec } : {}) };
 }
 
+const modelWriteTools = new Set(["agent_next", "backlog_add", "board_propose", "plan_submit", "report_submit", "validation_record", "acceptance_fail", "board_transition"]);
+
 export async function callTool(input, name, args = {}, signal) {
+  if (input.modelWrites && input.modelProof?.callId && modelWriteTools.has(name)) {
+    return input.modelWrites(name, input.modelProof.callId, () => requestTool(input, name, args, signal), signal);
+  }
+  return requestTool(input, name, args, signal);
+}
+
+async function requestTool(input, name, args, signal) {
   const scoped = { ...args, ...(input.config.project.slug ? { project: input.config.project.slug } : {}) };
   if (["agent_next", "pipeline_next"].includes(name)) {
     scoped.client = input.client;
     scoped.installation = readInstalledTemplate(input.binding.root, input.client, name === "agent_next" ? scoped.agent : undefined).installation;
   }
+  if (name === "pipeline_next" && input.modelCaller && scoped.modelControl === undefined) scoped.modelControl = input.modelCaller;
+  if (input.modelProof && modelWriteTools.has(name)) scoped.modelProof = input.modelProof;
   if (name === "pipeline_next" && input.runbook) scoped.runbook = input.runbook;
   const response = await mcpRequest(input, "tools/call", { name, arguments: scoped }, signal);
   const valueKind = ["backlog_list", "board_list"].includes(name) ? "object-list" : "object";
@@ -101,6 +112,7 @@ export async function callTool(input, name, args = {}, signal) {
     if (body) throw new McpDomainError(body);
     throw new Error(`MCP ${name} failed (${parsed.error.code}); stop; use ${input.client === "codex" ? "$harness-init" : "/harness:init"} for connection recovery`);
   }
+  if (name === "pipeline_next" && scoped.modelControl && scoped.modelControl.action !== "advice") return parsed.value;
   if (input.client === "codex" && ["agent_next", "pipeline_next"].includes(name)
     && (parsed.value?.runtime?.client !== "codex" || parsed.value.runtime.protocol !== RUNTIME_PROTOCOL)) throw new Error("Unsupported Codex server runtime; no further calls allowed");
   if (["agent_next", "pipeline_next"].includes(name) && parsed.value?.templateProtocol !== TEMPLATE_PROTOCOL) throw new Error("Unsupported template server protocol; no further calls allowed");

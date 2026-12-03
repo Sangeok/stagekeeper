@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { isModelId } from "@harness/shared/execution/model-selection.mjs";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { limitsFor, RESIDENT_RUNNER_PLAN_GATE, CODEX_RESIDENT_RUNNER_PLAN_GATE } from "@harness/shared/plans/limits.mjs";
 import { BEAT_WRITE_INTERVAL_MS, WORKING_BEAT_MS } from "./timing";
@@ -213,4 +215,22 @@ export async function readRunnerSummaries(client: Client, projectIds: readonly s
     for (const project of projects) views.set(project.id, await readViewIn(tx, project, renderedAt));
     return views;
   }, READ_OPTIONS);
+}
+
+const catalogSchema = z.object({ host: z.string().trim().min(1).max(64), client: z.enum(["claude", "codex"]), models: z.array(z.string().refine(isModelId)).max(200), aliases: z.record(z.string().refine(isModelId), z.string().refine(isModelId)).optional() }).strict();
+
+export async function saveModelCatalog(db: PrismaClient, projectId: string, input: unknown) {
+  const parsed = catalogSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, reason: "Invalid model catalog." };
+  const { host, client, models, aliases = {} } = parsed.data;
+  if (!Object.entries(aliases).every(([key, value]) => models.includes(key) && models.includes(value))) return { ok: false as const, reason: "Invalid model aliases." };
+  const list = [...new Set(models)];
+  return db.$transaction(async tx => {
+    if (!await lockProjectIn(tx, projectId)) return { ok: false as const, reason: NOT_FOUND };
+    const access = await readProjectAccessIn(tx, projectId);
+    if (!access.available) return { ok: false as const, reason: access.reason };
+    await tx.modelCatalog.upsert({ where: { projectId_host_client: { projectId, host, client } },
+      create: { projectId, host, client, models: list, aliases }, update: { models: list, aliases, observedAt: new Date() } });
+    return { ok: true as const };
+  });
 }

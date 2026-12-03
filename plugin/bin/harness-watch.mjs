@@ -11,7 +11,7 @@ import { actionableWork, hasWork, nextWatchState, parseToolResponse, workSignatu
 
 import { WatchFailure, Interrupted, NewerState, gitRoot, stateFiles, readState, atomicWrite, isAlive, withGuard, replaced, matchesBinding, requireOwnership, clearState,
   checkoutRunbookVersion, writeStopRequest } from "../runtime/local-session.mjs";
-import { runnerCall, runnerCallWithin, runnerHost } from "../runtime/runner-client.mjs";
+import { modelCaller, runnerCall, runnerCallWithin, runnerHost } from "../runtime/runner-client.mjs";
 
 const REASONS = {
   "invalid-arguments": "Invalid watch arguments. Check the mode, required values, and positive timing limits.",
@@ -143,7 +143,7 @@ async function callTool(input, name, signal) {
   catch (error) { fail(error instanceof TemplateConfigurationChanged ? "binding-changed" : "invalid-config"); }
   const id = randomUUID();
   const args = { ...(input.config.project.slug ? { project: input.config.project.slug } : {}),
-    ...(name === "pipeline_next" ? { installation, client: "claude", ...(input.runbook ? { runbook: input.runbook } : {}) } : {}) };
+    ...(name === "pipeline_next" ? { installation, client: "claude", ...(input.modelCaller ? { modelControl: input.modelCaller } : {}), ...(input.runbook ? { runbook: input.runbook } : {}) } : {}) };
   let response;
   try {
     response = await fetch(`${input.server}/api/mcp`, { method: "POST", redirect: "manual", signal,
@@ -359,7 +359,7 @@ async function pollWatch(files, input, options) {
           await delay(Math.min(Math.max(0, started + every - performance.now()), Math.max(0, expires - performance.now())), undefined, { signal: controller.signal });
           continue;
         }
-        const overview = await limitedRequest(input, "pipeline_next", controller, expires, options.requestTimeout);
+        const overview = await limitedRequest({ ...input, modelCaller: modelCaller(session, "claude", "foreground") }, "pipeline_next", controller, expires, options.requestTimeout);
         controller.signal.throwIfAborted();
         if (performance.now() >= expires) { event = { event: "idle", session }; break; }
         let work;

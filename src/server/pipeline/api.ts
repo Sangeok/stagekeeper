@@ -26,3 +26,6 @@ export { setPipelineRule } from "./settings-service";
 
 export { assignmentContext, startProjectWork, stopProjectWork, approveWorkGate } from "./work-run";
 export { selectTemplateReleaseForRunIn, assertTemplateInstallationIn, templatePinFrom, TemplateInstallationRequired, TemplateExecutionRejection } from "./template-selection";
+export { readProjectModelSettings, saveProjectModels, modelRoutingEnabled, ManagedRunnerRequired } from "./model-routing";
+export { ModelExecutionRejection, modelCommand, modelControlSchema, modelProofSchema, readModelAdvice, readModelReplayIn, recordModelResultIn, requireModelToolIn, withModelTool, allowModelRetry } from "./model-execution";
+export { modelHistory } from "./model-history";

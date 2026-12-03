@@ -1,5 +1,5 @@
 param(
-  [Parameter(Mandatory=$true, Position=0)][ValidateSet('init','codex','session','watch','background','template-guard','commit-guard')][string]$Task,
+  [Parameter(Mandatory=$true, Position=0)][ValidateSet('init','models','managed-step','codex','session','watch','background','template-guard','commit-guard')][string]$Task,
   [Parameter(ValueFromRemainingArguments=$true)][string[]]$Arguments
 )
 $ErrorActionPreference = 'Stop'
@@ -8,8 +8,8 @@ Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell
 $pluginPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $runtimePath = Join-Path $pluginPath 'runtime/windows/node'
 $packagingFailure = 'Stagekeeper Windows package is missing or invalid. Report a packaging failure; do not install Node or WSL as a workaround.'
-$codexCall = $Task -eq 'codex'
-for ($i = 0; $i -lt $Arguments.Count - 1; $i++) { if ($Arguments[$i] -eq '--client' -and $Arguments[$i + 1] -eq 'codex') { $codexCall = $true } }
+$needsBundledNode = $Task -in 'codex','managed-step'
+for ($i = 0; $i -lt $Arguments.Count - 1; $i++) { if ($Arguments[$i] -eq '--client' -and $Arguments[$i + 1] -eq 'codex') { $needsBundledNode = $true } }
 if (Test-Path -LiteralPath $runtimePath) {
   $nodePath = Join-Path $runtimePath 'node.exe'
   try {
@@ -22,7 +22,7 @@ if (Test-Path -LiteralPath $runtimePath) {
     [Console]::Error.WriteLine($packagingFailure)
     exit 1
   }
-} elseif ($codexCall) {
+} elseif ($needsBundledNode) {
   [Console]::Error.WriteLine($packagingFailure)
   exit 1
 } else {
@@ -33,7 +33,7 @@ if (Test-Path -LiteralPath $runtimePath) {
   }
   $nodePath = $node.Source
 }
-$entry = Join-Path $PSScriptRoot (@{init='harness-init.mjs';codex='harness-codex.mjs';session='harness-session.mjs';watch='harness-watch.mjs';background='harness-background.mjs';'template-guard'='harness-template-guard.mjs';'commit-guard'='harness-commit-guard.mjs'}[$Task])
+$entry = Join-Path $PSScriptRoot (@{init='harness-init.mjs';models='harness-models.mjs';'managed-step'='harness-managed-step.mjs';codex='harness-codex.mjs';session='harness-session.mjs';watch='harness-watch.mjs';background='harness-background.mjs';'template-guard'='harness-template-guard.mjs';'commit-guard'='harness-commit-guard.mjs'}[$Task])
 if ($Task -in 'template-guard','commit-guard') {
   $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
   [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)

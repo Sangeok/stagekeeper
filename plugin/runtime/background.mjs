@@ -60,17 +60,7 @@ export function fileList(paths) {
   return paths.length > FILES_SHOWN ? `${shown} and ${paths.length - FILES_SHOWN} more` : shown;
 }
 
-export function quoteWindowsArgument(value) {
-  if (value !== "" && !/[\s"]/.test(value)) return value;
-  let out = "\"", slashes = 0;
-  for (const ch of value) {
-    if (ch === "\\") { slashes++; continue; }
-    if (ch === "\"") { out += "\\".repeat(slashes * 2 + 1) + "\""; slashes = 0; continue; }
-    out += "\\".repeat(slashes) + ch;
-    slashes = 0;
-  }
-  return out + "\\".repeat(slashes * 2) + "\"";
-}
+export { quoteWindowsArgument } from "./windows/arguments.mjs";
 
 export function pushBlockedEnv(env) {
   const out = { ...env };
@@ -166,7 +156,7 @@ export async function runResident(context, deps) {
   const execution = deps.execution;
   if (!execution || typeof execution.start !== "function" || typeof execution.classify !== "function"
     || !["drain", "interrupt"].includes(execution.stopMode)) throw new Error("Resident execution adapter required");
-  const interruptOnStop = execution.stopMode === "interrupt";
+  const interruptOnStop = () => execution.stopMode === "interrupt";
   const status = { state: "idle", waitReason: null, waitFiles: [], interrupted: null, lastResult: null, lastLog: null, limitedUntil: null, failures: 0 };
   let wait = null;
   let limit = null, limitNoticed = false;
@@ -195,7 +185,7 @@ export async function runResident(context, deps) {
     const life = await deps.lifecycle();
     return life === "active" ? null : life === "stopping" ? "owner" : "replaced";
   };
-  const interruptReason = () => interruptOnStop ? localStop() : null;
+  const interruptReason = () => interruptOnStop() ? localStop() : null;
   const sleepActive = async ms => {
     for (let left = ms; left > 0; left -= 1000) {
       if (await deps.lifecycle() !== "active") return;
@@ -203,10 +193,10 @@ export async function runResident(context, deps) {
     }
   };
 
-  const awaitRun = async () => {
+  const awaitRun = async target => {
     let run;
     try {
-      run = execution.start({ generation: ++generation });
+      run = execution.start({ generation: ++generation, ...(target ? { target } : {}) });
       if (!run || typeof run.end !== "function" || typeof run.done?.then !== "function") throw new Error("Invalid resident run handle");
     } catch (error) { throw new ResidentRunUnsettled(error); }
     let endedFor = null, stopAfter = null, pausedDuringRun = false, finished = false, signalFailures = 0;
@@ -221,8 +211,8 @@ export async function runResident(context, deps) {
     let beatAt = null, beatEvery = interval;
     try {
       while (!finished) {
-        if (interruptOnStop) stopAfter ??= await localStop();
-        if ((!interruptOnStop || !stopAfter) && (beatAt === null || deps.now() - beatAt >= beatEvery)) {
+        if (interruptOnStop()) stopAfter ??= await localStop();
+        if ((!interruptOnStop() || !stopAfter) && (beatAt === null || deps.now() - beatAt >= beatEvery)) {
           beatAt = deps.now();
           const result = verdict(await deps.beat({ state: "working" }));
           beatEvery = result.next ?? interval;
@@ -231,7 +221,7 @@ export async function runResident(context, deps) {
           if (!stopAfter) stopAfter = result.stop ?? (signalFailures >= REQUEST_FAILURE_LIMIT ? "error" : null);
         }
         stopAfter ??= await localStop();
-        if (interruptOnStop && stopAfter) await endRun("stop");
+        if (interruptOnStop() && stopAfter) await endRun("stop");
         else {
           if (branchMoved()) await endRun("branch");
           if (deps.now() - started >= runLimit) await endRun("timeout");
@@ -243,7 +233,7 @@ export async function runResident(context, deps) {
         }
       }
       const end = await done;
-      if (interruptOnStop) stopAfter ??= await localStop();
+      if (interruptOnStop()) stopAfter ??= await localStop();
       return { end, endedFor, stopAfter, pausedDuringRun };
     } catch (error) {
       if (!finished && !endedFor) {
@@ -312,7 +302,7 @@ export async function runResident(context, deps) {
     if (!hasWork(work)) { save(); await sleepActive(cleared ? Math.min(REPORT_SOON_MS, interval) : pauseFor); continue; }
 
     const before = workSignature(work);
-    if (interruptOnStop) {
+    if (interruptOnStop()) {
       const ready = verdict(await deps.beat({ state: "working" }));
       const stoppedBeforeStart = await localStop();
       if (stoppedBeforeStart || ready.stop) return stoppedBeforeStart ?? ready.stop;
@@ -326,12 +316,13 @@ export async function runResident(context, deps) {
     }
     Object.assign(status, { state: "working" });
     save();
-    const completed = await awaitRun();
+    const target = work.items.find(item => item.modelTarget)?.modelTarget ?? work.head?.modelTarget;
+    const completed = await awaitRun(target);
     const { end, endedFor, pausedDuringRun } = completed;
     let { stopAfter } = completed;
-    if (interruptOnStop && stopAfter) return stopAfter;
+    if (interruptOnStop() && stopAfter) return stopAfter;
     let paused = false;
-    if (interruptOnStop) {
+    if (interruptOnStop()) {
       const current = verdict(await deps.beat({ state: "working" }));
       const stoppedAfterRun = await localStop();
       if (stoppedAfterRun || current.stop) return stoppedAfterRun ?? current.stop;

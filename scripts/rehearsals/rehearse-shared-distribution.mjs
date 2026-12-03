@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { release } from "node:os";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { validateTestDatabase } from "../lib/test-database.mjs";
 import { parseToolResponse } from "../../plugin/runtime/execution/watch.mjs";
 import { verifyForegroundPluginLoading } from "./shared-foreground-plugin.mjs";
@@ -14,6 +14,8 @@ import { ACCEPTANCE_CODEX_ARCHIVES, ACCEPTANCE_CODEX_VERSION, acceptanceClientEn
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const previousCommit = "85c66fb1d9e02c3d9416710240cbfca3f0023939";
+const modelMigration = "20261130090000_pipeline_role_models";
+const modelMigrationFile = `prisma/migrations/${modelMigration}/migration.sql`;
 const templateCommit = "7b3370fa27df1a5702b80eb0cb8962cbde70a154";
 const foregroundTemplateBase = "99245acd018d26a7c1238f34323951159c41d954";
 const marketplaceName = "stagekeeper-local";
@@ -109,8 +111,12 @@ async function main() {
   assert.equal(git(options.previous, ["rev-parse", "HEAD"]), previousCommit);
   assert.equal(git(options.templates, ["rev-parse", "HEAD"]), templateCommit);
   for (const root of [repository, options.previous, options.templates]) assert.equal(git(root, ["status", "--porcelain", "--untracked-files=all"]), "", "Acceptance source is dirty");
-  assert.equal(git(repository, ["diff", "--name-only", previousCommit, sourceCommit, "--", "prisma/schema.prisma", "prisma/migrations",
-    "plugin/runtime/macos/sandbox-identity.c", "scripts/windows/build-windows-role-node.ps1", "scripts/windows/windows-role-runtime-cache.mjs"]), "", "Previous server schema or runtime requires a separate migration");
+  assert.equal(git(repository, ["diff", "--name-only", previousCommit, sourceCommit, "--",
+    "plugin/runtime/macos/sandbox-identity.c", "scripts/windows/build-windows-role-node.ps1", "scripts/windows/windows-role-runtime-cache.mjs"]), "", "Native runtime requires a separate migration");
+  assert.deepEqual(git(repository, ["diff", "--name-status", "--no-renames", previousCommit, sourceCommit, "--", "prisma/migrations"]).split("\n"),
+    ["A\t" + modelMigrationFile], "Only the reviewed additive model migration may follow the previous server");
+  assert.equal(git(repository, ["rev-parse", sourceCommit + ":" + modelMigrationFile]), "84687fea2ef21dc34176b64c12f8ab9d4ead272f", "The reviewed migration changed");
+  assert.equal(git(repository, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "fa918589ee412c8323eb6e96dcc2c5acb6b1e71d", "The candidate schema needs a matching upgrade rehearsal");
   mkdirSync(options.evidence, { mode: 0o700 });
   const work = realpathSync.native(options.evidence), privateRoot = path.join(work, "private");
   mkdirSync(privateRoot, { mode: 0o700 });
@@ -144,7 +150,12 @@ async function main() {
   const { createRepository } = await import("./support/repository-fixture.ts");
   const { newToken } = await import("../../src/server/tokens/api.ts");
   const { changeUserPlan } = await import("../../src/server/projects/api.ts");
-  const db = action => withPrisma(action, database);
+  const previousDatabase = await import(pathToFileURL(path.join(options.previous, "scripts/lib/prisma.ts")).href);
+  let withDatabase = previousDatabase.withPrisma;
+  const db = action => withDatabase(action, database);
+  const migrationCount = () => db(client => client.$queryRaw`SELECT COUNT(*)::int AS count FROM "_prisma_migrations"
+    WHERE migration_name = ${modelMigration} AND finished_at IS NOT NULL AND rolled_back_at IS NULL`);
+
   try {
     const oldLib = git(repository, ["ls-tree", "-r", "--name-only", previousCommit, "--", "plugin/lib"]).split("\n");
     const currentLib = new Set(git(repository, ["ls-files", "--", "plugin/lib"]).split("\n"));
@@ -165,6 +176,7 @@ async function main() {
     assert.match(corpus, /^# pass 2\s*$/m, "Both historical corpus contract tests must execute");
     summary.privateCorpus = { executed: 2, scope: "installation-and-graph-contracts" };
     passed("private-corpus-paths-and-cross-version-hashes");
+    assert.deepEqual(await migrationCount(), [{ count: 0 }], "The fixture must start on the previous database schema");
     const channel = await db(client => client.templateChannel.findUniqueOrThrow({ where: { id: "default" } }));
     assert.equal(channel.mode, "legacy"); assert.equal(channel.legacyWritesBlocked, false); assert.equal(channel.activeReleaseId, null);
     assert.equal(await db(client => client.user.count()), 0);
@@ -276,6 +288,30 @@ console.log(JSON.stringify(value));`;
         steps: { orderBy: { id: "asc" }, select: { id: true, stepId: true, outcome: true, accepted: true } } } }));
     const pinned = await pinState(), files = managedBytes(previous.repo);
     assert.ok(pinned.length > 0);
+    command("deploy-candidate-migrations", process.execPath, [path.join(repository, "node_modules/prisma/build/index.js"), "migrate", "deploy"],
+      { env: { ...process.env, DATABASE_URL: database } });
+    withDatabase = withPrisma;
+    assert.deepEqual(await migrationCount(), [{ count: 1 }]);
+    assert.deepEqual(await db(client => client.project.findUniqueOrThrow({ where: { id: projectRow.id },
+      select: { claudeModel: true, codexModel: true, modelRevision: true } })), { claudeModel: null, codexModel: null, modelRevision: 0 });
+    assert.deepEqual(await db(client => client.pipelineRun.findUniqueOrThrow({ where: { id: waitingItem.board.currentRunId },
+      select: { modelSnapshot: true, modelOwnerClient: true, modelOwnerModel: true, modelWorkRunId: true } })),
+      { modelSnapshot: null, modelOwnerClient: null, modelOwnerModel: null, modelWorkRunId: null });
+    const migratedConnection = await connection("migrated-previous", oldInstalled, updateEnv);
+    const migratedProject = await db(client => client.project.findUniqueOrThrow({ where: { slug: migratedConnection.project.slug },
+      select: { id: true, modelRevision: true } }));
+    assert.notEqual(migratedProject.id, projectRow.id);
+    assert.equal(migratedProject.modelRevision, 0);
+    assert.deepEqual(call(oldInstalled, previous, { name: "agent_next", args: role }).receipt, opened.receipt);
+    await withForegroundSession(oldInstalled, previous, next => {
+      const stillWaiting = next(waitingItem.key);
+      assert.equal(stillWaiting.action, "wait");
+      assert.deepEqual(stillWaiting.gateEntry, waitingItem.wait.gateEntry);
+      assert.deepEqual(stillWaiting.templateRelease, waitingItem.wait.templateRelease);
+    });
+    assert.deepEqual(await pinState(), pinned);
+    assert.deepEqual(managedBytes(previous.repo), files);
+    passed("previous-server-on-migrated-model-schema");
     await activeServer.stop(); activeServer = undefined;
     activeServer = await startSmokeServer({ databaseUrl: database, log: path.join(privateRoot, "candidate-server.log"), port });
     assert.equal(activeServer.origin, origin);

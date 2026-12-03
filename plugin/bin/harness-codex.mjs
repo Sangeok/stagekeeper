@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { managedWait, writeManagedDiagnostic } from "../runtime/managed-diagnostics.mjs";
+import { runManagedPipelineStep } from "../runtime/managed-main-loop.mjs";
+import { modelCaller } from "../runtime/runner-client.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,7 +33,7 @@ export function dispatchBinding(next, workspaces) {
   if (next.format === "slots-v1" && (!next.entry?.runId || !next.entry?.entryId || !next.entry?.slotId)) throw new Error("Bound dispatch missing entry");
   const keyed = workspaces.some(ws => ws.agent === next.agent) || ["plan-verifier", "qa-verifier", "impl-verifier"].includes(next.agent);
   if (keyed && !next.key) throw new Error("Workspace/verifier requires an item key");
-  return { agent: next.agent, key: next.key, agentKey: keyed ? next.key : undefined, entry: next.entry, ...(next.execution ? { execution: next.execution } : {}), ...(next.templateRelease ? { templateRelease: next.templateRelease } : {}), ...(next.agentRunId ? { agentRunId: next.agentRunId } : {}) };
+  return { ...(next.modelTarget ? { modelTarget: next.modelTarget } : {}), agent: next.agent, key: next.key, agentKey: keyed ? next.key : undefined, entry: next.entry, ...(next.execution ? { execution: next.execution } : {}), ...(next.templateRelease ? { templateRelease: next.templateRelease } : {}), ...(next.agentRunId ? { agentRunId: next.agentRunId } : {}) };
 }
 
 export function codexFailure(error, session = null) {
@@ -98,6 +101,7 @@ async function main() {
     }
     const owned = await checkSession(files, options.session, input.binding);
     if (owned.event !== "owned" || owned.lifecycle !== "active" || owned.client !== "codex" || owned.mode !== "foreground") throw new Error("Active Codex foreground session required; a watch session cannot be adopted by ID");
+    input.modelCaller = modelCaller(options.session, "codex", "foreground");
     const pipeline = await callTool(input, "pipeline_next", options.key ? { key: options.key } : {});
     if (options.operation === "next") { console.log(JSON.stringify({ event: "next", session: options.session, policy: owned.policy, pipeline })); return; }
     let next = options.key ? pipeline : pipeline.head, commitHandoff;
@@ -113,7 +117,17 @@ async function main() {
       commitHandoff = confirmCommitHandoff(location.root, options.key, next, options["handoff-commit"]);
       next = { ...next, ...next.resume, action: "dispatch" };
     } else if (options["handoff-commit"]) throw new Error("No current handoff to continue");
-    if (next.action !== "dispatch") { console.log(JSON.stringify({ event: "paused", session: options.session, pipeline })); return; }
+    if (next.modelTarget && (next.action === "dispatch" || next.action === "accept" || (owned.policy.commit && next.action === "wait" && next.on === "handoff" && next.resume))) {
+      if (!next.key && !owned.policy.propose) throw new Error("New-work permission is disabled for this session");
+      const result = await runManagedPipelineStep(input, files, options.session, next.modelTarget);
+      console.log(JSON.stringify({ event: "model-step", key: next.key, model: result.model }));
+      return;
+    }
+    if (next.action !== "dispatch") {
+      if (next.modelTarget || next.action === "wait") writeManagedDiagnostic(managedWait(next));
+      console.log(JSON.stringify({ event: "paused", session: options.session, pipeline }));
+      return;
+    }
     if (!next.key && !owned.policy.propose) throw new Error("New-work permission is disabled for this session");
     const dispatch = dispatchBinding(next, input.config.workspaces);
     if (commitHandoff) dispatch.commitHandoff = commitHandoff;

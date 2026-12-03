@@ -11,8 +11,9 @@ import { commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlan
 import { residentRoleReportPath } from "./report-artifacts.mjs";
 import { verifierTarget, RoleBriefingInputError } from "./verifier-dispatch.mjs";
 import { createQaBrowser } from "./qa-browser.mjs";
-import { RoleFileInputError } from "./role-files.mjs";
+import { RoleFileInputError, RolePathMissingError } from "./role-files.mjs";
 import { PLAN_REVIEW_LIMIT, clearPlanReview, planReviewSummary, readPlanReview, recordPlanReviewPass, reviewRound } from "./plan-review-state.mjs";
+import { checkDecisionPlan, resolveReviewDecision, reviewDecisionInstructions, reviewDecisionTool } from "./managed-review-decision.mjs";
 
 const DOMAIN = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
 const keySchema = { type: "string", pattern: "^[A-Za-z0-9_-]+$" };
@@ -36,16 +37,18 @@ const validKey = key => typeof key === "string" && /^[A-Za-z0-9_-]+$/.test(key);
 const digest = value => createHash("sha256").update(value.replaceAll("\r\n", "\n")).digest("hex");
 
 export async function createMainLoopTools(context, operations = {}) {
-  const { input, files, session, branch, scratch, fileBroker, commandBroker, guard, lifecycle, signal } = context;
+  const { input, files, session, branch, scratch, fileBroker, commandBroker, guard, lifecycle, signal, itemKey } = context;
+  const acceptanceReport = context.managedAccept === true && validKey(itemKey) ? path.join(input.binding.root, "docs/agents/main-loop", itemKey + ".md") : null;
   const runtime = { callTool, listTools, dispatchFreshRole, commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlanReviewRound, recordResidentRoleReport, createRoleGit, verifierTarget, createQaBrowser, ...operations };
   const reviews = () => path.join(path.dirname(files.lock), "plan-review");
   let qaObservation = null;
+  let reviewedPlan = null;
   const domain = (await runtime.listTools(input)).filter(value => DOMAIN.includes(value.name));
   if (domain.length !== DOMAIN.length || new Set(domain.map(value => value.name)).size !== DOMAIN.length) throw new Error("Main-loop domain inventory incomplete");
   const inventory = [...domain.map(value => value.name === "board_transition"
     ? tool("board_transition", "Park the current plan review on hold when the runbook's bounded verification cannot converge. The current server dispatch must be plan-verifier and the item must be in_review. Include a concise reason; owner approval is required to resume planning.",
       { project: { type: "string", description: "Optional project slug; it must match this session's project." }, key: keySchema, to: { type: "string", enum: ["on_hold"] }, result: { type: "string", minLength: 1, maxLength: 150 } }, ["key", "to", "result"])
-    : value), ...LOCAL, ...commandBroker.tools];
+    : value), ...LOCAL, ...(context.managedVerify ? [reviewDecisionTool] : []), ...commandBroker.tools];
   const request = async (name, args = {}) => {
     await guard({ remote: true });
     const value = await runtime.callTool(input, name, args, signal);
@@ -58,6 +61,17 @@ export async function createMainLoopTools(context, operations = {}) {
     const value = await request("pipeline_next", key === undefined ? {} : { key });
     return key === undefined ? value.head : value;
   };
+  async function readAcceptanceReport(args) {
+    const next = await nextFor(itemKey);
+    if (next.action !== "accept" || next.key !== itemKey) return commandBroker.call("role_file_read", args, signal);
+    try {
+      const file = await commandBroker.call("role_file_read", args, signal);
+      return { ...file, exists: true };
+    } catch (error) {
+      if (!(error instanceof RolePathMissingError)) throw error;
+      return { path: acceptanceReport, exists: false, hash: null, text: "", startLine: args.startLine ?? 1, totalLines: 0, nextLine: null };
+    }
+  }
   const reviewing = (next, board, key) => next.action === "dispatch" && next.agent === "plan-verifier" && board.status === "in_review" && board.planPath === `docs/plans/${key}.md`;
   const reviewNode = async key => {
     if (!validKey(key)) throw new Error("Safe item key required");
@@ -75,7 +89,8 @@ export async function createMainLoopTools(context, operations = {}) {
     return readFileSync(resolved, "utf8");
   };
 
-  async function dispatch(args, allowReportResume = true) {
+  async function dispatch(args, dispatchReceipt, allowReportResume = true, decisionPlan = null) {
+    dispatchReceipt?.at("role-selection");
     const owned = await guard({ remote: true });
     let next = await nextFor(args.key), handoff;
     if (next.action === "wait" && next.on === "handoff") {
@@ -102,8 +117,12 @@ export async function createMainLoopTools(context, operations = {}) {
       }
     }
     const round = binding.agent === "plan-verifier" && board && reviewing(next, board, binding.key) ? reviewRound(board) : null;
+    checkDecisionPlan(decisionPlan, board, round);
     if (round) {
       const passes = readPlanReview(reviews(), binding.key, round);
+      if (decisionPlan && passes.length >= PLAN_REVIEW_LIMIT) {
+        return { event: "review-required", review: planReviewSummary(passes, round) };
+      }
       if (passes.some(pass => pass.planEvent === round.plan)) {
         return { event: "review-required", reason: "plan-verifier already finished a pass on the submitted plan; it is not verified again unless the plan changes.", review: planReviewSummary(passes, round) };
       }
@@ -115,8 +134,10 @@ export async function createMainLoopTools(context, operations = {}) {
       binding.requiredVerificationPaths = checks;
     } else if (args.requiredVerificationPaths != null) throw new RoleBriefingInputError(`requiredVerificationPaths is only for plan-verifier. The current role is ${binding.agent}; omit requiredVerificationPaths or pass null and retry with the same key. No role run started.`);
     await guard({ remote: true });
+    if (binding.agent === "plan-verifier") dispatchReceipt?.verifierBriefing(binding.planCommit, binding.requiredVerificationPaths.length);
+    dispatchReceipt?.at("role-setup");
     const result = await runtime.dispatchFreshRole(input, files, session, binding, {
-      signal, record: context.record, checkSession: async () => guard({ allowPaused: true }),
+      signal, parentAttempt: context.parentAttempt, dispatchReceipt, record: context.record, checkSession: async () => guard({ allowPaused: true }),
       callTool: async (target, name, values, roleSignal) => {
         await guard({ remote: true });
         const value = await runtime.callTool(target, name, values, roleSignal ? AbortSignal.any([signal, roleSignal]) : signal);
@@ -135,7 +156,7 @@ export async function createMainLoopTools(context, operations = {}) {
         const board = await request("board_get", { key: binding.key });
         await guard({ remote: true });
         runtime.commitResidentArtifacts({ root: input.binding.root, branch, key: binding.key, next: pending, board, workspaces: input.config.workspaces, files: [{ path: artifact, hash }] });
-        return dispatch({ key: binding.key }, false);
+        return dispatch({ key: binding.key }, dispatchReceipt, false);
       }
     }
     let recordedReport = null;
@@ -150,20 +171,28 @@ export async function createMainLoopTools(context, operations = {}) {
     return { event: result.event, threadId: result.threadId, done: result.done, receipt: result.receipt?.receipt ?? null, report: result.report, ...(recordedReport ? { recordedReport } : {}), ...(review ? { review } : {}) };
   }
 
-  return { tools: inventory, async call(name, original = {}) {
+  return { tools: inventory, async call(name, original = {}, _message, dispatchReceipt) {
     signal.throwIfAborted();
     if (original === null || typeof original !== "object" || Array.isArray(original)) throw new Error("Object arguments required");
-    const args = { ...original };
+    let args = { ...original };
     if (Object.hasOwn(args, "project")) {
       if (args.project !== input.config.project.slug) throw new Error("Main-loop project mismatch");
       delete args.project;
     }
-    if (Object.hasOwn(args, "client") && args.client !== "codex") throw new Error("Main-loop client mismatch");
+    if (Object.hasOwn(args, "client") && args.client !== (input.client ?? "codex")) throw new Error("Main-loop client mismatch");
     await guard();
+    let decisionPlan = null;
+    if (name === reviewDecisionTool.name) {
+      if (!context.managedVerify) throw new Error("Tool not available for this entry.");
+      const operation = resolveReviewDecision(args, reviewedPlan);
+      decisionPlan = reviewedPlan;
+      name = operation.name;
+      args = operation.args;
+    }
     const local = LOCAL.find(value => value.name === name);
     if (local && (Object.keys(args).some(key => !Object.hasOwn(local.inputSchema.properties, key))
       || local.inputSchema.required.some(key => !Object.hasOwn(args, key)))) throw new Error("Unexpected main-loop arguments");
-    if (name === "resident_dispatch") return dispatch(args);
+    if (name === "resident_dispatch") return dispatch(args, dispatchReceipt, true, decisionPlan);
     if (name === "resident_qa_environment") {
       qaObservation = null;
       const next = await nextFor(args.key);
@@ -190,14 +219,22 @@ export async function createMainLoopTools(context, operations = {}) {
     }
     if (name === "resident_plan_review") {
       const node = await reviewNode(args.key);
+      if (context.managedVerify) reviewedPlan = node.round ? { key: args.key, commit: node.board.planCommit, planEvent: node.round.plan, enteredEvent: node.round.entered } : null;
       if (!node.round) return { event: "not-reviewing", next: node.next };
-      return { event: "review", key: args.key, planCommit: node.board.planCommit, review: planReviewSummary(node.passes, node.round),
+      const review = planReviewSummary(node.passes, node.round);
+      if (context.managedVerify) {
+        if (review.passes >= review.limit) review.next = "The independent review limit has been reached. Record validation_record for a clean last pass, or choose blocked with resident_review_decide and tell the owner why.";
+        else if (review.currentPlanVerified) review.next = "The current commit already has an independent pass. Record validation_record if it is clean. For defects, use resident_review_decide with revise-plan or blocked.";
+        else review.next = reviewDecisionInstructions;
+      }
+      return { event: "review", key: args.key, planCommit: node.board.planCommit, review,
         passes: node.passes.map(pass => ({ planCommit: pass.planCommit, report: pass.report, truncated: pass.truncated })) };
     }
     if (name === "resident_plan_submit") {
       const owned = await guard({ remote: true });
       if (!owned.policy.commit) throw new Error("Commit permission required");
       const node = await reviewNode(args.key);
+      checkDecisionPlan(decisionPlan, node.board, node.round);
       if (!node.round) return { event: "not-reviewing", next: node.next };
       if (node.passes.length >= PLAN_REVIEW_LIMIT) {
         return { event: "review-required", reason: "Three independent passes finished in this review; the plan is not edited again.", review: planReviewSummary(node.passes, node.round) };
@@ -215,15 +252,17 @@ export async function createMainLoopTools(context, operations = {}) {
       const committed = pending ? { commit: head } : runtime.commitResidentPlanRevision({ root: input.binding.root, branch, key: args.key, planPath: node.board.planPath,
         baseCommit: node.board.planCommit, content, expectedHash: args.expectedHash });
       await request("plan_submit", { key: args.key, path: node.board.planPath, commit: committed.commit });
+      reviewedPlan = null;
       return { event: "submitted", key: args.key, planPath: node.board.planPath, commit: committed.commit,
-        review: { ...planReviewSummary(node.passes, null), next: "Run your own round on the revised plan, then dispatch plan-verifier." } };
+        review: { ...planReviewSummary(node.passes, null), next: context.managedVerify ? "Call resident_plan_review again and review the revised commit before the next decision." : "Run your own round on the revised plan, then dispatch plan-verifier." } };
     }
     if (name === "resident_git") {
       const { key, ...query } = args;
       if (!validKey(key)) throw new Error("Safe item key required");
       const board = await request("board_get", { key });
       const reader = runtime.createRoleGit({ root: input.binding.root, agent: "main-loop", fileBroker,
-        backend: commandBroker, planCommit: board.planCommit, reportCommits: recordedReportCommits(board.reports), commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
+        backend: commandBroker, planCommit: board.planCommit, reportCommits: recordedReportCommits(board.reports),
+        allowHeadCommit: Boolean(context.parentAttempt), acceptance: context.managedAccept === true, commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
       return reader.call("role_git_read", query, signal);
     }
     if (name === "board_transition") {
@@ -232,6 +271,7 @@ export async function createMainLoopTools(context, operations = {}) {
       const next = await nextFor(args.key), board = await request("board_get", { key: args.key });
       if (next.action !== "dispatch" || next.agent !== "plan-verifier" || board.status !== "in_review") throw new Error("Only the current plan-verifier review may be put on hold");
       const round = reviewing(next, board, args.key) ? reviewRound(board) : null, passes = round ? readPlanReview(reviews(), args.key, round) : [];
+      checkDecisionPlan(decisionPlan, board, round);
       if (passes.length) {
         const owned = await guard({ remote: true });
         if (!owned.policy.commit) throw new Error("Commit permission required");
@@ -278,7 +318,9 @@ export async function createMainLoopTools(context, operations = {}) {
       }
       await guard({ remote: true });
     }
-    const value = await commandBroker.call(name, args, signal);
+    const readingOutput = name === "role_file_read" && acceptanceReport !== null && typeof args.path === "string"
+      && path.isAbsolute(args.path) && path.relative(acceptanceReport, args.path) === "";
+    const value = readingOutput ? await readAcceptanceReport(args) : await commandBroker.call(name, args, signal);
     await guard();
     return value;
   } };

@@ -103,6 +103,10 @@ export function PipelineRunPanel({ pipelineId, name, actions, targetKey, onClose
       {target?.kind === "backlog" ? <label className="flex flex-col gap-2 text-sm">Assignee<select value={agent} disabled={pending || unknown} onChange={event => setAgent(event.target.value)} className="rounded-md border border-edge bg-paper p-2">
         {!data.agents.length ? <option value="">Connect a workspace first</option> : null}{data.agents.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
       </>}
+      {data.modelPreview && <dl aria-label="Models for this run" className="grid gap-1 text-sm">
+        {data.modelPreview.map(row => <div key={row.step}><dt className="inline font-medium">{row.step === "verify" ? "Independent plan verifier" : row.step}</dt>
+          <dd className="ml-2 inline">{row.targets.map(target => (target.client === "claude" ? "Claude Code" : "Codex") + " · " + (target.model ?? "client default")).join(" / ")} ({row.source})</dd></div>)}
+      </dl>}
       <p className="text-xs text-quiet">Your connected runner carries out these steps and waits at approval gates.{!data.nodes.includes("accept") ? " Completing this run does not accept the work." : " Work is accepted only after the Accept step passes."}</p>
       {error ? <p role="alert" className="text-sm text-risk">{error}</p> : null}
       <Button variant="mine" disabled={!canStart} onClick={() => void start()}>{operation === "starting" ? "Starting…" : "Start run"}</Button>

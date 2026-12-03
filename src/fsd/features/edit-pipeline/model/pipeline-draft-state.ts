@@ -1,3 +1,4 @@
+import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
 import type { SavePipelineInput, SavePipelineResult } from "./pipeline-save-state";
 import type { Definition } from "./rail-state";
 
@@ -15,12 +16,13 @@ export type PipelineDraftState = {
 };
 
 function copyDefinition(definition: Definition): Definition {
-  return { ...definition, steps: [...definition.steps], gates: [...definition.gates] };
+  return { ...definition, ...(definition.modelPolicy ? { modelPolicy: structuredClone(definition.modelPolicy) } : {}), steps: [...definition.steps], gates: [...definition.gates] };
 }
 
 function sameDefinition(left: Definition, right: Definition): boolean {
   return JSON.stringify(left.steps) === JSON.stringify(right.steps)
     && JSON.stringify(left.gates) === JSON.stringify(right.gates)
+    && routingIdentity(left.modelPolicy) === routingIdentity(right.modelPolicy)
     && (left.selectionPolicy ?? null) === (right.selectionPolicy ?? null);
 }
 

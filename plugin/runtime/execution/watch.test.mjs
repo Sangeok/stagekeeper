@@ -222,3 +222,16 @@ describe("watch repeat state", () => {
     assert.notEqual(signature([dispatch({ key: "a|b", node: "c" })]), signature([dispatch({ key: "a", node: "b|c" })]));
   });
 });
+
+it("keeps a ready item when another waits for a model and distinguishes an authorized retry", () => {
+  const target = { protocol: "role-models-v1", kind: "item", key: "A", owner: { client: "codex", model: "chosen" },
+    role: { client: "claude", model: "opus" }, entry: { runId: "run-a", entryId: "entry-a", slotId: "verify" }, revision: 1 };
+  const waitTarget = { ...target, key: "B", wait: { reason: "Install Claude", state: "installation" } };
+  const waiting = { key: "B", action: "wait", on: "model", node: "verify", reason: "Install Claude", modelTarget: waitTarget };
+  const ready = { key: "A", action: "dispatch", agent: "plan-verifier", hint: "", format: "slots-v1", node: "verify", version: 1, entry: target.entry, modelTarget: target };
+  const select = rows => actionableWork({ head: { action: "none", reason: "Empty" }, items: rows }, { propose: false, commit: true });
+  const first = select([waiting, ready]);
+  assert.deepEqual(first.items.map(item => item.key), ["A"]);
+  assert.equal(workSignature(first), workSignature(select([ready, waiting])));
+  assert.notEqual(workSignature(first), workSignature(select([{ ...ready, modelTarget: { ...target, revision: 2 } }, waiting])));
+});

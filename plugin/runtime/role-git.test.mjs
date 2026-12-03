@@ -27,6 +27,27 @@ function fixture(t, lifecycle = {}) {
 }
 const query = (f, operation, extra = {}) => f.broker.call("role_git_read", { operation, ...(operation === "head" ? {} : { paths: [f.file] }), ...extra });
 
+it("checks committed acceptance scope without disclosing unselected or denied paths", host, async t => {
+  const f = fixture(t);
+  const broker = createRoleGit({ root: f.root, agent: "main-loop", fileBroker: f.files, planCommit: f.head, acceptance: true });
+  t.after(() => broker.close());
+  const diff = ref => broker.call("role_git_read", { operation: "diff", ref, paths: [f.file] });
+  const commit = () => { f.git("add", "."); f.git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "change"); };
+  writeFileSync(f.file, "first change\n");
+  commit();
+  assert.equal((await diff(f.head)).coversCommittedChanges, true);
+  writeFileSync(path.join(f.root, "foreign/private.txt"), "PRIVATE_CHANGE\n");
+  assert.equal((await diff(f.head)).coversCommittedChanges, true);
+  commit();
+  const outside = await diff(f.head);
+  assert.equal(outside.coversCommittedChanges, false);
+  assert.equal(outside.totalChangedPaths, 2);
+  assert.equal(outside.selectedChangedPaths, 1);
+  assert.doesNotMatch(JSON.stringify(outside), /foreign|private\.txt|PRIVATE_CHANGE/);
+  assert.equal((await diff("HEAD")).coversCommittedChanges, undefined);
+  assert.equal((await query(f, "diff", { ref: f.head })).coversCommittedChanges, undefined);
+});
+
 it("allows correction of multi-file show and absent baseline files while keeping ref and path denials fatal", host, async t => {
   const f = fixture(t), added = path.join(f.root, "added.txt");
   writeFileSync(added, "new\n"); f.git("add", "."); f.git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "add file");

@@ -7,6 +7,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { RESIDENT_RUNNER_PLAN_GATE, CODEX_RESIDENT_RUNNER_PLAN_GATE } from "../lib/plans/limits.mjs";
 import { parseBearer } from "../lib/tokens/format.mjs";
+import { claudeExecutable } from "../runtime/model-process.mjs";
+import { managedWait } from "../runtime/managed-diagnostics.mjs";
+import { runManagedPipelineStep } from "../runtime/managed-main-loop.mjs";
+import { modelCaller } from "../runtime/runner-client.mjs";
 import { actionableWork } from "../runtime/execution/watch.mjs";
 import { backgroundSettings, classifyRun, fileList, fillNotice, INTERVAL_MS, porcelainPaths, pushBlockedEnv, quoteWindowsArgument,
   readStreamLine, ResidentRunUnsettled, RUN_LIMIT_MS, RUN_LOG_KEEP, runArguments, runResident } from "../runtime/background.mjs";
@@ -161,12 +165,8 @@ function pushUrlRemotes(root) {
 function claudeCommand() {
   const fake = process.env.STAGEKEEPER_TEST_CLAUDE;
   if (fake) return { command: process.execPath, prefix: [fake] };
-  if (process.platform !== "win32") return { command: "claude", prefix: [] };
-  for (const directory of (process.env.PATH ?? "").split(";").filter(Boolean)) {
-    const candidate = path.join(directory.replace(/^"|"$/g, ""), "claude.exe");
-    if (existsSync(candidate)) return { command: candidate, prefix: [] };
-  }
-  refuse("no-claude");
+  try { return { command: claudeExecutable(), prefix: [] }; }
+  catch (error) { if (error.code !== "ENOENT") throw error; refuse("no-claude"); }
 }
 
 const powershell = () => path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -668,11 +668,41 @@ async function resident(location, files, options) {
   execution = input.client === "codex"
     ? createCodexExecution({ input, files, session, branch: saved.branch, beat, record: event => log(JSON.stringify(event)) })
     : { start: startRun, classify: classifyRun, stopMode: "drain" };
+  const legacy = execution;
+  let managedActive = false;
+  execution = {
+    get stopMode() { return managedActive ? "interrupt" : legacy.stopMode; },
+    observeLease: result => legacy.observeLease?.(result),
+    start(options) {
+      if (!options.target) { managedActive = false; return legacy.start(options); }
+      managedActive = true;
+      const controller = new AbortController();
+      const done = runManagedPipelineStep(input, files, session, options.target, controller.signal, event => log(JSON.stringify(event)))
+        .then(step => ({ managed: true, failed: step.diagnostic.outcome === "failed" }), () => ({ managed: true, failed: true }));
+      return { done, end: async () => controller.abort() };
+    },
+    classify(result) {
+      if (!result.managed) return legacy.classify(result);
+      return { outcome: result.failed ? "error" : "success", line: result.failed ? "Model step needs attention." : "Model step finished." };
+    },
+  };
+  let previousWaits = new Set();
   const deps = {
     lifecycle, beat, log, save, now: () => performance.now(),
     sleep: (ms, signal) => delay(ms, undefined, { signal }).catch(() => {}),
     notify: notice => notify(directory, notice),
-    overview: async () => actionableWork(await callTool(input, "pipeline_next"), { commit: true, propose: saved.propose === true }),
+    overview: async () => {
+      const view = await callTool({ ...input, modelCaller: modelCaller(session, input.client, "resident") }, "pipeline_next");
+      const waits = new Set();
+      for (const next of [view.head, ...view.items]) {
+        if (!(next?.modelTarget?.wait || next?.action === "wait")) continue;
+        const line = JSON.stringify(managedWait(next));
+        waits.add(line);
+        if (!previousWaits.has(line)) log(line);
+      }
+      previousWaits = waits;
+      return actionableWork(view, { commit: true, propose: saved.propose === true });
+    },
     tree: () => treeState(location.root),
     branch: () => headBranch(location.root),
     execution,

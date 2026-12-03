@@ -7,7 +7,7 @@ import { PipelineRejection } from "./lock-pipeline";
 
 export type TemplatePin = { templateReleaseId: string; templateLanguage: string; templatePinnedAt: Date; templatePinOrigin: string };
 export type TemplateMetadata = { id: string; schemaVersion: 1; protocol: "template-release-v1"; language: string; clientSurfaceHash: string };
-export type TemplateRunContext = { client?: "claude" | "codex"; installation?: Installation; requireInstallation?: boolean };
+export type TemplateRunContext = { client?: "claude" | "codex"; installation?: Installation; requireInstallation?: boolean; modelAware?: boolean };
 
 export class TemplateExecutionRejection extends PipelineRejection {}
 

@@ -1,6 +1,8 @@
+import { runInNewContext } from "node:vm";
+import { delegatedRoleInstructions, managedAcceptanceInstructions, managedImplementationInstructions, managedPlanInstructions, managedVerifyInstructions } from "./managed-main-loop.mjs";
 import assert from "node:assert/strict";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
-import { createRoleFiles, RoleFileInputError } from "./role-files.mjs";
+import { createRoleFiles, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -37,7 +39,7 @@ async function fixture(overrides = {}) {
   return { tools, state, calls, roles, commits, records, controller, root, scratch };
 }
 
-async function reviewFixture(t, overrides = {}) {
+async function reviewFixture(t, overrides = {}, parentAttempt) {
   const base = mkdtempSync(path.join(realpathSync.native(tmpdir()), "resident-plan-review-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const root = path.join(base, "repo"), scratch = path.join(base, "scratch");
@@ -56,7 +58,7 @@ async function reviewFixture(t, overrides = {}) {
   t.after(() => files.close());
   const tools = await createMainLoopTools({ input: { binding: { root }, config: { project: { slug: "fixture" }, workspaces: [] } },
     files: { lock: path.join(root, ".git/harness/watch.lock.json") }, session: "session", branch: "fixture", scratch, fileBroker: files, commandBroker: files,
-    lifecycle: {}, signal: new AbortController().signal, guard: async () => ({ policy: state.policy }) }, {
+    lifecycle: {}, signal: new AbortController().signal, parentAttempt, managedVerify: Boolean(parentAttempt), guard: async () => ({ policy: state.policy }) }, {
     listTools: async () => names.map(name => ({ name })),
     callTool: async (_input, name, args) => {
       calls.push({ name, args });
@@ -77,6 +79,34 @@ async function reviewFixture(t, overrides = {}) {
   return { tools, state, calls, roles, root, scratch, git, paths, revise, verify: () => tools.call("resident_dispatch", { key: "K-1", requiredVerificationPaths: paths }) };
 }
 
+it("requires the read plan and current review round before acting on a managed decision", async t => {
+  const f = await reviewFixture(t, {}, {});
+  const args = { key: "K-1", planCommit: f.state.board.planCommit, decision: "request-verification", requiredVerificationPaths: f.paths };
+  const decide = extra => f.tools.call("resident_review_decide", { ...args, ...extra });
+  await assert.rejects(decide(), /Read the current plan/);
+  await f.tools.call("resident_plan_review", { key: args.key });
+  await assert.rejects(decide({ key: "K-2" }), /Read the current plan/);
+  await assert.rejects(decide({ reason: "private" }), /exactly the fields/);
+  await assert.rejects(decide({ verdict: null }), /Unknown review decision field/);
+  await assert.rejects(decide({ requiredVerificationPaths: [] }), /nonempty/);
+  f.state.board.events.push({ id: "another-plan-event", from: "in_review", to: "in_review", note: "plan" });
+  await assert.rejects(decide(), /reviewed plan changed/);
+  await assert.rejects(f.tools.call("resident_review_decide", { key: args.key, planCommit: args.planCommit, decision: "blocked",
+    blocker: "missing-input", reason: "The source is unavailable." }), /reviewed plan changed/);
+  assert.equal(f.roles.length, 0);
+  assert.equal(f.calls.some(call => ["plan_submit", "board_transition"].includes(call.name)), false);
+  await f.tools.call("resident_plan_review", { key: args.key });
+  assert.equal((await decide()).done, true);
+  assert.equal((await decide()).event, "review-required");
+  assert.equal(f.roles.length, 1);
+});
+
+it("exposes the decision tool only to the managed verifier coordinator", async t => {
+  const f = await reviewFixture(t);
+  assert.ok(!f.tools.tools.some(tool => tool.name === "resident_review_decide"));
+  await assert.rejects(f.tools.call("resident_review_decide", {}), /not available/);
+});
+
 it("binds resident_git to the plan commit and the item's recorded report commits from board_get", async () => {
   const readers = [];
   const f = await fixture({ createRoleGit: options => { readers.push(options); return { call: async (name, query) => ({ name, query }) }; } });
@@ -90,6 +120,38 @@ it("binds resident_git to the plan commit and the item's recorded report commits
   assert.equal(readers[0].planCommit, "a".repeat(40));
   assert.deepEqual(readers[0].reportCommits, [{ commit: report.commit, path: report.path }]);
   assert.ok(f.calls.some(call => call.name === "board_get" && call.args.key === "K-1"));
+});
+
+it("reads a managed acceptance report from its recorded commit after HEAD advances", async t => {
+  const f = await reviewFixture(t, {}, { client: "codex" });
+  f.state.next = { key: "K-1", action: "accept", node: "accept" };
+  f.state.board.status = "done";
+  const report = "docs/agents/app-dev/K-1.md";
+  const file = path.join(f.root, report);
+  const plan = path.join(f.root, f.state.board.planPath);
+  const show = (ref, target) => f.tools.call("resident_git", { key: "K-1", operation: "show", ref, paths: [target] });
+
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "implementation evidence\n");
+  f.git("add", report);
+  f.git("commit", "-qm", "Record implementation evidence");
+  const recorded = f.git("rev-parse", "HEAD");
+  f.state.board.reports = [{ actor: "app-dev", path: report, commit: recorded }];
+  writeFileSync(file, "newer working evidence\n");
+  f.git("commit", "-qam", "Advance HEAD");
+  const head = f.git("rev-parse", "HEAD");
+
+  const historical = await show(recorded, file);
+  assert.equal(historical.head, head);
+  assert.equal(historical.ref, recorded);
+  assert.equal(historical.output, "implementation evidence\n");
+  await assert.rejects(show(recorded, plan), /Git report path differs/);
+  assert.equal((await show(head, file)).output, "newer working evidence\n");
+  assert.equal((await show(f.state.board.planCommit, plan)).output, "plan v1\n");
+  await assert.rejects(show("b".repeat(40), file), RoleGitInputError);
+  f.state.board.reports.push({ actor: "app-dev", path: report, commit: head });
+  await assert.rejects(show(head, plan), /Git report path differs/);
+  assert.equal((await show("HEAD", plan)).output, "plan v1\n");
 });
 
 it("records each finished plan-verifier pass and never verifies the same submitted plan twice", async t => {
@@ -359,6 +421,47 @@ it("checks the lease again after a remote response and before any dependent muta
   assert.equal(f.commits.length, 0);
 });
 
+it("returns absence only for the bound managed acceptance output and preserves guarded writes", async t => {
+  const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), "managed-acceptance-read-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const key = "ITEM-01", file = path.join(root, "docs/agents/main-loop", key + ".md");
+  const files = createRoleFiles({ ":root": "deny", [root]: "read", [file]: "write" }, "main-loop");
+  t.after(() => files.close());
+  let next = { action: "accept", key };
+  const makeTools = (managedAccept, commandBroker = files) => createMainLoopTools({
+    input: { binding: { root } }, scratch: path.join(root, "scratch"), guard: async () => ({}), signal: new AbortController().signal,
+    itemKey: key, managedAccept, commandBroker,
+  }, { listTools: async () => names.map(name => ({ name })), callTool: async () => next });
+  const managed = await makeTools(true);
+  const read = (tools, target = file, options = {}) => tools.call("role_file_read", { path: target, ...options });
+  assert.deepEqual(await read(managed), { path: file, exists: false, hash: null, text: "", startLine: 1, totalLines: 0, nextLine: null });
+  assert.equal(existsSync(path.dirname(file)), false);
+  await assert.rejects(read(managed, file, { maxLines: 0 }), RoleFileInputError);
+  await assert.rejects(read(managed, path.join(path.dirname(file), "ITEM-02.md")), RolePathMissingError);
+  await assert.rejects(read(managed, path.join(root, "docs/agents/app-dev", key + ".md")), RolePathMissingError);
+  await assert.rejects(read(await makeTools(false)), RolePathMissingError);
+  const denied = createRoleFiles({ ":root": "deny", [root]: "read", [file]: "deny" }, "main-loop");
+  t.after(() => denied.close());
+  await assert.rejects(read(await makeTools(true, denied)), /permission refused/);
+  next = { action: "wait", key };
+  await assert.rejects(read(managed), RolePathMissingError);
+  next = { action: "accept", key: "OTHER-02" };
+  await assert.rejects(read(managed), RolePathMissingError);
+  next = { action: "accept", key };
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "");
+  await assert.rejects(managed.call("role_file_write", { path: file, content: "stale creation", expectedHash: null }), RoleFileRevisionError);
+  const empty = await read(managed);
+  assert.equal(empty.exists, true);
+  assert.equal(empty.hash, createHash("sha256").update("").digest("hex"));
+  await managed.call("role_file_write", { path: file, content: "first\nsecond", expectedHash: empty.hash });
+  const page = await read(managed, file, { startLine: 2, maxLines: 1 });
+  assert.equal(page.exists, true);
+  assert.equal(page.text, "second");
+  assert.equal(page.hash, createHash("sha256").update("first\nsecond").digest("hex"));
+  assert.equal(Object.hasOwn(await read(await makeTools(false)), "exists"), false);
+});
+
 it("requires stored commit permission and fresh acceptance for report writes or acceptance results", async () => {
   const f = await fixture(); f.state.policy.commit = false;
   await assert.rejects(f.tools.call("resident_commit", { key: "K-1", files: [] }), /Commit permission/);
@@ -418,12 +521,18 @@ it("keeps the resident bridge usable after correctable Git input or a missing ba
 it("recovers guarded file writes after hash errors without relaxing protected paths", async () => {
   const root = mkdtempSync(path.join(realpathSync(tmpdir()), "resident-write-conflict-"));
   const target = path.join(root, "report.md"), protectedFile = path.join(root, "protected.md");
-  writeFileSync(target, "original"); writeFileSync(protectedFile, "protected");
+  writeFileSync(protectedFile, "protected");
   const files = createRoleFiles({ ":root": "deny", [root]: "read", [target]: "write" }, "dev");
   let refusals = 0;
-  const bridge = await createMainLoopBridge(files, new AbortController().signal, () => {}, () => { refusals++; });
+  const codes = [];
+  const bridge = await createMainLoopBridge(files, new AbortController().signal, event => {
+    if (event.event === "tool-refused") codes.push(event.rpcCode);
+  }, () => { refusals++; });
   const invoke = (name, args) => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) }).then(response => response.json());
   try {
+    assert.equal((await invoke("role_file_read", { path: target })).error.code, -32004);
+    writeFileSync(target, "original");
+    assert.equal((await invoke("role_file_write", { path: target, content: "overwrite", expectedHash: null })).error.code, -32005);
     assert.equal((await invoke("role_file_write", { path: target, content: "changed", expectedHash: "copied-incorrectly" })).error.code, -32602);
     assert.equal((await invoke("role_file_write", { path: target, content: "changed", expectedHash: "0".repeat(64) })).error.code, -32005);
     assert.equal(readFileSync(target, "utf8"), "original"); assert.equal(refusals, 0);
@@ -432,6 +541,80 @@ it("recovers guarded file writes after hash errors without relaxing protected pa
     assert.equal(readFileSync(target, "utf8"), "changed");
     assert.equal((await invoke("role_file_write", { path: protectedFile, content: "forbidden", expectedHash: null })).error.code, -32000);
     assert.equal(readFileSync(protectedFile, "utf8"), "protected"); assert.equal(refusals, 1);
+    assert.deepEqual(codes, [-32004, -32005, -32602, -32005, -32000]);
     assert.equal((await invoke("role_file_read", { path: target })).error.code, -32000);
   } finally { await bridge.close(); files.close(); }
+});
+
+it("the Codex delegation snippet calls the advertised tool once with the entry key only when present", async () => {
+  const name = "mcp__harness__resident_dispatch";
+  for (const key of [null, "ITEM-01"]) {
+    const code = delegatedRoleInstructions("codex", key).split("\n").find(line => line.startsWith("const dispatch ="));
+    assert.ok(code);
+    const calls = [], outputs = [];
+    await runInNewContext("(async () => {" + code + "})()", {
+      ALL_TOOLS: [{ name: "other" }, { name }], tools: { [name]: async args => { calls.push(JSON.parse(JSON.stringify(args))); return "fixture-receipt"; } },
+      text: output => outputs.push(output),
+    }, { timeout: 1000 });
+    assert.deepEqual(calls, [key ? { key } : {}]);
+    assert.deepEqual(outputs, ["fixture-receipt"]);
+  }
+  assert.doesNotMatch(delegatedRoleInstructions("claude", null), /functions\.exec|ALL_TOOLS/);
+});
+
+for (const [slot, guide] of [["plan", managedPlanInstructions], ["implement", managedImplementationInstructions]]) {
+  it(`dispatches the assigned developer with the current key for ${slot} and preserves the commit handoff`, async () => {
+    const key = "FEAT-72";
+    const codex = guide("codex", key);
+    const code = codex.split("\n").find(line => line.startsWith("text(await tools."));
+    assert.ok(code);
+    const calls = [];
+    await runInNewContext("(async () => {" + code + "})()", { text() {}, tools: {
+      mcp__harness__resident_dispatch: async args => calls.push(JSON.parse(JSON.stringify(args))),
+    } }, { timeout: 1000 });
+    assert.deepEqual(calls, [{ key }]);
+    const claude = guide("claude", key);
+    assert.ok(claude.includes('resident_dispatch({"key":"FEAT-72"})'));
+    assert.match(claude, /commit permission disabled, leave the handoff pending/);
+    if (slot === "implement") assert.match(claude, /report and all its changed implementation and test files in one resident_commit/);
+    assert.doesNotMatch(claude, /functions\.exec/);
+  });
+}
+
+it("the managed verify handoff sends only the bound key and the selected checks to the independent role", async () => {
+  const guide = managedVerifyInstructions("codex", "ITEM-01");
+  const code = guide.split("\n").find(line => line.startsWith("text(await tools."));
+  assert.ok(code);
+  const selected = ["check module export", "check test detects an incorrect export"];
+  const calls = [], outputs = [];
+  const planCommit = "a".repeat(40);
+  await runInNewContext("(async () => {" + code + "})()", { paths: selected, planCommit, tools: {
+    mcp__harness__resident_review_decide: async args => { calls.push(JSON.parse(JSON.stringify(args))); return "independent-result"; },
+  }, text: value => outputs.push(value) }, { timeout: 1000 });
+  assert.deepEqual(calls, [{ key: "ITEM-01", planCommit, decision: "request-verification", requiredVerificationPaths: selected }]);
+  assert.deepEqual(outputs, ["independent-result"]);
+  assert.doesNotMatch(managedVerifyInstructions("claude", "ITEM-01"), /functions\.exec/);
+});
+
+it("gives the acceptance owner distinct calls to submit the committed report or record failed checks", async () => {
+  const key = "FEAT-72", commit = "b".repeat(40), checks = [1, 3], note = "Unexpected file and failed test.";
+  const guide = managedAcceptanceInstructions("codex", key);
+  const snippets = guide.split("\n").filter(line => line.startsWith("text(await tools."));
+  const calls = [];
+  for (const code of snippets) await runInNewContext("(async () => {" + code + "})()", { text() {}, commit, checks, note, tools: {
+    mcp__harness__backlog_list: async args => calls.push(["backlog_list", JSON.parse(JSON.stringify(args))]),
+    mcp__harness__backlog_get: async args => calls.push(["backlog_get", JSON.parse(JSON.stringify(args))]),
+    mcp__harness__report_submit: async args => calls.push(["report_submit", JSON.parse(JSON.stringify(args))]),
+    mcp__harness__acceptance_fail: async args => calls.push(["acceptance_fail", JSON.parse(JSON.stringify(args))]),
+  } }, { timeout: 1000 });
+  assert.deepEqual(calls, [
+    ["backlog_list", { includeRemoved: false }], ["backlog_get", { key }],
+    ["report_submit", { key, actor: "main-loop", path: "docs/agents/main-loop/FEAT-72.md", commit }],
+    ["acceptance_fail", { key, checks, note }],
+  ]);
+  const claude = managedAcceptanceInstructions("claude", key);
+  assert.match(claude, /five acceptance checks yourself/);
+  assert.match(claude, /coversCommittedChanges/);
+  assert.ok(claude.includes('backlog_list({includeRemoved:false})') && claude.includes('backlog_get({key:"FEAT-72"})'));
+  assert.doesNotMatch(claude, /functions\.exec/);
 });

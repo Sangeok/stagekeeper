@@ -103,7 +103,9 @@ incompatible root-read shell backend. Snapshot writes are discarded; edit origin
 guarded file tools and include snapshot hashes/omissions in build and test evidence.
 Do not broaden permissions or start automatic watch to work around this failure.
 
-Before verify dispatch, do your own required reconciliation round and record the selected
+When the fresh step has `modelTarget`, use the installed launcher task `managed-step` with `--session <owned id> --client codex` and the item key if present. The helper runs the bound main loop and role using the saved model settings, including the plan review and acceptance. Fetch fresh advice after it returns. A model or installation wait applies to that item.
+
+Before verify dispatch on a step without model settings, do your own required reconciliation round and record the selected
 verification paths. Create a scratch JSON file with the sole field requiredVerificationPaths
 (a nonempty string array) and pass its path as dispatch --briefing. The helper obtains the
 current board's plan path/commit itself. Brief the independent reviewer with key, commit, location

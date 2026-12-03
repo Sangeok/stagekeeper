@@ -1,3 +1,4 @@
+import { MANAGED_PLAN_HANDOFF } from "@harness/shared/execution/managed-plan-review.mjs";
 import type { AgentExecutionContext } from "./contracts";
 import type { TemplateMetadata } from "./template-selection";
 import { dispatcherFor, slotAgent, boundaryOf, isGateId, AUTO_SCOUT_DISABLED_REASON, AUTO_PROPOSE_DISABLED_REASON } from "@harness/app-core/pipeline/pipeline.mjs";
@@ -26,6 +27,7 @@ export type PipelineNextInput = {
   format?: string | null;
   entry?: PipelineEntry;
   hasResumableRun?: boolean;
+  managedReview?: boolean;
   acceptanceFailure?: { checks: number[]; note: string } | null;
   qaFailure?: { note: string; path: string; commit: string } | null;
   implVerifyFailure?: { note: string; path: string; commit: string } | null;
@@ -38,13 +40,22 @@ export type PipelineNextInput = {
   cap: UsageLimitFailure | null;
 };
 
+const verifyDefects = "When a pass reports defects, revise for each defect's whole class — every member of a stated set at every position the behavior distinguishes, each stated limit below, at and well above it — not only the input that showed it. For path 5, keep a mutation table in the plan's Tests section: one row per Source sentence and per Covered behavior, one column per kind of implementer mistake (a boundary moved by one; a condition flipped or dropped; a member of a stated set left out or added; a step skipped; two steps swapped, or a step applied per part instead of once; a wrong operator or built-in), and in each cell one mutant and the test that kills it, or why that kind does not apply. Never key a mutant to a constant taken from the tested inputs. Run every listed mutant in your own round and dispatch plan-verifier only when all of them die.";
+const managedVerifyHint = [
+  "Call resident_plan_review with the item key first and follow review.next for this submitted commit.",
+  MANAGED_PLAN_HANDOFF,
+  "After a clean independent pass, call validation_record (150 characters or fewer) to advance the item.",
+  verifyDefects,
+  'When three plan-verifier passes in a row report defects, put the item on hold with board_transition({ to: "on_hold", result }). Tell the owner to open the Inbox.',
+].join(" ");
+
 export const HINT: Record<string, string> = {
   "assign-work": "Read assignment_context with receipt.runId from your agent_next response, not entry.runId. Follow the saved policy. Record evidence, comparisons and readiness before board_propose. Never invent missing facts.",
   "discover-work": "Dispatch work-discoverer with no key and this exact pipeline entry. Add evidence-backed candidates to the backlog and finish agent_next. This step does not assign work.",
   propose: "Dispatch pm with no key.",
   accept: "You run this one — reproduce the five acceptance checks yourself. All pass: write the acceptance section in docs/agents/main-loop/<KEY>.md, commit it, then record it with report_submit({ actor: \"main-loop\" }). Any fails: record it with acceptance_fail and tell the owner; don't reopen.",
   plan: "Dispatch with the item key. One item per dispatch.",
-  verify: "Dispatch plan-verifier with the item key; it is an item role, not a project-scoped one. Pick this item's required paths from docs/plans/verification-paths.md and write them, with what you ran for each, into docs/agents/main-loop/<KEY>.md — plan-verifier is briefed from that list. Run your own round first (reconciling-proposals-with-codebase; in Claude Code invoke it as harness:reconciling-proposals-with-codebase). Dispatch plan-verifier only when your round finds nothing, then record the clean pass with validation_record (150 characters or fewer) — the node completes on that record. The round log states the decision, never that it was recorded; the board holds the record. Once validation_record moves the item on, the board takes no main-loop report until the acceptance in done. When a pass reports defects, revise for each defect's whole class — every member of a stated set at every position the behavior distinguishes, each stated limit below, at and well above it — not only the input that showed it. For path 5, keep a mutation table in the plan's Tests section: one row per Source sentence and per Covered behavior, one column per kind of implementer mistake (a boundary moved by one; a condition flipped or dropped; a member of a stated set left out or added; a step skipped; two steps swapped, or a step applied per part instead of once; a wrong operator or built-in), and in each cell one mutant and the test that kills it, or why that kind does not apply. Never key a mutant to a constant taken from the tested inputs. Run every listed mutant in your own round and dispatch plan-verifier only when all of them die. Stop rule: when three plan-verifier passes in a row report defects, make no further plan edit — commit the round log, then board_transition({ to: \"on_hold\", result }) and tell the owner the item waits in the Inbox.",
+  verify: ["Dispatch plan-verifier with the item key; it is an item role, not a project-scoped one. Pick this item's required paths from docs/plans/verification-paths.md and write them, with what you ran for each, into docs/agents/main-loop/<KEY>.md — plan-verifier is briefed from that list. Run your own round first (reconciling-proposals-with-codebase; in Claude Code invoke it as harness:reconciling-proposals-with-codebase). Dispatch plan-verifier only when your round finds nothing, then record the clean pass with validation_record (150 characters or fewer) — the node completes on that record. The round log states the decision, never that it was recorded; the board holds the record. Once validation_record moves the item on, the board takes no main-loop report until the acceptance in done.", verifyDefects, "Stop rule: when three plan-verifier passes in a row report defects, make no further plan edit — commit the round log, then board_transition({ to: \"on_hold\", result }) and tell the owner the item waits in the Inbox."].join(" "),
   implement: "Dispatch with the item key. When you write the briefing, keep the identifiers and the commit permission the runbook requires, and add this sentence verbatim: \"Do only the step agent_next returns; the next step comes from agent_next.\" Describe none of the role's work, not even what to commit or submit: a briefing that lists later steps makes the role skip ahead, and the server refuses the early call. The server completes the implementation span; acceptance is separate.",
   "impl-verify": "Dispatch impl-verifier with the item key and current entry. First prepare the verification environment for the implementation report commit as the runbook says, then brief only that commit and where to verify it. Failed, blocked or stale verification cannot complete this node; final acceptance remains with the main loop.",
   qa:"Dispatch qa-verifier with the item key and current entry. Use only the explicit test environment and required scenarios in harness.json. It records browser evidence against the implementation commit. Failed, blocked or stale QA cannot complete this node; final acceptance remains with the main loop.",
@@ -69,7 +80,7 @@ export function decideNext(i: PipelineNextInput): PipelineNext {
   const agent = dispatcherFor(node, i.agent);
   if (agent === null) return { key, node, version, action: "done" };
   if (i.cap !== null && !i.hasResumableRun) return { key, node, version, action: "wait", on: "cap", reason: i.cap.reason, code: i.cap.code, resetAt: i.cap.resetAt };
-  return { key, node, version, action: "dispatch", agent, hint: hintFor(node), format: i.format ?? null, ...(i.entry ? { entry: i.entry } : {}) };
+  return { key, node, version, action: "dispatch", agent, hint: node === "verify" && i.managedReview ? managedVerifyHint : hintFor(node), format: i.format ?? null, ...(i.entry ? { entry: i.entry } : {}) };
 }
 
 export type HeadNext = { action: "dispatch"; agent: "pm" | "feature-scout"; hint: string }

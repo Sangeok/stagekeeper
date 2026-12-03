@@ -101,3 +101,18 @@ it("ignores outcomes without an owned pending request and copies initial input",
   assert.equal(finishPipelineSave(state, { status: "success", pipelineId: "default", version: 99 }), state);
   assert.equal(beginPipelineSave(state), state);
 });
+
+it("preserves a model-only edit across a stale save", () => {
+  const state = initial();
+  const changed: Definition = { ...original, modelPolicy: {
+    version: 1, workflow: { client: "codex", model: "chosen-model" },
+    slots: Object.fromEntries(original.steps.map(step => [step, crypto.randomUUID()])), overrides: {},
+  } };
+  const edited = editPipelineDraft(state, changed);
+  assert.ok(isPipelineDirty(edited));
+  const saving = beginPipelineSave(edited);
+  assert.deepEqual(saving.request.status === "saving" && saving.request.submitted.definition, changed);
+  const received = receivePipelineSnapshot(saving, { version: 4, definition: remote });
+  const stale = finishPipelineSave(received, { status: "stale" });
+  assert.deepEqual(stale.definition.modelPolicy, changed.modelPolicy);
+});

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { assertActions, manifestEntries } from "./fixtures/action-manifest";
 
-it("fresh build exposes ten live pipeline Actions without legacy automation or private draft exports", () => {
+it("fresh build exposes the live pipeline Actions without legacy automation or private draft exports", () => {
   const actions = {
     "edit-pipeline.server.ts": ["savePipeline"],
-    "pipeline-settings.server.ts": ["archivePipelineAction", "renamePipelineAction", "setDefaultPipelineAction", "setPipelineRuleAction"],
+    "pipeline-settings.server.ts": ["archivePipelineAction", "renamePipelineAction", "setDefaultPipelineAction", "setPipelineRuleAction", "saveProjectModelsAction"],
     "run-pipeline.server.ts": ["prepareRunAction", "startRunAction", "startProjectRunAction", "stopProjectRunAction", "approveProjectGateAction"],
   };
   for (const [file, names] of Object.entries(actions)) assertActions(`src/fsd/features/edit-pipeline/api/${file}`, names);

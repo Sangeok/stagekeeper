@@ -10,6 +10,9 @@ inputs:
   database:
     description: The stagekeeper_test_* database to create.
     required: true
+  migration-directory:
+    description: Checkout containing the initial migrations and its installed Prisma CLI.
+    default: "."
 runs:
   using: composite
   steps:
@@ -66,7 +69,7 @@ runs:
         await c.connect(); await c.query(`CREATE DATABASE ${process.env.PG_DATABASE}`); await c.end(); })().catch(e => { console.error(e.message); process.exit(1); });'
     - name: Apply migrations
       shell: bash
-      working-directory: ${{ github.workspace }}
+      working-directory: ${{ inputs.migration-directory }}
       env:
         PG_PORT: ${{ inputs.port }}
         PG_DATABASE: ${{ inputs.database }}

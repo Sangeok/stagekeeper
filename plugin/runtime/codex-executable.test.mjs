@@ -27,6 +27,18 @@ it("finds and identifies the working npm CLI after an unsupported Windows wrappe
   assert.deepEqual(cli.skipped, [{ path: path.join(f.custom, "codex.cmd"), reason: "unsupported-wrapper" }]);
 });
 
+it("keeps the Claude credential out of the Codex version probe", t => {
+  const f = fixture(t);
+  const original = process.env.CLAUDE_CODE_OAUTH_TOKEN;
+  t.after(() => {
+    if (original === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+    else process.env.CLAUDE_CODE_OAUTH_TOKEN = original;
+  });
+  process.env.CLAUDE_CODE_OAUTH_TOKEN = "fixture-credential";
+  writeFileSync(f.entry, 'if (process.env.CLAUDE_CODE_OAUTH_TOKEN) process.exit(1); console.log("codex-cli 0.163.0");');
+  assert.equal(codexExecutable({ Path: f.npm }, "win32").version, "codex-cli 0.163.0");
+});
+
 it("refuses an unknown wrapper without executing it or treating cwd as PATH", t => {
   const f = fixture(t);
   assert.throws(() => codexExecutable({ PATH: `;.;${f.custom}` }, "win32"), /No supported Codex CLI/);

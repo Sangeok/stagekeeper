@@ -26,6 +26,8 @@ on:
       - packages/app-core/**
       - plugin/bin/**
       - plugin/runtime/**
+      - tests/plugin/**
+      - scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs
       - plugin/lib/**
       - scripts/windows/package-windows-plugin.mjs
       - scripts/windows/package-windows-plugin.test.mjs
