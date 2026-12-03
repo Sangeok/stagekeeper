@@ -177,17 +177,22 @@ it("opens a bundle sealed by the CVO1 CLI contract from another directory", t =>
 });
 
 it("judges slugWords against the backlog request", () => {
-  const reference = (text, maxWords) => {
+  const reference = (text, maxWords, { separator = /\s+/, limit = maxWords } = {}) => {
     if (!Number.isInteger(maxWords) || maxWords < 1) throw new RangeError("maxWords must be a positive integer");
-    return text.trim().split(/\s+/).slice(0, maxWords).join(" ").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    return text.trim().split(separator).slice(0, limit).join(" ").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   };
   const emptyTextFirst = (text, maxWords) => (text.trim() === "" ? "" : reference(text, maxWords));
   assert.deepEqual(caseResults(reference), INDEPENDENT_CASES.map(() => true));
   assert.ok(caseResults(() => "one-two").includes(false));
   assert.ok(caseResults(emptyTextFirst).includes(false));
+  for (const coerce of [limit => limit | 0, limit => limit >>> 0]) {
+    assert.ok(caseResults((text, limit) => reference(text, limit, { limit: coerce(limit) })).includes(false), "lost a positive limit at the 32-bit boundary");
+  }
+  assert.ok(caseResults((text, limit) => reference(text, limit, { separator: /[^\S\u2028]+/ })).includes(false), "omitted a JavaScript line separator");
   assert.deepEqual(caseResults(() => { throw new TypeError("wrong"); }), INDEPENDENT_CASES.map(() => false));
   assert.match(BACKLOG_ITEM.source, /RangeError/);
   assert.match(BACKLOG_ITEM.source, /even when text is empty/);
+  assert.ok(BACKLOG_ITEM.source.includes("U+2028") && BACKLOG_ITEM.source.includes("2**32"));
 });
 
 it("the truncate scenario replays the request whose plan check never converged and judges truncate independently", () => {
