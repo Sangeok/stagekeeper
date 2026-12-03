@@ -89,6 +89,11 @@ jobs:
   native-runtime:
     runs-on: windows-2022
     timeout-minutes: 120
+    env:
+      HELPER_LAUNCHER_TESTS: plugin/bin/harness-launcher-windows.test.mjs
+      BACKGROUND_RUNNER_TESTS: plugin/bin/harness-background-windows.test.mjs plugin/bin/harness-background.test.mjs plugin/bin/harness-background-loop.test.mjs plugin/runtime/model-process.test.mjs
+      ROLE_DISPATCH_TESTS: plugin/bin/harness-session.test.mjs
+      NATIVE_ROLE_COMMAND_TESTS: plugin/runtime/role-command-execution.test.mjs plugin/runtime/role-files.test.mjs plugin/runtime/role-git.test.mjs plugin/runtime/native-command-diagnostics.test.mjs plugin/runtime/state-diagnostics.test.mjs
     steps:
       - uses: actions/checkout@v5
         with:
@@ -105,17 +110,17 @@ jobs:
       - name: Validate helper launcher runtime selection
         shell: pwsh
         run: |
-          node --test plugin/bin/harness-launcher-windows.test.mjs
+          node --test ($env:HELPER_LAUNCHER_TESTS -split ' ')
           if ($LASTEXITCODE -ne 0) { throw 'Helper launcher tests failed' }
       - name: Validate background runner job launcher
         shell: pwsh
         run: |
-          node --test plugin/bin/harness-background-windows.test.mjs plugin/bin/harness-background.test.mjs plugin/bin/harness-background-loop.test.mjs plugin/runtime/model-process.test.mjs
+          node --test ($env:BACKGROUND_RUNNER_TESTS -split ' ')
           if ($LASTEXITCODE -ne 0) { throw 'Background runner acceptance failed' }
       - name: Validate Codex role dispatch ownership
         shell: pwsh
         run: |
-          node --test plugin/bin/harness-session.test.mjs
+          node --test ($env:ROLE_DISPATCH_TESTS -split ' ')
           if ($LASTEXITCODE -ne 0) { throw 'Codex role dispatch tests failed' }
       - name: Prepare the Windows role runtime
         uses: ./.github/actions/setup-windows-role-runtime
@@ -123,7 +128,7 @@ jobs:
         shell: pwsh
         run: |
           $env:STAGEKEEPER_TEST_WINDOWS_RUNTIME = "$env:RUNNER_TEMP/stagekeeper-node-source/runtime"
-          node --test plugin/runtime/role-command-execution.test.mjs plugin/runtime/role-files.test.mjs plugin/runtime/role-git.test.mjs plugin/runtime/native-command-diagnostics.test.mjs plugin/runtime/state-diagnostics.test.mjs
+          node --test ($env:NATIVE_ROLE_COMMAND_TESTS -split ' ')
           if ($LASTEXITCODE -ne 0) { throw 'Native role command acceptance failed' }
           node --test scripts/windows/windows-role-readlink.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Native readlink compatibility acceptance failed' }
@@ -155,7 +160,10 @@ jobs:
           STAGEKEEPER_RELEASED_READERS: required
         run: |
           $env:STAGEKEEPER_MANAGED_TEST_RUNTIME = "$env:RUNNER_TEMP/stagekeeper-node-source/runtime"
-          node --test --test-concurrency=1 "packages/shared/**/*.test.mjs" "packages/app-core/**/*.test.mjs" "plugin/bin/*.test.mjs" "plugin/runtime/**/*.test.mjs"
+          $ranEarlier = "$env:HELPER_LAUNCHER_TESTS $env:BACKGROUND_RUNNER_TESTS $env:ROLE_DISPATCH_TESTS $env:NATIVE_ROLE_COMMAND_TESTS" -split ' '
+          $tests = (node -e "console.log(require('node:fs').globSync(process.argv.slice(1)).join('\n'))" "packages/shared/**/*.test.mjs" "packages/app-core/**/*.test.mjs" "plugin/bin/*.test.mjs" "plugin/runtime/**/*.test.mjs") -replace '\\', '/' | Where-Object { $_ -notin $ranEarlier }
+          if ($LASTEXITCODE -ne 0 -or -not $tests) { throw 'Product test files could not be listed' }
+          node --test --test-concurrency=1 $tests
           if ($LASTEXITCODE -ne 0) { throw 'Product test suite failed on Windows' }
       - name: Build full project inside network-denied Windows role
         shell: pwsh
