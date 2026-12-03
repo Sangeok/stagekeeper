@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-02"
 approved-by: "user"
 approved-at: "2026-12-02"
 approval-scope: "제안서 전체의 구현·시험·문서와 로컬 검증, 커밋·push·dev 대상 PR 생성. 이동하는 순간 시작한 프로세스의 위험 수용과 REPLACE의 링크 직접 해제 금지 결정 변경을 포함한다. PR 병합, main 승격, ADOPT 실제 인수는 제외한다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-03"
+verification-summary: "PR #531(dev ac36bd6e)의 check CI가 통과했다(run 47001482219). Windows Server 2022 4묶음에서 성공 필수 cleanup 시험 12개와 이동 거부 자체 점검, macOS 15에서 R01과 자동 삭제가 판 고정 없이 통과했다. 로컬 macOS의 check는 실패 0, test:architecture는 실패 0이다. 병합 뒤 dev의 check·macos-runtime-contracts·windows-role-runtime(83f177aa)이 통과했고, 새 control source의 첫 cleanup이 표지 프로세스 자격으로 작업 폴더와 브랜치를 지웠다. 일반 권한 Windows 개발 PC 확인은 ADOPT에 남는다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -58,7 +58,7 @@ PR 완료 관리기(`npm run pr --`)의 자동 정리는 지금 맥 한 대의 �
 
 ### Windows
 
-- 자동 정리는 [BLK-PWC-01](./pr-worktree-closeout.md#blk-pwc-01-windows-자동-정리-자격-미확보)로 꺼져 있다. 프로세스 메모리에서 현재 폴더를 읽는 후보는 권한 거부로, 폴더 기반 후보는 현재 폴더 누락 반례로 탈락했다([실행 보고서](../../test-reports/active/pr-worktree-qualify.md)).
+- 자동 정리는 [BLK-PWC-01](../active/pr-worktree-closeout.md#blk-pwc-01-windows-자동-정리-자격-미확보)로 꺼져 있다. 프로세스 메모리에서 현재 폴더를 읽는 후보는 권한 거부로, 폴더 기반 후보는 현재 폴더 누락 반례로 탈락했다([실행 보고서](../../test-reports/active/pr-worktree-qualify.md)).
 - 운영 경로는 관측 없이 `unqualified`를 받고, 병합 뒤 `cleanup-pending` → 사람이 직접 삭제 → `acknowledge-removal` → `cleanup`으로 끝난다.
 - 운영 경로에서 불리지 않는 후보 코드가 남아 있다. `inspectWorktreeUsage`는 맥 조건이 아니면 probe를 부르지 않으므로 `windowsObservation`(`process-usage-probe.mjs:115`)과 `platform/windows-process-usage.ps1`·`.cs`·`PHNT-LICENSE`, `process-usage-protocol.mjs`의 `parseWindowsObservation`은 시험에서만 실행된다. 폴더 후보의 반례 시험 `windows-directory-usage.test.mjs`와 `testing/windows-directory-probe.ps1`·`.cs`도 CI의 Windows 4번 묶음에서 돈다.
 
@@ -165,7 +165,7 @@ Git은 지금처럼 표준 입력 없이 실행한다(`git-workspace.mjs:106`). 
 
 - `inspectFiles`의 removal 검사에서 두 링크의 구조 조건(경로 형식, 같은 작업 폴더의 `node_modules/<pkg>`를 가리킴, ignored 일반 디렉터리, 같은 장치, 추적 파일 없음)은 그대로 두고, 호스트·Git 판 조건만 지운다. 그 밖의 링크와 정션은 지금처럼 거부한다.
 - 도구는 파일 검사에서 확인한 두 링크만 끊는다. 끊기 직전에 같은 상대 경로·장치·inode의 링크인지 다시 확인한다. 맥에서 `rmdir`은 실패하므로 두 OS 모두 `unlink`를 쓴다.
-- AGENTS의 "Do not pre-delete caches or links"는 사람과 에이전트가 미리 지우지 말라는 규칙으로 남긴다. 도구가 삭제 단계에서 끊는 것은 [REPLACE 계획](../completed/2026-11-18-pr-worktree-closeout-phase-replace.md)이 "직접 unlink나 rmdir fallback을 추가하지 않는다"로 정한 결정을 바꾼다. 그 결정은 Git이 링크를 따라가 대상 밖 자료를 바꿀 위험 때문이었는데, 링크를 먼저 끊으면 Git은 링크를 만나지 않는다. 끊는 동작은 `verification.md`가 수동 제거에 지시한 `rmdir <링크>`(`/s` 없이)와 같은 효과다.
+- AGENTS의 "Do not pre-delete caches or links"는 사람과 에이전트가 미리 지우지 말라는 규칙으로 남긴다. 도구가 삭제 단계에서 끊는 것은 [REPLACE 계획](./2026-11-18-pr-worktree-closeout-phase-replace.md)이 "직접 unlink나 rmdir fallback을 추가하지 않는다"로 정한 결정을 바꾼다. 그 결정은 Git이 링크를 따라가 대상 밖 자료를 바꿀 위험 때문이었는데, 링크를 먼저 끊으면 Git은 링크를 만나지 않는다. 끊는 동작은 `verification.md`가 수동 제거에 지시한 `rmdir <링크>`(`/s` 없이)와 같은 효과다.
 
 ### 5. 지우는 코드
 
@@ -272,7 +272,11 @@ npm run lint
 | `STAGEKEEPER_USAGE_QUALIFICATION=macos node --test scripts/pr/process-usage/process-usage-qualification.test.mjs` | PASS | 18/18. R01이 판 고정 없이 실행됨 |
 | `STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED=1 node --test scripts/pr/cleanup.test.mjs` | PASS | 12/12. 자동 삭제, 사용 중 보존과 해제 뒤 재시도, 300자 넘는 경로, 링크 해제·이동 뒤 재개 |
 | 재개 시험의 회귀 확인 | PASS | 재시도에서 지문 비교를 되돌리면 `files-changed`로 실패함을 확인 |
+| PR 최종 head `1778308d`의 CI `check`([run 47001482219](https://github.com/Sangeok/stagekeeper/actions/runs/47001482219)) | PASS | dev 재병합 뒤 같은 시험 구성으로 다시 통과 |
 | CI `check` 전체([run 46998485903](https://github.com/Sangeok/stagekeeper/actions/runs/46998485903)) | PASS | PR #531. Windows 2묶음에서 성공 필수 cleanup 시험 12개(자동 삭제, 사용 중 보존 뒤 재시도, 300자 넘는 경로, 재개)가 실행됐고, 1묶음에서 Windows 이동 거부 자체 점검이 실제 OS로 통과했다. macOS 15(Darwin 24.6.0, Node v22.23.5)에서 R01과 자동 삭제가 판 고정 없이 통과했다 |
+
+| 병합 뒤 dev CI | PASS | `check`·`macos-runtime-contracts`가 `ac36bd6e`에서 통과했다. `windows-role-runtime`은 `ac36bd6e` 실행이 뒤이은 병합으로 취소됐고, 이 변경을 포함한 `83f177aa`에서 통과했다([run 47003922024](https://github.com/Sangeok/stagekeeper/actions/runs/47003922024)) |
+| 병합 뒤 첫 cleanup(작업 `a40f3a75`) | PASS | 옛 control source로 실행한 `complete`는 병합 뒤 `unqualified-profile`로 보류됐다. control을 `ac36bd6e`로 올린 뒤 `cleanup` 한 번이 `darwin-lsof-cwd-canary-v1` 자격·clear로 작업 폴더와 로컬 브랜치를 지웠다 |
 
 여러 시험 파일을 동시에 돌리면 맥 관측이 프로세스 변화로 20초 한도에 걸려 판정 불가가 될 수 있다. 그래서 CI의 cleanup step은 `STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED=1`로 자동 삭제 성공을 필수로 요구하고, 그 밖의 동시 실행에서는 판정 불가를 보존으로 허용한다.
 
@@ -294,19 +298,15 @@ npm run lint
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-03
+- verification-summary: front matter와 같다.
+- implementation PR/commit: [#531](https://github.com/Sangeok/stagekeeper/pull/531), 병합 커밋 `ac36bd6e`. 제안 `660ace91`, 구현 `c38203ad`, 이후 시험·문서 보정과 dev 병합 커밋
+- changed files summary: `scripts/pr`의 사용 확인(`process-usage/canary*.mjs`, `move-check.mjs`, `process-usage*.mjs`), 정리 흐름(`index.mjs`, `git-workspace.mjs`)과 시험, `check.yml`, AGENTS, `verification.md`, CI 핸드북, 상위 SDD·ADOPT 계획, 자동 수정 시험의 예시 변수. Windows 관측 후보(`platform/*`, 반례 시험과 도우미)와 `macos-closeout-profile.mjs` 삭제
+- remaining follow-up: ADOPT 5단계의 일반 권한 Windows 개발 PC 인수, 다음 macOS 작업의 `complete` 한 번 정리 결과를 ADOPT 보고서에 기록. 지운 반례 시험의 [post-merge] 이슈 #458은 원인과 조치를 적고 닫았다
 
 닫힘 기록(`status: "closed"`일 때 작성):
 
-- closed-at: TBD
-- closed-by: TBD
-- closed-reason: TBD
-- close summary: TBD
-- remaining follow-up: TBD
+- 해당 없음
 
 ## Review Checklist
 
@@ -321,5 +321,5 @@ npm run lint
 - [x] 영향 파일별 작업과 판단 근거가 적혀 있다.
 - [x] 안전성 분석에서 삭제 조건과 런타임 side effect를 확인했다.
 - [x] 검증 명령과 성공 기준이 적혀 있다.
-- [ ] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
+- [x] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다. 로컬 동시 실행의 맥 관측 시간 초과는 환경 요인으로 기록했고, 남은 실패는 없다.
 - [x] 잔여 리스크를 명시했다.
