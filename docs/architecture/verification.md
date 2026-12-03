@@ -343,8 +343,8 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | --- | --- | --- | --- | --- | --- | --- |
 | 정적 검사, 타입, 문서, 도구 시험 | 공통 | | | `check/common` | | |
 | 기본 검사의 집계 | 공통 | | | `check/required` | | |
-| 작업 worktree·브랜치 정리 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | `scripts/pr/lifecycle.test.mjs`, `scripts/pr/merge.test.mjs`, `scripts/pr/cleanup.test.mjs`, `scripts/pr/recovery.test.mjs`, `scripts/pr/migration.test.mjs`, `scripts/pr/preservation.test.mjs`, `scripts/pr/sweep.test.mjs`, `scripts/pr/cli-integration.test.mjs`를 파일별 필수 step으로 실행. Windows는 각 step을 네 matrix 묶음 중 정확히 하나에서 실행. 실제 Git/파일/OS, GitHub 대역. Windows는 미지원 보존·수동 인수, qualified 자동 제거 positive는 별도 로컬 gate |
-| worktree 사용 관측 후보 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | 양 OS에서 `scripts/pr/process-usage/`의 `process-usage.test.mjs` runtime/`process-usage-probe.test.mjs` 경계 필수. macOS는 `process-usage-qualification.test.mjs`의 `STAGEKEEPER_USAGE_QUALIFICATION: "macos"` native 평가, Windows는 `windows-directory-usage.test.mjs`의 실제 누락 반례를 필수 실행한다. Windows 자동 삭제 미지원 결정으로 기존 정상 cwd 자격 평가는 명시적 `all` 모드로 분리하며 과거 FAIL은 유지한다. Linux는 공통 계약만 검증 |
+| 작업 worktree·브랜치 정리 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | `scripts/pr/lifecycle.test.mjs`, `scripts/pr/merge.test.mjs`, `scripts/pr/cleanup.test.mjs`, `scripts/pr/recovery.test.mjs`, `scripts/pr/migration.test.mjs`, `scripts/pr/preservation.test.mjs`, `scripts/pr/sweep.test.mjs`, `scripts/pr/cli-integration.test.mjs`를 파일별 필수 step으로 실행. Windows는 각 step을 네 matrix 묶음 중 정확히 하나에서 실행. 실제 Git/파일/OS, GitHub 대역. 양 OS에서 실제 사용 확인으로 자동 제거, 사용 중 보존과 해제 뒤 재시도, 링크 해제·이동 뒤 중단된 제거의 재개를 검증한다. Linux는 미지원 보존과 수동 인수를 검증한다 |
+| worktree 사용 확인 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | 양 OS에서 `scripts/pr/process-usage/`의 `process-usage.test.mjs` runtime·자체 점검/`process-usage-probe.test.mjs` 경계 필수. macOS는 `process-usage-qualification.test.mjs`의 `STAGEKEEPER_USAGE_QUALIFICATION: "macos"` native 평가(R01 runtime 자격 포함), Windows는 `process-usage.test.mjs`의 이동 거부 자체 점검을 실제 OS에서 실행한다. Linux는 공통 계약만 검증 |
 | FSD·서버 시험, 빌드와 빌드 산출물 검사, DB 통합 시험 | 공통 | | | `check/common`, `check/server` | | |
 | 제품 코드 시험 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `npm test`의 대상 묶음. 출시 이력을 읽는 시험이 건너뛰지 않도록 `fetch-depth: 0`과 `STAGEKEEPER_RELEASED_READERS: required`도 있어야 한다 |
 | smoke 서버 소유권·생명주기 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test scripts/rehearsals/support/smoke-server.test.mjs`로 실제 자식·IPC·loopback·종료를 검증한다 |
@@ -440,17 +440,22 @@ complete에서 보존한다. 외부 squash/rebase 병합도 이 merge 증명으�
 동일 HEAD·새 request-id·fresh preflight로 다시 시도할 수 있다. resume은 아직 요청하지
 않은 intact seal만 취소한다. 변경된 HEAD를 이전 인계로 재봉인하지 않는다.
 
-자동 제거는 현재 runtime의 qualified + performed + clear + complete coverage + settled가
-모두 있어야 한다. 등록 profile은 Darwin 25.2.0/arm64/Node v26.4.0의 동일 real/effective
-non-root UID이며 호출 때 backend도 검증한다. **Windows, 미검증 환경, busy/unknown은
-worktree와 branch를 보존한다.** PR 병합이 성공해도 cleanup-pending/exit 2일 수 있다.
-macos-15/Node 22 CI의 후보 시험 통과는 운영 profile 확대가 아니다.
+자동 제거는 제거하는 순간의 사용 확인을 통과해야 한다. macOS는 real/effective UID가 같은
+non-root에서, 임시 폴더에 둔 자기 표지 프로세스를 같은 `lsof`·`ps` 관측이 찾고 대상이
+clear여야 한다(performed + complete coverage + settled 포함). OS·Node·`lsof` 판은 고정하지 않는다.
+Windows는 작업 폴더의 부모 폴더에서 표지 프로세스가 쓰는 폴더의 이름 바꾸기를 OS가 거부하는지
+자체 점검한 뒤, 작업 폴더를 `<경로>.stagekeeper-removing-<요청 ID 앞 8자리>`로 `git worktree move`
+한다. OS는 현재 폴더가 작업 폴더나 그 아래인 프로세스, 안의 파일을 연 프로세스가 있으면 이동을
+거부하고, 도구는 그 작업을 사용 중(`worktree-in-use`)으로 보존한다. **busy/unknown, 자체 점검 실패,
+그 밖의 OS는 worktree와 branch를 보존한다.** PR 병합이 성공해도 cleanup-pending/exit 2일 수 있다.
+이동하는 순간에 시작한 프로세스는 이동을 막지 못하며, macOS의 관측과 제거 사이 틈과 같은
+수준의 위험으로 받아들였다([제안](../proposals/active/worktree-auto-removal.md)).
 
 파일 검사는 staged/unstaged/untracked, Git 진행/lock, hidden index flags, sparse,
 submodule/nested repository, ignored 사용자 자료와 외부 filesystem 경계를 차단한다.
 metadata walk는 자기 Node child에서 bigint device/inode와 timestamp를 읽으며 파일 내용은
 수집하지 않는다. 20만 entry/32 MiB inventory, 1 MiB state/plan, command 출력 16 MiB,
-각 child 20초+settle 4초 한도를 둔다. 병합 관측은 공유 120초/30회/최소 간격 2초다.
+각 child 20초+settle 4초 한도를 둔다. 작업 폴더를 지우는 `git worktree remove`만 300초 한도다. 병합 관측은 공유 120초/30회/최소 간격 2초다.
 다른 device 디렉터리는 진입 전에 거부한다. 동일 device가 모든 mount를 인증하지는 않는다.
 
 ignored 캐시는 node_modules, .next, src/generated, coverage, tsconfig.tsbuildinfo,
@@ -467,16 +472,18 @@ Windows junction은 기록된 절대 경로가 같은 목적지를 가리켜야 
 양쪽 상위 디렉터리가 ignored여야 하고, 대상 패키지에는 추적 파일이 없어야 한다.
 scanner가 같은 worktree 파일시스템에서 직접 관측한 일반 디렉터리만 사용한다.
 
-자동 제거 직전 검사는 위 Mac host profile에서 Apple Git 2.50.1 (Apple Git-155)을 쓸 때만
-이 두 링크를 허용한다. 다른 호스트(Windows 포함)에서는 병합이나 retire 뒤 cleanup이
-`linked-path`로 멈추고, 작업은 worktree와 branch를 보존한 cleanup-pending이 된다.
-`inspect`의 `local.files.removalReasons`가 이 차단을 미리 보여 준다. 봉인 및 제거 직전
-검사에서 지문이나 링크 목적지가 달라지면 폴더와 branch를 보존한다. 실제 제거에는
-별도의 최신 사용 관측과 병합 또는 retire 보존 증거가 필요하다.
+자동 제거는 모든 호스트에서 이 두 링크를 허용한다. 도구는 `git worktree remove` 직전에 파일
+검사에서 확인한 두 링크만 같은 장치·inode의 링크인지 다시 확인하고 `unlink`로 끊는다(Windows
+정션 포함). 봉인 및 제거 직전 검사에서 지문이나 링크 목적지가 달라지면 폴더와 branch를 보존한다.
+실제 제거에는 별도의 최신 사용 확인과 병합 또는 retire 보존 증거가 필요하다. 제거를 시작한 뒤
+(worktree `intent`)의 재시도는 지문 대신 장치·inode, HEAD와 파일 보존 규칙으로 확인한다. 지문은
+각 항목의 시각과 작업 폴더 경로를 담아 링크를 끊거나 폴더를 옮긴 뒤에는 달라지기 때문이다.
+Windows에서 이동 뒤 멈춘 작업은 옮긴 경로에서 이어 가며, 원래 경로를 가리키던 두 정션을 먼저 끊는다.
 
 나머지 directory link와 junction은 인계 단계부터 보류한다. Windows 2022 / Git 2.56.1.windows.1에서
 junction이 있는 worktree가 Git remove의 exit 0 뒤에도 남은 기록이 있다.
-도구는 직접 unlink·cache 삭제·강제 제거를 하지 않는다. 사용자가 cleanup-pending 작업을
+도구는 위 두 빌드 링크 외에는 직접 unlink·cache 삭제·강제 제거를 하지 않는다. Windows의 제거는
+`core.longpaths=true`로 실행해 260자를 넘는 캐시 경로도 지운다. 사용자가 cleanup-pending 작업을
 수동으로 제거할 때는 두 빌드 링크 자체를 먼저 끊고(Windows는 `rmdir <링크>`, `/s` 없이)
 worktree를 제거한 뒤 아래 수동 제거 인수를 기록한다. 링크나 junction을 따라 재귀 삭제하지 않는다.
 
@@ -512,7 +519,7 @@ cleanup 경로로 넘긴다.
 - 제거용 파일 검사를 통과한다.
 - PR이 MERGED다. 번호가 원장에 없으면 `state=all`, `base=dev`, `head=<소유자>:<branch>`
   목록에서 HEAD가 같은 병합 PR이 정확히 하나여야 한다.
-- 사용 관측이 qualified·clear·performed·complete coverage·settled다.
+- 사용 확인을 통과한다. macOS는 표지 프로세스를 찾은 clear 관측이고, Windows는 이동 거부 자체 점검 통과다. Windows의 실제 사용 판정은 넘겨진 뒤 cleanup의 이동이 한다.
 - 병합 커밋이 fresh dev에 포함되고, 작업의 base가 그 병합 커밋의 엄격한 조상이다.
 - remote branch가 다른 HEAD로 재사용되지 않았고 의존하는 열린 PR이 없다.
 
@@ -527,7 +534,7 @@ HEAD·파일 지문·사용·보존을 다시 검사한다. 작업 트리가 이
 처리하고, 보지 못한 작업 수는 `sweep.notExamined`에 낸다. 후보의 보류와 실패는 새 작업
 생성을 막지 않으며 `create`의 exit code는 생성 결과를 따른다. 취소와 미종료 child는
 호출 전체를 멈춘다. common guard가 걸려 있으면 남은 검사를 조회 없이 건너뛰고
-`sweep.skipped`에 `common-guard-held`를 낸다. Windows와 미검증 환경은 `unqualified-profile`로 보존한다.
+`sweep.skipped`에 `common-guard-held`를 낸다. 자체 점검에 실패한 환경과 지원하지 않는 OS는 `unqualified-profile`로 보존한다.
 
 ### 수동 제거 인수와 retire
 
@@ -611,10 +618,12 @@ Git env context override는 첫 Git 호출 전에 거부하고 no-lazy-fetch로 
 step을 네 matrix 묶음에 나눠 병렬로 돌리며, 각 step이 정확히 한 묶음에 배정됐는지는
 cli-integration 시험이 확인한다. migration
 시험은 고정 6bb915a의 v1 두 소스를 Git 객체에서 임시 폴더에 꺼내므로 checkout fetch-depth 0이
-필수다. production에서 옛 writer를 import·실행하지 않는다. required native 자동 제거 성공은
-검증된 로컬 profile에서 `STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED=1 node --test
---test-name-pattern='native runtime removes|Next package link' scripts/pr/cleanup.test.mjs`로 별도 검사한다.
-일반 suite의 runtime unknown 보존 성공은 이 positive gate 통과를 대신하지 않는다.
+필수다. production에서 옛 writer를 import·실행하지 않는다. 자동 제거 성공은 양 OS의
+check/task-worktrees에서 cleanup 시험이 실제 사용 확인으로 검사하며, 그 step은
+`STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED: "1"`로 성공을 필수로 요구한다. 여러 시험 파일을 동시에 돌리는
+`npm run check`에서는 프로세스 변화로 맥 관측이 판정 불가가 될 수 있어 보존을 허용한다. 로컬에서 성공을 필수로 요구하려면
+`STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED=1 node --test --test-name-pattern='native runtime removes|Next package link'
+scripts/pr/cleanup.test.mjs`로 실행한다. Linux의 보존 성공은 이 검사를 대신하지 않는다.
 
 ## 저장소 스크립트
 

@@ -1,0 +1,313 @@
+{
+  "workflowRun": 46828267215,
+  "commit": "5cdb40bc9ee61926dfdb5d872b7496240df2fc15",
+  "recordedAt": "2026-12-02T06:54:44Z",
+  "jobs": {
+    "rename probe (windows-11-arm)": {
+      "environment": {
+        "platform": "win32",
+        "release": "10.0.26200",
+        "arch": "arm64",
+        "node": "v22.23.5",
+        "windows": "Microsoft Windows [Version 10.0.26200.9974]",
+        "git": "git version 2.56.1.windows.1"
+      },
+      "summary": [
+        {
+          "case": "control-no-process",
+          "attempts": 3,
+          "renamed": 3,
+          "blocked": 0,
+          "codes": "",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-at-root",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EBUSY",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-in-child-dir",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-in-grandchild-dir",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "node-open-file-cwd-outside",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "dotnet-open-file-share-read",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-started-during-delete-handle",
+          "attempts": 3,
+          "renamed": 3,
+          "blocked": 0,
+          "codes": "",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-worktree-move-control",
+          "attempts": 3,
+          "renamed": 3,
+          "blocked": 0,
+          "codes": "",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-worktree-move-cwd-at-root",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "git-exit-128",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-worktree-move-cwd-in-grandchild-dir",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "git-exit-128",
+          "dataIntact": true,
+          "harnessErrors": 0
+        }
+      ]
+    },
+    "rename probe (windows-2025)": {
+      "environment": {
+        "platform": "win32",
+        "release": "10.0.26100",
+        "arch": "x64",
+        "node": "v22.23.5",
+        "windows": "Microsoft Windows [Version 10.0.26100.33828]",
+        "git": "git version 2.56.1.windows.1"
+      },
+      "summary": [
+        {
+          "case": "control-no-process",
+          "attempts": 3,
+          "renamed": 3,
+          "blocked": 0,
+          "codes": "",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-at-root",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EBUSY",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-in-child-dir",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-in-grandchild-dir",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "node-open-file-cwd-outside",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "dotnet-open-file-share-read",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-started-during-delete-handle",
+          "attempts": 3,
+          "renamed": 3,
+          "blocked": 0,
+          "codes": "",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-worktree-move-control",
+          "attempts": 3,
+          "renamed": 3,
+          "blocked": 0,
+          "codes": "",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-worktree-move-cwd-at-root",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "git-exit-128",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-worktree-move-cwd-in-grandchild-dir",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "git-exit-128",
+          "dataIntact": true,
+          "harnessErrors": 0
+        }
+      ]
+    },
+    "rename probe (windows-2022)": {
+      "environment": {
+        "platform": "win32",
+        "release": "10.0.20348",
+        "arch": "x64",
+        "node": "v22.23.5",
+        "windows": "Microsoft Windows [Version 10.0.20348.5870]",
+        "git": "git version 2.56.1.windows.1"
+      },
+      "summary": [
+        {
+          "case": "control-no-process",
+          "attempts": 3,
+          "renamed": 3,
+          "blocked": 0,
+          "codes": "",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-at-root",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EBUSY",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-in-child-dir",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-in-grandchild-dir",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "node-open-file-cwd-outside",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "dotnet-open-file-share-read",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "EPERM",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "cwd-started-during-delete-handle",
+          "attempts": 3,
+          "renamed": 3,
+          "blocked": 0,
+          "codes": "",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-worktree-move-control",
+          "attempts": 3,
+          "renamed": 3,
+          "blocked": 0,
+          "codes": "",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-worktree-move-cwd-at-root",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "git-exit-128",
+          "dataIntact": true,
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-worktree-move-cwd-in-grandchild-dir",
+          "attempts": 3,
+          "renamed": 0,
+          "blocked": 3,
+          "codes": "git-exit-128",
+          "dataIntact": true,
+          "harnessErrors": 0
+        }
+      ]
+    }
+  }
+}

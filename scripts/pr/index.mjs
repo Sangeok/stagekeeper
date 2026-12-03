@@ -1,11 +1,11 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { UUID, OID, MARKER, PrFailure, refuse, object, json, digest, lstat, noLinks, publishJson, canonical, git, gitText, context, branchHead, registry, worktreeState, directoryIdentity, inspectFiles, outsideTarget, checkNewPath, remoteSnapshot, validateBranch } from "./git-workspace.mjs";
+import { UUID, OID, MARKER, PrFailure, refuse, object, json, digest, lstat, noLinks, publishJson, canonical, git, gitText, context, branchHead, registry, worktreeState, directoryIdentity, inspectFiles, unlinkBuildLinks, unlinkMovedBuildLinks, outsideTarget, checkNewPath, remoteSnapshot, validateBranch } from "./git-workspace.mjs";
 import { MIGRATION_REF, activation, requireActivation, loadTask, listTasks, readStateObject, validTask, refOid, taskRef, newTask, createTaskRecord, saveTask, withGuard, assertGuard, guardStatus, recoverGuard, markerFor, authorize, requestChange } from "./task-state.mjs";
 import { migrate, validJournal } from "./legacy-migration.mjs";
 import { pull, preflight, requestMerge, observeMerge, mergeProof, preservation, headPreserved, noOpenDependencies } from "./github-merge.mjs";
-import { inspectWorktreeUsage } from "./process-usage/process-usage.mjs";
+import { WINDOWS_MOVE_PROFILE, inspectWorktreeUsage } from "./process-usage/process-usage.mjs";
 import { sweepMergedTasks } from "./merged-sweep.mjs";
 
 const common = ["operation", "root", "signal"];
@@ -124,6 +124,8 @@ async function observeUsage(ctx, record) {
 const handoff = { purpose: "handoff" }, removal = { purpose: "removal" };
 function requireDeviceIdentity(ctx) { for (const directory of [ctx.root, ctx.common]) directoryIdentity(directory); }
 const clearUsage = o => o.status === "clear" && o.capability === "qualified" && o.performed && o.coverageComplete && o.settled;
+const decidedByMove = o => o.capability === "qualified" && o.profile === WINDOWS_MOVE_PROFILE && o.settled;
+const removable = o => clearUsage(o) || decidedByMove(o);
 const usageReason = o => o.status === "busy" ? "worktree-in-use" : o.capability === "unqualified" ? "unqualified-profile" : "usage-unverified";
 async function seal(ctx, stored, options, pr = null) {
   if (stored.record.phase !== "working") return;
@@ -184,32 +186,69 @@ async function create(ctx, options, active, revision) {
     });
   });
 }
+const REMOVAL_TIMEOUT = 300000;
+const movedPath = record => record.path + ".stagekeeper-removing-" + record.worktree.requestId.slice(0, 8);
+const movedRecord = (record, target) => ({ ...record, path: target, directory: { ...record.directory, path: canonical(target) } });
+function removalTarget(record) {
+  if (record.worktree.state !== "intent" || lstat(record.path)) return record;
+  const target = movedPath(record);
+  return lstat(target) ? movedRecord(record, target) : record;
+}
+async function moveAside(ctx, stored, observation, options) {
+  const r = stored.record, destination = movedPath(r);
+  const moved = await git(ctx, ["worktree", "move", "--", r.path, destination], { allowed: [0, 128], diagnostics: true, stderr: true, env: { ...ctx.env, LC_ALL: "C" } });
+  if (moved.status === 0) {
+    const identity = directoryIdentity(destination);
+    if (identity.device !== r.directory.device || identity.inode !== r.directory.inode) refuse("identity-changed");
+    await saveTask(ctx, stored, { observation: { ...observation, status: "clear", performed: true, coverageComplete: true } });
+    return movedRecord(r, destination);
+  }
+  if (lstat(destination) || !(await worktreeState(ctx, r)).present) refuse("partial-removal");
+  const busy = /Permission denied|Device or resource busy/.test(moved.stderr);
+  await saveTask(ctx, stored, { phase: "cleanup-pending", observation: { ...observation, status: busy ? "busy" : "unknown" },
+    worktree: { state: "present", requestId: null }, requests: requestChange(stored, options, "pending"), reasons: [busy ? "worktree-in-use" : "usage-unverified"] });
+  return null;
+}
 async function cleanup(ctx, stored, options) {
   let r = stored.record;
   if (!r.release || !r.purpose || !["merged", "cleanup-pending"].includes(r.phase)) refuse("cleanup-not-authorized");
   outsideTarget(ctx, r);
   await preservation(ctx, r);
-  const state = await worktreeState(ctx, r);
+  const target = removalTarget(r), resumed = r.worktree.state === "intent", moved = target !== r;
+  const state = await worktreeState(ctx, target);
   if (state.present) {
     if (["removed", "external"].includes(r.worktree.state)) refuse("removed-target-reappeared");
-    await currentHead(ctx, r, r.release.head);
-    const files = await inspectFiles(ctx, r, removal);
-    if (files.fingerprint !== r.release.fingerprint) refuse("files-changed");
-    const observation = await observeUsage(ctx, r);
-    if (!clearUsage(observation)) {
+    await currentHead(ctx, target, r.release.head);
+    if (moved) await withGuard(ctx, "common", undefined, async () => {
+      assertGuard(ctx, "task", r.taskId);
+      await currentHead(ctx, target, r.release.head);
+      unlinkMovedBuildLinks(r.path, target.path);
+    });
+    const files = await inspectFiles(ctx, target, removal);
+    if (!resumed && files.fingerprint !== r.release.fingerprint) refuse("files-changed");
+    const observation = moved ? null : await observeUsage(ctx, r);
+    if (observation && !removable(observation)) {
       await change(ctx, stored, { phase: "cleanup-pending", observation, reasons: [usageReason(observation)],
         requests: requestChange(stored, options, "pending") }); return;
     }
-    await withGuard(ctx, "common", undefined, async () => {
+    const removed = await withGuard(ctx, "common", undefined, async () => {
       assertGuard(ctx, "task", r.taskId);
-      await currentHead(ctx, r, r.release.head);
-      if ((await inspectFiles(ctx, r, removal)).fingerprint !== files.fingerprint) refuse("files-changed");
-      await saveTask(ctx, stored, { phase: "cleanup-pending", observation, worktree: { state: "intent", requestId: options.requestId },
-        requests: requestChange(stored, options, "intent"), reasons: [] });
-      await git(ctx, ["worktree", "remove", "--", r.path], { diagnostics: true });
-      if ((await worktreeState(ctx, stored.record)).present) refuse("removal-unconfirmed");
-      await saveTask(ctx, stored, { worktree: { state: "removed", requestId: options.requestId } });
+      await currentHead(ctx, target, r.release.head);
+      if ((await inspectFiles(ctx, target, removal)).fingerprint !== files.fingerprint) refuse("files-changed");
+      let current = target;
+      if (!moved) {
+        await saveTask(ctx, stored, { phase: "cleanup-pending", observation, worktree: { state: "intent", requestId: options.requestId },
+          requests: requestChange(stored, options, "intent"), reasons: [] });
+        if (decidedByMove(observation)) current = await moveAside(ctx, stored, observation, options);
+        if (!current) return false;
+      }
+      unlinkBuildLinks(current.path, files.buildLinks);
+      await git(ctx, ["-c", "core.longpaths=true", "worktree", "remove", "--", current.path], { diagnostics: true, timeout: REMOVAL_TIMEOUT });
+      if ((await worktreeState(ctx, current)).present || lstat(current.path)) refuse("removal-unconfirmed");
+      await saveTask(ctx, stored, { worktree: { state: "removed", requestId: stored.record.worktree.requestId } });
+      return true;
     });
+    if (!removed) return;
   } else if (!["intent", "removed", "external"].includes(r.worktree.state)) refuse("external-removal-unconfirmed");
   else if (r.worktree.state === "intent") await change(ctx, stored, { worktree: { ...r.worktree, state: "removed" } });
   r = stored.record;
@@ -281,7 +320,7 @@ async function recover(ctx, stored) {
     const proof = await mergeProof(ctx, r);
     if (proof) await change(ctx, stored, { phase: "merged", purpose: "merged", merge: proof, reasons: [] });
   }
-  if (stored.record.worktree.state === "intent" && !(await worktreeState(ctx, stored.record)).present) {
+  if (stored.record.worktree.state === "intent" && removalTarget(stored.record) === stored.record && !(await worktreeState(ctx, stored.record)).present) {
     await change(ctx, stored, { phase: "cleanup-pending", worktree: { ...stored.record.worktree, state: "removed" } });
   }
 }
@@ -342,7 +381,7 @@ function sweep(ctx, active) {
   return sweepMergedTasks(ctx, active, {
     async requireClearUsage(record) {
       const observation = await observeUsage(ctx, record);
-      if (!clearUsage(observation)) refuse(usageReason(observation));
+      if (!removable(observation)) refuse(usageReason(observation));
     },
     async settle(observed, checked) {
       let stored;
@@ -399,7 +438,7 @@ export async function runPrCommand(input, ports = {}) {
           const identity = await worktreeState(ctx, stored.record);
           local = { ...identity, branchHead: await branchHead(ctx, stored.record.branch), files: null, reasons: [] };
           if (identity.present) {
-            try { local.files = await inspectFiles(ctx, stored.record, handoff); }
+            try { const { fingerprint, identity, removalReasons } = await inspectFiles(ctx, stored.record, handoff); local.files = { fingerprint, identity, removalReasons }; }
             catch (error) { local.reasons = [error instanceof PrFailure ? error.code : "inspection-unavailable"]; }
           }
         } catch (error) { local = { present: null, reasons: [error instanceof PrFailure ? error.code : "inspection-unavailable"] }; }

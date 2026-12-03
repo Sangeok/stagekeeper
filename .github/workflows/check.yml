@@ -44,11 +44,6 @@ jobs:
         run: npm exec --call "node --test scripts/pr/process-usage/process-usage-qualification.test.mjs"
         env:
           STAGEKEEPER_USAGE_QUALIFICATION: "macos"
-      - name: Windows directory observation counterexamples
-        if: matrix.shard == 4
-        run: npm exec --call "node --test scripts/pr/process-usage/windows-directory-usage.test.mjs"
-        env:
-          STAGEKEEPER_USAGE_NATIVE_REQUIRED: "1"
       - name: PR closeout lifecycle
         if: runner.os == 'macOS' || matrix.shard == 3
         run: npm exec --call "node --test scripts/pr/lifecycle.test.mjs"
@@ -58,6 +53,8 @@ jobs:
       - name: Conditional cleanup and native cache links
         if: runner.os == 'macOS' || matrix.shard == 2
         run: npm exec --call "node --test scripts/pr/cleanup.test.mjs"
+        env:
+          STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED: "1"
       - name: PR state and recovery
         if: runner.os == 'macOS' || matrix.shard == 2
         run: npm exec --call "node --test scripts/pr/recovery.test.mjs"

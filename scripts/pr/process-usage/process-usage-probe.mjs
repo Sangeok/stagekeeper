@@ -1,16 +1,17 @@
 import childProcess from "node:child_process";
-import { lstat, realpath, stat } from "node:fs/promises";
+import { lstat, mkdtemp, realpath, rmdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
+import { CanaryFailure, startCanary, stopCanary } from "./canary.mjs";
 import { createUsageResult, usageInputReason } from "./process-usage-contract.mjs";
-import { fileURLToPath } from "node:url";
-import { ObservationProtocolError, parseProcessInventory, parseLsofCwds, reconcileProcessInventory, parseWindowsObservation } from "./process-usage-protocol.mjs";
+import { ObservationProtocolError, parseProcessInventory, parseLsofCwds, reconcileProcessInventory } from "./process-usage-protocol.mjs";
+
+export const MAC_PROFILE = "darwin-lsof-cwd-canary-v1";
 
 const MAX_OUTPUT = 16 * 1024 * 1024;
 const MAX_TIMEOUT = 20000;
 const SETTLE_TIMEOUT = 4000;
-const decoder = new TextDecoder("utf-8", { fatal: true });
 
 class ObservationFailure extends Error {
   constructor(reason) { super(reason); this.reason = reason; }
@@ -94,11 +95,6 @@ function createRunner(signal, timeout) {
 }
 
 async function macObservation(runner) {
-  const version = await runner.run("/usr/sbin/lsof", ["-v"]);
-  const info = decoder.decode(Buffer.concat([version.stdout, version.stderr]));
-  if (!/revision:\s*4\.91\b/.test(info) || !info.includes("libproc-based") || !info.includes("Anyone can list all files.")) {
-    throw new ObservationFailure("unsupported-profile");
-  }
   const inventory = async () => {
     const result = await runner.run("/bin/ps", ["-axo", "uid=,pid=,stat=,lstart="]);
     if (result.stderr.length) throw new ObservationFailure("observer-diagnostic");
@@ -109,15 +105,22 @@ async function macObservation(runner) {
   if (listed.stderr.length) throw new ObservationFailure("observer-diagnostic");
   const cwds = parseLsofCwds(listed.stdout);
   const after = await inventory();
-  return { ...reconcileProcessInventory(before, after, cwds, runner.pids), profile: "darwin-lsof-4.91-current-uid-v1" };
+  return { ...reconcileProcessInventory(before, after, cwds, runner.pids), profile: MAC_PROFILE };
 }
 
-async function windowsObservation(runner) {
-  const executable = path.join(process.env.ProgramFiles ?? "C:\\Program Files", "PowerShell", "7", "pwsh.exe");
-  const script = fileURLToPath(new URL("./platform/windows-process-usage.ps1", import.meta.url));
-  const result = await runner.run(executable, ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", script]);
-  if (result.stderr.length) throw new ObservationFailure("observer-diagnostic");
-  return parseWindowsObservation(result.stdout);
+async function startOwnCanary(signal) {
+  const directory = await realpath(await mkdtemp(path.join(await realpath(os.tmpdir()), "stagekeeper-usage-canary-")));
+  try { return { directory, child: await startCanary(directory, signal) }; }
+  catch (error) {
+    try { await rmdir(directory); } catch {}
+    throw new ObservationFailure(error instanceof CanaryFailure ? error.message : "self-check-failed");
+  }
+}
+
+async function stopOwnCanary(canary) {
+  const settled = await stopCanary(canary.child);
+  try { await rmdir(canary.directory); } catch {}
+  return settled;
 }
 
 export async function probeWorktreeUsage(options = {}) {
@@ -131,18 +134,16 @@ export async function probeWorktreeUsage(options = {}) {
   const inputReason = usageInputReason(options);
   if (inputReason) { result.reasons = [inputReason]; return finish(); }
   const { worktreePath, signal, observationTimeoutMs = MAX_TIMEOUT } = options;
-  if (!["darwin", "win32"].includes(process.platform)) { result.reasons = ["unsupported-platform"]; return finish(); }
-  if (process.platform === "win32" && (process.arch !== "x64" || worktreePath.startsWith("\\\\"))) {
-    result.reasons = ["unsupported-profile"]; return finish();
-  }
-  let runner;
+  if (process.platform !== "darwin") { result.reasons = ["unsupported-platform"]; return finish(); }
+  let runner, canary;
   try {
     result.target = await directoryIdentity(worktreePath);
+    canary = await startOwnCanary(signal);
     runner = createRunner(signal, observationTimeoutMs);
     let observation;
     do {
       runner.check();
-      observation = await (process.platform === "darwin" ? macObservation(runner) : windowsObservation(runner));
+      observation = await macObservation(runner);
       result.observation.snapshotAttempts++;
       if (observation.reasons.includes("population-changed")) result.observation.populationChanges++;
     } while (observation.reasons.includes("population-changed"));
@@ -152,15 +153,19 @@ export async function probeWorktreeUsage(options = {}) {
     result.observation.diagnostics = observation.diagnostics ?? {};
     if (observation.reasons.length) throw new ObservationFailure(observation.reasons[0]);
     const directories = new Map();
+    let canarySeen = false;
     for (const row of observation.records) {
       runner.check();
-      if (!directories.has(row.cwd)) directories.set(row.cwd, process.platform === "darwin" ? path.resolve(row.cwd) : await realpath(row.cwd));
+      if (!directories.has(row.cwd)) directories.set(row.cwd, path.resolve(row.cwd));
       const cwd = directories.get(row.cwd);
+      if (row.pid === canary.child.pid) { canarySeen = cwd === canary.directory; continue; }
       const relative = path.relative(result.target.canonicalPath, cwd);
       if (relative === "" || relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative)) {
         result.holders.push({ pid: row.pid, startIdentity: row.startIdentity, relation: relative === "" ? "target" : "descendant" });
       }
     }
+    if (!canarySeen) throw new ObservationFailure("self-check-failed");
+    result.observation.selfCheck = "passed";
     runner.check();
     if (!sameIdentity(result.target, await directoryIdentity(worktreePath))) throw new ObservationFailure("target-changed");
     runner.check();
@@ -173,6 +178,11 @@ export async function probeWorktreeUsage(options = {}) {
     else throw error;
   } finally {
     if (runner) { result.observer = runner.state(); result.observation.outputBytes = runner.bytes(); result.observationPerformed = runner.pids.size > 0; }
+    if (canary && !await stopOwnCanary(canary)) {
+      result.observer = { ...result.observer, state: "unsettled", pid: canary.child.pid ?? null };
+      result.status = "unknown"; result.observation.coverageComplete = false;
+      if (!result.reasons.length) result.reasons = ["observer-unsettled"];
+    }
   }
   return finish();
 }

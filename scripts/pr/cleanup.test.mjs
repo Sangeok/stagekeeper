@@ -2,10 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { fixture } from "./testing/closeout-fixture.mjs";
 import { context, git, branchHead, inspectFiles } from "./git-workspace.mjs";
 import { loadTask, withGuard, saveTask } from "./task-state.mjs";
+
+const holderFile = fileURLToPath(new URL("./process-usage/testing/usage-holder.mjs", import.meta.url));
+const nativeRemoval = process.platform === "win32" || process.platform === "darwin" && process.getuid() > 0 && process.getuid() === process.geteuid();
+const removalRequired = process.env.STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED === "1";
 
 function nextPackageLink(worktree, pkg, suffix) {
   const target = path.join(worktree, "node_modules", pkg);
@@ -18,39 +25,31 @@ function nextPackageLink(worktree, pkg, suffix) {
   return link;
 }
 
-function testedGitHost(f) {
-  return process.platform === "darwin" && os.release() === "25.2.0" && process.arch === "arm64"
-    && process.version === "v26.4.0" && process.getuid() > 0 && process.getuid() === process.geteuid()
-    && f.git(["--version"]) === "git version 2.50.1 (Apple Git-155)";
+function removingSiblings(f, task) {
+  return fs.readdirSync(f.directory).filter(name => name.startsWith(path.basename(task.path) + ".stagekeeper-removing-"));
 }
 
-test("Next package links merge on every host and are removed automatically only from the qualified worktree", async t => {
+test("Next package links merge and are removed automatically wherever the native usage check qualifies", async t => {
   const f = fixture(t, { native: true }); await f.bootstrap();
   const a = await f.create("next-a"), b = await f.create("next-b"), head = f.commit(a);
   f.pr(a, head);
   nextPackageLink(a.path, "pg", "587764f78a6c7a9c");
   nextPackageLink(a.path, "@prisma/client", "2c3a283f134fdcb6");
   const ctx = await context(f.root), { record } = await loadTask(ctx, a.task);
-  const qualified = testedGitHost(f), required = process.env.STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED === "1";
   const result = await f.run(f.effect(a, head));
-  if (required) assert.ok(qualified, "required build-link profile unavailable");
-  if (!qualified) {
-    assert.deepEqual(result.reasons, ["linked-path"]);
-    assert.equal(result.phase, "cleanup-pending", JSON.stringify(result)); assert.equal(f.state.puts, 1);
-    assert.equal(result.merge.head, head); assert.equal(result.worktree.state, "present"); assert.equal(result.branch.state, "not-started");
-  } else if (result.phase === "complete" || required) {
+  if (removalRequired) assert.ok(nativeRemoval, "required native removal host unavailable");
+  assert.equal(f.state.puts, 1); assert.equal(result.merge.head, head);
+  if (nativeRemoval && (removalRequired || result.phase === "complete")) {
     assert.equal(result.phase, "complete", JSON.stringify(result));
-    assert.equal(result.exitCode, 0); assert.equal(f.state.puts, 1);
+    assert.equal(result.exitCode, 0);
     assert.equal(result.lastObservation.capability, "qualified");
     assert.equal(result.lastObservation.status, "clear"); assert.equal(result.lastObservation.coverageComplete, true);
     assert.equal(await branchHead(ctx, a.branchName), null);
-    f.absent(a.path); f.absent(record.admin);
+    f.absent(a.path); f.absent(record.admin); assert.deepEqual(removingSiblings(f, a), []);
     assert.equal(f.git(["worktree", "list", "--porcelain"]).includes(a.branchName), false);
   } else {
     assert.equal(result.phase, "cleanup-pending", JSON.stringify(result));
-    assert.ok(result.reasons.includes("unqualified-profile") || result.reasons.includes("usage-unverified"));
-  }
-  if (result.phase !== "complete") {
+    assert.deepEqual(result.reasons, nativeRemoval && result.reasons[0] === "usage-unverified" ? ["usage-unverified"] : ["unqualified-profile"]);
     assert.equal(await branchHead(ctx, a.branchName), head);
     assert.ok(fs.existsSync(a.path) && fs.existsSync(record.admin));
   }
@@ -58,16 +57,17 @@ test("Next package links merge on every host and are removed automatically only 
   assert.equal(fs.readFileSync(path.join(b.path, "README.md"), "utf8"), "fixture\n");
 });
 
-test("a built task merged elsewhere or retired is handed off and its local closeout waits for manual removal", async t => {
+test("a built task on an unqualified host is handed off and its local closeout waits for manual removal", async t => {
   const f = fixture(t); await f.bootstrap();
   const a = await f.create("merged-build"), b = await f.create("retired-build"), head = f.commit(a);
   f.pr(a, head);
   const links = [nextPackageLink(a.path, "pg", "587764f78a6c7a9c"), nextPackageLink(a.path, "@prisma/client", "2c3a283f134fdcb6")];
   const retiredLink = nextPackageLink(b.path, "pg", "587764f78a6c7a9c");
-  const removal = testedGitHost(f) ? "unqualified-profile" : "linked-path";
+  const removal = "unqualified-profile";
   const inspected = await f.run({ operation: "inspect", task: a.task });
   assert.deepEqual(inspected.local.reasons, []);
-  assert.deepEqual(inspected.local.files.removalReasons, removal === "linked-path" ? ["linked-path"] : []);
+  assert.deepEqual(inspected.local.files.removalReasons, []);
+  assert.equal(Object.hasOwn(inspected.local.files, "buildLinks"), false);
   f.mergeRemote();
   const merged = await f.run(f.effect(a, head));
   assert.equal(merged.phase, "cleanup-pending", JSON.stringify(merged)); assert.deepEqual(merged.reasons, [removal]);
@@ -102,14 +102,13 @@ test("Next package link pointing into a sibling blocks complete before a merge r
 
 test("Next package link retargeted during the final usage check preserves both branches and the merge receipt", async t => {
   const f = fixture(t);
-  if (!testedGitHost(f)) return t.skip("requires qualified Mac build-link profile to reach post-merge cleanup");
   await f.bootstrap();
   const a = await f.create("changed"), b = await f.create("untouched"), head = f.commit(a);
   f.pr(a, head);
   const link = nextPackageLink(a.path, "@prisma/client", "2c3a283f134fdcb6");
   f.ports.inspectUsage = async () => {
     if (f.state.pr.merged) {
-      fs.unlinkSync(link); fs.symlinkSync(b.path, link, "dir");
+      fs.unlinkSync(link); fs.symlinkSync(b.path, link, process.platform === "win32" ? "junction" : "dir");
     }
     return { status: "clear", capability: { status: "qualified" }, observationPerformed: true,
       observation: { coverageComplete: true }, observer: { state: "settled" } };
@@ -129,7 +128,7 @@ test("native runtime removes only a qualified clear target and preserves an unve
   fs.writeFileSync(path.join(a.path, "node_modules", "pg", "index.js"), "fixture");
   fs.mkdirSync(path.join(a.path, ".next", "node_modules"), { recursive: true });
   const result = await f.run(f.effect(a, head));
-  const qualified = process.platform === "darwin" && os.release() === "25.2.0" && process.arch === "arm64" && process.version === "v26.4.0" && process.getuid() > 0 && process.getuid() === process.geteuid();
+  const qualified = nativeRemoval;
   if (process.env.STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED === "1") {
     assert.equal(qualified, true, "required native profile unavailable");
     assert.equal(result.phase, "complete", JSON.stringify(result));
@@ -151,7 +150,7 @@ test("native runtime removes only a qualified clear target and preserves an unve
   }
   assert.equal(fs.readFileSync(path.join(b.path, "README.md"), "utf8"), "fixture\n");
   assert.equal(f.git(["rev-parse", b.branchName]), f.base); assert.equal(f.state.puts, 1);
-  t.diagnostic(JSON.stringify({ platform: process.platform, release: os.release(), node: process.version, qualified, outcome: result.phase }));
+  t.diagnostic(JSON.stringify({ platform: process.platform, node: process.version, qualified, outcome: result.phase }));
 });
 
 test("unrecognized directory links remain blocked while a native Git experiment checks target and canary preservation", async t => {
@@ -212,4 +211,75 @@ test("atomic branch deletion CAS cannot overwrite a concurrent task update", asy
   }));
   assert.equal((await loadTask(ctx, a.task)).oid, concurrent.oid);
   assert.equal(f.git(["rev-parse", a.branchName]), f.base); assert.equal(fs.existsSync(a.path), true);
+});
+
+function pendingTask(f, name) {
+  return (async () => {
+    const a = await f.create(name), head = f.commit(a); f.pr(a, head);
+    const links = [nextPackageLink(a.path, "pg", "587764f78a6c7a9c"), nextPackageLink(a.path, "@prisma/client", "2c3a283f134fdcb6")];
+    const pending = await f.run(f.effect(a, head));
+    assert.equal(pending.phase, "cleanup-pending", JSON.stringify(pending)); assert.deepEqual(pending.reasons, ["unqualified-profile"]);
+    return { a, head, links, pending };
+  })();
+}
+
+async function interruptRemoval(f, task) {
+  const ctx = await context(f.root), requestId = randomUUID();
+  let stored;
+  await withGuard(ctx, "task", task.task, async () => withGuard(ctx, "common", undefined, async () => {
+    stored = await loadTask(ctx, task.task);
+    await saveTask(ctx, stored, { worktree: { state: "intent", requestId } });
+  }));
+  return { ...task, state: stored.oid, requestId };
+}
+
+const qualifiedClear = async () => ({ status: "clear", capability: { status: "qualified" }, observationPerformed: true,
+  observation: { coverageComplete: true }, observer: { state: "settled" } });
+
+test("a removal interrupted after the build links were unlinked resumes without a fingerprint mismatch", async t => {
+  const f = fixture(t); await f.bootstrap();
+  const { a, head, links, pending } = await pendingTask(f, "unlinked");
+  const interrupted = await interruptRemoval(f, pending);
+  for (const link of links) fs.unlinkSync(link);
+  f.ports.inspectUsage = qualifiedClear;
+  const done = await f.run(f.effect(interrupted, head, "cleanup"));
+  assert.equal(done.phase, "complete", JSON.stringify(done));
+  f.absent(a.path); assert.equal(f.git(["for-each-ref", "--format=%(refname)", "refs/heads/" + a.branchName]), "");
+});
+
+test("a removal interrupted after the move resumes from the moved folder and recover keeps the intent", async t => {
+  const f = fixture(t); await f.bootstrap();
+  const { a, head, pending } = await pendingTask(f, "moved");
+  const b = await f.create("untouched");
+  const interrupted = await interruptRemoval(f, pending);
+  const moved = a.path + ".stagekeeper-removing-" + interrupted.requestId.slice(0, 8);
+  f.git(["worktree", "move", a.path, moved]);
+  const recovered = await f.run({ operation: "recover", task: a.task, owner: a.owner, expectedState: interrupted.state });
+  assert.equal(recovered.worktree.state, "intent", JSON.stringify(recovered));
+  f.ports.inspectUsage = async () => { throw new Error("a moved folder needs no usage observation"); };
+  const done = await f.run(f.effect({ ...interrupted, state: recovered.state }, head, "cleanup"));
+  assert.equal(done.phase, "complete", JSON.stringify(done));
+  f.absent(a.path); f.absent(moved); assert.equal(f.git(["worktree", "list", "--porcelain"]).includes("refs/heads/" + a.branchName + "\n"), false);
+  assert.equal(fs.readFileSync(path.join(b.path, "README.md"), "utf8"), "fixture\n");
+});
+
+test("a worktree in use stays intact and a later call removes it after release, including paths beyond 260 characters", { skip: !(nativeRemoval && removalRequired) && "requires STAGEKEEPER_CLOSEOUT_NATIVE_REQUIRED=1 on a native removal host" }, async t => {
+  const f = fixture(t, { native: true }); await f.bootstrap();
+  const a = await f.create("busy-native"), head = f.commit(a); f.pr(a, head);
+  let deep = path.join(a.path, "node_modules", "deep");
+  while (deep.length < 300) deep = path.join(deep, "segment-of-a-long-cache-path");
+  fs.mkdirSync(deep, { recursive: true }); fs.writeFileSync(path.join(deep, "index.js"), "cache");
+  const nested = path.join(a.path, "node_modules", "nested"); fs.mkdirSync(nested);
+  const holder = f.ownChild(fork(holderFile, [], { cwd: nested, stdio: ["ignore", "ignore", "ignore", "ipc"] }));
+  await once(holder, "message");
+  const busy = await f.run(f.effect(a, head));
+  assert.deepEqual(busy.reasons, ["worktree-in-use"], JSON.stringify(busy));
+  assert.equal(fs.readFileSync(path.join(a.path, "change.txt"), "utf8"), "change\n");
+  assert.equal(f.git(["rev-parse", a.branchName]), head); assert.deepEqual(removingSiblings(f, a), []);
+  assert.equal(busy.phase, process.platform === "win32" ? "cleanup-pending" : "working");
+  assert.equal(f.state.puts, process.platform === "win32" ? 1 : 0);
+  const exited = once(holder, "exit"); holder.send({ action: "stop" }); await exited;
+  const done = await f.run(process.platform === "win32" ? f.effect(busy, head, "cleanup") : f.effect(busy, head));
+  assert.equal(done.phase, "complete", JSON.stringify(done));
+  f.absent(a.path); assert.deepEqual(removingSiblings(f, a), []); assert.equal(f.state.puts, 1);
 });

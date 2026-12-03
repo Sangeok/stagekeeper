@@ -1,0 +1,231 @@
+{
+  "workflowRun": 46830510234,
+  "commit": "c0c9909140c572d8e625b49914d44a777670bb20",
+  "recordedAt": "2026-12-02T07:11:30Z",
+  "jobs": {
+    "junction removal probe (windows-2025)": {
+      "environment": {
+        "platform": "win32",
+        "release": "10.0.26100",
+        "arch": "x64",
+        "node": "v22.23.5",
+        "windows": "Microsoft Windows [Version 10.0.26100.33828]",
+        "git": "git version 2.56.1.windows.1"
+      },
+      "summary": [
+        {
+          "case": "git-remove-with-build-links",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 0,
+          "outsideIntact": 3,
+          "branchDeleted": 0,
+          "unlinkCodes": "",
+          "leftovers": "wt-1/.next, wt-1/.next/node_modules, wt-1/.next/node_modules/@prisma, wt-1/.next/node_modules/@prisma/client-63a348fdacaf7030 (link), wt-1/.next/node_modules/pg-6cc733ec45863b8e (link), wt-2/.next, wt-2/.next/node_modules, wt-2/.next/node_modules/@prisma",
+          "harnessErrors": 0
+        },
+        {
+          "case": "move-rmdir-links-remove",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 3,
+          "unlinkCodes": "ok",
+          "leftovers": "",
+          "harnessErrors": 0
+        },
+        {
+          "case": "move-unlink-links-remove",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 3,
+          "unlinkCodes": "ok",
+          "leftovers": "",
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-remove-with-outside-link",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 0,
+          "outsideIntact": 3,
+          "branchDeleted": 0,
+          "unlinkCodes": "",
+          "leftovers": "wt-10/.next, wt-10/.next/node_modules, wt-10/.next/node_modules/@prisma, wt-10/.next/node_modules/@prisma/client-321decef16514330 (link), wt-10/.next/node_modules/outside-link (link), wt-10/.next/node_modules/pg-6fdd0d4f2442a30b (link), wt-11/.next, wt-11/.next/node_modules",
+          "harnessErrors": 0
+        }
+      ]
+    },
+    "junction removal probe (macos-15)": {
+      "environment": {
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.5",
+        "windows": null,
+        "git": "git version 2.56.1"
+      },
+      "summary": [
+        {
+          "case": "git-remove-with-build-links",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 0,
+          "unlinkCodes": "",
+          "leftovers": "",
+          "harnessErrors": 0
+        },
+        {
+          "case": "move-rmdir-links-remove",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 3,
+          "unlinkCodes": "ENOTDIR",
+          "leftovers": "",
+          "harnessErrors": 0
+        },
+        {
+          "case": "move-unlink-links-remove",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 3,
+          "unlinkCodes": "ok",
+          "leftovers": "",
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-remove-with-outside-link",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 0,
+          "unlinkCodes": "",
+          "leftovers": "",
+          "harnessErrors": 0
+        }
+      ]
+    },
+    "junction removal probe (windows-2022)": {
+      "environment": {
+        "platform": "win32",
+        "release": "10.0.20348",
+        "arch": "x64",
+        "node": "v22.23.5",
+        "windows": "Microsoft Windows [Version 10.0.20348.5870]",
+        "git": "git version 2.56.1.windows.1"
+      },
+      "summary": [
+        {
+          "case": "git-remove-with-build-links",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 0,
+          "outsideIntact": 3,
+          "branchDeleted": 0,
+          "unlinkCodes": "",
+          "leftovers": "wt-1/.next, wt-1/.next/node_modules, wt-1/.next/node_modules/@prisma, wt-1/.next/node_modules/@prisma/client-eb3fa44b43418dd4 (link), wt-1/.next/node_modules/pg-e52869d85bad3964 (link), wt-2/.next, wt-2/.next/node_modules, wt-2/.next/node_modules/@prisma",
+          "harnessErrors": 0
+        },
+        {
+          "case": "move-rmdir-links-remove",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 3,
+          "unlinkCodes": "ok",
+          "leftovers": "",
+          "harnessErrors": 0
+        },
+        {
+          "case": "move-unlink-links-remove",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 3,
+          "unlinkCodes": "ok",
+          "leftovers": "",
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-remove-with-outside-link",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 0,
+          "outsideIntact": 3,
+          "branchDeleted": 0,
+          "unlinkCodes": "",
+          "leftovers": "wt-10/.next, wt-10/.next/node_modules, wt-10/.next/node_modules/@prisma, wt-10/.next/node_modules/@prisma/client-35fdd269b9834aec (link), wt-10/.next/node_modules/outside-link (link), wt-10/.next/node_modules/pg-5e7c5c01b65dbaba (link), wt-11/.next, wt-11/.next/node_modules",
+          "harnessErrors": 0
+        }
+      ]
+    },
+    "junction removal probe (windows-11-arm)": {
+      "environment": {
+        "platform": "win32",
+        "release": "10.0.26200",
+        "arch": "arm64",
+        "node": "v22.23.5",
+        "windows": "Microsoft Windows [Version 10.0.26200.9974]",
+        "git": "git version 2.56.1.windows.1"
+      },
+      "summary": [
+        {
+          "case": "git-remove-with-build-links",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 0,
+          "outsideIntact": 3,
+          "branchDeleted": 0,
+          "unlinkCodes": "",
+          "leftovers": "wt-1/.next, wt-1/.next/node_modules, wt-1/.next/node_modules/@prisma, wt-1/.next/node_modules/@prisma/client-5f88c6e213140053 (link), wt-1/.next/node_modules/pg-4cbd013959b9afee (link), wt-2/.next, wt-2/.next/node_modules, wt-2/.next/node_modules/@prisma",
+          "harnessErrors": 0
+        },
+        {
+          "case": "move-rmdir-links-remove",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 3,
+          "unlinkCodes": "ok",
+          "leftovers": "",
+          "harnessErrors": 0
+        },
+        {
+          "case": "move-unlink-links-remove",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 3,
+          "outsideIntact": 3,
+          "branchDeleted": 3,
+          "unlinkCodes": "ok",
+          "leftovers": "",
+          "harnessErrors": 0
+        },
+        {
+          "case": "git-remove-with-outside-link",
+          "attempts": 3,
+          "removeExit": "0",
+          "fullyRemoved": 0,
+          "outsideIntact": 3,
+          "branchDeleted": 0,
+          "unlinkCodes": "",
+          "leftovers": "wt-10/.next, wt-10/.next/node_modules, wt-10/.next/node_modules/@prisma, wt-10/.next/node_modules/@prisma/client-0fa2d548368c8531 (link), wt-10/.next/node_modules/outside-link (link), wt-10/.next/node_modules/pg-fbb08499f1f50e83 (link), wt-11/.next, wt-11/.next/node_modules",
+          "harnessErrors": 0
+        }
+      ]
+    }
+  }
+}
