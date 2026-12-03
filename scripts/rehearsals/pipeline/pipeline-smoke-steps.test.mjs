@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { it } from "node:test";
+import { runInNewContext } from "node:vm";
 import { gzipSync } from "node:zlib";
 import { containsSecret } from "../client-init/client-init-smoke-steps.mjs";
 import { BACKLOG_ITEM, HANDOFF_LIMIT_MS, INDEPENDENT_CASES, RUNNER_WAIT_LIMIT_MS, SMOKE_SCENARIOS, caseResults, openTranscripts, planVerificationBounded, runFindings, sealTranscripts, smokeTriggerPaths, summarizePipeline, transcriptKey, waitVerdict, writeTranscripts } from "./pipeline-smoke-steps.mjs";
@@ -189,10 +190,41 @@ it("judges slugWords against the backlog request", () => {
     assert.ok(caseResults((text, limit) => reference(text, limit, { limit: coerce(limit) })).includes(false), "lost a positive limit at the 32-bit boundary");
   }
   assert.ok(caseResults((text, limit) => reference(text, limit, { separator: /[^\S\u2028]+/ })).includes(false), "omitted a JavaScript line separator");
+  assert.ok(caseResults((text, limit) => reference(text, limit, { separator: /[^\S\u1680]+/ })).includes(false), "omitted U+1680 between words");
   assert.deepEqual(caseResults(() => { throw new TypeError("wrong"); }), INDEPENDENT_CASES.map(() => false));
   assert.match(BACKLOG_ITEM.source, /RangeError/);
   assert.match(BACKLOG_ITEM.source, /even when text is empty/);
   assert.ok(BACKLOG_ITEM.source.includes("U+2028") && BACKLOG_ITEM.source.includes("2**32"));
+});
+
+it("gives the plan and the independent slug check all 25 JavaScript whitespace inputs", () => {
+  const { files, item, cases } = SMOKE_SCENARIOS.slug;
+  const fixture = "fixtures/javascript-whitespace.json";
+  const expected = [];
+  for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+    if (/^\s$/u.test(String.fromCodePoint(codePoint))) expected.push(codePoint);
+  }
+  assert.equal(expected.length, 25);
+  const codePoints = JSON.parse(files[fixture]);
+  assert.deepEqual(codePoints, expected);
+  assert.ok(item.source.includes(fixture));
+  const loop = item.source.match(/```js\n([\s\S]+?)\n```/);
+  assert.ok(loop, "the backlog request must supply the executable loop to the planner");
+  const observed = [];
+  runInNewContext(loop[1], { codePoints, assert, slugWords(text, limit) {
+    observed.push(text);
+    assert.equal(limit, 1);
+    return text.split(/\s+/u)[0];
+  } }, { timeout: 1000 });
+  const inputs = expected.map(cp => "one" + String.fromCodePoint(cp) + "two");
+  assert.deepEqual(observed, inputs);
+  assert.throws(() => runInNewContext(loop[1], {
+    codePoints, assert, slugWords: text => text.split(/[^\S\u1680]+/u)[0],
+  }, { timeout: 1000 }), { code: "ERR_ASSERTION" });
+  for (const input of inputs) {
+    assert.ok(cases.some(({ args, returns }) => args[0] === input && args[1] === 1 && returns === "one"),
+      "missing independent case for " + JSON.stringify(input));
+  }
 });
 
 it("the truncate scenario replays the request whose plan check never converged and judges truncate independently", () => {
