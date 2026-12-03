@@ -105,7 +105,9 @@ Production 환경에 공급한 뒤 재배포해야 한다. `tests/server/github-
 
 `check`는 공통 검사와 Windows·macOS 작업 worktree 검사를 병렬 실행한다. 같은 PR에 새 커밋이 올라오면 이전 실행을
 취소하며, `dev`·`main` push는 실행별 concurrency group을 사용해 서로 취소하거나
-대기 실행을 대체하지 않는다. build 작업은 `npm run build` 내부에서 Prisma Client를
+대기 실행을 대체하지 않는다. `windows-role-runtime`과 `macos-runtime-contracts`의 push도 같은 group 규칙을 쓴다.
+group 하나에는 대기 실행이 하나만 남아, push가 group을 공유하면 새 push가 기다리던 push 실행과
+병합 후 실패 기록의 재실행을 취소하기 때문이다. build 작업은 `npm run build` 내부에서 Prisma Client를
 생성하므로 공통 `db:generate` 단계를 생략한다.
 
 `dev`로 가는 PR의 병합 여부는 `check (required)` 잡 하나가 판정한다. matrix가 있는 잡은 워크플로가
@@ -964,7 +966,8 @@ source만 바꾼 PR에서는 실행하지 않는다. 그런 변경의 LPAC 전�
 생성한 캐시는 새 PR이 공유할 수 있고, PR 실행이 생성한 캐시는 해당 PR의 재실행만
 재사용한다. `dev` push는 경로를 제한하지 않아 유휴 기간의 캐시 만료 후에도 다시
 공유 캐시를 준비한다. PR 새 커밋은 같은 workflow·PR의 이전 실행을 취소하지만,
-진행 중인 `dev` 런타임 생성은 취소하지 않는다. 프로젝트 의존성 설치에는 npm 캐시를 쓰지
+진행 중인 `dev` 런타임 생성은 취소하지 않는다. 겹친 `dev` push는 런타임을 각자 만들 수 있고,
+같은 키의 캐시는 먼저 저장한 실행의 것이 남으며 나중 실행의 저장 거부는 실패로 치지 않는다. 프로젝트 의존성 설치에는 npm 캐시를 쓰지
 않는다. 2026-10-07 측정에서 194MB 캐시 복원(약 6초)이 `npm ci` 단축(약 5초)을 상쇄했다.
 
 캐시에는 `stagekeeper-node-source/runtime`만 저장한다. Node 소스·컴파일 중간 산출물은

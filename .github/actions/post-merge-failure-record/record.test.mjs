@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { FIX_BRANCH_PREFIX, FIX_LABEL, FIX_LIMITS, FIX_MODEL, FIX_STOP_TITLE, FIX_WORKFLOW, LABELS, NOT_STARTED, RUNNER_SETUP_STEP, SETUP_STEPS, STATES, apply, failedJobs, fixDecision, fixHistory, fixInputs, fixMode, gather, markerOf, notHeld, parse, plan, startMarkerOf, stateOf, summarize, titleOf, withStatus } from "./record.mjs";
+import { FIX_BRANCH_PREFIX, FIX_LABEL, FIX_LIMITS, FIX_MODEL, FIX_STOP_TITLE, FIX_WORKFLOW, LABELS, NOT_STARTED, RUNNER_SETUP_STEP, SETUP_STEPS, STATES, TARGETS, apply, failedJobs, fixDecision, fixHistory, fixInputs, fixMode, gather, markerOf, notHeld, parse, plan, startMarkerOf, stateOf, summarize, titleOf, withStatus } from "./record.mjs";
 
 const SHA = "a".repeat(40);
 const job = (name, conclusion, steps = []) => ({ name, conclusion, url: `https://example.test/job/${encodeURIComponent(name)}`, steps });
@@ -543,6 +543,13 @@ it("takes the mode from the repository variable and treats anything unknown as o
   for (const name of Object.keys(fixInputs(brokenIssue(), [], "1", 1))) assert.match(fix, new RegExp(`\\n      ${name}:\\n`), name);
   assert.match(fix, new RegExp(`options: \\[[^\\]]*${FIX_MODEL}`));
   assert.match(fix, /--try "\$\{TRY:-0\}"/);
+});
+
+it("gives each push run of a workflow it reruns its own concurrency group, so a newer push cannot cancel a waiting rerun", () => {
+  const perRun = /\nconcurrency:\n  group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name == 'pull_request' && github\.ref \|\| github\.run_id \}\}\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/;
+  const workflows = [...new Set(TARGETS.map(target => target.workflow))];
+  assert.deepEqual(workflows, ["check.yml", "windows-role-runtime.yml", "macos-runtime-contracts.yml"]);
+  for (const name of workflows) assert.match(readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8"), perRun, name);
 });
 
 it("keeps recording failures when what the automatic fix needs cannot be read", async () => {
