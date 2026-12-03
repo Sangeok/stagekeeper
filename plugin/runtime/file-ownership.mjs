@@ -16,7 +16,20 @@ export function safeTarget(root, name) {
   return target;
 }
 
+const WINDOWS_TRANSIENT = new Set(["EPERM", "EACCES", "EBUSY", "ENOTEMPTY"]);
+export const windowsTransient = error => process.platform === "win32" && WINDOWS_TRANSIENT.has(error?.diagnostic?.systemCode ?? error?.code);
+const REPLACE_RETRY_LIMIT = 2000;
+const pause = milliseconds => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+
 export function atomicWrite(target, body) {
+  const deadline = performance.now() + REPLACE_RETRY_LIMIT;
+  for (;;) {
+    try { return replaceFile(target, body); }
+    catch (error) { if (!windowsTransient(error) || performance.now() >= deadline) throw error; pause(25); }
+  }
+}
+
+function replaceFile(target, body) {
   const temporary = target + ".tmp";
   const descriptor = openSync(temporary, "wx", 0o600);
   let identity, open = true, renamed = false;
