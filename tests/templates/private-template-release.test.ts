@@ -196,7 +196,7 @@ it("the private corpus counts only implementation-breaking findings as plan defe
   assert.ok(verify && report);
 
   assert.match(verify.body, /Only\s+the\s+first\s+is\s+a\s+defect\.\s+Put\s+doc\s+hygiene\s+under\s+\[Notes\]/);
-  assert.match(verify.body, /A\s+surviving\s+mutant\s+of\s+a\s+stated\s+behavior\s+always\s+breaks\s+implementation,\s+never\s+doc\s+hygiene/);
+  assert.match(verify.body, /a\s+listed\s+mutant\s+that\s+survives\s+in\s+your\s+harness/);
   assert.match(verify.body, /a\s+listed\s+mutant\s+filed\s+under\s+the\s+wrong\s+kind/);
   assert.doesNotMatch(verify.body, /a\s+listed\s+mutant\s+that\s+is\s+not\s+of\s+its\s+kind/);
   assert.equal(report.body.match(/^\[Notes\]$/gm)?.length, 2);
