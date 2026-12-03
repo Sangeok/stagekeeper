@@ -1,0 +1,78 @@
+const scenarios = document.getElementById("scenarios");
+const issueLabel = document.getElementById("issue-label");
+const issueState = document.getElementById("issue-state");
+const issueReason = document.getElementById("issue-reason");
+const issueAction = document.getElementById("issue-action");
+
+function selected(name) {
+  return scenarios.querySelector(`input[name="${name}"]:checked`).value;
+}
+
+function exampleIssue(scenario) {
+  if (scenario === "passed") {
+    const count = Number(selected("count"));
+    const label = "post-merge:rerun-passed";
+    if (count >= 3) {
+      return {
+        label,
+        state: "자동 수정 대상",
+        reason: "같은 이슈에 dev에서 실패했다가 재실행에서 통과한 기록이 3건 이상 쌓였습니다.",
+        action: "자동 수정이 켜져 있으면 CI가 간헐적으로 발생하는 실패를 먼저 재현합니다.",
+      };
+    }
+    return {
+      label,
+      state: "실패 기록 수집 중",
+      reason: `같은 이슈에 재실행 통과 기록이 ${count}건 쌓였습니다. 자동 수정 기준까지 ${3 - count}건 남았습니다.`,
+      action: "이슈를 열어 두세요. 같은 작업의 같은 단계에서 다시 실패하면 CI가 여기에 결과를 추가합니다.",
+    };
+  }
+
+  if (scenario === "failed") {
+    const label = "post-merge:rerun-failed";
+    if (selected("latest") === "passed") {
+      return {
+        label,
+        state: "해결 여부 확인",
+        reason: "실패했던 커밋의 재실행도 실패했습니다. 그 뒤 같은 작업의 가장 최근 검사는 통과했습니다.",
+        action: "담당자가 해결 여부를 확인합니다. 해결됐다면 이슈에 원인과 조치를 기록하고 닫습니다.",
+      };
+    }
+    return {
+      label,
+      state: "자동 수정 대상",
+      reason: "재실행과 같은 작업의 가장 최근 검사가 모두 실패했습니다. 이 경우에는 한 건으로도 대상이 됩니다.",
+      action: "병합한 변경이 원인이면 먼저 되돌립니다. 다른 원인이라면 실패 로그를 확인하고, 자동 수정이 켜져 있으면 재현 결과를 살펴보세요.",
+    };
+  }
+
+  if (selected("recovered") === "yes") {
+    return {
+      state: "이슈 자동 종료",
+      reason: "작업 시작이나 준비 단계에서 실패했지만, 재실행 또는 이후 검사에서 같은 작업이 통과했습니다.",
+      action: "CI가 이슈를 닫으므로 담당자가 따로 닫을 필요가 없습니다.",
+    };
+  }
+  return {
+    state: "작업 복구 대기",
+    reason: "테스트를 실행하기 전에 실패했습니다. CI는 같은 작업이 통과할 때까지 이슈를 열어 둡니다.",
+    action: "실패가 반복되면 러너가 시작됐는지, 어느 준비 단계에서 멈췄는지 실행 로그를 확인하세요.",
+  };
+}
+
+function updateIssue() {
+  const scenario = selected("scenario");
+  for (const fieldset of scenarios.querySelectorAll("[data-scenario]")) {
+    fieldset.hidden = fieldset.dataset.scenario !== scenario;
+  }
+  const issue = exampleIssue(scenario);
+  issueLabel.hidden = !issue.label;
+  issueLabel.textContent = issue.label ?? "";
+  issueState.textContent = issue.state;
+  issueReason.textContent = issue.reason;
+  issueAction.textContent = issue.action;
+}
+
+scenarios.addEventListener("change", updateIssue);
+updateIssue();
+scenarios.hidden = false;
