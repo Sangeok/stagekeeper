@@ -106,14 +106,23 @@ it("retains ownership and redacts injected helper exit, spawn and acknowledgemen
 
 it("reports an acknowledgement deadline without claiming child settlement", native, async t => {
   const f = fixture(t), originalSpawn = childProcess.spawn;
-  const directory = path.join(f.base, "ack-deadline"); await mkdir(directory); let settled = 0, launched;
+  const directory = path.join(f.base, "ack-deadline"); await mkdir(directory); let settled = 0, launched, activated;
+  const activation = new Promise(resolve => { activated = resolve; });
   childProcess.spawn = (executable, args, options) => {
     if (!String(executable).endsWith("powershell.exe") || !args.some(arg => String(arg).endsWith("role-process.ps1"))) return originalSpawn(executable, args, options);
-    launched = originalSpawn(process.execPath, ["-e", "process.stdin.resume();setInterval(()=>{},1000)"], options); return launched;
+    launched = originalSpawn(process.execPath, ["-e", "process.stdin.resume();setInterval(()=>{},1000)"], options);
+    const write = launched.stdin.write.bind(launched.stdin);
+    launched.stdin.write = (chunk, ...rest) => { if (String(chunk) === "start\n") activated(); return write(chunk, ...rest); };
+    return launched;
   };
   syncBuiltinESMExports();
   try {
-    await assert.rejects(runNativeCommand({ root: directory, command: "unused", timeoutMs: 100 }, { onSettled: async () => settled++ }), error => error.diagnostic?.boundary === "ack-timeout");
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const rejected = assert.rejects(runNativeCommand({ root: directory, command: "unused", timeoutMs: 100 }, { onSettled: async () => settled++ }), error => error.diagnostic?.boundary === "ack-timeout");
+    await Promise.race([activation, rejected]);
+    t.mock.timers.runAll();
+    await rejected;
+    t.mock.timers.reset();
     assert.equal(settled, 0);
     for (let attempt = 0; attempt < 30 && launched.exitCode === null && launched.signalCode === null; attempt++) await delay(100);
     assert.ok(launched.exitCode !== null || launched.signalCode !== null);
