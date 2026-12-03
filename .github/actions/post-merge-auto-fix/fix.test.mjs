@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { openTranscripts } from "../../../scripts/rehearsals/pipeline/pipeline-smoke-steps.mjs";
 import {
+  CHECK_SCRIPTS,
   END_STATES,
   FIX_BRANCH_PREFIX,
+  FORBIDDEN_TEXT,
   LABELS,
   LOAD_MAX_RUNS,
   LOAD_MEASURE_RUNNERS,
@@ -40,6 +43,7 @@ import {
   earlierText,
   failureExcerpt,
   inheritRun,
+  isTestFile,
   fromEveryRunner,
   endState,
   failuresInLog,
@@ -101,10 +105,78 @@ it("lists both names of every changed file and refuses a path it cannot read", (
 it("finds every path an automatic fix must not change", () => {
   const files = [".github/workflows/check.yml", ".github/actions/x/action.yml", "AGENTS.md", "CLAUDE.md", "vercel.json", "vercel.ts", "docs/AGENTS.md", "src/vercel.json.ts", "github/x.mjs"];
   assert.deepEqual(forbiddenFiles(files), [".github/workflows/check.yml", ".github/actions/x/action.yml", "AGENTS.md", "CLAUDE.md", "vercel.json", "vercel.ts"]);
+  const checks = ["package.json", "package-lock.json", "tsconfig.json", "prisma.config.ts", "scripts/checks/verify-docs.mjs", "tests/server/register-server-only.mjs", "scripts/checks/verify-docs.test.mjs", "scripts/pr/index.mjs", "packages/shared/package.json", "src/server/result.ts"];
+  assert.deepEqual(forbiddenFiles(checks), ["package.json", "package-lock.json", "tsconfig.json", "prisma.config.ts", "scripts/checks/verify-docs.mjs", "tests/server/register-server-only.mjs"]);
+});
+
+const stepCommands = text => {
+  const lines = String(text).split(/\r?\n/);
+  return lines.flatMap((line, index) => {
+    const step = /^\s*(?:- )?(?:run|command):\s*(.*)$/.exec(line);
+    if (!step) return [];
+    if (!/^[|>]/.test(step[1])) return [step[1]];
+    const body = lines.slice(index + 1);
+    const indent = body.find(next => next.trim())?.search(/\S/) ?? 0;
+    const end = body.findIndex(next => next.trim() && next.search(/\S/) < indent);
+    return end === -1 ? body : body.slice(0, end);
+  });
+};
+
+const filesRunBy = (commands, scripts) => {
+  const seen = new Set();
+  const texts = [];
+  const visit = command => {
+    texts.push(command);
+    for (const match of command.matchAll(/\bnpm (?:run(?: -s)? ([\w:.-]+)|test\b)/g)) {
+      const name = match[1] ?? "test";
+      if (scripts[name] && !seen.has(name)) {
+        seen.add(name);
+        visit(scripts[name]);
+      }
+    }
+  };
+  commands.forEach(visit);
+  const files = texts.flatMap(text => [...text.matchAll(/(?:^|[\s"'=(])(?:\.[\\/])?((?:scripts|tests|plugin|packages|src)[\\/][\w.\\/-]+\.(?:mjs|cjs|js|ts|ps1|sh))(?![\w*])/g)].map(match => match[1].replaceAll("\\", "/")));
+  return [...new Set(files)].filter(file => !isTestFile(file)).sort();
+};
+
+it("forbids exactly the files outside .github that a workflow or a composite action runs", () => {
+  const repository = new URL("../../../", import.meta.url);
+  const workflows = new URL("../../workflows/", import.meta.url);
+  const actions = new URL("../", import.meta.url);
+  const texts = [
+    ...readdirSync(workflows).filter(name => /\.ya?ml$/.test(name)).map(name => readFileSync(new URL(name, workflows), "utf8")),
+    ...readdirSync(actions).map(name => new URL(`${name}/action.yml`, actions)).filter(existsSync).map(action => readFileSync(action, "utf8")),
+  ];
+  const scripts = JSON.parse(readFileSync(new URL("package.json", repository), "utf8")).scripts;
+  const files = filesRunBy(texts.flatMap(stepCommands), scripts);
+  assert.ok(files.includes("scripts/test-server-integration.mjs") && files.includes("scripts/windows/build-windows-role-node.ps1"), files.join(", "));
+  assert.deepEqual(files.filter(file => !existsSync(new URL(file, repository))), []);
+  assert.deepEqual(files, [...CHECK_SCRIPTS].sort());
+  assert.deepEqual(forbiddenFiles(files), files);
+});
+
+it("stops the push of a fix branch when a staged file is forbidden", () => {
+  const workflow = readFileSync(new URL("../../workflows/post-merge-auto-fix.yml", import.meta.url), "utf8");
+  assert.match(workflow, /git apply --index "\$RUNNER_TEMP\/auto-fix\/change\.patch"\n {10}git diff --cached --name-only --no-renames -z > "\$RUNNER_TEMP\/staged-files"\n {10}node \.auto-fix-tools\/\.github\/actions\/post-merge-auto-fix\/fix\.mjs forbidden --files "\$RUNNER_TEMP\/staged-files"\n {10}git -c user\.name=/);
+  const directory = mkdtempSync(path.join(tmpdir(), "auto-fix-forbidden-"));
+  try {
+    const staged = path.join(directory, "staged-files");
+    const run = names => {
+      writeFileSync(staged, names.join("\0"));
+      return spawnSync(process.execPath, [fileURLToPath(new URL("./fix.mjs", import.meta.url)), "forbidden", "--files", staged], { encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "false" } });
+    };
+    assert.equal(run(["src/server/result.ts", "scripts/checks/verify-docs.test.mjs"]).status, 0);
+    const refused = run(["src/server/result.ts", "package.json", "scripts/test-server-integration.mjs"]);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /must not change: package\.json, scripts\/test-server-integration\.mjs/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 it("counts what a reviewer needs to see about a change", () => {
-  const patch = `${patchOf("plugin/bin/watch.test.mjs", ["+  assert.equal(a, b);", "+  it.skip(\"later\", () => {});"], ["-  assert.ok(a);", "-  expect(b).toBe(1);"])}${patchOf("plugin/runtime/role.mjs")}${patchOf("next.config.mjs")}`;
+  const patch = `${patchOf("plugin/bin/watch.test.mjs", ["+  assert.equal(a, b);", "+  it.skip(\"later\", () => {});"], ["-  assert.ok(a);", "-  expect(b).toBe(1);"])}${patchOf("plugin/runtime/role.mjs")}${patchOf("src/server/result.ts")}`;
   assert.deepEqual(changeStats(patch), {
     files: 3,
     addedLines: 4,
@@ -119,6 +191,7 @@ it("counts what a reviewer needs to see about a change", () => {
   });
   assert.equal(changeStats(patchOf("scripts/a.test.ts")).testOnly, true);
   assert.deepEqual(changeStats(patchOf("vercel.json")).forbidden, ["vercel.json"]);
+  assert.deepEqual(changeStats(patchOf("next.config.mjs")).forbidden, ["next.config.mjs"]);
 });
 
 it("accepts the repository's prepared change as a test-only change outside the forbidden paths", () => {
@@ -934,7 +1007,8 @@ it("treats the agent's files as data: an empty change and an oversized change", 
 
 it("fills every placeholder of the repository's prompt and gives the agent no way to set the measurement", () => {
   const template = readFileSync(new URL("./prompt.md", import.meta.url), "utf8");
-  const text = promptText(template, { workflow: "W", job: "J", logs: "  - a.log", notes: "N.md", file: namedPlan.file, repeated: describePlan(namedPlan), seen: "  - Reproduction: load", earlier: "" });
+  const text = promptText(template, { workflow: "W", job: "J", logs: "  - a.log", notes: "N.md", file: namedPlan.file, repeated: describePlan(namedPlan), seen: "  - Reproduction: load", earlier: "", forbidden: FORBIDDEN_TEXT });
+  assert.match(text, /- Do not edit any of these paths: `\.github\/`, `AGENTS\.md`, [^\n]*`package\.json`, [^\n]*`scripts\/test-server-integration\.mjs`, [^\n]*\. They hold the rules/);
   assert.match(text, /  - Reproduction: load\n\nAfter you finish/);
   assert.doesNotMatch(text, /\{\{/);
   assert.match(text, /- Failed job: J/);
@@ -1121,7 +1195,7 @@ it("tells the agent what the earlier change left and adds nothing to a first att
   assert.match(earlierText({ earlier: readEarlier({ run: "9" }) }), /- The workflow did not measure that change\n\nThe notes/);
 
   const template = readFileSync(new URL("./prompt.md", import.meta.url), "utf8");
-  const filled = promptText(template, { workflow: "W", job: "J", logs: "", notes: "N.md", file: namedPlan.file, repeated: "", seen: "  - Reproduction: load", earlier: text });
+  const filled = promptText(template, { workflow: "W", job: "J", logs: "", notes: "N.md", file: namedPlan.file, repeated: "", seen: "  - Reproduction: load", earlier: text, forbidden: FORBIDDEN_TEXT });
   assert.match(filled, /  - Reproduction: load\n\nThis is not the first attempt[^]*Your notes describe the whole change, the earlier part included\.\n\nAfter you finish/);
 });
 

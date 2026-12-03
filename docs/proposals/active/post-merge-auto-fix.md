@@ -334,6 +334,13 @@ related:
 - 변경 내용이 `.github/` 아래나 `AGENTS.md`, `CLAUDE.md`, `vercel.json`, `vercel.ts`를
   건드리면 브랜치를 푸시하지 않고 기록만 남긴다. Vercel의 설정 파일을 넣은 것은 수정
   브랜치의 배포를 막는 설정(2절)을 변경이 풀지 못하게 하려는 것이다.
+- 2026-12-03부터 검사가 무엇을 얼마나 엄격하게 돌릴지 정하는 파일도 같은 금지 경로다.
+  `package.json`, `package-lock.json`, 검사 설정(`eslint.config.mjs`, `tsconfig.json`,
+  `next.config.mjs`, `prisma.config.ts`), workflow와 composite action이 직접 실행하는
+  `.github/` 밖의 파일이다. 변경이 PR의 검사를 약하게 만들어서 통과하는 일을 막으려는 것이다.
+  `scripts/` 전체는 넣지 않는다. 자동 수정이 고칠 시험과 그 시험이 검사하는 코드가 그 안에
+  있기 때문이다. 목록은 `fix.mjs`의 `FORBIDDEN_PATHS` 하나이고, push 직전 재확인과
+  에이전트의 지시문이 같은 목록을 쓴다.
 - 토큰과 대화 기록 키가 결과물에 섞였는지는 수정 잡 안에서 아티팩트를 올리기 전에
   검사한다. 걸리면 아무것도 올리지 않는다.
 - PR은 저장소 토큰으로 연다. 저장소 설정 "Allow GitHub Actions to create and approve

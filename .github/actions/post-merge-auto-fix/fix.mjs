@@ -7,7 +7,36 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 export const FIX_BRANCH_PREFIX = "harness/auto-fix-";
-export const FORBIDDEN_PATHS = Object.freeze([".github/", "AGENTS.md", "CLAUDE.md", "vercel.json", "vercel.ts"]);
+const REPOSITORY_RULES = [".github/", "AGENTS.md", "CLAUDE.md", "vercel.json", "vercel.ts"];
+const CHECK_SETTINGS = ["package.json", "package-lock.json", "eslint.config.mjs", "tsconfig.json", "next.config.mjs", "prisma.config.ts"];
+export const CHECK_SCRIPTS = Object.freeze([
+  "scripts/build.mjs",
+  "scripts/checks/verify-ci-coverage.mjs",
+  "scripts/checks/verify-docs.mjs",
+  "scripts/checks/verify-fsd-boundaries.mjs",
+  "scripts/checks/verify-server-boundaries.mjs",
+  "scripts/checks/verify-shared-boundaries.mjs",
+  "scripts/macos/build-runtime.mjs",
+  "scripts/macos/probe-coalition-access.mjs",
+  "scripts/macos/probe-descendant-ownership.mjs",
+  "scripts/macos/probe-launchd-ownership.mjs",
+  "scripts/macos/probe-sandbox-identity.mjs",
+  "scripts/macos/probe-seatbelt-containment.mjs",
+  "scripts/macos/rehearse-project-build.mjs",
+  "scripts/plugin-lib.mjs",
+  "scripts/rehearsals/agent-eval/agent-eval-summary.mjs",
+  "scripts/rehearsals/rehearse-client-init-smoke.ts",
+  "scripts/rehearsals/rehearse-pipeline-smoke.ts",
+  "scripts/rehearsals/rehearse-shared-distribution.mjs",
+  "scripts/templates/validate-template-release.ts",
+  "scripts/test-server-integration.mjs",
+  "scripts/windows/build-windows-role-node.ps1",
+  "scripts/windows/rehearse-windows-project-build.mjs",
+  "scripts/windows/windows-role-runtime-cache.mjs",
+  "tests/server/register-server-only.mjs",
+]);
+export const FORBIDDEN_PATHS = Object.freeze([...REPOSITORY_RULES, ...CHECK_SETTINGS, ...CHECK_SCRIPTS]);
+export const FORBIDDEN_TEXT = FORBIDDEN_PATHS.map(entry => `\`${entry}\``).join(", ");
 export const RUNNERS = Object.freeze(["windows-2022", "macos-15", "macos-15-intel", "ubuntu-latest"]);
 export const FULL_CHECKS = Object.freeze(["windows-role-runtime", "macos-runtime-contracts", "none"]);
 export const LABELS = Object.freeze({ notReproduced: "auto-fix:not-reproduced", underVerified: "auto-fix:under-verified", failuresRemain: "auto-fix:failures-remain" });
@@ -1235,7 +1264,11 @@ const commands = {
     const earlier = readEarlierDir(args.earlier);
     const kept = name => (earlier && existsSync(path.join(args.earlier, name)) ? path.join(args.earlier, name) : null);
     const failures = earlier ? readdirSync(args.earlier).filter(name => /^failure-\d+\.txt$/.test(name)).sort().map(name => path.join(args.earlier, name)) : [];
-    writeFileSync(args.out, promptText(readFileSync(path.join(here, "prompt.md"), "utf8"), { workflow, job: args.job, logs, notes: args.notes, file: plan.file, repeated: describePlan(plan), seen, earlier: earlierText({ earlier, notes: kept("notes.md"), failures }) }));
+    writeFileSync(args.out, promptText(readFileSync(path.join(here, "prompt.md"), "utf8"), { workflow, job: args.job, logs, notes: args.notes, file: plan.file, repeated: describePlan(plan), seen, earlier: earlierText({ earlier, notes: kept("notes.md"), failures }), forbidden: FORBIDDEN_TEXT }));
+  },
+  forbidden(args) {
+    const found = forbiddenFiles(readFileSync(args.files, "utf8").split(/[\0\n]/).map(file => file.trim()).filter(Boolean));
+    if (found.length) throw new Error(`the change touches a path that an automatic fix must not change: ${found.join(", ")}`);
   },
   async check(args) {
     const round = Number(args.round);

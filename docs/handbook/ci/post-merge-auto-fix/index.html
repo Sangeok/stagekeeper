@@ -85,6 +85,7 @@
       <div class="fix-step">
         <h2>자동 수정 대상이 되면</h2>
         <p>자동 수정이 켜져 있으면 먼저 실패를 재현합니다. 에이전트가 수정안을 만들면 CI가 같은 시험을 수정 전후에 반복합니다. 로그에 나온 실패가 사라지고 수정 전에 돌던 시험이 빠지지 않아야 PR을 엽니다.</p>
+        <p>에이전트는 CI가 무엇을 얼마나 엄격하게 검사할지 정하는 파일을 바꿀 수 없습니다. 예를 들어 <code>.github/</code>, <code>package.json</code>, 검사 설정 파일, 워크플로가 실행하는 검사 스크립트입니다. 수정안이 이런 파일을 바꾸면 PR을 열지 않고 사람에게 넘깁니다. 목록은 <a href="../../../../.github/actions/post-merge-auto-fix/fix.mjs"><code>fix.mjs</code></a>의 <code>FORBIDDEN_PATHS</code>에 있습니다.</p>
       </div>
       <div class="review-paths">
         <section>
