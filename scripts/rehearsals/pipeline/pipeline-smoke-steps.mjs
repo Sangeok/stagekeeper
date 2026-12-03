@@ -8,7 +8,15 @@ import { smokeResult } from "../client-init/client-init-smoke-steps.mjs";
 export const PIPELINE_STEPS = Object.freeze(["assign-work", "plan", "verify", "implement", "impl-verify", "accept", "doc-audit"]);
 export const PIPELINE_ROLES = Object.freeze(["work-assigner", "app-dev", "plan-verifier", "impl-verifier", "doc-auditor"]);
 
+const whitespaceFixture = "fixtures/javascript-whitespace.json";
+const whitespaceCodePoints = [
+  0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x0020, 0x00a0, 0x1680,
+  0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
+  0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff,
+];
+
 export const FIXTURE_FILES = Object.freeze({
+  [whitespaceFixture]: JSON.stringify(whitespaceCodePoints) + "\n",
   "README.md": "# slug fixture\n\nA small module that the Stagekeeper pipeline smoke changes. Run `npm test`.\n",
   "src/slug.mjs": "export function slugify(text) {\n  return text.toLowerCase().replace(/[^a-z0-9]+/g, \"-\").replace(/^-+|-+$/g, \"\");\n}\n",
   "test/slug.test.mjs": "import assert from \"node:assert/strict\";\nimport { it } from \"node:test\";\nimport { slugify } from \"../src/slug.mjs\";\n\nit(\"joins lowercase words with single hyphens\", () => {\n  assert.equal(slugify(\"  Hello, World!  \"), \"hello-world\");\n});\n",
@@ -18,13 +26,19 @@ export const BACKLOG_ITEM = Object.freeze({
   title: "Add slugWords(text, maxWords) to src/slug.mjs",
   area: "src",
   type: "feat",
-  source: "Pipeline smoke request. Add and export slugWords(text, maxWords) in src/slug.mjs. Callers always pass a string as text. Check maxWords first: when it is not a positive integer (for example 0, -1, 1.5 or \"2\"), throw a RangeError (any message), even when text is empty. Otherwise trim text, split it on runs of JavaScript whitespace (including U+2028 LINE SEPARATOR), keep the first maxWords words and return slugify of those words joined with single spaces. When there are fewer words, keep them all, including for a limit of 2**32. Empty or whitespace-only text returns an empty string. Cover these cases in test/slug.test.mjs and keep slugify unchanged.",
+  source: [
+    'Pipeline smoke request. Add and export slugWords(text, maxWords) in src/slug.mjs. Callers always pass a string as text. Check maxWords first: when it is not a positive integer (for example 0, -1, 1.5 or "2"), throw a RangeError (any message), even when text is empty.',
+    "Otherwise trim text, split it on runs of JavaScript whitespace (including U+2028 LINE SEPARATOR), keep the first maxWords words and return slugify of those words joined with single spaces. When there are fewer words, keep them all, including for a limit of 2**32. Empty or whitespace-only text returns an empty string.",
+    `In the plan's executable test and in test/slug.test.mjs, load codePoints from ${whitespaceFixture} and run all 25 assertions:`,
+    '```js\nfor (const cp of codePoints) {\n  assert.equal(slugWords("one" + String.fromCodePoint(cp) + "two", 1), "one");\n}\n```',
+    "Cover the other cases in the test file and keep slugify unchanged.",
+  ].join("\n\n"),
 });
 
 export const INDEPENDENT_CASES = Object.freeze([
   { args: ["One two three", 2], returns: "one-two" },
   { args: ["  Hello   big World ", 5], returns: "hello-big-world" },
-  { args: ["one\u2028two three", 1], returns: "one" },
+  ...whitespaceCodePoints.map(cp => ({ args: ["one" + String.fromCodePoint(cp) + "two", 1], returns: "one" })),
   { args: ["One two", 2 ** 32], returns: "one-two" },
   { args: ["   ", 3], returns: "" },
   { args: ["a b", 0], throws: "RangeError" },
