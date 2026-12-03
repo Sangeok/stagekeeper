@@ -657,10 +657,8 @@ jobs:
           ISSUE: ${{ needs.plan.outputs.issue }}
         run: |
           git apply --index "$RUNNER_TEMP/auto-fix/change.patch"
-          if git diff --cached --name-only | grep -E '^(\.github/|AGENTS\.md$|CLAUDE\.md$|vercel\.json$|vercel\.ts$)'; then
-            echo "::error::the change touches a path that an automatic fix must not change"
-            exit 1
-          fi
+          git diff --cached --name-only --no-renames -z > "$RUNNER_TEMP/staged-files"
+          node .auto-fix-tools/.github/actions/post-merge-auto-fix/fix.mjs forbidden --files "$RUNNER_TEMP/staged-files"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --quiet --message "fix: apply the automatic fix change for #$ISSUE"
           git push origin "HEAD:refs/heads/$BRANCH"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
