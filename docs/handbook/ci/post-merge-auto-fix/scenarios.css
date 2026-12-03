@@ -1,0 +1,53 @@
+.scenarios { margin-bottom: 2rem; }
+.scenario-intro { margin: .3rem 0 1rem; color: var(--muted); }
+.scenario-desk {
+  display: grid;
+  grid-template-columns: minmax(17rem, .95fr) minmax(0, 1.15fr);
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+  overflow: hidden;
+  background: white;
+}
+.scenario-controls, .issue-preview { padding: clamp(1rem, 2.5vw, 1.6rem); }
+.scenario-controls fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.scenario-controls fieldset + fieldset { margin-top: 1.15rem; }
+.scenario-controls legend { padding: 0; margin-bottom: .45rem; font-size: .94rem; font-weight: 700; }
+.case-options { display: grid; gap: .3rem; }
+.case-options.compact { display: flex; flex-wrap: wrap; }
+.case-options label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: .4rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  cursor: pointer;
+}
+.case-options input { margin: 0; accent-color: var(--teal); }
+.case-options label:hover { border-color: var(--teal); }
+.case-options label:has(:checked) { border-color: var(--teal); background: var(--tint); color: var(--teal); }
+.case-options label:has(:focus-visible) { outline: 3px solid var(--teal); outline-offset: 1px; }
+.issue-preview { border-left: 1px solid var(--line); background: var(--paper); }
+.issue-heading { display: flex; align-items: baseline; gap: .55rem; color: var(--muted); font-size: .85rem; }
+.issue-heading code { color: var(--ink); font-size: 1rem; font-weight: 700; }
+.issue-body { border-top: 2px solid var(--ink); margin-top: .55rem; padding-top: 1rem; }
+.issue-label {
+  display: inline-block;
+  padding: .1rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  color: var(--muted);
+  font: .78rem/1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+.issue-label[hidden] { display: none; }
+.issue-body h3 { margin: .5rem 0 .3rem; font-size: 1.4rem; line-height: 1.35; }
+.issue-body h4 { margin: 1rem 0 .2rem; color: var(--teal); font-size: .9rem; }
+@media (max-width: 43rem) {
+  .scenario-desk { grid-template-columns: minmax(0, 1fr); }
+  .issue-preview { border-left: 0; border-top: 1px solid var(--line); }
+}
+@media print {
+  .scenarios { display: none; }
+}
