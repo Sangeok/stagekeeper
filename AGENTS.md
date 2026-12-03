@@ -201,11 +201,13 @@ commits that were already green on `dev`.
   order. Leave that issue open while the test is unfixed: closing it restarts the
   count. When the failure is outside the tests, such as a runner that did not start,
   confirm that the rerun passed. Write the cause and what was done in the issue, then
-  close it. The workflow closes only an issue whose job did not start, once that job
-  passes in the rerun or in a later run. Each issue starts with a status block the
-  workflow rewrites when the state changes, and carries the label
+  close it. The workflow closes only an issue whose job did not start or failed in a
+  setup step (`SETUP_STEPS` in `.github/actions/post-merge-failure-record/record.mjs`),
+  once that job passes in the rerun or in a later run. Each issue starts with a status
+  block the workflow rewrites when the state changes, and carries the label
   `post-merge:rerun-failed` or `post-merge:rerun-passed` for its latest recorded
-  failure; neither label is set while a rerun is pending.
+  failure; neither label is set while a rerun is pending or when the rerun gave no
+  result for that job.
 - Before promoting, read the open `[post-merge]` issues. Stop while one concerns the
   commit being promoted or a change in this promotion: write the cause and the
   decision in it first. Then close it when its label is `post-merge:rerun-failed`, and
