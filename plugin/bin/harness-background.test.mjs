@@ -185,6 +185,16 @@ syncBuiltinESMExports();
     await new Promise(resolve => server.close(resolve));
     for (const dir of [root, tools]) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
+  const processSnapshot = () => {
+    if (process.platform !== "win32") return null;
+    try {
+      return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+        "Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'node.exe','cmd.exe','powershell.exe','pwsh.exe','conhost.exe' } | ForEach-Object { '{0}|{1}|{2}|{3}|{4}' -f $_.ProcessId, $_.ParentProcessId, $_.Name, $_.CreationDate.ToString('HH:mm:ss.fff'), $_.CommandLine }"],
+      { encoding: "utf8", timeout: 30000, windowsHide: true }).split(/\r?\n/).filter(Boolean).map(line => line.slice(0, 400));
+    } catch (error) {
+      return `unavailable: ${error.message}`;
+    }
+  };
   const evidence = () => {
     const lock = existsSync(lockPath) ? JSON.parse(readFileSync(lockPath, "utf8")) : null;
     const log = path.join(directory, "background.log");
@@ -192,7 +202,8 @@ syncBuiltinESMExports();
       calls: runnerCalls.slice(-30).map(call => [call.op, call.state ?? call.reason ?? null, call.lastResult ?? call.waitReason ?? null]),
       lock: lock && { lifecycle: lock.lifecycle ?? null, poller: lock.poller ?? null, children: lock.children ?? null, unsettled: lock.unsettled ?? null, state: lock.state ?? null },
       status: status(), notices: lines(notices).map(notice => notice.kind), runs: lines(record).map(entry => (entry.args[1] === "Reply with OK." ? "probe" : "run")),
-      log: existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/).filter(Boolean).slice(-20) : [] });
+      log: existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/).filter(Boolean).slice(-20) : [],
+      testPid: process.pid, directory, at: new Date().toISOString(), processes: processSnapshot() });
   };
   return { root, tools, url, git, run, runnerCalls, directory, lockPath, crashCheckpoint, status, record: () => lines(record), notices: () => lines(notices),
     setRunner: handler => { runner = handler; }, setOverview: value => { overview = value; },

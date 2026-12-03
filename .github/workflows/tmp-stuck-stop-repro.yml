@@ -1,0 +1,122 @@
+name: tmp-stuck-stop-repro
+
+on:
+  pull_request:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repeat:
+    name: repeat ${{ matrix.shard }}
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Validate runtime cache contract
+        shell: pwsh
+        run: |
+          node --test scripts/windows/windows-role-runtime-cache.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime cache contract tests failed' }
+      - name: Validate helper launcher runtime selection
+        shell: pwsh
+        run: |
+          node --test plugin/bin/harness-launcher-windows.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Helper launcher tests failed' }
+      - name: Validate background runner job launcher
+        shell: pwsh
+        run: |
+          node --test plugin/bin/harness-background-windows.test.mjs plugin/bin/harness-background.test.mjs plugin/bin/harness-background-loop.test.mjs plugin/runtime/model-process.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Background runner acceptance failed' }
+      - name: Validate Codex role dispatch ownership
+        shell: pwsh
+        run: |
+          node --test plugin/bin/harness-session.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Codex role dispatch tests failed' }
+      - name: Prepare the Windows role runtime
+        uses: ./.github/actions/setup-windows-role-runtime
+      - name: Validate actual Windows role commands and bundled npm
+        shell: pwsh
+        run: |
+          $env:STAGEKEEPER_TEST_WINDOWS_RUNTIME = "$env:RUNNER_TEMP/stagekeeper-node-source/runtime"
+          node --test plugin/runtime/role-command-execution.test.mjs plugin/runtime/role-files.test.mjs plugin/runtime/role-git.test.mjs plugin/runtime/native-command-diagnostics.test.mjs plugin/runtime/state-diagnostics.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native role command acceptance failed' }
+          node --test scripts/windows/windows-role-readlink.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native readlink compatibility acceptance failed' }
+          node --test scripts/windows/windows-role-spawn-diagnostics.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native IPC and spawn diagnostics acceptance failed' }
+      - name: Prepare project dependencies with normal lifecycle scripts
+        shell: pwsh
+        run: npm ci --no-audit --no-fund
+      - name: Generate policy contract types
+        run: npm run db:generate
+      - name: Validate migrated policy contracts
+        shell: pwsh
+        run: |
+          npm run test:policy-contracts
+          if ($LASTEXITCODE -ne 0) { throw 'Migrated policy contracts failed' }
+      - name: Validate shared distribution contracts
+        shell: pwsh
+        run: |
+          node --test scripts/plugin-lib.test.mjs scripts/lib/shared-module-graph.test.mjs scripts/checks/verify-shared-boundaries.test.mjs scripts/macos/package-plugin.test.mjs scripts/windows/package-windows-plugin.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Shared distribution contracts failed' }
+      - name: Validate owned smoke server lifecycle
+        shell: pwsh
+        run: |
+          node --test scripts/rehearsals/support/smoke-server.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke server lifecycle tests failed' }
+      - name: Repeat the product suite up to harness-background.test.mjs
+        shell: pwsh
+        env:
+          STAGEKEEPER_RELEASED_READERS: required
+          REPEATS: 10
+        run: |
+          $env:STAGEKEEPER_MANAGED_TEST_RUNTIME = "$env:RUNNER_TEMP/stagekeeper-node-source/runtime"
+          $files = @(node .github/tmp/stuck-stop-prefix.mjs)
+          if ($LASTEXITCODE -ne 0 -or $files.Count -eq 0) { throw 'Could not list the product suite prefix' }
+          Write-Host "Prefix: $($files.Count) files"
+          $files | ForEach-Object { Write-Host "  $_" }
+          $target = 'stops as stuck after three runs that leave the same work'
+          $logs = Join-Path $env:RUNNER_TEMP 'stuck-stop-repro'
+          New-Item -ItemType Directory -Force -Path $logs | Out-Null
+          $other = 0
+          for ($i = 1; $i -le [int]$env:REPEATS; $i++) {
+            $out = Join-Path $logs "repeat-$i.txt"
+            $started = Get-Date
+            node --test --test-concurrency=1 @files *> $out
+            $code = $LASTEXITCODE
+            $seconds = [int]((Get-Date) - $started).TotalSeconds
+            $line = Select-String -Path $out -SimpleMatch -Pattern "- $target" | Select-Object -First 1
+            Write-Host "repeat $i exit $code $($seconds)s $($line.Line.Trim())"
+            if ($code -ne 0) {
+              Write-Host "::group::output of repeat $i"
+              Get-Content $out
+              Write-Host "::endgroup::"
+              if ($line -and $line.Line -match '^\s*not ok') { Write-Host "::error::$target failed on repeat $i"; exit 1 }
+              $other++
+              Write-Host "::warning::repeat $i failed in another test"
+            }
+          }
+          if ($other -gt 0) { Write-Host "::warning::$other repeats failed in other tests" }
+      - name: Keep the output of each repeat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stuck-stop-repro-${{ matrix.shard }}
+          path: ${{ runner.temp }}/stuck-stop-repro
+          retention-days: 14
+          if-no-files-found: ignore
