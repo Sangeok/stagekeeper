@@ -7,7 +7,7 @@ approved-by: "user:Sangeok"
 approved-at: "2026-11-30"
 approval-scope: "제안서에 따른 실제 코드 수정과 로컬 검증."
 completed-at: null
-verification-summary: null
+verification-summary: "Windows x64 전경 혼합 실모델 E2E 통과. 상주 조합과 실제 출시 후보 템플릿은 별도 검증 대상이다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -244,7 +244,7 @@ related:
 
 경로를 일치시킨 별도 합성 프로젝트에서는 같은 entry에서 최종 인수를 한 번 재시도해 완료했다. 현재 `HEAD`를 가리키는 전체 SHA를 관리형 Git 도구가 받아들이도록 수정한 뒤 기존 계획·검증·사람 승인·구현 커밋을 재사용했다. 서버 기록과 Git을 대조해 동일 항목의 발굴·배정 계보, Claude 독립 검증 1회, 사람 승인 후 Codex 구현, 개발 보고와 최종 인수 보고의 커밋 및 실행 종료 이벤트를 확인했다. `scripts/rehearsals/pipeline/verify-role-model-workflow.ts`는 격리 DB와 checkout에서 이 조건을 다시 검사하며, 인수가 보류된 대조 사례는 거절했다.
 
-macOS의 Codex 백그라운드 실행기로도 실제 발굴과 배정 시도를 시작했다. 서버가 resident lease와 관측 모델을 기록했고, 종료 후 checkout의 실행권이 반납됐다. 제품·웹·아키텍처·서버 시험, PostgreSQL 18 통합 시험 186건과 프로덕션 빌드를 실행했다. Windows 실모델, 양쪽 클라이언트의 모든 상주 조합, 비공개 후보 템플릿 조합은 출시 전 남은 검증 범위다. 현재 GitHub 계정으로 후보 템플릿 저장소를 조회할 수 없어, 관련 템플릿 시험 5건을 건너뛰었다. 관리형 실행 기능의 배포 기본값은 `off`다.
+macOS의 Codex 백그라운드 실행기로도 실제 발굴과 배정 시도를 시작했다. 서버가 resident lease와 관측 모델을 기록했고, 종료 후 checkout의 실행권이 반납됐다. 제품·웹·아키텍처·서버 시험, PostgreSQL 18 통합 시험 186건과 프로덕션 빌드를 실행했다. 이 macOS 시험 당시에는 Windows 실모델 실행과 상주 조합 검증이 남아 있었다. 당시 사용한 GitHub 계정으로 후보 템플릿 저장소를 조회할 수 없어 관련 시험 5건을 건너뛰었다. 관리형 실행 기능의 배포 기본값은 `off`다.
 
 **PR #507 통합 검증.** `dev`의 `3755df98`과 모델 선택 기능을 합치자 관리형 메인 루프가 이전 보고 커밋을 거절했다. `resident_git`의 중복 ref 검사를 제거하고 Git을 읽는 곳에서 현재 HEAD의 전체 SHA와 서버가 기록한 보고 커밋·경로를 판정한다. 회귀 시험은 같은 보고 커밋의 다른 경로를 거절하고 현재 HEAD와 승인된 계획을 계속 읽을 수 있는지 확인한다. 두 플러그인 manifest는 `0.6.26`이다.
 
@@ -252,7 +252,17 @@ macOS arm64에서 통합 후보를 패키징하고, 일회용 PostgreSQL·HTTP �
 
 **Windows x64 관리형 실행.** 설치한 Windows 번들의 `harness.ps1 managed-step`은 지정된 클라이언트를 Job Object 안에서 실행한다. 표준 입출력으로 모델 선택과 도구 호출을 확인하고, 명령은 번들의 LPAC 런타임을 거친다. [번들 진입점 시험](../../../plugin/bin/harness-managed-step.test.mjs)은 대역 Codex, 테스트 서버 및 패키징한 네이티브 런타임으로 이 경로를 검사한다. [양방향 전송 시험](../../../plugin/runtime/model-transport.test.mjs)과 [Windows 프로세스 시험](../../../plugin/runtime/model-process.test.mjs)은 호출 방향, 실제 표준 입출력, 긴 지시문, 취소 뒤 하위 프로세스 종료를 맡는다.
 
-macOS arm64에서 번들 진입점 시험이 통과했고, 로그인된 Codex `gpt-6.2-sol`과 Claude Code `claude-opus-5-5`가 양방향 전송 시험을 통과했다. [기준 dev의 Windows 런타임 CI](https://github.com/Sangeok/stagekeeper/actions/runs/46346396199)가 생성한 x64 런타임으로 아카이브 SHA-256 및 런타임 파일 해시를 확인하고 Windows 후보 번들을 패키징했다. 이 변경의 Windows 호스트 실행과 Windows 실모델 워크플로 인수는 미확인이다. 기능의 기본 배포값은 `off`다.
+macOS arm64에서 번들 진입점 시험이 통과했고, 로그인된 Codex `gpt-6.2-sol`과 Claude Code `claude-opus-5-5`가 양방향 전송 시험을 통과했다. [기준 dev의 Windows 런타임 CI](https://github.com/Sangeok/stagekeeper/actions/runs/46346396199)가 생성한 x64 런타임으로 아카이브 SHA-256 및 런타임 파일 해시를 확인하고 Windows 후보 번들을 패키징했다. 이 패키징 시점의 Windows 실행 결과는 아래 후속 인수 기록에서 확인할 수 있다.
+
+### 2026-12-03 Windows 실모델 인수와 출시 후보
+
+비공개 CI 실행 `47000430621`에서 Windows Server 2022 x64에 설치한 제품 커밋 `28edef11`의 전경 실행기가 테스트 항목 `ITEM-01`을 9분 36초에 최종 수락했다. Codex `gpt-6.1-terra`가 탐색·배정·계획 작성을 마쳤고, 메인 루프가 검토한 계획 커밋 `8e03f12b`를 Claude Code `claude-opus-5-5`가 독립 검증했다. 검증은 한 회였고 시험용 소유자가 같은 커밋을 승인했다. Terra가 구현 커밋 `e422535c`를 만들고 수락 보고서 `f7219845`를 제출했다. 서버에 같은 항목의 수락과 실행 종료가 기록됐다. [PR #511의 인수 결과](https://github.com/Sangeok/stagekeeper/pull/511) · [제품 커밋의 필수 검사](https://github.com/Sangeok/stagekeeper/actions/runs/46996765429/job/143880170775)
+
+이번 실행에는 리허설 전용 템플릿을 사용했다. Windows에서 Claude가 메인 루프를 맡는 반대 방향, 두 클라이언트의 상주 실행 조합, 실제 출시 후보 템플릿을 사용한 혼합 워크플로는 별도 검증 범위다. 서버 기능 플래그 `STAGEKEEPER_MODEL_ROUTING`의 기본값은 `off`다.
+
+이 기능의 출시 후보로 `4ff3291bcc01624197f8254bf05f5329beb921a7`을 선정했다. `npm run find:green-dev`가 반환한 이 커밋에는 #511의 병합 커밋 `83f177aa`가 포함된다. 실모델 시험 커밋과 비교해 서버·플러그인 실행 코드와 혼합 리허설 코드는 같고, 후보에서 두 플러그인의 버전 검사(`0.6.25 → 0.6.26`)가 통과했다. [후보 빌드·테스트](https://github.com/Sangeok/stagekeeper/actions/runs/47015875995) · [Windows 런타임](https://github.com/Sangeok/stagekeeper/actions/runs/47015876103) · [macOS 런타임](https://github.com/Sangeok/stagekeeper/actions/runs/47015876014)
+
+후보 선정 시점에 이 SHA의 `client-init-smoke`, `agent-eval`, `pipeline-smoke`, `shared-distribution-acceptance` 승격 결과는 아직 없었다. #533에 기록된 이전 Windows 백그라운드 정지 시험은 후보에서 통과했다. 이전 커밋의 재실행은 해당 작업을 시작하지 못했으므로 승격 전에 이슈에 판단을 기록해야 한다. [실패 이슈 #533](https://github.com/Sangeok/stagekeeper/issues/533) · [후보에서 같은 시험이 통과한 작업](https://github.com/Sangeok/stagekeeper/actions/runs/47015876103/job/143947333297)
 
 ## Risks and Rollback
 
