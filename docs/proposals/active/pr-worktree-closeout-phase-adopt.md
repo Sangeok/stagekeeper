@@ -96,7 +96,7 @@ node scripts/pr/index.mjs migrate apply --root "$CONTROL" --plan "$EVIDENCE/plan
 
 1. **평소 빌드 경로를 재현한다.** A 안에서 저장소의 일반 설치와 `npm run db:generate`, `npm run check`, 해당 작업 테스트와 `npm run build`를 수행한다. 명령·결과·Git HEAD·실제 runtime을 기록한다. 빌드 산출물과 생성된 링크를 둔 상태에서 작업 프로세스를 마치고 control로 돌아와 `pr inspect --task <A> --remote --pr <N>`을 읽는다. inspect의 종료 코드가 0이어도 `local.reasons`를 읽는다.
 2. `linked-path`, `unpreserved-files`, inventory 한도 등으로 파일 보존 검사에 실패하면 원인과 A/B의 상태를 남긴다. OPEN PR의 working task에서 같은 조건으로 complete를 요청하면 봉인 전에 중단되므로 기대 결과는 **PR OPEN·병합 요청 0회·폴더/branch 유지**다. 사전 검사에서 멈춘 경우 실제 complete를 실행했다고 기록하지 않는다. 사용자 목표인 **일반 빌드 직후 자동 완료는 미충족**으로 기록한다. 링크·캐시를 지워 얻은 성공이나 fixture 통과로 대체하지 않는다. 재현한 OS/도구/링크 형태를 첨부해 보존 정책 또는 빌드 산출물 개선을 별도로 검토한 뒤 같은 조건으로 다시 인수한다.
-3. **qualified Mac의 정상 경로.** 인계·파일 검사가 통과한 A에 대해 green CI와 PR readiness, 소유자 사용 종료를 확인한다. control에서 아래 형식으로 `complete`를 호출한다. Mac은 real·effective UID가 같은 non-root이고, 관측이 자기 표지 프로세스를 찾을 때 자격이 있다([자동 정리 제안](./worktree-auto-removal.md)). OS·Node 판은 고정하지 않는다. 이번 호출의 실제 관측 결과도 `lastObservation`의 capability·status·performed·coverageComplete·settled로 확인한다. 이후 단계에서 `$STATE`는 바로 직전 응답의 OID, `$REQUEST`는 새 효과의 UUID다. 응답 유실 때 동일 요청을 재생한다면 원래 ID와 인자 전체를 보존한다.
+3. **qualified Mac의 정상 경로.** 인계·파일 검사가 통과한 A에 대해 green CI와 PR readiness, 소유자 사용 종료를 확인한다. control에서 아래 형식으로 `complete`를 호출한다. Mac은 real·effective UID가 같은 non-root이고, 관측이 자기 표지 프로세스를 찾을 때 자격이 있다([자동 정리 제안](../completed/2026-12-03-worktree-auto-removal.md)). OS·Node 판은 고정하지 않는다. 이번 호출의 실제 관측 결과도 `lastObservation`의 capability·status·performed·coverageComplete·settled로 확인한다. 이후 단계에서 `$STATE`는 바로 직전 응답의 OID, `$REQUEST`는 새 효과의 UUID다. 응답 유실 때 동일 요청을 재생한다면 원래 ID와 인자 전체를 보존한다.
 
 ~~~sh
 node scripts/pr/index.mjs complete --root "$CONTROL" --task "$TASK" --owner "$OWNER" --expected-state "$STATE" --expected-head "$HEAD_SHA" --expected-instance "$INSTANCE" --request-id "$REQUEST" --pr "$PR" --usage-ended
@@ -114,7 +114,7 @@ node scripts/pr/index.mjs complete --root "$CONTROL" --task "$TASK" --owner "$OW
 | BLK-PWC-03 / 02 실행 | Mac 수정본에서 #372의 빌드 링크 파일 검사가 통과했다. #372는 이미 병합됐고 OPEN PR의 단일 호출 인수와 Windows 실 PR·실행 환경은 대기 중이다. | Mac의 다음 실제 대상·병합 권한, Windows의 별도 대상·권한·OS 확보 |
 | ADOPT 완료 | VFY-PWC-10과 VFY-PWC-12 모두 실제 증거 필요 | 운영 원장 이관, 일상 빌드 후 Mac 정상 완료, Windows 수동 인수, B 보존·중복 효과 부재가 모두 기록된 보고서 |
 
-Windows 실 PR 인수의 전제: [#383](https://github.com/Sangeok/stagekeeper/issues/383)과 [Windows 빌드 링크 인계 제안](../completed/2026-11-19-pr-closeout-windows-build-links.md)이 반영된 도구와 Node v22.23.4 이상을 쓴다. [자동 정리 제안](./worktree-auto-removal.md)이 반영된 뒤 Windows에서 빌드한 작업의 기대 결과는 병합 요청 1회와 같은 호출의 자동 정리이며, 사용 중이면 `cleanup-pending`(`worktree-in-use`)이다. 두 빌드 링크는 더 이상 `linked-path`로 멈추지 않는다. 위 2단계의 "병합 요청 0회" 기대는 2026-11-19 변경 전 도구에만 해당한다.
+Windows 실 PR 인수의 전제: [#383](https://github.com/Sangeok/stagekeeper/issues/383)과 [Windows 빌드 링크 인계 제안](../completed/2026-11-19-pr-closeout-windows-build-links.md)이 반영된 도구와 Node v22.23.4 이상을 쓴다. [자동 정리 제안](../completed/2026-12-03-worktree-auto-removal.md)이 반영된 뒤 Windows에서 빌드한 작업의 기대 결과는 병합 요청 1회와 같은 호출의 자동 정리이며, 사용 중이면 `cleanup-pending`(`worktree-in-use`)이다. 두 빌드 링크는 더 이상 `linked-path`로 멈추지 않는다. 위 2단계의 "병합 요청 0회" 기대는 2026-11-19 변경 전 도구에만 해당한다.
 
 **다음 실행자에게.** 먼저 세 작업의 인계표를 갱신한다. 확인된 범위 안에서 01을 실행하고 read-back을 남긴 뒤 02로 진행한다. 미확인 행이나 빌드 후 보존 실패가 있으면 해당 단계·실제 이유·남은 자료 위치를 보고한다. 이번 문서 작성과 검토 시점에 운영 원장 적용, 실 PR 병합, 사용자 폴더 삭제는 발생하지 않았다.
 
