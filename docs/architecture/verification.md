@@ -986,6 +986,8 @@ source만 바꾼 PR에서는 실행하지 않는다. 그런 변경의 LPAC 전�
 
 Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTIME`으로 준비한 런타임 경로를 전달한다. macOS job은 `STAGEKEEPER_MACOS_RUNTIME_REQUIRED=1`로 준비한 번들 런타임을 사용한다. [관리형 단계 시험](../../plugin/bin/harness-managed-step.test.mjs)은 Windows x64·macOS arm64에서 해당 런타임을 포함한 번들을 만들고 설치 런처로 `managed-step`을 호출한다. 격리된 `npm test`의 출력, 요청 모델, 서버 종료 통지 및 세션 반납을 확인한다. [양방향 전송 시험](../../plugin/runtime/model-transport.test.mjs)은 모델 대역으로 Codex와 Claude 사이의 도구 호출과 종료를 검사한다. Windows에서는 PowerShell 표준 입출력, 긴 지시문, Job Object의 하위 프로세스 종료도 검사한다. 실모델 전송 시험은 두 클라이언트에 로그인한 호스트에서 `node scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs --run-models <Codex 모델 ID> <Claude 모델 ID 또는 별칭>`으로 실행한다.
 
+Windows job은 런타임 준비와 `npm ci`보다 앞선 단계에서 실행기 런처·상주 실행기·역할 배정 시험을 먼저 실행하고, 런타임 준비 직후 실제 역할 명령 시험을 `STAGEKEEPER_TEST_WINDOWS_RUNTIME`과 함께 실행한다. 이 파일 목록은 job `env`의 `*_TESTS` 변수에만 적는다. 제품 시험 단계는 `npm test`와 같은 패턴에서 이 파일들을 빼고 실행하므로, 목록에서 뺀 파일은 제품 시험 단계에서 다시 실행된다.
+
 계획 작성 단계의 모델 대역 인수는 실행 중인 작업 키로 개발자에게 계획 작성을 위임하고, 계획만 커밋한 뒤 같은 AgentRun을 재개해 `verify`에 진입하는지 확인한다. `--plan-case no-dispatch`와 `wrong-key`는 계획 작성 담당자 실행과 커밋이 모두 0건이어야 하고, `completed`는 제출된 계획과 Git 커밋이 일치해야 한다.
 
 구현 단계의 모델 대역 인수(`--implement-case`)는 독립 검증과 소유자 승인 게이트를 거친다. 승인 전에는 모델 실행 0건을 확인한다. 승인 후 `completed`는 작업 키로 개발자를 호출하고, 검증 명령을 실행한 뒤 구현·테스트·보고서를 한 커밋으로 제출해 같은 AgentRun이 `accept`까지 진행하는지 검사한다. `no-dispatch`와 `wrong-key`는 구현 담당자 실행·구현 커밋이 0건이고 같은 `implement` 항목이 유지되는지 확인한다.
