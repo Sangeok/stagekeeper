@@ -5,7 +5,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { STUCK_AFTER } from "./execution/watch.mjs";
 import { isRunbookVersion } from "../lib/templates/runbook.mjs";
-import { atomicWrite as atomicText, safeTarget } from "./file-ownership.mjs";
+import { atomicWrite as atomicText, safeTarget, windowsTransient } from "./file-ownership.mjs";
 import { stateDiagnostic } from "./state-diagnostics.mjs";
 const REASONS = {
   "invalid-arguments": "Invalid watch arguments. Check the mode, required values, and positive timing limits.",
@@ -184,8 +184,6 @@ export async function withGuard(files, action, expires = Infinity) {
     if (existsSync(ownerPath)) await releaseGuard(files.guard, ownerPath, identity, nonce);
   }
 }
-const WINDOWS_TRANSIENT = new Set(["EPERM", "EACCES", "EBUSY", "ENOTEMPTY"]);
-const windowsTransient = error => process.platform === "win32" && WINDOWS_TRANSIENT.has(error?.diagnostic?.systemCode ?? error?.code);
 async function releaseGuard(guard, ownerPath, identity, nonce) {
   const deadline = performance.now() + GUARD_LIMIT;
   const retry = async operation => {
