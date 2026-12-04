@@ -13,8 +13,8 @@ import { hasActiveLegacyScoutSlot } from "./automatic-scout";
 import { isOpen } from "@harness/app-core/pipeline/transitions.mjs";
 import { Prisma, type PrismaClient, type BoardItem, type BacklogItem, type AcceptanceFailure } from "@/generated/prisma/client";
 import type { ServerResult } from "@/server/result";
-import { legacyEvidenceIds, ensureRunIn, ensureDefaultPipeline, ensureRunnableVersion, PIPELINE_CANNOT_RUN_ITEMS, PIPELINE_NOT_FOUND, readFacts, type Graph, type GateEntry } from "./run-service";
-import { countPickable, decideAcceptanceFail, decideAcceptanceRetry, decideDiscard, decideGate, decidePlanSubmit, decidePropose, decideReportSubmit, decideTransition, decideValidation, isNoopTransition, MAIN_LOOP, PLAN_VERIFIER } from "./board-rules";
+import { findPlanVerifierPass, legacyEvidenceIds, ensureRunIn, ensureDefaultPipeline, ensureRunnableVersion, PIPELINE_CANNOT_RUN_ITEMS, PIPELINE_NOT_FOUND, readFacts, type Graph, type GateEntry } from "./run-service";
+import { countPickable, decideAcceptanceFail, decideAcceptanceRetry, decideDiscard, decideGate, decidePlanSubmit, decidePropose, decideReportSubmit, decideTransition, decideValidation, isNoopTransition, MAIN_LOOP } from "./board-rules";
 import { afterCursor, eventWhere, mergeHistoryPage, type HistoryCursor, type HistoryRecord, type HistoryView } from "./history-page";
 import { historyItemsQuery, type HistoryItemRecord, type HistoryItemsOptions } from "./history-items";
 import { parseQaReport } from "./qa-report";
@@ -546,23 +546,13 @@ async function closeRuns(tx: Db, projectId: string, key: string, closedAt = new 
   return tx.agentRun.updateMany({ where: { projectId, OR: [{ key }, ...(run ? [{ pipelineRunId: run.id }] : [])], closedAt: null }, data: { closedAt } });
 }
 
-async function recordValidation(projectId: string, input: { key: string; text: string }, actorRef: string) {
+async function recordValidation(projectId: string, input: { key: string; text: string; verifierRunId?: string }, actorRef: string) {
   return inProjectTransaction(projectId, async (tx) => {
     const row = await latestRow(tx, projectId, input.key);
     if (!row) return fail(`no such board item: ${input.key}`);
     const pipeline = await ensureRunIn(tx, projectId, row.id, row.status, false, undefined, context);
-    const pinnedLegacy = pipeline.version.format === null && !!pipeline.templateReleaseId;
-    const verifierBinding = pipeline.version.format === SLOT_FORMAT ? { pipelineRunId: pipeline.id, pipelineEntryId: pipeline.entryId } : pinnedLegacy ? {} : { pipelineRunId: null };
-    const lastPlan = row.status === "in_review"
-      ? await tx.transitionEvent.findFirst({ where: { boardItemId: row.id, note: "plan" }, orderBy: { at: "desc" }, select: { at: true } })
-      : null;
-    const verifierPassedAfterPlan =
-      row.status === "in_review" &&
-      (await tx.agentRunStep.findFirst({
-        where: { OR: [{ accepted: true }, { accepted: null }], stepId: "verify", outcome: "ok", ...(lastPlan ? { at: { gt: lastPlan.at } } : {}), run: { projectId, agent: PLAN_VERIFIER, key: input.key, ...verifierBinding },
-          ...(pinnedLegacy ? { AND: [{ OR: [{ run: { pipelineRunId: pipeline.id, pipelineNode: pipeline.node } }, { id: { in: legacyEvidenceIds(pipeline, "validationStepIds") } }] }] } : {}) },
-        select: { id: true },
-      })) !== null;
+    const verifierPassedAfterPlan = row.status === "in_review" && await findPlanVerifierPass(tx, projectId, input.key, row.id, pipeline,
+      input.verifierRunId === undefined ? undefined : { verifierRunId: input.verifierRunId }) !== null;
     const d = decideValidation({ status: row.status, text: input.text, verifierPassedAfterPlan });
     if (!d.ok) throw new BoardRejection(d.reason);
     await claim(tx, row, { validation: input.text });

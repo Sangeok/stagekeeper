@@ -13,6 +13,36 @@ import { createMainLoopTools } from "./codex-main-loop-tools.mjs";
 import { createMainLoopBridge } from "./codex-main-loop.mjs";
 
 const names = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
+
+it("forwards validation exactly once after the same verifier finishes an early handback", async t => {
+  const f = await reviewFixture(t);
+  const key = "K-1", planCommit = f.state.board.planCommit, verifierRunId = "verifier-1";
+  const submit = () => f.tools.call("validation_record", { key, text: "Clean independent pass.", verifierRunId });
+  const writes = () => f.calls.filter(call => call.name === "validation_record");
+  for (const step of ["verify", "report"]) {
+    f.state.next.planVerification = { state: "resume", planCommit, verifierRunId, step };
+    const pending = await submit();
+    assert.equal(pending.event, "review-required");
+    assert.equal(pending.planVerification.verifierRunId, verifierRunId);
+  }
+  assert.equal(writes().length, 0);
+  f.state.next.planVerification = { state: "recorded", planCommit, verifierRunId };
+  assert.equal((await f.tools.call("validation_record", { key, text: "Unbound handback" })).event, "review-required");
+  assert.equal((await f.tools.call("validation_record", { key, text: "Late handback", verifierRunId: "previous-run" })).event, "review-required");
+  assert.equal(writes().length, 0);
+  assert.equal((await f.verify()).event, "review-required");
+  await submit();
+  assert.deepEqual(writes().map(call => call.args.verifierRunId), [verifierRunId]);
+  assert.equal(f.roles.length, 0);
+});
+
+it("binds a resumed review to its open server run", async t => {
+  const f = await reviewFixture(t);
+  f.state.next.planVerification = { state: "resume", planCommit: f.state.board.planCommit, verifierRunId: "verifier-1", step: "report" };
+  await f.verify();
+  assert.equal(f.roles.length, 1);
+  assert.equal(f.roles[0][3].agentRunId, "verifier-1");
+});
 async function fixture(overrides = {}) {
   const controller = new AbortController(), calls = [], roles = [], commits = [], records = [];
   const root = path.resolve("test-resident-root"), scratch = path.resolve("test-resident-scratch");

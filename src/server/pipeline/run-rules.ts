@@ -7,8 +7,23 @@ import { canPropose } from "@harness/app-core/pipeline/transitions.mjs";
 import type { PipelineEntry, GateEntry } from "./run-service";
 import type { UsageLimitFailure } from "@/server/result";
 
+export type PlanVerification =
+  | { state: "review"; planCommit: string }
+  | { state: "resume"; planCommit: string; verifierRunId: string; step: string }
+  | { state: "recorded"; planCommit: string; verifierRunId: string };
+
+export function verifierHandoffHint(handoff: PlanVerification, initialHint: string): string {
+  if (handoff.state === "resume") {
+    return "The verifier run is still open. Wait for it if it is working. If it returned its verdict early, resume that same verifier session to finish its existing agent_next receipts through done:true. Keep the original item and execution binding. Then refresh pipeline_next with this key. Do not start another independent pass or call validation_record while resuming.";
+  }
+  if (handoff.state === "recorded") {
+    return "The board has recorded a completed independent pass. Match the returned verdict to this planCommit and verifierRunId. For a clean verdict call validation_record (150 characters or fewer) with the recorded verifierRunId. For defects apply the revision or three-pass hold rules. Retrieve a missing verdict from the same verifier session. A recorded pass alone does not establish a clean verdict.";
+  }
+  return initialHint;
+}
+
 type PipelineNextResult =
-  | { key: string; node: string; version: number; action: "dispatch"; agent: string; hint: string; format: string | null; entry?: PipelineEntry }
+  | { key: string; node: string; version: number; action: "dispatch"; agent: string; hint: string; format: string | null; entry?: PipelineEntry; planVerification?: PlanVerification }
   | { key: string; node: string; version: number; action: "wait"; on: "gate"; gate: string; boundary: { from: string; to: string } | null; planCommit: string | null; format: string | null; gateEntry?: GateEntry }
   | { key: string; node: string; version: number; action: "wait"; on: "handoff"; note: string | null }
   | { key: string; node: string; version: number; action: "wait"; on: "acceptance"; checks: number[]; note: string }
@@ -44,7 +59,7 @@ const verifyDefects = "When a pass reports defects, revise for each defect's who
 const managedVerifyHint = [
   "Call resident_plan_review with the item key first and follow review.next for this submitted commit.",
   MANAGED_PLAN_HANDOFF,
-  "After a clean independent pass, call validation_record (150 characters or fewer) to advance the item.",
+  "After a clean independent pass, refresh pipeline_next for the item. Only call validation_record with the verifierRunId when planVerification is recorded for the reviewed planCommit. If the verifier returned early, finish the existing run first.",
   verifyDefects,
   'When three plan-verifier passes in a row report defects, put the item on hold with board_transition({ to: "on_hold", result }). Tell the owner to open the Inbox.',
 ].join(" ");
@@ -55,7 +70,7 @@ export const HINT: Record<string, string> = {
   propose: "Dispatch pm with no key.",
   accept: "You run this one — reproduce the five acceptance checks yourself. All pass: write the acceptance section in docs/agents/main-loop/<KEY>.md, commit it, then record it with report_submit({ actor: \"main-loop\" }). Any fails: record it with acceptance_fail and tell the owner; don't reopen.",
   plan: "Dispatch with the item key. One item per dispatch.",
-  verify: ["Dispatch plan-verifier with the item key; it is an item role, not a project-scoped one. Pick this item's required paths from docs/plans/verification-paths.md and write them, with what you ran for each, into docs/agents/main-loop/<KEY>.md — plan-verifier is briefed from that list. Run your own round first (reconciling-proposals-with-codebase; in Claude Code invoke it as harness:reconciling-proposals-with-codebase). Dispatch plan-verifier only when your round finds nothing, then record the clean pass with validation_record (150 characters or fewer) — the node completes on that record. The round log states the decision, never that it was recorded; the board holds the record. Once validation_record moves the item on, the board takes no main-loop report until the acceptance in done.", verifyDefects, "Stop rule: when three plan-verifier passes in a row report defects, make no further plan edit — commit the round log, then board_transition({ to: \"on_hold\", result }) and tell the owner the item waits in the Inbox."].join(" "),
+  verify: ["Dispatch plan-verifier with the item key; it is an item role, not a project-scoped one. Pick this item's required paths from docs/plans/verification-paths.md and write them, with what you ran for each, into docs/agents/main-loop/<KEY>.md — plan-verifier is briefed from that list. Run your own round first (reconciling-proposals-with-codebase; in Claude Code invoke it as harness:reconciling-proposals-with-codebase). Dispatch plan-verifier only when your round finds nothing. After its verdict, refresh pipeline_next with the item key. Follow planVerification: resume the same unfinished verifier if needed; only for a clean verdict matching the recorded planCommit and verifierRunId call validation_record (150 characters or fewer) with that verifierRunId. The node completes on that record. The round log states the decision, never that it was recorded; the board holds the record. Once validation_record moves the item on, the board takes no main-loop report until the acceptance in done.", verifyDefects, "Stop rule: when three plan-verifier passes in a row report defects, make no further plan edit — commit the round log, then board_transition({ to: \"on_hold\", result }) and tell the owner the item waits in the Inbox."].join(" "),
   implement: "Dispatch with the item key. When you write the briefing, keep the identifiers and the commit permission the runbook requires, and add this sentence verbatim: \"Do only the step agent_next returns; the next step comes from agent_next.\" Describe none of the role's work, not even what to commit or submit: a briefing that lists later steps makes the role skip ahead, and the server refuses the early call. The server completes the implementation span; acceptance is separate.",
   "impl-verify": "Dispatch impl-verifier with the item key and current entry. First prepare the verification environment for the implementation report commit as the runbook says, then brief only that commit and where to verify it. Failed, blocked or stale verification cannot complete this node; final acceptance remains with the main loop.",
   qa:"Dispatch qa-verifier with the item key and current entry. Use only the explicit test environment and required scenarios in harness.json. It records browser evidence against the implementation commit. Failed, blocked or stale QA cannot complete this node; final acceptance remains with the main loop.",

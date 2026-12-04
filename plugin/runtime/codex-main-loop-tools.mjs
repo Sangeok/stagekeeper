@@ -100,6 +100,10 @@ export async function createMainLoopTools(context, operations = {}) {
     if (next.action !== "dispatch") return { event: "waiting", next };
     if (!next.key && !owned.policy.propose) throw new Error("New work is disabled");
     const binding = dispatchBinding(next, input.config.workspaces);
+    if (binding.agent === "plan-verifier" && next.planVerification?.state === "recorded") {
+      return { event: "review-required", planVerification: next.planVerification, hint: next.hint };
+    }
+    if (binding.agent === "plan-verifier" && next.planVerification?.state === "resume") binding.agentRunId = next.planVerification.verifierRunId;
     if (handoff) binding.commitHandoff = handoff;
     let board = null;
     if (binding.key) {
@@ -300,6 +304,13 @@ export async function createMainLoopTools(context, operations = {}) {
       if (!validKey(args.key)) throw new Error("Safe item key required");
       const board = await request("board_get", { key: args.key });
       if (board.status !== "in_review") throw new Error("Current plan review required");
+      const next = await nextFor(args.key);
+      if (next.action !== "dispatch" || next.agent !== "plan-verifier") return { event: "step-advanced" };
+      const handoff = next.planVerification;
+      if (handoff && (handoff.state !== "recorded" || handoff.planCommit !== board.planCommit ||
+        args.verifierRunId !== handoff.verifierRunId)) {
+        return { event: "review-required", planVerification: handoff, hint: next.hint };
+      }
       const recorded = await request(name, args);
       clearPlanReview(reviews(), args.key);
       return recorded;
