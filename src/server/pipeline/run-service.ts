@@ -10,8 +10,9 @@ import { implVerifyEntryResult } from "./impl-verify-query";
 import { readProjectUsageCapIn } from "@/server/usage/api";
 import { Prisma, type PrismaClient, type PipelineVersion } from "@/generated/prisma/client";
 import { readProjectPlanIn, READ_OPTIONS } from "@/server/projects/api";
-import { decideNext, handoffIsLive, type PipelineNext } from "./run-rules";
+import { decideNext, handoffIsLive, verifierHandoffHint, type PlanVerification, type PipelineNext } from "./run-rules";
 
+import { PLAN_VERIFIER } from "./board-rules";
 import { projectWorkNext, type WorkNext } from "./work-run";
 
 import { PipelineRejection, withPipelineWrite } from "./lock-pipeline";
@@ -291,6 +292,40 @@ export async function readFacts(db: Db, projectId: string, row: RowFacts, run: P
   return { ...completion, status: row.status, validation: row.validation, accepted: row.acceptedAt !== null, approvedGates, closedAgents: closed.map((r) => r.agent) };
 }
 
+export async function findPlanVerifierPass(
+  db: Db, projectId: string, key: string, boardItemId: string, run: PipelineRunRow,
+  handoff?: { verifierRunId?: string },
+): Promise<string | null> {
+  if (handoff && (run.node !== "verify" || run.closedAt)) return null;
+  const pinnedLegacy = run.version.format === null && !!run.templateReleaseId;
+  const binding = run.version.format === SLOT_FORMAT ? { pipelineRunId: run.id, pipelineEntryId: run.entryId } : pinnedLegacy ? {} : { pipelineRunId: null };
+  if (handoff?.verifierRunId) {
+    const pending = await db.agentRun.findFirst({ where: { projectId, key, agent: PLAN_VERIFIER, ...binding, closedAt: null,
+      ...(pinnedLegacy && { pipelineRunId: run.id, pipelineNode: run.node, openedAt: { gte: run.enteredAt } }) }, select: { id: true } });
+    if (pending) return null;
+  }
+  const plan = await db.transitionEvent.findFirst({ where: { boardItemId, note: "plan" }, orderBy: { at: "desc" }, select: { at: true } });
+  const accepted = { OR: [{ accepted: true }, { accepted: null }] };
+  const where: Prisma.AgentRunStepWhereInput = {
+    ...accepted, stepId: "verify", outcome: "ok", ...(plan && { at: { gt: plan.at } }),
+    run: { projectId, key, agent: PLAN_VERIFIER, ...binding,
+      ...(handoff && { closedAt: { not: null }, ...(plan && { openedAt: { gte: plan.at } }) }) },
+    ...(pinnedLegacy && { AND: [{ OR: [{ run: { pipelineRunId: run.id, pipelineNode: run.node } },
+      { id: { in: legacyEvidenceIds(run, "validationStepIds") } }] }] }),
+  };
+  if (!handoff) return (await db.agentRunStep.findFirst({ where, select: { runId: true } }))?.runId ?? null;
+  const pass = await db.agentRunStep.findFirst({
+    where, orderBy: [{ at: "desc" }, { id: "desc" }],
+    select: { runId: true, run: { select: { stepId: true, steps: {
+      where: accepted, orderBy: [{ at: "desc" }, { receiptRevision: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+      take: 1, select: { outcome: true, stepId: true },
+    } } } },
+  });
+  if (handoff.verifierRunId && pass?.runId !== handoff.verifierRunId) return null;
+  const terminal = pass?.run.steps[0];
+  return pass && terminal?.outcome === "ok" && terminal.stepId === pass.run.stepId ? pass.runId : null;
+}
+
 export async function nextFor(db: PrismaClient, projectId: string, key: string, context: TemplateRunContext = {}): Promise<PipelineNext> {
   const row = await db.boardItem.findFirst({ where: { projectId, discardedAt: null, backlogItem: { key } }, orderBy: { proposedOn: "desc" } });
   if (!row) throw new Error(`no such board item: ${key}`);
@@ -310,12 +345,20 @@ export async function nextFor(db: PrismaClient, projectId: string, key: string, 
   const cap = dispatches ? await readProjectUsageCapIn(db, projectId) : null;
   const qaFailure = node === "qa" && run.entryId && !open ? (await qaEntryResult(db, projectId, row.id, row.agent, run.id, run.entryId)).failure : null;
   const implVerifyFailure = node === "impl-verify" && run.entryId && !open ? (await implVerifyEntryResult(db, projectId, row.id, row.agent, run.id, run.entryId)).failure : null;
-  const result = decideNext({
+  let result = decideNext({
     key, version: run.version.version, node, status: row.status, planCommit: row.planCommit, agent: row.agent, handoff, hasResumableRun: open !== null,
     format: run.version.format, entry: run.entryId ? { runId: run.id, entryId: run.entryId, slotId: run.node } : undefined,
     managedReview: node === "verify" && managedModelSnapshot(run.modelSnapshot) !== null,
     cap, acceptanceFailure, qaFailure, implVerifyFailure,
   });
+  if (result.action === "dispatch" && node === "verify" && row.status === "in_review" && row.planCommit) {
+    const completedId = open ? null : await findPlanVerifierPass(db, projectId, key, row.id, run, {});
+    const planVerification: PlanVerification = open
+      ? { state: "resume", planCommit: row.planCommit, verifierRunId: open.id, step: open.stepId }
+      : completedId ? { state: "recorded", planCommit: row.planCommit, verifierRunId: completedId }
+      : { state: "review", planCommit: row.planCommit };
+    result = { ...result, planVerification, hint: verifierHandoffHint(planVerification, result.hint) };
+  }
   if (!run.templateMetadata) return result;
   return { ...result, templateProtocol: "template-release-v1", templateRelease: run.templateMetadata,
     ...(run.version.format === null && node !== null ? { execution: { kind: "legacy" as const, runId: run.id, node } } : {}) };

@@ -98,8 +98,12 @@ async function verifyAsCoordinator(url, briefing) {
     ? JSON.parse(await call(url, "resident_dispatch", null, { key, requiredVerificationPaths: paths }))
     : await decide("request-verification", { requiredVerificationPaths: paths });
   assert.equal(result.done, true);
-  assert.equal(result.report, "Verified " + review.planCommit);
-  await call(url, "validation_record", null, { key, text: "Independent review confirms the committed plan and selected verification path." });
+  const next = JSON.parse(await call(url, "pipeline_next", null, { key }));
+  assert.equal(next.planVerification.state, "recorded");
+  assert.equal(next.planVerification.planCommit, review.planCommit);
+  const { verifierRunId } = next.planVerification;
+  assert.equal(result.report, "Verified " + review.planCommit + " in " + verifierRunId);
+  await call(url, "validation_record", null, { key, verifierRunId, text: "Independent review confirms the committed plan and selected verification path." });
   return "Independent verification completed.";
 }
 
@@ -141,7 +145,7 @@ async function verifyAsClaude() {
     assert.equal(report.step, "report");
     const done = await invoke("agent_next", { outcome: "ok", receipt: report.receipt, note: "No blocking defect in the fixture." });
     assert.equal(done.done, true);
-    send({ type: "result", subtype: "success", session_id, result: "Verified " + b.planCommit, modelUsage: { [model]: {} } });
+    send({ type: "result", subtype: "success", session_id, result: "Verified " + b.planCommit + " in " + report.receipt.runId, modelUsage: { [model]: {} } });
   }
 }
 

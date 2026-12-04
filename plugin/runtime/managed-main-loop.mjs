@@ -82,7 +82,7 @@ export function managedVerifyInstructions(client, key) {
   const instructions = [
     "For this managed verify entry, call resident_plan_review first with the item key and follow review.next for the returned planCommit.",
     reviewDecisionInstructions,
-    "After a clean independent verdict, call validation_record to advance the item. Follow the revision and hold guidance for defects.",
+    "After a clean independent verdict, refresh pipeline_next for the item. When it supplies planVerification, wait for recorded on the reviewed planCommit and use its verifierRunId in validation_record. Follow the revision and hold guidance for defects.",
   ];
   if (client === "codex") instructions.push(
     "For a clean own review, use this deferred tool in functions.exec. Set planCommit and paths in that cell from the review response and the checks you actually selected:",

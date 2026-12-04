@@ -56,7 +56,7 @@ export type ToolDeps = {
   submitPlan(projectId: string, input: { key: string; path: string; commit: string; type?: string }, actorRef: string): Promise<ServerResult<unknown>>;
   submitReport(projectId: string, input: { key: string; actor: string; path: string; commit: string; runId?: string; qa?: unknown }, actorRef: string): Promise<ServerResult<unknown>>;
   failAcceptance(projectId: string, input: { key: string; checks: number[]; note: string; path?: string; commit?: string }, actorRef: string): Promise<ServerResult<unknown>>;
-  recordValidation(projectId: string, input: { key: string; text: string }, actorRef: string): Promise<ServerResult<unknown>>;
+  recordValidation(projectId: string, input: { key: string; text: string; verifierRunId?: string }, actorRef: string): Promise<ServerResult<unknown>>;
   agentNext(projectId: string, tokenId: string, input: NextInput): Promise<ServerResult<NextOutput>>;
   pipelineNext(projectId: string, key: string | undefined, runbook?: string, client?: Client, installation?: Installation, model?: { control: ModelControl; tokenId: string }): Promise<ServerResult<unknown>>;
   access(projectId: string): Promise<ProjectAccess>;
@@ -214,7 +214,7 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     if (unavailable) return unavailable;
     return unwrap(await withModelTool(s, "report_submit", args, () => deps.submitReport(projectId, args, actorRef)));
   });
-  server.registerTool("validation_record", { description: "main-loop: record a clean validation pass. Only in in_review, 150 characters or fewer, and only after a plan-verifier pass is on record for the current plan. Once this record moves the item on, the board takes no main-loop report until the acceptance in done.", inputSchema: z.object({ ...project, key: z.string(), text: z.string() }) }, async (args, ctx: Ctx) => {
+  server.registerTool("validation_record", { description: "main-loop: record a clean validation pass. Only in in_review, 150 characters or fewer, and only after a plan-verifier pass is on record for the current plan. Read pipeline_next for the item after the verdict and pass its recorded verifierRunId. Resume the same verifier if it is still open. Once this record moves the item on, the board takes no main-loop report until the acceptance in done.", inputSchema: z.object({ ...project, key: z.string(), text: z.string(), verifierRunId: z.string().min(1).max(120).optional() }) }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);
     if (!s.ok) return fail(s.reason);
     const { projectId, actorRef } = s;
