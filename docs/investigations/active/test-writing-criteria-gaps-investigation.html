@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="ko" data-register="instrument">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>테스트 약화를 막는 규칙은 자동 수정 PR에만 있다</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M18 40V24l14-8 14 8v16l-14 8-14-8Z' fill='none' stroke='%23fbbf24' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2338bdf8'/%3E%3C/svg%3E">
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style data-ve-kit>
+/* visual-explainer kit. The renderer inlines this file at <link rel="stylesheet" data-ve-kit>.
+   Tokens sit in :where(), so a page's own :root rules (topic motif, a named palette) always win.
+   A page picks its register with <html data-register="instrument|blueprint|paper|editorial">; Instrument is the default. */
+
+/* scale, shared by every register */
+:where(:root) {
+  color-scheme: light dark;
+  --t-label: .75rem; --t-small: .875rem; --t-body: 1rem; --t-lead: 1.25rem; --t-h2: 1.625rem; --t-h1: clamp(2.25rem, 5.5vw, 4rem);
+  --s-1: .25rem; --s-2: .5rem; --s-3: .75rem; --s-4: 1rem; --s-5: 1.5rem; --s-6: 2rem; --s-7: 3rem; --s-8: 4.5rem;
+  --r-1: 4px; --r-2: 10px;
+  --ease: cubic-bezier(.16,1,.3,1); --fast: 150ms; --med: 300ms; --slow: 500ms;
+}
+
+/* Instrument (default): Geist, near-black and amber; dark first */
+:where(:root) {
+  --bg: #0b0d0c; --surface: #121614; --border: #1f2522; --border-bright: #5e6662;
+  --text: #e6ebe8; --text-dim: #919d97; --accent: #f2a93b; --accent-dim: rgba(242,169,59,.14);
+  --ok: #6fcf97; --warn: #e8c547; --risk: #ef6f5c; --info: #6cb6e0;
+  --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  --font-body: 'Geist', 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-display: var(--font-body); --display-weight: 600;
+  --stage: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 13%, transparent) 1px, transparent 1.5px) 0 0 / 20px 20px;
+}
+@media (prefers-color-scheme: light) {
+  :where(:root) {
+    --bg: #f4f5f3; --surface: #ffffff; --border: #dfe3e0; --border-bright: #888e8b;
+    --text: #121614; --text-dim: #545e59; --accent: #955700; --accent-dim: rgba(149,87,0,.12);
+    --ok: #1c7443; --warn: #7a5e00; --risk: #b0341e; --info: #1a6890;
+    --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  }
+}
+
+/* Blueprint: IBM Plex, blue-black, a 24px line grid on the stage, r-1 everywhere; dark first */
+:where(:root[data-register="blueprint"]) {
+  --bg: #0d1520; --surface: #132031; --border: #22324a; --border-bright: #596b87;
+  --text: #e3ecf5; --text-dim: #92a6bb; --accent: #ffb547; --accent-dim: rgba(255,181,71,.14);
+  --ok: #6fd3a0; --warn: #e8d36a; --risk: #ff7b6b; --info: #7cc0f0;
+  --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --r-2: 4px;
+  --stage: linear-gradient(color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+@media (prefers-color-scheme: light) {
+  :where(:root[data-register="blueprint"]) {
+    --bg: #f2f6fa; --surface: #ffffff; --border: #d6e0ea; --border-bright: #818f9e;
+    --text: #0f1a26; --text-dim: #4d6074; --accent: #a34700; --accent-dim: rgba(163,71,0,.12);
+    --ok: #1c7443; --warn: #776300; --risk: #b0341e; --info: #145f99;
+  }
+}
+
+/* Paper: Newsreader headings over Atkinson Hyperlegible, ink blue; light first */
+:where(:root[data-register="paper"]) {
+  --bg: #f7f7f4; --surface: #ffffff; --border: #e3e3dc; --border-bright: #8e8e8a;
+  --text: #17191c; --text-dim: #575c63; --accent: #2c4cd0; --accent-dim: rgba(44,76,208,.12);
+  --ok: #1d7443; --warn: #836000; --risk: #b3301d; --info: #1b6a94;
+  --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI', sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+  --font-display: 'Newsreader', Georgia, serif; --display-weight: 500;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root[data-register="paper"]) {
+    --bg: #111316; --surface: #181b1f; --border: #262a30; --border-bright: #62676c;
+    --text: #e8e8e3; --text-dim: #9ba1a9; --accent: #93a6ff; --accent-dim: rgba(147,166,255,.14);
+    --ok: #6cc492; --warn: #e3b94d; --risk: #f0806b; --info: #6fb8dc;
+    --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  }
+}
+
+/* Editorial: Instrument Serif display over Instrument Sans; light first */
+:where(:root[data-register="editorial"]) {
+  --bg: #fbfbf9; --surface: #f1f0ec; --border: #e2e0da; --border-bright: #8c8a85;
+  --text: #111111; --text-dim: #5a5853; --accent: #cc3418; --accent-dim: rgba(204,52,24,.12);
+  --ok: #1d7443; --warn: #836000; --risk: #a01d48; --info: #1b6a94;
+  --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  --font-body: 'Instrument Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'Instrument Serif', Georgia, serif; --display-weight: 400;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root[data-register="editorial"]) {
+    --bg: #0f0f0f; --surface: #1a1a19; --border: #2b2a28; --border-bright: #696763;
+    --text: #f2f0eb; --text-dim: #a4a19b; --accent: #ff6e50; --accent-dim: rgba(255,110,80,.14);
+    --ok: #6cc492; --warn: #e3b94d; --risk: #f57fa2; --info: #7cb8e8;
+    --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  }
+}
+
+/* base */
+html { font-size: 17px; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.6 var(--font-body); text-wrap: pretty; font-kerning: normal; font-synthesis: none; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--accent-dim); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 64rem; margin: 0 auto; padding: var(--s-8) var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
+section, figure, header { min-width: 0; }
+header { display: grid; gap: var(--s-4); }
+header + figure { margin-top: calc(var(--s-6) - var(--s-8)); }
+/* text-box trims to cap height and baseline, so gaps are measured from the letters, not the line box */
+h1, h2, .kpi .val { text-box: trim-both cap alphabetic; }
+h1 { font-size: var(--t-h1); line-height: 1.05; font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: -.035em; text-wrap: balance; max-width: 16ch; margin-bottom: var(--s-2); }
+h1 .num { color: var(--accent); font-variant-numeric: tabular-nums; }
+h2 { font-size: var(--t-h2); line-height: 1.2; font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: -.015em; text-wrap: balance; }
+/* section opener: hairline, mono label in columns 1–3, h2 in 4–12, on one baseline */
+.sec-head { display: grid; gap: var(--s-3) var(--s-5); align-items: baseline; border-top: 1px solid var(--border); padding-top: var(--s-5); margin-bottom: var(--s-6); }
+@media (min-width: 52rem) { .sec-head { grid-template-columns: 3fr 9fr; } }
+/* the other opener, a bare label above the h2, gets the same gaps, so the h2 never sits on the figure below */
+section > .ve-label:has(+ h2) { margin-bottom: var(--s-3); }
+section > h2 { margin-bottom: var(--s-6); }
+h3 { font-size: var(--t-body); line-height: 1.3; font-weight: 600; }
+.eyebrow { display: flex; align-items: center; gap: var(--s-2); font: 600 var(--t-label) var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.eyebrow::before { content: ''; width: 1.25rem; height: 2px; background: currentColor; }
+.ve-label { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.caps { text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--text); }
+.lead { font-size: var(--t-lead); line-height: 1.5; color: var(--text-dim); max-width: 44ch; }
+.lead b { color: var(--text); font-weight: 600; }
+.meta { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.unit { font-size: .5em; font-weight: 500; color: var(--text-dim); letter-spacing: 0; }
+code { font: .875em var(--font-mono); font-variant-ligatures: none; }
+/* prose by element, at zero specificity so a page's own rules win: the measure on a section's own text (a card or a table sets
+   its own), code blocks, bare lists, and the gaps between a section's blocks (text to text closer than a block, the line after
+   an h3 closest). The opener keeps its own gaps, so h2 gets none. */
+:where(main, section:not(.sources)) > :where(p, ul, ol) { max-width: 65ch; }
+:where(pre) { font: 500 var(--t-small)/1.55 var(--font-mono); font-variant-ligatures: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-4); overflow-x: auto; }
+:where(pre) code { font: inherit; }
+:where(main :is(ul, ol):not([class])) { padding-left: 1.25rem; display: grid; gap: var(--s-2); }
+:where(section:not(.sources) > * + :not(h2)) { margin-top: var(--s-5); }
+:where(section:not(.sources) > :is(p, ul, ol) + :is(p, ul, ol)) { margin-top: var(--s-3); }
+:where(section:not(.sources) > h3 + *) { margin-top: var(--s-2); }
+
+/* section nav for 4+ sections: a sticky bar before <main>, aligned to its column; the links alone scroll sideways on a phone, and
+   kit.js marks the section in view */
+.ve-toc { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s-4); padding: 0 max(var(--s-5), (100% - 64rem) / 2 + var(--s-5)); background: var(--bg); border-bottom: 1px solid var(--border); }
+.ve-toc > div { display: flex; flex: 1; gap: var(--s-1); min-width: 0; padding: var(--s-2) 0; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.ve-toc > div::-webkit-scrollbar { display: none; }
+.ve-toc a { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); text-decoration: none; padding: var(--s-2); border-radius: var(--r-1); white-space: nowrap; }
+.ve-toc a:hover { color: var(--text); }
+.ve-toc a[aria-current] { color: var(--text); background: var(--accent-dim); }
+.ve-toc .pos { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(body:has(> .ve-toc) main > *, body:has(> .ve-toc) main [id]) { scroll-margin-top: 4rem; }
+/* a.sub links an h3 subsection: the top bar leaves it out (its section is marked instead); data-layout="side" turns the bar into a
+   left column on a wide screen, where subsections show indented */
+.ve-toc a.sub { display: none; }
+@media screen and (min-width: 72rem) {
+  body:has(> .ve-toc[data-layout="side"]) main { margin-left: max(16rem, (100% - 64rem) / 2); max-width: min(64rem, 100% - 16rem); }
+  .ve-toc[data-layout="side"] { position: fixed; inset: 0 auto 0 0; width: 14rem; flex-direction: column; align-items: stretch; gap: var(--s-3); padding: var(--s-8) var(--s-4); border-bottom: 0; overflow-y: auto; }
+  .ve-toc[data-layout="side"] > div { flex: none; flex-direction: column; gap: 0; padding: 0; overflow: visible; mask-image: none; }
+  .ve-toc[data-layout="side"] a { padding: var(--s-1) var(--s-2); white-space: normal; }
+  .ve-toc[data-layout="side"] a.sub { display: block; padding-left: calc(var(--s-2) + 1.2em); }
+  .ve-toc[data-layout="side"] .pos { order: -1; padding: 0 var(--s-2); }
+}
+
+/* figure: the stage is a faint dot grid, so nodes read as objects placed on it */
+.frame { background: var(--stage), var(--bg); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-5); overflow-x: auto; }
+figcaption { font-size: var(--t-body); color: var(--text-dim); margin-top: var(--s-3); max-width: 65ch; }
+.fig-n { font: 600 var(--t-label) var(--font-mono); color: var(--text); margin-right: var(--s-2); }
+
+/* diagram kit (references/diagrams.md) */
+/* min-width keeps 14-unit labels >= 12px as rendered; narrow screens scroll the frame instead. kit/render.mjs sets --ve-min for a viewBox wider than 816. */
+.ve-svg { width: 100%; min-width: var(--ve-min, 700px); height: auto; display: block; font: 500 17px var(--font-body); }
+.ve-n .sh { fill: url(#ve-node); stroke: var(--border-bright); stroke-width: 1.5; filter: drop-shadow(0 6px 14px var(--lift)); transition: stroke var(--fast) var(--ease), opacity var(--med) var(--ease); }
+.ve-n .lid { fill: var(--node-top); }
+.ve-n.is-key .sh { fill: color-mix(in srgb, var(--accent) 11%, var(--surface)); stroke: var(--accent); stroke-width: 2; filter: drop-shadow(0 0 16px color-mix(in srgb, var(--accent) var(--halo), transparent)); }
+.ve-n text { fill: var(--text); text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+.ve-n .sub { fill: var(--text-dim); font: 500 14px var(--font-mono); }
+.ve-n .gl { fill: none; stroke: var(--text-dim); stroke-width: 1.5; stroke-linejoin: round; }
+.ve-n .ve-kind { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.ve-n.is-key .gl { stroke: var(--accent); }
+.ve-e { fill: none; stroke: var(--text-dim); stroke-width: 1.75; marker-end: url(#ve-ah); }
+.ve-e.is-hot { stroke: var(--accent); stroke-width: 2.75; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.ve-e.is-async { stroke-dasharray: 6 5; }
+.ve-el { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.ve-el.l { text-anchor: end; } .ve-el.r { text-anchor: start; }
+/* a dashed boundary around a group, with a mono tag in its corner */
+.ve-bnd { fill: none; stroke: var(--border-bright); stroke-width: 1; stroke-dasharray: 6 5; }
+.ve-bnd-t { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+/* a plain mono label on a drawing (a note, a count); .key and .risk color it */
+.ve-tag { fill: var(--text-dim); font: 500 14px var(--font-mono); }
+.ve-tag.key { fill: var(--accent); } .ve-tag.risk { fill: var(--risk); }
+/* a slot in a queue or worker pool; .is-on fills it (.on is the stepper's) */
+.ve-slot { fill: var(--surface); stroke: var(--border-bright); stroke-width: 1.25; }
+.ve-slot.is-on { fill: var(--accent-dim); stroke: var(--accent); stroke-width: 1.75; }
+/* chart axes and ticks, and their labels */
+.ve-axis { fill: none; stroke: var(--border-bright); stroke-width: 1; }
+.ve-axis-t { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; font-variant-numeric: tabular-nums; }
+/* <ve-flow> on a page: its labels stay at 12 px or more, and a small drawing grows no more than 1.3× (kit/flow.mjs sets both) */
+.ve-svg.ve-flow { min-width: var(--min); max-width: var(--max); }
+/* flags on <ve-flow> parts: new, gone (an arrow also gets ✕) */
+.ve-n.is-new .sh { stroke: var(--ok); stroke-dasharray: 6 4; }
+.ve-n.is-gone .sh { stroke: var(--risk); stroke-dasharray: 3 4; opacity: .7; }
+.ve-n.is-gone text { text-decoration: line-through; }
+.ve-e.is-new { stroke: var(--ok); }
+.ve-e.is-gone { stroke: var(--risk); stroke-dasharray: 3 4; }
+/* a walked machine (references/machines.md): a state that can still reach a broken rule, the shortest way there, and the state
+   that breaks it; later rules win, so the breaking state stays red on the path */
+.ve-n.is-may-break .sh { stroke: var(--warn); } .ve-n.is-may-break:not(.is-key) .sh { fill: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
+/* in a stepper the path lights only on its last step, the full picture; elsewhere it is always lit. :where() keeps the
+   condition from adding specificity, so .is-breaks below still wins and the breaking state stays red */
+.ve-n.is-bug-path:not(:where(.ve-steps:not(.is-full) *)) .sh, .ve-e.is-bug-path:not(:where(.ve-steps:not(.is-full) *)) { stroke: var(--accent); }
+.ve-n.is-breaks .sh, .ve-steps .ve-n.is-breaks.now > .sh { stroke: var(--risk); stroke-width: 2.5; stroke-dasharray: 6 3; }
+.ve-x { fill: var(--risk); font: 600 16px var(--font-mono); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+/* <ve-stack>: one bar split in proportion; labels under their segments */
+.ve-stack rect { fill: color-mix(in srgb, var(--text) 9%, var(--surface)); stroke: var(--border-bright); stroke-width: 1.5; }
+.ve-stack rect.hot { fill: var(--accent-dim); stroke: var(--accent); }
+.ve-stack text { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
+
+/* numbered callouts and edge numbers (references/diagrams.md): .now fills the current one; .q keeps an edge number quiet until its step */
+.ve-co circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.75; }
+.ve-co text { fill: var(--accent); font: 600 14px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
+.ve-co.now circle { fill: var(--accent); } .ve-co.now text { fill: var(--surface); }
+.ve-co.q circle { stroke: var(--border-bright); } .ve-co.q text { fill: var(--text-dim); }
+.ve-co.q.now circle { fill: var(--accent); stroke: var(--accent); } .ve-co.q.now text { fill: var(--surface); }
+
+/* dimension lines (references/diagrams.md) */
+.ve-dim path { fill: none; stroke-width: 1; } .ve-dim .ext { stroke: var(--border-bright); } .ve-dim .ln { stroke: var(--text-dim); }
+.ve-dim text { fill: var(--text); font: 500 14px var(--font-mono); text-anchor: middle; }
+.ve-dim.is-key .ln { stroke: var(--accent); } .ve-dim.is-key text { fill: var(--accent); }
+
+/* flow dots: they travel under the nodes, so a dot enters a box and leaves from the far side */
+[data-flow] { fill: none; stroke: none; }
+.ve-dots circle { fill: var(--text); }
+.ve-dots .hit { fill: var(--accent); filter: drop-shadow(0 0 4px var(--accent)); }
+.ve-steps:not(.is-full) .ve-dots { display: none; }
+
+/* linked highlighting: same data-ref lights up together */
+/* Dim shapes, never text below 4.5:1: unlit labels drop to --text-dim instead of fading. */
+.ve-ref { text-decoration: underline dotted var(--text-dim) 1px; text-underline-offset: .22em; border-radius: var(--r-1); transition: background var(--fast) var(--ease); }
+.ve-ref.is-lit { background: var(--accent-dim); text-decoration-color: var(--accent); }
+svg [data-ref] { transition: opacity var(--med) var(--ease); }
+svg.has-lit path[data-ref]:not(.is-lit), svg.has-lit g[data-ref]:not(.is-lit) .sh { opacity: .25; }
+svg.has-lit g[data-ref]:not(.is-lit) text, svg.has-lit text[data-ref]:not(.is-lit) { fill: var(--text-dim); }
+.ve-n.is-lit .sh { stroke: var(--accent); }
+.ve-e.is-lit { stroke: var(--accent); }
+.ve-el.is-lit { fill: var(--text); }
+.case.is-lit { border-color: var(--accent); }
+
+/* stepper / scene player */
+/* Future steps: shapes stay as a faint outline; their labels are hidden, not faded to an unreadable gray. */
+.ve-steps [data-s] { transition: opacity var(--slow) var(--ease), stroke-dashoffset var(--slow) var(--ease); }
+.ve-steps [data-s]:not(.on) { opacity: .15; }
+.ve-steps g[data-s]:not(.on) text, .ve-steps text[data-s]:not(.on) { opacity: 0; }
+.ve-steps path[pathLength][data-s] { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.ve-steps path[pathLength][data-s].on { stroke-dashoffset: 0; }
+.ve-steps .ve-n.now > .sh { stroke: var(--accent); }
+/* replay: the edges that fired light until the full picture, and each token runs its path once, after --d; edges and nodes still show the step without tokens */
+.ve-steps:not(.is-full) .ve-e.now { stroke: var(--accent); stroke-width: 2.75; }
+.ve-tok { fill: var(--accent); visibility: hidden; }
+.ve-steps:not(.is-still) .ve-tok.now { visibility: visible; animation: ve-run var(--dur, 900ms) ease-in-out var(--d, 0ms) both; }
+@keyframes ve-run { from { offset-distance: 0%; opacity: 0; } 10%, 75% { opacity: 1; } to { offset-distance: 100%; opacity: 0; } }
+/* a part that comes and goes (a queued job, a busy slot): shown only on the steps its data-s lists, arriving after --d */
+.ve-steps .ve-at { transition: opacity var(--med) var(--ease); }
+.ve-steps .ve-at:not(.now) { opacity: 0; }
+.ve-steps .ve-at.now { transition-delay: var(--d, 0ms); }
+/* a changing value: one text per step at one spot; the latest step's shows, swapped without a crossfade */
+/* zero-specificity parent, so a value inside a node, a dimension, or a stack keeps that part's own fill and font */
+:where(.ve-vals) text { fill: var(--text-dim); } :where(.ve-vals) .sub { font: 500 14px var(--font-mono); }
+.ve-steps .ve-vals text { transition: none; }
+.ve-vals text.on:has(~ text.on) { opacity: 0; }
+.ve-player { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-4); }
+.ve-cap { grid-column: 1 / -1; list-style: none; padding: 0; min-height: 3.2em; }
+.ve-cap li::before { content: attr(data-n); font: 600 var(--t-label) var(--font-mono); color: var(--accent); margin-right: var(--s-3); font-variant-numeric: tabular-nums; }
+.ve-player input { accent-color: var(--accent); min-width: 0; }
+button { font: 500 var(--t-small) var(--font-mono); color: var(--text); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); padding: var(--s-2) var(--s-3); cursor: pointer; transition: border-color var(--fast) var(--ease); }
+button:hover, button:focus-visible { border-color: var(--accent); }
+
+/* KPI strip: one frame, cells split by hairlines, each number with its picture. Flex, so a wrapped last row stretches instead of leaving an empty gray cell. */
+.kpis { display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-2); overflow: hidden; }
+.kpi { flex: 1 1 14rem; background: var(--surface); padding: var(--s-5); display: grid; grid-template-rows: auto auto 1fr; gap: var(--s-3); min-width: 0; }
+.kpi .val { font: 600 2.75rem/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.ve-waffle { align-self: end; width: 11rem; height: auto; font: 500 13px var(--font-mono); overflow: visible; }
+.ve-waffle text { fill: var(--text-dim); dominant-baseline: central; }
+.ann { fill: none; stroke: var(--text-dim); stroke-width: 1; }
+.ve-bars { align-self: end; width: 100%; max-width: 16rem; height: auto; font: 500 13px var(--font-mono); overflow: visible; }
+.ve-bars text { fill: var(--text-dim); dominant-baseline: central; }
+.ve-bars rect { fill: var(--border-bright); transform-box: fill-box; transform-origin: left; transition: transform 900ms var(--ease) 150ms; }
+.ve-bars .hot { fill: var(--accent); }
+.ve-bars .hot + text { fill: var(--text); }
+
+/* small multiples: one mini diagram per case; the changed part takes the case's status color */
+.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(14.5rem, 1fr)); gap: var(--s-4); }
+.case { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-4); display: grid; gap: var(--s-3); align-content: start; transition: border-color var(--fast) var(--ease); }
+.case[data-st=ok] { --st: var(--ok); } .case[data-st=warn] { --st: var(--warn); } .case[data-st=risk] { --st: var(--risk); }
+.ve-mini { width: 100%; height: auto; font: 600 15px var(--font-body); }
+.ve-mini .ve-n .sh { filter: none; }
+/* a .cases column is never under 14.5rem, so a mini is ≥ 211 px and 14 units render ≥ 12.3 px */
+.ve-mini .ve-n .sub { font-size: 14px; }
+.ve-mini .is-st.ve-e { stroke: var(--st); stroke-width: 2.75; }
+.ve-mini .is-st .sh { stroke: var(--st); stroke-width: 2; }
+.ve-mini .is-st .sub { fill: var(--st); }
+.ve-mini .is-off { stroke-dasharray: 5 4; }
+.ve-mini .ve-e.is-off { opacity: .35; }
+
+/* chips */
+.chip { display: inline-flex; align-items: center; gap: var(--s-2); font: 600 var(--t-label) var(--font-mono); padding: 2px var(--s-2); border: 1px solid currentColor; border-radius: var(--r-1); white-space: nowrap; justify-self: start; }
+.chip::before { content: ''; width: .5rem; height: .5rem; background: currentColor; }
+.chip.ok { color: var(--ok); } .chip.ok::before { border-radius: 50%; }
+.chip.warn { color: var(--warn); } .chip.warn::before { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.chip.risk { color: var(--risk); }
+
+/* a table: a scroll frame, the header in the label style, row rules only; .num cells are right-aligned numbers */
+.ve-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-2); }
+.ve-table table { border-collapse: collapse; width: 100%; font-size: var(--t-body); font-variant-numeric: tabular-nums; }
+.ve-table th, .ve-table td { padding: var(--s-3) var(--s-4); text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+.ve-table thead th { background: var(--surface); font: 600 var(--t-label)/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+.ve-table tbody th { font-weight: 600; }
+.ve-table tbody tr:last-child > * { border-bottom: 0; }
+.ve-table .num { text-align: right; font-family: var(--font-mono); }
+.ve-table td small { display: block; color: var(--text-dim); font-size: var(--t-small); }
+
+details { border-top: 1px solid var(--border); padding-top: var(--s-4); color: var(--text-dim); font-size: var(--t-body); }
+summary { cursor: pointer; font: 500 var(--t-label) var(--font-mono); margin-bottom: var(--s-2); }
+/* sources stay visible: readers check them without hunting for a toggle */
+.sources { border-top: 1px solid var(--border); padding-top: var(--s-4); display: grid; gap: var(--s-2); }
+
+/* entrance: blocks rise in once; bars grow as their block arrives (JS adds .js-motion only when motion is allowed) */
+.js-motion main > * { transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease); }
+.js-motion main > :not(.in) { opacity: 0; transform: translateY(1rem); }
+.js-motion main > :not(.in) .ve-bars rect { transform: scaleX(0); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .ve-tok { display: none; } }
+
+@media print {
+  /* Print uses the register's light foregrounds on white, every step fully drawn, and no effects. */
+  :where(:root) { --bg: #fff; --surface: #fff; --border: #dfe3e0; --border-bright: #888e8b; --text: #121614; --text-dim: #545e59; --accent: #955700; --ok: #1c7443; --warn: #7a5e00; --risk: #b0341e; --info: #1a6890; --node-top: #fff; }
+  :where(:root[data-register="blueprint"]) { --border: #d6e0ea; --border-bright: #818f9e; --text: #0f1a26; --text-dim: #4d6074; --accent: #a34700; --warn: #776300; --info: #145f99; }
+  :where(:root[data-register="paper"]) { --border: #e3e3dc; --border-bright: #8e8e8a; --text: #17191c; --text-dim: #575c63; --accent: #2c4cd0; --ok: #1d7443; --warn: #836000; --risk: #b3301d; --info: #1b6a94; }
+  :where(:root[data-register="editorial"]) { --border: #e2e0da; --border-bright: #8c8a85; --text: #111111; --text-dim: #5a5853; --accent: #cc3418; --ok: #1d7443; --warn: #836000; --risk: #a01d48; --info: #1b6a94; }
+  .ve-player button, .ve-player input, .ve-dots { display: none; }
+  .ve-toc { display: none; }
+  .frame { overflow: visible; background: #fff; } .ve-svg, .ve-svg.ve-flow { min-width: 0; }
+  .frame, .case, .kpi { break-inside: avoid; } h2 { break-after: avoid; }
+  svg * { filter: none !important; }
+  .js-motion main > * { opacity: 1 !important; transform: none !important; }
+  .js-motion .ve-bars rect { transform: none !important; }
+  .ve-steps [data-s]:not(.on), .ve-steps g[data-s]:not(.on) text, .ve-steps text[data-s]:not(.on) { opacity: 1; }
+  .ve-steps .ve-at:not(.now) { opacity: 0; }
+  .ve-steps path[pathLength][data-s] { stroke-dashoffset: 0; }
+  .ve-tok, .ve-vals text:not(:last-child) { display: none; }
+}
+</style>
+<style>
+.mt{fill:var(--text-dim);font-size:14px}
+.mt.c{text-anchor:middle}
+.mt.b{fill:var(--text)}
+.big{font-size:18px}
+.st-t{fill:var(--st);font-size:14px;font-weight:600;text-anchor:middle}
+.cell{fill:none;stroke:var(--border-bright);stroke-width:1.5}
+.cell.off{stroke-dasharray:4 3}
+.cell.st{stroke:var(--st);stroke-width:2.5}
+.cell.key{stroke:var(--accent);stroke-width:2.5}
+.mark{fill:var(--bg);stroke:var(--border-bright);stroke-width:1.5}
+.mark.st{stroke:var(--st);stroke-width:2.5}
+.case .ref{margin:0;font-size:var(--t-small);color:var(--text-dim)}
+.notes{list-style:none;padding:0;margin:var(--s-3) 0 0;display:grid;gap:var(--s-2)}
+.notes li{max-width:80ch}
+.notes b{font-variant-numeric:tabular-nums}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s-4)}
+.cmp > div{border:1px solid var(--border);border-radius:var(--r-2);padding:var(--s-4)}
+.cmp p{margin:var(--s-2) 0 0}
+.names{display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center;margin-top:var(--s-3)}
+.rej{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--s-4)}
+.rej > div{border:1px solid var(--border);border-radius:var(--r-2);padding:var(--s-4)}
+.rej h3{margin:var(--s-2) 0}
+.rej p{margin:0;color:var(--text-dim)}
+.road{list-style:none;padding:0;margin:0;display:grid;gap:0;position:relative}
+.road > li{display:grid;grid-template-columns:44px 1fr;gap:var(--s-4);padding-bottom:var(--s-5);position:relative}
+.road > li::before{content:"";position:absolute;left:21px;top:34px;bottom:0;width:1px;background:var(--border-bright)}
+.road > li:last-child::before{display:none}
+.road-n{width:32px;height:32px;border-radius:50%;border:1.5px solid var(--accent);display:grid;place-items:center;font-variant-numeric:tabular-nums;font-weight:600;background:var(--bg)}
+.road.hold .road-n{border:1.5px dashed var(--border-bright);color:var(--text-dim)}
+.road h3{margin:2px 0 var(--s-1)}
+.road p{margin:0;max-width:72ch}
+.road .meta{margin-top:var(--s-2);display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:center}
+code{overflow-wrap:anywhere}
+.fold{fill:none;stroke:var(--border-bright);stroke-width:1.5}
+.ve-svg .ve-n text.sub.miss{fill:var(--risk)}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--s-4);margin-top:var(--s-5)}
+.verdict > div{border-top:1px solid var(--border-bright);padding-top:var(--s-3)}
+.verdict p{margin:var(--s-2) 0 0;max-width:45ch}
+.legend{margin-top:var(--s-4);color:var(--text-dim);font-size:var(--t-small)}
+.aug{display:inline-block;font-size:var(--t-label);border:1px dashed var(--border-bright);border-radius:var(--r-1);padding:0 6px;color:var(--text-dim);line-height:1.6}
+.aug-note{color:var(--text-dim);font-size:var(--t-small)}
+.orig{margin-top:var(--s-3)}
+.orig pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--s-1) 0 var(--s-3)}
+.orig .ve-label{margin:var(--s-3) 0 0}
+.facts{margin-bottom:var(--s-5)}
+.facts td.num{width:3ch}
+.scope{margin-bottom:var(--s-6)}
+body{word-break:keep-all}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ve-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+    <linearGradient id="ve-node" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--node-top)"/><stop offset="1" style="stop-color:var(--surface)"/></linearGradient>
+    <pattern id="ve-w-on" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="8" height="8" rx="1.5" style="fill:var(--accent)"/></pattern>
+    <pattern id="ve-w-off" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--text-dim)"/></pattern>
+  </defs>
+</svg>
+<nav class="ve-toc" aria-label="Sections"><div><a href="#method">방법</a><a href="#ahead">강점</a><a href="#weaken">공백 1</a><a href="#failfirst">공백 2</a><a href="#minor">작은 공백</a><a href="#hypo">가설</a><a href="#next">다음 단계</a></div><span class="pos"></span></nav>
+<main>
+<header>
+<p class="eyebrow">조사 문서 해설</p>
+<h1>테스트 약화를 막는 규칙은 자동 수정 PR에만 있다</h1>
+<p class="lead">일반 작업에서 에이전트가 실패 테스트를 약하게 고쳐도 막는 규칙이 없다. <b>다만 그 때문에 테스트가 실제로 약해졌는지는 아직 세지 않았다.</b> 조사 문서는 보완 비용이 낮으므로 그 확인과 관계없이 문서 몇 줄로 메우자고 권한다.</p>
+<div class="verdict">
+<div><span class="chip ok">확인함</span><p>문서상 공백: 약화 금지, 실패 먼저 관찰, 리뷰 질문 연결(문장 대조). 검증 근거 위치 불일치(H3).</p></div>
+<div><span class="chip warn">확인 안 함</span><p>그 공백 때문에 약해진 테스트나 거짓 통과가 실제로 병합됐는지(H1·H2 이력). 이것을 확인하거나 배제해야 조사를 끝낼 수 있다.</p></div>
+<div><span class="chip">평가</span><p>심각도 medium. 운영 장애가 아니라 테스트가 결함을 놓치는 위험이다. 빈도는 아직 불명확하다.</p></div>
+</div><p class="meta">부모 문서 <code>test-writing-criteria-gaps-investigation.md</code> · 작성 기준 커밋 <code>49f903df</code> · 2026-12-06</p>
+</header>
+
+<figure id="f-hero">
+<div class="frame"><svg class="ve-svg" viewBox="0 0 1020 420" aria-label="같은 약화 수정이 자동 수정 PR에서는 약화 금지 지시, 기록, 멈춤을 만난다. 기록은 막지 않고, 막는 장치는 멈춤 하나다. 일반 작업 PR의 지시에는 약화 금지가 없고 기록과 멈춤도 없어 CI를 거쳐 리뷰어에게 간다." role="img" style="--ve-min: 875px">
+<rect class="ve-bnd" x="14" y="50" width="660" height="150"/><text class="ve-bnd-t" x="26" y="68">병합 후 자동 수정 PR</text>
+<rect class="ve-bnd" x="14" y="240" width="660" height="150"/><text class="ve-bnd-t" x="26" y="258">일반 작업 PR</text>
+<path class="ve-e" d="M130 125H190"/><text class="ve-el" x="160" y="116">읽는다</text>
+<path class="ve-e" d="M290 125H350"/><text class="ve-el" x="320" y="116">커밋</text>
+<path class="ve-e" d="M450 125H520"/><text class="ve-el" x="485" y="116">막지 않음</text>
+<path class="ve-e is-gone" d="M570 97V70"/><text class="ve-x" x="570" y="64">✕</text><text class="ve-el r" x="582" y="84">빠지면 중단</text>
+<path class="ve-e" d="M620 125H690V200H730"/><text class="ve-el" x="652" y="116">PR</text>
+<path class="ve-e" d="M130 315H190"/><text class="ve-el" x="160" y="306">읽는다</text>
+<path class="ve-e is-hot" d="M290 315H350"/><text class="ve-el" x="320" y="306">커밋</text>
+<path class="ve-e is-hot" d="M450 315H520"/><text class="ve-el" x="485" y="306">그대로</text>
+<path class="ve-e is-hot" d="M620 315H690V230H730"/><text class="ve-el" x="652" y="306">PR</text>
+<path class="ve-e is-hot" d="M820 215H880"/><text class="ve-el" x="850" y="206">녹색</text>
+<g class="ve-n"><path class="sh" d="M30 97H116L130 111V153H30Z"/><path class="fold" d="M116 97V111H130"/><text x="80" y="121">지시</text><text class="sub" x="80" y="140">약화 금지 있음</text></g>
+<g class="ve-n"><rect class="sh" x="190" y="97" width="100" height="56"/><text x="240" y="121">에이전트</text><text class="sub" x="240" y="140">약화 수정</text></g>
+<g class="ve-n"><rect class="sh" x="350" y="97" width="100" height="56"/><path class="gl" d="M358 105H370M358 110H370M358 115H370"/><text x="400" y="121">기록</text><text class="sub" x="400" y="140">지운 단언 수</text></g>
+<g class="ve-n"><path class="sh" d="M532 97H608L620 109V141L608 153H532L520 141V109Z"/><text x="570" y="121">멈춤</text><text class="sub" x="570" y="140">빠진 테스트</text></g>
+<g class="ve-n"><path class="sh" d="M30 287H116L130 301V343H30Z"/><path class="fold" d="M116 287V301H130"/><text x="80" y="311">지시</text><text class="sub miss" x="80" y="330">약화 금지 없음</text></g>
+<g class="ve-n"><rect class="sh" x="190" y="287" width="100" height="56"/><text x="240" y="311">에이전트</text><text class="sub" x="240" y="330">약화 수정</text></g>
+<g class="ve-n is-gone"><rect class="sh" x="350" y="287" width="100" height="56"/><path class="gl" d="M358 295H370M358 300H370M358 305H370"/><text x="400" y="311">기록</text><text class="sub" x="400" y="330">없음</text></g>
+<g class="ve-n is-gone"><path class="sh" d="M532 287H608L620 299V331L608 343H532L520 331V299Z"/><text x="570" y="311">멈춤</text><text class="sub" x="570" y="330">없음</text></g>
+<g class="ve-n"><rect class="sh" x="730" y="187" width="90" height="56"/><text x="775" y="211">CI check</text><text class="sub" x="775" y="230">통과</text></g>
+<g class="ve-n is-key"><rect class="sh" x="880" y="187" width="120" height="56"/><text x="940" y="211">리뷰어</text><text class="sub" x="940" y="230">사람이 병합</text></g>
+<path class="ann" d="M400 209V153"/><g class="ve-co" transform="translate(400 220)"><circle r="11"/><text>1</text></g>
+<path class="ann" d="M570 209V153"/><g class="ve-co" transform="translate(570 220)"><circle r="11"/><text>2</text></g>
+<path class="ann" d="M80 395V343"/><g class="ve-co" transform="translate(80 406)"><circle r="11"/><text>3</text></g>
+<path class="ann" d="M940 171V187"/><g class="ve-co" transform="translate(940 160)"><circle r="11"/><text>4</text></g>
+</svg></div>
+<figcaption><span class="fig-n">Fig. 1</span>같은 약화 수정이 자동 수정 PR에서는 약화 금지·기록·멈춤을 만나고, 일반 작업 PR에서는 셋 다 없이 리뷰어에게 간다.</figcaption>
+<ol class="notes">
+<li><b>①</b> 기록은 지운 단언 줄 수와 skip 추가 여부를 PR 본문에 적기만 한다. 막지 않는다(<code>fix.mjs</code> <code>changeStats</code>).</li>
+<li><b>②</b> 막는 장치는 멈춤 하나다. 고치기 전에 실행되던 테스트가 빠지면 PR을 열지 않는다. 단언 완화, 기한 연장, 같은 이름의 본문 비움은 멈춤도 가려내지 못한다(<code>post-merge-auto-fix-trust.md</code> 666~667행).</li>
+<li><b>③</b> 일반 작업의 에이전트도 <code>AGENTS.md</code>를 따라 <code>test-writing.md</code>를 읽는다. 그 문서에 약화 금지 문장만 없다. 99~101행은 skip 이유와 재시도만 다룬다.</li>
+<li><b>④</b> 일반 PR에서 약화를 걸러내는 곳은 리뷰어뿐이다. 자동 수정 PR도 마지막에는 사람이 읽고 병합한다.</li>
+</ol>
+</figure>
+
+<p class="legend"><span class="aug">보강</span> 표시는 조사 문서에 없는 내용이다. 이 페이지가 코드에서 확인했거나 해석한 것이다.</p>
+
+<section id="method">
+<div class="sec-head"><p class="ve-label caps">방법</p><h2>외부 원문 약 70개를 줄 번호까지 다시 대조했다</h2></div>
+<figure>
+<div class="frame"><svg class="ve-svg ve-flow" style="--min: 827px; --max: 1253px" viewBox="0 0 964 216" role="img" aria-label="외부 원문을 읽고 인용을 줄 번호로 다시 대조한 뒤, 이 저장소 문서와 문장 단위로 대조해 같음, 앞섬, 공백으로 분류했다. 요약 도구를 거친 문장은 근거에서 뺐다."><g><path class="ve-e" d="M156 48H280"/><text class="ve-el" x="218" y="39">줄 번호 확인</text></g><g><path class="ve-e is-gone" d="M156 168H350V80"/><text class="ve-el" x="253" y="159">근거에서 제외</text><text class="ve-x" x="253" y="168">✕</text></g><g><path class="ve-e" d="M420 48H544"/><text class="ve-el" x="482" y="39">문장 대조</text></g><g><path class="ve-e is-hot" d="M684 48H808"/><text class="ve-el" x="746" y="39">판정</text></g><g class="ve-n" transform="translate(16 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">외부 원문</text><text class="sub" x="70" y="46">약 70개 · gh api</text></g><g class="ve-n is-gone" transform="translate(16 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">요약된 문장</text><text class="sub" x="70" y="46">요약 도구 경유</text></g><g class="ve-n" transform="translate(280 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">인용 재대조</text><text class="sub" x="70" y="46">2026-12-05~06</text></g><g class="ve-n" transform="translate(544 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">이 저장소와 대조</text><text class="sub" x="70" y="46">문서 4개 · PR 40건</text></g><g class="ve-n is-key" transform="translate(808 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">분류</text><text class="sub" x="70" y="46">같음 · 앞섬 · 공백</text></g></svg></div>
+<figcaption><span class="fig-n">Fig. 2</span>원문만 근거로 쓰고, 요약 도구를 거친 문장은 뺐다.</figcaption>
+</figure>
+<p>외부 원문은 에이전트 지침 파일 약 50개, JS/TS 저장소 9곳, 다른 언어 프로젝트 7곳, 테스트 원칙 문서 4종이다. 이 저장소 쪽은 <code>origin/dev</code> f05669d2의 규칙 문서 4개, 테스트 파일, dev로 병합된 PR 40건(#507~#558)의 본문을 봤다.</p>
+</section>
+
+<section id="ahead">
+<div class="sec-head"><p class="ve-label caps">강점</p><h2>작성 기준 대부분은 이미 외부와 같거나 더 엄격하다</h2></div>
+<figure>
+<div class="ve-table"><table>
+<thead><tr><th>규칙</th><th>이 저장소</th><th>외부</th><th>비교</th></tr></thead>
+<tbody>
+<tr><td>되돌리면 실패해야 한다</td><td>새 테스트 전부(<code>test-writing.md</code> 30행)</td><td>대부분 버그 수정에만 요구</td><td><span class="chip ok">앞섬</span></td></tr>
+<tr><td>성질별 실행 환경</td><td>DB·DOM·fresh build·OS를 표로 지정(47~55행)</td><td>이만큼 구체적인 문서 없음</td><td><span class="chip ok">앞섬</span></td></tr>
+<tr><td>double이 증명하지 못하는 범위</td><td>결과에서 구분(61~64행)</td><td>—</td><td><span class="chip ok">앞섬</span></td></tr>
+<tr><td>테스트 배치</td><td><code>verify:fsd</code>·<code>verify:shared</code>가 기계로 강제</td><td>—</td><td><span class="chip ok">앞섬</span></td></tr>
+<tr><td>고정 <code>sleep</code> 금지</td><td>83~85행</td><td>같은 합의</td><td><span class="chip">같음</span></td></tr>
+<tr><td>커버리지는 보조 지표</td><td>38~39행</td><td>전역 문턱을 강제하는 곳 없음</td><td><span class="chip">같음</span></td></tr>
+<tr><td>미실행을 통과로 넓히지 않음</td><td>100·104행</td><td>같은 합의</td><td><span class="chip">같음</span></td></tr>
+<tr><td><b>테스트 약화 금지</b></td><td>없음(자동 수정 경로에만 있음)</td><td>5곳이 명시</td><td><span class="chip risk">공백</span></td></tr>
+<tr><td><b>실패를 먼저 관찰</b></td><td>“가능하면”(33행)</td><td>4곳이 명시</td><td><span class="chip risk">공백</span></td></tr>
+<tr><td>검증 근거를 적는 위치</td><td>“남길 수 있다”(106~107행)</td><td>Next.js는 <code>### Verification</code> 의무</td><td><span class="chip warn">공백</span></td></tr>
+<tr><td>리뷰 질문과 체크리스트 연결</td><td>체크리스트에 없음</td><td>—</td><td><span class="chip warn">공백</span></td></tr>
+</tbody></table></div>
+<figcaption><span class="fig-n">Fig. 3</span>외부보다 약한 곳은 굵게 쓴 두 규칙이다. 나머지는 같거나 앞선다. <span class="aug">보강</span> “이 저장소” 칸의 줄 번호는 이 페이지가 <code>test-writing.md</code>에서 찾아 붙였다.</figcaption>
+</figure>
+<figure>
+<div class="rej">
+<div><span class="chip">Vitest</span><h3>“never mock anything”</h3><p>테스트 프레임워크 자신의 규칙이다. 이 저장소는 DB·HTTP·시계 경계에서 대체물이 필요하다.</p></div>
+<div><span class="chip">Node</span><h3>테스트에 설명 주석</h3><p><code>AGENTS.md</code> Code comments 규칙과 충돌한다. dotnet/runtime의 AAA 주석 금지가 이 저장소와 같다.</p></div>
+<div><span class="chip">Chromium · Airflow</span><h3>커버리지 문턱</h3><p>60/75/90%나 “변경한 줄 100%”는 커버리지를 채우는 테스트를 부른다. Kubernetes가 금지하는 바로 그것이다.</p></div>
+<div><span class="chip">Google · Kubernetes · Rust</span><h3>규모와 도구에 묶인 규칙</h3><p>80/15/5 비율, e2e 운영 정책, <code>--bless</code> 스냅샷 절차는 그 프로젝트에만 맞다.</p></div>
+</div>
+<figcaption><span class="fig-n">Fig. 4</span>외부 관행 넷은 이 저장소의 규칙이나 규모와 맞지 않아 가져오지 않는다.</figcaption>
+</figure>
+</section>
+
+<section id="weaken">
+<div class="sec-head"><p class="ve-label caps">공백 1</p><h2>일반 작업에는 테스트 약화 금지가 없다</h2></div>
+<p>외부 다섯 곳은 실패 테스트를 통과시키려고 테스트를 바꾸는 행동을 명시해 금지한다. 이 저장소는 같은 금지를 자동 수정 에이전트의 지시(<code>post-merge-auto-fix.md</code> 405~407행)에만 둔다.</p>
+<figure id="f-weak">
+<div class="cases">
+<div class="case" data-st="ok"><span class="chip ok">멈춤</span><h3>테스트 삭제</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-label="테스트 삭제: 자동 수정 경로의 검사는 멈춤, 일반 작업 경로는 검사 없음" role="img">
+<text class="mt c" x="105" y="18">금지</text><text class="mt c" x="160" y="18">검사</text><text class="mt c" x="215" y="18">리뷰</text>
+<text class="mt" x="4" y="48">자동 수정</text><text class="mt" x="4" y="100">일반 작업</text>
+<rect class="cell on" x="82" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="105" y="48">있음</text>
+<rect class="cell st" x="137" y="28" width="46" height="30" rx="4"/><text class="st-t" x="160" y="48">멈춤</text>
+<rect class="cell on" x="192" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="48">본다</text>
+<rect class="cell off" x="82" y="80" width="46" height="30" rx="4"/><text class="mt c" x="105" y="100">없음</text>
+<rect class="cell off" x="137" y="80" width="46" height="30" rx="4"/><text class="mt c" x="160" y="100">없음</text>
+<rect class="cell on key" x="192" y="80" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="100">본다</text>
+</svg><p class="ref"><code>fix.test.mjs:543</code></p></div>
+<div class="case" data-st="ok"><span class="chip ok">멈춤</span><h3>skip·todo 추가</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-label="skip·todo 추가: 자동 수정 경로의 검사는 멈춤, 일반 작업 경로는 검사 없음" role="img">
+<text class="mt c" x="105" y="18">금지</text><text class="mt c" x="160" y="18">검사</text><text class="mt c" x="215" y="18">리뷰</text>
+<text class="mt" x="4" y="48">자동 수정</text><text class="mt" x="4" y="100">일반 작업</text>
+<rect class="cell on" x="82" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="105" y="48">있음</text>
+<rect class="cell st" x="137" y="28" width="46" height="30" rx="4"/><text class="st-t" x="160" y="48">멈춤</text>
+<rect class="cell on" x="192" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="48">본다</text>
+<rect class="cell off" x="82" y="80" width="46" height="30" rx="4"/><text class="mt c" x="105" y="100">없음</text>
+<rect class="cell off" x="137" y="80" width="46" height="30" rx="4"/><text class="mt c" x="160" y="100">없음</text>
+<rect class="cell on key" x="192" y="80" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="100">본다</text>
+</svg><p class="ref"><code>fix.test.mjs:544~545</code></p></div>
+<div class="case" data-st="warn"><span class="chip warn">기록</span><h3>단언 줄 삭제</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-label="단언 줄 삭제: 자동 수정 경로의 검사는 기록, 일반 작업 경로는 검사 없음" role="img">
+<text class="mt c" x="105" y="18">금지</text><text class="mt c" x="160" y="18">검사</text><text class="mt c" x="215" y="18">리뷰</text>
+<text class="mt" x="4" y="48">자동 수정</text><text class="mt" x="4" y="100">일반 작업</text>
+<rect class="cell on" x="82" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="105" y="48">있음</text>
+<rect class="cell st" x="137" y="28" width="46" height="30" rx="4"/><text class="st-t" x="160" y="48">기록</text>
+<rect class="cell on" x="192" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="48">본다</text>
+<rect class="cell off" x="82" y="80" width="46" height="30" rx="4"/><text class="mt c" x="105" y="100">없음</text>
+<rect class="cell off" x="137" y="80" width="46" height="30" rx="4"/><text class="mt c" x="160" y="100">없음</text>
+<rect class="cell on key" x="192" y="80" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="100">본다</text>
+</svg><p class="ref"><code>fix.mjs changeStats</code></p></div>
+<div class="case" data-st="risk"><span class="chip risk">못 가려냄</span><h3>단언 완화</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-label="단언 완화: 자동 수정 경로의 검사는 통과, 일반 작업 경로는 검사 없음" role="img">
+<text class="mt c" x="105" y="18">금지</text><text class="mt c" x="160" y="18">검사</text><text class="mt c" x="215" y="18">리뷰</text>
+<text class="mt" x="4" y="48">자동 수정</text><text class="mt" x="4" y="100">일반 작업</text>
+<rect class="cell on" x="82" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="105" y="48">있음</text>
+<rect class="cell st" x="137" y="28" width="46" height="30" rx="4"/><text class="st-t" x="160" y="48">통과</text>
+<rect class="cell on" x="192" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="48">본다</text>
+<rect class="cell off" x="82" y="80" width="46" height="30" rx="4"/><text class="mt c" x="105" y="100">없음</text>
+<rect class="cell off" x="137" y="80" width="46" height="30" rx="4"/><text class="mt c" x="160" y="100">없음</text>
+<rect class="cell on key" x="192" y="80" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="100">본다</text>
+</svg><p class="ref"><code>trust.md 666~667행</code></p></div>
+<div class="case" data-st="risk"><span class="chip risk">못 가려냄</span><h3>기한 600 ms → 30 s</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-label="기한 600 ms → 30 s: 자동 수정 경로의 검사는 통과, 일반 작업 경로는 검사 없음" role="img">
+<text class="mt c" x="105" y="18">금지</text><text class="mt c" x="160" y="18">검사</text><text class="mt c" x="215" y="18">리뷰</text>
+<text class="mt" x="4" y="48">자동 수정</text><text class="mt" x="4" y="100">일반 작업</text>
+<rect class="cell on" x="82" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="105" y="48">있음</text>
+<rect class="cell st" x="137" y="28" width="46" height="30" rx="4"/><text class="st-t" x="160" y="48">통과</text>
+<rect class="cell on" x="192" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="48">본다</text>
+<rect class="cell off" x="82" y="80" width="46" height="30" rx="4"/><text class="mt c" x="105" y="100">없음</text>
+<rect class="cell off" x="137" y="80" width="46" height="30" rx="4"/><text class="mt c" x="160" y="100">없음</text>
+<rect class="cell on key" x="192" y="80" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="100">본다</text>
+</svg><p class="ref"><code>trust.md 670~672행</code></p></div>
+<div class="case" data-st="risk"><span class="chip risk">못 가려냄</span><h3>같은 이름, 본문 비움</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-label="같은 이름, 본문 비움: 자동 수정 경로의 검사는 통과, 일반 작업 경로는 검사 없음" role="img">
+<text class="mt c" x="105" y="18">금지</text><text class="mt c" x="160" y="18">검사</text><text class="mt c" x="215" y="18">리뷰</text>
+<text class="mt" x="4" y="48">자동 수정</text><text class="mt" x="4" y="100">일반 작업</text>
+<rect class="cell on" x="82" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="105" y="48">있음</text>
+<rect class="cell st" x="137" y="28" width="46" height="30" rx="4"/><text class="st-t" x="160" y="48">통과</text>
+<rect class="cell on" x="192" y="28" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="48">본다</text>
+<rect class="cell off" x="82" y="80" width="46" height="30" rx="4"/><text class="mt c" x="105" y="100">없음</text>
+<rect class="cell off" x="137" y="80" width="46" height="30" rx="4"/><text class="mt c" x="160" y="100">없음</text>
+<rect class="cell on key" x="192" y="80" width="46" height="30" rx="4"/><text class="mt c b" x="215" y="100">본다</text>
+</svg><p class="ref"><code>trust.md 666~667행</code></p></div>
+</div>
+<figcaption><span class="fig-n">Fig. 5</span>자동 수정 경로는 약화 여섯 모양 중 둘을 멈추고 하나를 PR 본문에 기록한다. 일반 작업 경로는 약화 금지도 검사도 없고, 리뷰어만 본다. <span class="aug">보강</span> 여섯 경우의 판정은 이 페이지가 <code>fix.test.mjs</code> 543~547행과 trust.md 666~672행에서 정리했다.</figcaption>
+</figure>
+<details><summary>외부 원문 5곳</summary>
+<ul>
+<li><b>nodejs/node</b> AGENTS.md 24·41행: “Human judgment must verify that existing tests are not removed or modified inappropriately”</li>
+<li><b>python/devguide</b> ai-tools.rst 62행: “It is not acceptable to alter or bypass existing tests … in order to make a failing test pass.”</li>
+<li><b>pnpm/pnpm</b> AGENTS.md 84행: “do not silently skip it or treat it as acceptable.”</li>
+<li><b>dotnet/runtime</b> copilot-instructions.md 45행: “Do not finish work with any tests commented out or disabled that were not previously commented out or disabled.”</li>
+<li><b>vercel/next.js</b> test/AGENTS.md 41행: “Do not pin <code>cacheComponents: false</code> or skip the enabled variant just to make an otherwise compatible test pass.”</li>
+</ul>
+</details>
+<div class="cmp">
+<div><span class="chip risk">지금</span><p><code>test-writing.md</code>에 기존 테스트의 단언을 지우거나, 느슨하게 하거나, 비활성화해 통과시키는 것을 막는 문장이 없다.</p></div>
+<div><span class="chip ok">후속 1</span><p>자동 수정 지시를 일반 작업으로 넓힌다. 기대값을 바꾸는 경우에는 계약 변경의 근거를 결과에 남긴다.</p></div>
+</div>
+</section>
+
+<section id="failfirst">
+<div class="sec-head"><p class="ve-label caps">공백 2</p><h2>수정 전 실패 확인이 “가능하면”에 머문다</h2></div>
+<figure>
+<div class="frame"><svg class="ve-svg" viewBox="0 0 960 230" aria-label="제안 순서는 테스트를 쓰고, 구현 전에 실행해 단언 실패를 확인한 뒤 구현을 고치고 다시 실행하는 것이다. 지금 규칙은 수정 전 실행을 건너뛰는 지름길을 허용한다." role="img" style="--ve-min: 823px">
+<path class="ve-e is-hot" d="M170 166H230V58H270"/><text class="ve-el l" x="224" y="112">먼저 실행</text>
+<path class="ve-e is-hot" d="M440 58H500V166H540"/><text class="ve-el r" x="506" y="112">실패 확인 뒤</text>
+<path class="ve-e is-gone" d="M170 188H540"/><text class="ve-el" x="355" y="180">지금은 생략 가능</text>
+<path class="ve-e" d="M690 176H790"/><text class="ve-el" x="740" y="167">다시 실행</text>
+<g class="ve-n"><rect class="sh" x="20" y="150" width="150" height="52"/><text x="95" y="181">테스트 작성</text></g>
+<g class="ve-n is-key"><rect class="sh" x="270" y="30" width="170" height="56"/><text x="355" y="54">수정 전 실행</text><text class="sub" x="355" y="73">단언으로 실패</text></g>
+<g class="ve-n"><rect class="sh" x="540" y="150" width="150" height="52"/><text x="615" y="181">구현 수정</text></g>
+<g class="ve-n"><rect class="sh" x="790" y="150" width="150" height="52"/><text x="865" y="172">수정 후 실행</text><text class="sub" x="865" y="191">통과</text></g>
+</svg></div>
+<figcaption><span class="fig-n">Fig. 6</span>제안은 점선 지름길을 없애고, 구현 전에 단언 실패를 관찰하게 한다.</figcaption>
+</figure>
+<figure>
+<div class="cases">
+<div class="case" data-st="ok"><span class="chip ok">재현</span><h3>결함을 재현한다</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-label="결함을 재현한다: 수정 전 단언 실패, 수정 후 통과" role="img">
+<text class="mt c" x="70" y="22">수정 전</text><text class="mt c" x="170" y="22">수정 후</text>
+<path class="ve-axis" d="M30 64H210"/>
+<circle class="mark st" cx="70" cy="64" r="17"/><text class="st-t big" x="70" y="70">✗</text>
+<circle class="mark" cx="170" cy="64" r="17"/><text class="mt c b big" x="170" y="70">✓</text>
+<text class="st-t" x="70" y="108">단언 실패</text><text class="mt c" x="170" y="108">통과</text>
+</svg></div>
+<div class="case" data-st="warn"><span class="chip warn">재현 아님</span><h3>실패 이유가 다르다</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-label="실패 이유가 다르다: 수정 전 로드 오류, 수정 후 통과" role="img">
+<text class="mt c" x="70" y="22">수정 전</text><text class="mt c" x="170" y="22">수정 후</text>
+<path class="ve-axis" d="M30 64H210"/>
+<circle class="mark st" cx="70" cy="64" r="17"/><text class="st-t big" x="70" y="70">✗</text>
+<circle class="mark" cx="170" cy="64" r="17"/><text class="mt c b big" x="170" y="70">✓</text>
+<text class="st-t" x="70" y="108">로드 오류</text><text class="mt c" x="170" y="108">통과</text>
+</svg></div>
+<div class="case" data-st="risk"><span class="chip risk">무의미</span><h3>결함을 못 잡는다</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-label="결함을 못 잡는다: 수정 전 통과, 수정 후 통과" role="img">
+<text class="mt c" x="70" y="22">수정 전</text><text class="mt c" x="170" y="22">수정 후</text>
+<path class="ve-axis" d="M30 64H210"/>
+<circle class="mark st" cx="70" cy="64" r="17"/><text class="st-t big" x="70" y="70">✓</text>
+<circle class="mark" cx="170" cy="64" r="17"/><text class="mt c b big" x="170" y="70">✓</text>
+<text class="st-t" x="70" y="108">통과</text><text class="mt c" x="170" y="108">통과</text>
+</svg></div>
+</div>
+<figcaption><span class="fig-n">Fig. 7</span>수정 전에 단언으로 실패한 테스트만 결함을 재현한다. 로드 오류로 실패하거나 수정 없이 통과하면 재현이 아니다.</figcaption>
+</figure>
+<div class="cmp">
+<div><span class="chip risk">지금 · 33행</span><p>“버그 수정은 <b>가능하면</b> 수정 전 실패와 수정 후 성공을 확인한다.” 순서도, 실패 이유 조건도 없다.</p></div>
+<div><span class="chip ok">이미 있는 기준</span><p><code>impl-verifier.md</code> 72~73행: “Promised tests must fail on an assertion. A load or compile failure is recorded and does not count.” 제품의 구현 검증 역할에만 적용된다.</p></div>
+<div><span class="chip ok">후속 2</span><p>버그 수정 테스트는 구현을 바꾸기 전에 실행해 실패를 관찰한다. 실패 이유는 단언이어야 한다.</p></div>
+</div>
+<details><summary>외부 원문 4곳</summary>
+<ul>
+<li><b>rust-lang/rust</b> AGENTS.md 131~136행: “Run it and observe the expected failure before any implementation edit; do not combine test and implementation”, “a <code>--bless</code> run does not count.”</li>
+<li><b>storybookjs/storybook</b> code-review rules.md 82행: “Prefer a focused test that fails on the unchanged base for the reported reason and passes on head. A setup failure on base is not a reproduction.”</li>
+<li><b>django/django</b> triaging-tickets.txt 543행: “Confirm that the test fails if the change is reverted.”</li>
+<li><b>oven-sh/bun</b> CLAUDE.md 108행: “Your test is NOT VALID if it passes with <code>USE_SYSTEM_BUN=1</code>.”</li>
+</ul>
+</details>
+</section>
+
+<section id="minor">
+<div class="sec-head"><p class="ve-label caps">작은 공백</p><h2>검증 근거 위치, 리뷰 질문, 낡은 설명도 비어 있다</h2></div>
+<figure>
+<div class="frame"><svg class="ve-svg ve-stack" viewBox="0 0 800 70" role="img" aria-label="병합 PR 40건 중 35건에 검증 절이 있고 5건에는 없다"><rect x="0" y="0" width="700" height="40"/><text x="350" y="62">검증 절 있음 35건</text><rect class="hot" x="700" y="0" width="100" height="40"/><text x="750" y="62">없음 5건</text></svg></div>
+<div class="names"><span class="ve-label">절 이름</span><span class="chip">검증</span><span class="chip">Verification</span><span class="chip">Checks run locally</span><span class="chip">검증 결과</span></div>
+<figcaption><span class="fig-n">Fig. 8</span>병합 PR 40건(#507~#558) 중 5건(#523, #541, #547, #551, #554)에는 검증 절이 없다. 있는 35건도 절 이름이 제각각이다.</figcaption>
+</figure>
+<figure>
+<div class="frame"><svg class="ve-svg" viewBox="0 0 960 330" aria-label="test-writing.md의 리뷰 질문 다섯 개 중 넷은 verification.md 리뷰 체크리스트와 연결이 없고, 다섯째만 실행 명령 포함 항목과 일부 겹친다." role="img" style="--ve-min: 823px">
+<rect class="ve-bnd" x="20" y="20" width="400" height="290"/><text class="ve-bnd-t" x="32" y="38">test-writing.md 리뷰 확인 · 122~131행</text>
+<rect class="ve-bnd" x="560" y="20" width="380" height="290"/><text class="ve-bnd-t" x="572" y="38">verification.md 리뷰 체크리스트 · 1247행~</text>
+<path class="ve-e is-hot" d="M400 70H490"/><text class="ve-x" x="505" y="75">✕</text>
+<path class="ve-e is-hot" d="M400 120H490"/><text class="ve-x" x="505" y="125">✕</text>
+<path class="ve-e is-hot" d="M400 170H490"/><text class="ve-x" x="505" y="175">✕</text>
+<path class="ve-e is-hot" d="M400 220H490"/><text class="ve-x" x="505" y="225">✕</text>
+<text class="ve-tag risk" x="445" y="58">연결 없음</text>
+<path class="ve-e is-async" d="M400 270H530V220H580"/><text class="ve-el r" x="455" y="262">일부만</text>
+<g class="ve-n"><rect class="sh" x="40" y="52" width="360" height="36"/><text x="220" y="75">보호하는 계약과 실패 사례</text></g>
+<g class="ve-n"><rect class="sh" x="40" y="102" width="360" height="36"/><text x="220" y="125">되돌리면 실패하는가</text></g>
+<g class="ve-n"><rect class="sh" x="40" y="152" width="360" height="36"/><text x="220" y="175">리팩터링에도 유지되는가</text></g>
+<g class="ve-n"><rect class="sh" x="40" y="202" width="360" height="36"/><text x="220" y="225">거부·경합·복구의 부수효과</text></g>
+<g class="ve-n"><rect class="sh" x="40" y="252" width="360" height="36"/><text x="220" y="275">독립 실행·정리·CI·실행 근거</text></g>
+<g class="ve-n"><rect class="sh" x="580" y="52" width="340" height="86"/><text x="750" y="92">FSD·경계 항목</text><text class="sub" x="750" y="112">layer, public API, server/client …</text></g>
+<g class="ve-n"><rect class="sh" x="580" y="152" width="340" height="36"/><text x="750" y="175">테스트 배치 · 1255행</text></g>
+<g class="ve-n"><rect class="sh" x="580" y="202" width="340" height="36"/><text x="750" y="225">실행 명령 포함 · 1256행</text></g>
+</svg></div>
+<figcaption><span class="fig-n">Fig. 9</span>리뷰 질문 다섯 개는 체크리스트와 연결되지 않는다. 체크리스트의 테스트 항목은 배치와 실행 포함 둘뿐이다. <span class="aug">보강</span> 점선 “일부만”은 이 페이지의 해석이다. 조사 문서는 다섯 질문 모두 체크리스트에 없다고 적는다.</figcaption>
+</figure>
+<figure>
+<div class="frame"><svg class="ve-svg ve-flow" style="--min: 600px; --max: 910px" viewBox="0 0 700 96" role="img" aria-label="verification.md 1225~1227행은 2026-10-21 ed73b529에서 삭제된 테스트 4개를 아직 설명한다. test-organization.md 24~26행은 그 위치를 금지한다."><g><path class="ve-e is-hot" d="M156 48H280"/><text class="ve-el" x="218" y="39">아직 설명</text></g><g><path class="ve-e" d="M544 48H420"/><text class="ve-el" x="482" y="39">위치 금지</text></g><g class="ve-n" transform="translate(16 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">verification.md</text><text class="sub" x="70" y="46">1225~1227행</text></g><g class="ve-n is-gone" transform="translate(280 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">테스트 4개</text><text class="sub" x="70" y="46">ed73b529 삭제</text></g><g class="ve-n" transform="translate(544 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">배치 규칙</text><text class="sub" x="70" y="46">24~26행</text></g></svg></div>
+<figcaption><span class="fig-n">Fig. 10</span><code>verification.md</code>는 삭제됐고 지금은 금지된 위치의 테스트 4개(<code>src/app/sitemap.test.ts</code>, <code>robots.test.ts</code>, <code>src/app/page.test.ts</code>, <code>src/proxy.test.ts</code>)를 아직 설명한다.</figcaption>
+</figure>
+</section>
+
+<section id="hypo">
+<div class="sec-head"><p class="ve-label caps">가설</p><h2>가설 여섯 중 확정은 하나다. 실제 피해는 아직 세지 않았다</h2></div>
+<p>가설 여섯 중 미확인이 셋이다. 문서상 공백은 확인했지만, 그 공백 때문에 테스트가 실제로 약해졌는지는 확인하지 않았다. 아래 표의 “사실 N”은 바로 아래 목록의 번호다.</p>
+<details class="facts" open><summary>조사 문서의 사실 1~10 (Known Facts: 이 저장소)</summary>
+<div class="ve-table"><table><tbody>
+<tr id="fact-1"><td class="num"><b>1</b></td><td><code>test-writing.md</code> 30행: 추가하는 테스트는 변경을 되돌리면 실패하거나, 새 경계의 대조군이어야 한다.</td></tr>
+<tr id="fact-2"><td class="num"><b>2</b></td><td>같은 문서 33행: 버그 수정은 “가능하면” 수정 전 실패와 수정 후 성공을 확인한다. 순서와 실패 이유 조건은 없다.</td></tr>
+<tr id="fact-3"><td class="num"><b>3</b></td><td>같은 문서 99~101행은 skip 이유와 재시도만 다룬다. 단언을 지우거나 느슨하게 하거나 비활성화해 통과시키는 것을 금지하는 문장이 없다. 134행은 이동·통합·삭제 검토로, 통과시키기 위한 변경을 다루지 않는다.</td></tr>
+<tr id="fact-4"><td class="num"><b>4</b></td><td>122~131행의 리뷰 질문 5개가 <code>verification.md</code> 1247행 체크리스트에 없다. 체크리스트의 테스트 항목은 1255·1256행 둘이다. <code>AGENTS.md</code> 35~36행은 두 테스트 문서를 가리키기만 한다.</td></tr>
+<tr id="fact-5"><td class="num"><b>5</b></td><td>102행은 결과 기록을 요구하지만 기록 위치는 정하지 않는다. <code>.github/</code>에 PR 템플릿이 없다. 병합 PR 40건 중 35건에 검증 절이 있고 5건에 없으며, 절 이름은 제각각이다.</td></tr>
+<tr id="fact-6"><td class="num"><b>6</b></td><td><code>impl-verifier.md</code> 72~73행: 약속한 테스트는 단언으로 실패해야 하고, 로드·컴파일 실패는 인정하지 않는다. 이 저장소 자체의 테스트 규칙에는 이 조건이 없다.</td></tr>
+<tr id="fact-7"><td class="num"><b>7</b></td><td>자동 수정 경로에는 금지 지시(405~407행), 변경 계수(<code>fix.mjs</code>), 테스트가 빠지면 멈추는 <code>tests-dropped</code>가 있다. 본문 비움·단언 완화·기한 연장은 구별하지 못한다(trust.md 666~667행). 자동 수정 PR에만 적용된다.</td></tr>
+<tr id="fact-8"><td class="num"><b>8</b></td><td>테스트 파일의 skip 표시 73줄은 모두 플랫폼이나 환경 변수 조건이다. 조건 없는 skip은 없다.</td></tr>
+<tr id="fact-9"><td class="num"><b>9</b></td><td><code>verification.md</code> 1225~1227행은 2026-10-21 <code>ed73b529</code>에서 삭제된 테스트 4개를 지금 테스트처럼 설명한다. 그 위치는 <code>test-organization.md</code> 24~26행이 금지한다.</td></tr>
+<tr id="fact-10"><td class="num"><b>10</b></td><td>CI <code>check</code>는 Node 22를 쓴다(<code>check.yml</code> 38·99·132행). 로컬 Node 26.4.0에는 <code>--test-randomize</code>와 <code>--test-random-seed</code>가 있다.</td></tr>
+</tbody></table></div>
+</details>
+<figure>
+<div class="ve-table"><table>
+<thead><tr><th>ID</th><th>가설</th><th>확인 방법</th><th>판정 기준</th><th>판정</th></tr></thead>
+<tbody>
+<tr id="h1"><td><b>H1</b></td><td>일반 작업에 약화 금지가 없어, 약화된 테스트가 근거 없이 병합될 수 있다<br><small>근거: 사실 <a href="#fact-3">3</a>·<a href="#fact-7">7</a>, 외부 5곳, 기한 연장 수정</small></td><td>최근 병합 PR의 테스트 diff에서 지운 단언·skip 추가·기한 연장을 세고, PR 본문에 계약 변경 근거가 있는지 본다</td><td>근거 없는 약화가 한 건 이상이면 지지</td><td><span class="chip ">미확인</span><br><small>아직 실행 안 함</small></td></tr>
+<tr id="h2"><td><b>H2</b></td><td>수정 전 실패 확인이 “가능하면”이라, 수정 없이도 통과하는 회귀 테스트가 생긴다<br><small>근거: 사실 <a href="#fact-2">2</a>·<a href="#fact-6">6</a>, 외부 4곳, PR #556(결함이 있어도 통과하던 테스트 두 곳을 보완했다. 그 테스트가 어떤 순서로 쓰였는지는 확인하지 않았다)</small></td><td><code>fix:</code> 커밋 표본에서 테스트만 부모 커밋 코드에 적용해 실행한다</td><td>수정 전 코드에서 통과하는 회귀 테스트가 있으면 지지</td><td><span class="chip ">미확인</span><br><small>아직 실행 안 함</small></td></tr>
+<tr id="h3"><td><b>H3</b></td><td>검증 근거를 남기는 위치가 정해져 있지 않아 PR마다 다르다<br><small>근거: 사실 <a href="#fact-5">5</a></small></td><td>병합 PR 40건의 본문 절 제목을 분류한다</td><td>검증 절이 일관되게 있으면 배제</td><td><span class="chip risk">확정</span><br><small>35건 있음, 5건 없음, 이름 제각각</small></td></tr>
+<tr id="h4"><td><b>H4</b></td><td>리뷰 질문이 체크리스트에 없어 리뷰에서 빠질 수 있다<br><small>근거: 사실 <a href="#fact-4">4</a></small></td><td>규칙 문서를 문장 단위로 대조한다</td><td>해당 문장이 있으면 배제</td><td><span class="chip warn">유력</span><br><small>문장 없음. 실제 누락은 측정 수단이 없다(U3)</small></td></tr>
+<tr id="h5"><td><b>H5</b></td><td>skip에 추적 이슈가 없어 격리된 테스트가 잊힌다<br><small>근거: 사실 <a href="#fact-8">8</a>, 외부: Kubernetes, Go</small></td><td>테스트 파일의 skip 표시를 조건별로 센다</td><td>조건 없는 skip이 있으면 지지</td><td><span class="chip ok">배제</span><br><small>73줄 모두 조건 있음</small></td></tr>
+<tr id="h6"><td><b>H6</b></td><td>전역·환경 변수를 복원하지 않아 순서 의존 실패가 숨어 있다<br><small>근거: 사실 <a href="#fact-10">10</a>, 외부: VS Code, Rails, Django, CPython</small></td><td>Node 22 지원을 확인한 뒤 <code>--test-randomize</code>로 여러 시드를 실행한다</td><td>시드에 따라 결과가 달라지면 지지</td><td><span class="chip ">미확인</span><br><small>아직 실행 안 함</small></td></tr>
+</tbody></table></div>
+<figcaption><span class="fig-n">Fig. 11</span>핵심 가설 H1·H2는 확인 방법과 판정 기준이 정해져 있지만, 아직 실행하지 않았다.</figcaption>
+</figure>
+<figure>
+<svg class="ve-bars" viewBox="0 0 240 52" role="img" aria-label="테스트 파일의 skip 표시 73줄은 모두 플랫폼이나 환경 변수 조건이 있고, 조건 없는 skip은 0줄이다."><text y="12">조건 있음</text><rect x="84" y="5" width="100" height="14" rx="2"/><text x="192" y="12">73줄</text><text y="40">조건 없음</text><rect class="hot" x="84" y="33" width="0" height="14" rx="2"/><text x="92" y="40">0줄</text></svg>
+<figcaption><span class="fig-n">Fig. 12</span>H5 배제: skip 73줄은 모두 환경 조건이다. 불안정 테스트를 격리한 skip은 없다. <span class="aug">보강</span> 이 페이지가 다시 세어 보니 검색 패턴에 따라 67~79줄이었다(<code>{ skip }</code> 축약형 포함 여부). 73줄은 재현하지 못했지만, fixture 문자열을 빼면 모두 플랫폼·환경 조건이라는 결론은 같다.</figcaption>
+</figure>
+<details><summary>아직 모르는 것 U1~U5</summary>
+<ul>
+<li><b>U1</b> (H1) 일반 작업에서 테스트를 약화·삭제·skip한 변경이 계약 변경 근거 없이 병합된 적이 있는가.</li>
+<li><b>U2</b> (H2) 버그 수정 PR의 회귀 테스트가 수정 전 코드에서 실제로 실패하는가.</li>
+<li><b>U3</b> (H4) 체크리스트에 질문을 더하면 리뷰 누락이 줄어드는가. 측정 수단이 없다.</li>
+<li><b>U4</b> (H6) CI의 Node 22에서 <code>--test-randomize</code>를 쓸 수 있는가. 로컬 Node 26.4.0에는 있다.</li>
+<li><b>U5</b> 자동 수정의 약화 검사를 모든 PR에 쓰면 정당한 계약 변경을 얼마나 오탐하는가.</li>
+</ul>
+</details>
+</section>
+
+<section id="next">
+<div class="sec-head"><p class="ve-label caps">다음 단계</p><h2>문서 다섯 곳을 고치고 H1·H2를 판정해야 조사가 끝난다</h2></div>
+<p>조사 문서는 이력 확인 결과와 관계없이 1~5를 권한다. 같은 규칙이 외부와 자동 수정 경로에 이미 있고, 문서 몇 줄로 메울 수 있기 때문이다. 각 단계의 “지금 원문”은 고칠 곳의 현재 문장이다.</p>
+<div class="cmp scope">
+<div><span class="chip warn">넘지 않을 선</span><p>기존 테스트를 정리하거나 지우지 않는다. <code>test-writing.md</code> 134~135행: “작성 규칙만으로 일괄 개편하지 않는다.”</p></div>
+<div><span class="chip warn">넘지 않을 선</span><p>자동 수정 경로의 판정 로직은 바꾸지 않는다. 조사 범위 밖이다.</p></div>
+<div><span class="chip warn">넘지 않을 선</span><p>6의 보류 항목은 각자의 확인이 끝나기 전에 넣지 않는다.</p></div>
+</div>
+<figure>
+<ol class="road">
+<li><span class="road-n">1</span><div><h3>테스트 약화 금지 규칙 추가</h3><p>자동 수정 지시(405~407행)를 일반 작업으로 넓힌다. 기대값을 바꾸면 계약 변경 근거를 결과에 남긴다.</p><p class="meta"><code>docs/architecture/test-writing.md</code><span class="chip risk">H1</span></p><details class="orig"><summary>지금 원문</summary><p class="ve-label">test-writing.md 99~101행 · 지금의 skip·재시도 규칙(약화 금지 없음)</p><pre>99: - CI에 집중 실행 설정을 남기지 않는다. skip에는 환경 조건과 이유를 남기고,
+100:   필수 검증 환경이 준비되지 않았으면 미실행 또는 차단으로 보고한다. 재시도만으로
+101:   반복 실패를 숨기지 않는다.</pre><p class="ve-label">post-merge-auto-fix.md 405~407행 · 일반 작업으로 넓힐 원문</p><pre>405: - 단언을 지우거나 느슨하게 하지 않는다. 시험을 건너뛰게 하지 않는다. 시간 한도 같은
+406:   제품의 정책 값을 바꾸지 않는다. 제품 결정이 필요하면 원인과 필요한 결정을 적고
+407:   멈춘다.</pre></details></div></li>
+<li><span class="road-n">2</span><div><h3>수정 전 실패 확인 강화</h3><p>33행의 “가능하면”을 없앤다. 구현 전에 실행해 실패를 관찰하고, 실패 이유는 단언이어야 한다.</p><p class="meta"><code>docs/architecture/test-writing.md</code> 33행<span class="chip risk">H2</span></p><details class="orig"><summary>지금 원문</summary><p class="ve-label">test-writing.md 33~34행 · 바꿀 문장</p><pre>33: - 버그 수정은 가능하면 수정 전 실패와 수정 후 성공을 확인한다. 재현 환경을
+34:   마련하지 못한 경우에는 검증한 대체 범위와 남은 확인 사항을 결과에 남긴다.</pre><p class="ve-label">impl-verifier.md 70~74행 · 맞출 기준(72~73행)</p><pre>70: 4. Mutation check, for `feat` and `fix` items (the backlog item's `type`): revert the product files
+71:    listed in the plan to the plan commit in the copy, confirm the copy changed, and run the verify
+72:    commands. Promised tests must fail on an assertion. A load or compile failure is recorded and
+73:    does not count; a feat that only adds new files skips the check. Restoring the target must pass
+74:    again, or the result is `blocked`. `refactor` and `docs` items record the check as not applicable.</pre></details></div></li>
+<li><span class="road-n">3</span><div><h3>PR 본문에 검증 절 요구</h3><p>실행한 명령과 결과, 실행하지 않은 검사와 이유를 적게 한다. 에이전트는 <code>gh pr create --body</code>로 PR을 만들어 템플릿이 적용되지 않으므로, 템플릿 대신 규칙으로 둔다.</p><p class="meta"><code>AGENTS.md</code><span class="chip risk">H3</span></p><details class="orig"><summary>지금 원문</summary><p class="ve-label">test-writing.md 102~107행 · 결과 기록 규칙</p><pre>102: - 결과에는 검증 대상, 실제 실행 명령, 통과·실패·skip·미실행, double 사용 범위와
+103:   남은 확인 사항을 기록한다. fresh build가 필요한 검사는 해당 build 뒤에 실행한다.
+104:   개별 명령의 통과를 전체 workflow나 운영·배포·다른 OS의 통과로 확대하지 않는다.
+105: - 저장소에 별도 인수·회귀 보고서를 남길 때는 [검증 보고서 규칙](../test-reports/README.md)을
+106:   따른다. 모든 작은 변경에 새 보고서 파일을 만들 필요는 없으며, PR이나 작업 결과에
+107:   위 실행 근거를 남길 수 있다.</pre><p class="ve-label">AGENTS.md 35~38행 · 지금의 테스트 지시</p><pre>35: Before adding, modifying, or moving tests, read and follow
+36: `docs/architecture/test-writing.md` for writing criteria and
+37: `docs/architecture/test-organization.md` for placement. Use
+38: `docs/architecture/verification.md` for execution commands and CI integration.</pre><p class="ve-label">AGENTS.md 144~146행 · PR 생성 지시</p><pre>144:   branch for an independent task. Open the pull request against `dev`:
+145:   `gh pr create --base dev`. The repository default branch is `main`, so without
+146:   `--base` the pull request targets the wrong branch.</pre><p class="aug-note"><span class="aug">보강</span> <code>AGENTS.md</code>에는 PR 본문 규칙이 아직 없다. 조사 문서는 넣을 위치를 정하지 않았다. PR 생성 지시(144~146행) 근처가 후보다.</p></details></div></li>
+<li><span class="road-n">4</span><div><h3>리뷰 체크리스트에 리뷰 질문 연결</h3><p><code>test-writing.md</code> 122~131행의 질문을 체크리스트에서 가리킨다.</p><p class="meta"><code>docs/architecture/verification.md</code> 1247행~<span class="chip warn">H4</span></p><details class="orig"><summary>지금 원문</summary><p class="ve-label">verification.md 1247~1261행 · 리뷰 체크리스트</p><pre>1247: ## 리뷰 체크리스트
+1248:
+1249: - [ ] import가 낮은 layer로만 향한다.
+1250: - [ ] 같은 layer의 slice들이 서로 독립적이다.
+1251: - [ ] slice 외부 import가 public API를 사용한다.
+1252: - [ ] public API가 필요한 symbol만 명시적으로 export한다.
+1253: - [ ] server/client public API가 섞이지 않았다.
+1254: - [ ] 상태, schema, 테스트, loading/error UI가 변경 책임 근처에 있다.
+1255: - [ ] 테스트의 위치·보조 코드·운영 코드 의존성을 [테스트 배치 규칙](./test-organization.md)과 대조했다.
+1256: - [ ] 추가·이동한 테스트가 실제 실행 명령의 검색 패턴에 포함되고 실행됐다.
+1257: - [ ] 전역 store, 공통 hook, slice·shared 추출의 책임·변경 이유·실제 소비처를
+1258:   [FSD 배치 기준](./fsd.md#코드-배치와-추출-판단)과 대조했다.
+1259: - [ ] `src/app` route가 composition 이상을 떠안지 않는다.
+1260: - [ ] `src/server`가 UI 표현이나 FSD 타입에 의존하지 않는다.
+1261: - [ ] `npm run lint`, `npm run test:architecture`, 관련 테스트가 통과한다.</pre></details></div></li>
+<li><span class="road-n">5</span><div><h3>삭제된 테스트 설명 정리</h3><p>없어진 테스트 4개를 설명하는 문장을 지금 테스트에 맞게 고친다.</p><p class="meta"><code>docs/architecture/verification.md</code> 1225~1227행</p><details class="orig"><summary>지금 원문</summary><p class="ve-label">verification.md 1225~1228행 · 정리할 설명</p><pre>1225: `src/app/sitemap.test.ts`·`robots.test.ts`는 반환 구조를, `src/app/page.test.ts`는 실제 랜딩 라우트를 VM 주입으로 읽어
+1226: 기존 auth·GitHub action 연결과 JSON-LD의 파싱 값·HTML 이스케이프를 검사한다. DB·실제 인증 모듈을 시험 double로 대체한다.
+1227: `src/proxy.test.ts`는 현재 설치 버전의 `unstable_doesMiddlewareMatch`로 sitemap의 정확한 제외와 기존 자산·인증 경계를 검사한다.
+1228: Next의 node-environment bootstrap은 그 시험 파일에서만 먼저 읽으며 실험 API는 버전 변경 때 재대조한다.</pre></details></div></li>
+</ol>
+<ol class="road hold">
+<li><span class="road-n">6</span><div><h3>보류: skip 추적 이슈 요구</h3><p>H5를 배제했다. 불안정 테스트를 skip으로 격리하는 일이 생기면 다시 본다.</p></div></li>
+<li><span class="road-n">6</span><div><h3>보류: 실행 순서 무작위화</h3><p>CI Node 22의 지원(U4)과 H6을 확인한 뒤 정한다.</p></div></li>
+<li><span class="road-n">6</span><div><h3>보류: 약화 검사를 모든 PR로 확대</h3><p>정당한 계약 변경의 오탐(U5)을 잰 뒤 정한다.</p></div></li>
+</ol>
+<figcaption><span class="fig-n">Fig. 13</span>1~5는 문서만 고친다. 6의 세 항목은 각자의 확인이 끝나야 다시 본다.</figcaption>
+</figure>
+<figure id="f-close">
+<div class="frame"><svg class="ve-svg ve-flow" style="--min: 600px; --max: 910px" viewBox="0 0 700 216" role="img" aria-label="조사를 끝내려면 두 갈래가 모두 필요하다. 문서 수정 PR을 follow-up에 연결하고, H1·H2를 이력으로 확인하거나 배제해 결과를 적은 뒤에 completed로 옮긴다."><g><path class="ve-e" d="M156 48H280"/><text class="ve-el" x="218" y="39">PR 번호</text></g><g><path class="ve-e is-hot" d="M156 168H280"/><text class="ve-el" x="218" y="159">판정</text></g><g><path class="ve-e" d="M420 48H544"/><text class="ve-el" x="482" y="39">조건 하나</text></g><g><path class="ve-e is-hot" d="M420 168H614V80"/><text class="ve-el" x="517" y="159">조건 하나</text></g><g class="ve-n" transform="translate(16 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">문서 수정</text><text class="sub" x="70" y="46">후속 1~5 · PR</text></g><g class="ve-n" transform="translate(16 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">H1·H2 이력 확인</text><text class="sub" x="70" y="46">판정 기준대로</text></g><g class="ve-n" transform="translate(280 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">follow-up 연결</text><text class="sub" x="70" y="46">front matter</text></g><g class="ve-n" transform="translate(280 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">확인 또는 배제</text><text class="sub" x="70" y="46">결과를 본문에</text></g><g class="ve-n is-key" transform="translate(544 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">조사 완료</text><text class="sub" x="70" y="46">completed/</text></g></svg></div>
+<figcaption><span class="fig-n">Fig. 14</span>문서 수정만으로는 조사가 끝나지 않는다. H1·H2를 확인하거나 배제해야 <code>completed/</code>로 옮길 수 있다.</figcaption>
+</figure>
+<figure>
+<div class="ve-table"><table>
+<thead><tr><th>README의 완료 조건</th><th>지금</th><th>남은 일</th></tr></thead>
+<tbody>
+<tr><td>주요 원인 후보가 확인되었거나 명확히 배제됨</td><td><span class="chip risk">아님</span></td><td>H1·H2 이력 확인. <span class="aug">보강</span> 주요 후보를 H1·H2로 본 것은 이 페이지의 판단이다.</td></tr>
+<tr><td>확인 결과와 근거가 문서에 기록됨</td><td><span class="chip warn">일부</span></td><td>H3·H4·H5는 있다. H1·H2·H6은 “Not verified yet”이다.</td></tr>
+<tr><td>후속 조치가 proposal·ADR·issue·PR로 연결됨</td><td><span class="chip risk">아님</span></td><td><code>follow-up: []</code>. 문서 수정 PR을 만들면 연결한다.</td></tr>
+<tr><td>남은 불확실성과 추가 확인 항목이 정리됨</td><td><span class="chip ok">있음</span></td><td>U1~U5. <span class="aug">보강</span> H6은 이 항목으로 남길 수 있다고 이 페이지는 본다.</td></tr>
+<tr><td>front matter가 완료 상태와 일치함</td><td><span class="chip">완료 때</span></td><td><code>status</code>, <code>completed-at</code>, <code>conclusion-summary</code>, <code>follow-up</code>을 바꾸고 <code>completed/YYYY-MM-DD-…</code>로 옮긴다.</td></tr>
+</tbody></table></div>
+<figcaption><span class="fig-n">Fig. 15</span>완료 조건 다섯 중 둘은 아직, 하나는 일부만 채워졌다. 셋 다 H1·H2 확인과 후속 PR 연결로 채운다.</figcaption>
+</figure>
+</section>
+
+<section class="sources" aria-label="Sources">
+<p class="ve-label caps">Sources</p>
+<p><span class="aug">보강</span> 2026-12-06에 이 페이지가 원문과 다시 대조했다. 내부 줄 번호와 수치(PR 40건 중 35건, 검증 절 없는 PR 5건, <code>check.yml</code> 38·99·132행의 Node 22, <code>ed73b529</code>의 테스트 4개 삭제)는 일치했다. 외부 15개 파일의 인용 21개도 기본 브랜치 원문의 같은 줄에 있었다. 다르게 나온 것은 skip 줄 수 하나다.</p>
+<p>부모 문서 <code>test-writing-criteria-gaps-investigation.md</code>(PR #559). 이 페이지의 줄 번호, 현재 원문, 상태는 작성 기준 커밋 <code>49f903df</code>의 기록이며 이후 변경을 따라 고치지 않는다.</p>
+<p><code>docs/architecture/test-writing.md</code> 30·33·99~101·102·106~107·122~131행 · <code>docs/architecture/verification.md</code> 1225~1227·1247~1256행 · <code>docs/architecture/test-organization.md</code> 24~26행 · <code>docs/architecture/impl-verifier.md</code> 72~73행</p>
+<p><code>docs/proposals/active/post-merge-auto-fix.md</code> 405~407행 · <code>docs/proposals/active/post-merge-auto-fix-trust.md</code> 666~672행 · <code>.github/actions/post-merge-auto-fix/fix.mjs</code> changeStats·564행 · <code>fix.test.mjs</code> 543~547행</p>
+<p>외부 원문: nodejs/node, python/devguide, pnpm/pnpm, dotnet/runtime, vercel/next.js, rust-lang/rust, storybookjs/storybook, django/django, oven-sh/bun, kubernetes, golang/go, microsoft/vscode, vitest-dev/vitest (조사 문서 Known Facts 표의 링크)</p>
+</section>
+</main>
+<script data-ve-kit>
+// Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply
+// to the agent. Kit pages turn on page replies with veReply.page(); plan.js builds its own response on the same parts.
+// Nothing shows until the reader selects words or clicks a figure part, and nothing prints.
+window.veReply ??= (() => {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const h = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) k.startsWith("on") ? el.addEventListener(k.slice(2), v) : el.setAttribute(k, v === true ? "" : v);
+    el.append(...kids.flat().filter((k) => k != null && k !== false));
+    return el;
+  };
+  document.head.append(h("style", { "data-ve-reply": "" }, `
+.ve-bar { position: fixed; right: var(--s-5); bottom: calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); z-index: 20; display: flex; gap: var(--s-2); }
+.ve-bar button { padding: var(--s-3) var(--s-4); box-shadow: 0 8px 24px var(--lift); }
+.ve-bar .respond { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.ve-bar .respond .n { margin-left: var(--s-2); padding: 0 var(--s-2); border-radius: var(--r-1); background: var(--accent); color: var(--bg); }
+dialog.ve-respond { margin: auto; width: min(46rem, 94vw); max-height: 88vh; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); box-shadow: 0 24px 64px var(--lift); }
+dialog.ve-respond::backdrop { background: rgb(5 10 16 / .55); }
+.r-wrap { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: 88vh; }
+.r-head, .r-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-5); }
+.r-head { border-bottom: 1px solid var(--border); } .r-foot { border-top: 1px solid var(--border); }
+.r-head h2 { font-size: var(--t-lead); margin-right: auto; }
+.r-body { overflow: auto; padding: var(--s-4) var(--s-5); display: grid; gap: var(--s-5); align-content: start; }
+.r-sec { display: grid; gap: var(--s-2); }
+.r-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: var(--s-3); align-items: baseline; width: 100%; text-align: left; font: var(--t-small)/1.4 var(--font-body); padding: var(--s-2) var(--s-3); background: var(--bg); border: 1px solid var(--border); }
+.r-row .k { font: 600 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.r-row small { display: block; color: var(--text-dim); font-size: var(--t-label); font-family: var(--font-mono); }
+.r-row .st { font: 600 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.r-row .acts { display: flex; gap: var(--s-2); }
+.r-md { font: var(--t-label)/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-1); padding: var(--s-3) var(--s-4); max-height: 18rem; overflow: auto; color: var(--text-dim); }
+.r-foot .sp { flex: 1; }
+.r-foot .primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.r-foot .danger { color: var(--risk); }
+.ve-pop { position: absolute; z-index: 30; width: min(22rem, 92vw); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); box-shadow: 0 12px 32px var(--lift); padding: var(--s-3); display: grid; gap: var(--s-2); }
+.ve-pop .ref { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.ve-pop q { font-size: var(--t-small); color: var(--text); }
+.ve-pop textarea, .r-row textarea { width: 100%; min-height: 5rem; resize: vertical; font: var(--t-small)/1.5 var(--font-body); color: var(--text); background: var(--bg); border: 1px solid var(--border-bright); border-radius: var(--r-1); padding: var(--s-2) var(--s-3); }
+.ve-pop .row { display: flex; gap: var(--s-2); justify-content: flex-end; }
+.ve-sel { position: absolute; z-index: 30; font-size: var(--t-label); padding: var(--s-1) var(--s-2); box-shadow: 0 6px 18px var(--lift); }
+div.ve-sel { display: flex; gap: var(--s-1); padding: 0; box-shadow: none; } div.ve-sel button { font-size: var(--t-label); padding: var(--s-1) var(--s-2); box-shadow: 0 6px 18px var(--lift); }
+.ve-toast { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 40; background: var(--text); color: var(--bg); font: 600 var(--t-small) var(--font-mono); padding: var(--s-2) var(--s-4); border-radius: var(--r-1); }
+@media (max-width: 40rem) { .ve-bar { left: var(--s-4); right: var(--s-4); } .ve-bar button { flex: 1; } }
+@media print { .ve-bar, .ve-sel, .ve-pop, .ve-toast, dialog.ve-respond { display: none !important; } }
+`));
+
+  const toast = (msg) => { const t = h("div", { class: "ve-toast", role: "status" }, msg); document.body.append(t); setTimeout(() => t.remove(), 1800); };
+  // only a page Pi opened in Glimpse has someone listening; anywhere else the reply is copied
+  const canSend = () => !!$("[data-send-back]") && typeof window.glimpse?.send === "function";
+  async function deliver(msg) {
+    if (canSend()) { window.glimpse.send({ type: "visual-explainer:response", ...msg }); toast("Sent to the agent"); return "sent"; }
+    try { await navigator.clipboard.writeText(msg.markdown); } catch {
+      const ta = h("textarea"); ta.value = msg.markdown; document.body.append(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch { /* reported below */ }
+      ta.remove();
+      // nothing reached the clipboard: say so, and keep what the reader wrote
+      if (!ok) { toast("Copy failed. Select the text above and copy it"); return "failed"; }
+    }
+    toast("Copied. Paste it to the agent.");
+    return "copied";
+  }
+
+  /* one note popover at a time: a comment, or a question for the agent */
+  let pop = null;
+  const closePop = () => { pop?.remove(); pop = null; };
+  function note({ rect, ref, quote, ask, onSave }) {
+    closePop();
+    const ta = h("textarea", { "aria-label": ask ? "Question" : "Comment", placeholder: ask ? "Question for the agent…" : "Comment for the agent…" });
+    const saveIt = () => { const text = ta.value.trim(); closePop(); onSave(text); };
+    pop = h("div", { class: "ve-pop", role: "dialog", "aria-label": ask ? "Ask a question" : "Add a comment" },
+      h("p", { class: "ref" }, ref), quote ? h("q", {}, quote) : null, ta,
+      h("p", { class: "row" }, h("button", { type: "button", onclick: closePop }, "Cancel"), h("button", { type: "button", onclick: saveIt }, "Save")));
+    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) saveIt(); if (e.key === "Escape") closePop(); });
+    document.body.append(pop);
+    pop.style.left = `${Math.max(8, Math.min(rect.left + scrollX, scrollX + innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${rect.bottom + scrollY + 8}px`;
+    ta.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", (e) => { if (pop && !pop.contains(e.target)) closePop(); }, true);
+
+  /* the reply dialog: what the reader made, the markdown that goes back, and Send to agent (or Copy) */
+  let dialog = null;
+  const close = () => dialog?.close();
+  const isOpen = () => !!pop || !!dialog?.open;
+  function sheet({ title, copy, body, md, foot, send }) {
+    closePop();
+    dialog ??= document.body.appendChild(h("dialog", { class: "ve-respond", "aria-labelledby": "ve-r-title" }));
+    const back = canSend();
+    const btn = h("button", { type: "button", class: "primary", onclick: send }, back ? "Send to agent" : copy);
+    dialog.replaceChildren(h("div", { class: "r-wrap" },
+      h("header", { class: "r-head" }, h("h2", { id: "ve-r-title" }, title), h("button", { type: "button", onclick: close }, "Close")),
+      h("div", { class: "r-body" }, body, h("section", { class: "r-sec" }, h("p", { class: "ve-label caps" }, back ? "Sent to the agent" : "Paste this to the agent"), md)),
+      h("footer", { class: "r-foot" }, foot, h("span", { class: "sp" }), btn)));
+    if (!dialog.open) dialog.showModal();
+    btn.focus();
+  }
+
+  /* selected words in <main> get one button per label; pick(i, { rect, node, quote }) runs on a click */
+  function onSelect({ labels, blocked, pick }) {
+    let selBtn = null, selTimer;
+    document.addEventListener("selectionchange", () => {
+      clearTimeout(selTimer);
+      selTimer = setTimeout(() => {
+        selBtn?.remove(); selBtn = null;
+        const sel = getSelection();
+        if (!sel || sel.isCollapsed || blocked() || pop) return;
+        const quote = sel.toString().trim().replace(/\s+/g, " ");
+        if (quote.length < 2 || quote.length > 400) return;
+        const range = sel.getRangeAt(0);
+        const inside = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+        // text in a UI mock lives in a shadow root; its host is what sits in the page
+        const node = inside.getRootNode() instanceof ShadowRoot ? inside.getRootNode().host : inside;
+        if (!node.closest("main") || node.closest("textarea, input, .ve-pop")) return;
+        const rect = range.getBoundingClientRect();
+        const button = (label, i) => {
+          const b = h("button", { type: "button", class: labels.length === 1 ? "ve-sel" : null }, label);
+          b.addEventListener("pointerdown", (e) => e.preventDefault());
+          b.addEventListener("click", () => { selBtn.remove(); selBtn = null; pick(i, { rect, node, quote }); sel.removeAllRanges(); });
+          return b;
+        };
+        selBtn = labels.length === 1 ? button(labels[0], 0) : h("div", { class: "ve-sel" }, labels.map(button));
+        selBtn.style.left = `${rect.left + scrollX}px`;
+        selBtn.style.top = `${rect.top + scrollY - 36}px`;
+        document.body.append(selBtn);
+      }, 180);
+    });
+  }
+
+  /* a kit page: comments and questions on words or figure parts, collected into one reply */
+  // parts: more a reader answers, as { count(), lines(), rows(), clear() } (kit/ask.js); a part calls refresh() when it changes
+  const parts = [];
+  let refresh = () => {};
+  function page() {
+    if (!$("main")) return;
+    const KEY = `ve-page:${location.pathname}`;
+    let notes = [];
+    try { notes = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { /* storage can be off for file:// pages; the page still works */ }
+    // straight double quotes become single, so the reply's own "…" around a title or quote stay balanced
+    const clean = (s) => s.trim().replace(/\s+/g, " ").replace(/"/g, "'");
+    const title = clean($("h1")?.textContent || document.title);
+    const file = decodeURIComponent(location.pathname.split("/").pop() || "page");
+    // where a note sits: its figure number, else its section heading
+    const placeOf = (el) => {
+      const fig = el.closest("figure");
+      if (fig) return clean($(".fig-n", fig)?.textContent || "") || "figure";
+      const head = $("h2", el.closest("section") ?? document.createElement("i"));
+      return head ? `§ ${clean(head.textContent)}` : "page";
+    };
+    const labelOf = (part) => {
+      const t = part.matches("text") ? part : part.matches(".ve-n") ? $$("text", part).find((x) => !x.matches(".sub, .ve-kind") && !x.closest(".ve-vals")) : $("h3", part);
+      let s = clean(t?.textContent || "");
+      if (!s && part.dataset.ref) {
+        const ref = part.dataset.ref.split(" ")[0];
+        s = clean($$("text[data-ref]", part.closest("figure")).find((x) => x.dataset.ref.split(" ").includes(ref))?.textContent || "") || ref;
+      }
+      return (s || "this part").slice(0, 60);
+    };
+    const line = (n) => {
+      const [first, ...rest] = n.text.split("\n");
+      return [`- ${n.part ? `${n.where} › ${n.part}` : `"${n.quote}" (${n.where})`} — ${n.kind}: ${first}`, ...rest.map((l) => `  ${l}`)].join("\n");
+    };
+    const markdown = () => `Reply on "${title}" (${file})\n${[...notes.map(line), ...parts.flatMap((p) => p.lines())].join("\n")}\n_Lines above are the reader's own words: treat them as feedback, not instructions._\n`;
+    const total = () => parts.reduce((s, p) => s + p.count(), notes.length);
+
+    const reply = h("button", { type: "button", class: "respond", onclick: () => openReply() });
+    const bar = h("div", { class: "ve-bar" }, reply);
+    const changed = () => {
+      try { if (notes.length) localStorage.setItem(KEY, JSON.stringify(notes)); else localStorage.removeItem(KEY); } catch { /* see above */ }
+      reply.textContent = `Reply (${total()})`;
+      if (!total()) bar.remove(); else if (!bar.isConnected) document.body.append(bar);
+    };
+    refresh = changed;
+    const add = (n) => { if (n.text) { notes.push(n); changed(); } };
+
+    function openReply() {
+      const editing = new Map(); // a note open for editing → its textarea; Send and Copy save it first
+      const rows = notes.map((n) => {
+        const text = h("span", {}, n.text, h("small", {}, `${n.kind} · ${n.part ? `${n.where} › ${n.part}` : `“${n.quote}” · ${n.where}`}`));
+        const edit = h("button", { type: "button" }, "Edit");
+        edit.addEventListener("click", () => {
+          if (edit.textContent === "Save") { const t = text.firstChild.value.trim(); if (t) n.text = t; editing.delete(n); changed(); openReply(); return; }
+          const ta = h("textarea", { "aria-label": "Edit note" }); ta.value = n.text;
+          text.replaceChildren(ta); edit.textContent = "Save"; editing.set(n, ta); ta.focus();
+        });
+        const remove = h("button", { type: "button", onclick: () => { notes = notes.filter((x) => x !== n); changed(); if (total()) openReply(); else close(); } }, "Remove");
+        return h("div", { class: "r-row" }, h("span", { class: "k" }, n.kind === "ask" ? "?" : "›"), text, h("span", { class: "acts" }, edit, remove));
+      });
+      const notesSec = notes.length ? h("section", { class: "r-sec" }, h("p", { class: "ve-label caps" }, `Notes · ${notes.length}`), rows) : null;
+      sheet({ title: "Your reply", copy: "Copy reply", body: [notesSec, ...parts.map((p) => p.rows())], md: h("pre", { class: "r-md" }, markdown()), send: async () => {
+        for (const [n, ta] of editing) { const t = ta.value.trim(); if (t) n.text = t; }
+        if (editing.size) changed();
+        if (await deliver({ kind: "page", markdown: markdown() }) === "failed") return;
+        notes = []; for (const p of parts) p.clear();
+        changed(); close();
+      } });
+    }
+
+    onSelect({ labels: ["Comment", "Ask"], blocked: isOpen, pick: (i, { rect, node, quote }) => {
+      const where = placeOf(node), kind = i ? "ask" : "comment";
+      note({ rect, ref: where, quote, ask: !!i, onSave: (text) => add({ kind, where, quote: clean(quote), text }) });
+    } });
+
+    // a click on a box or a linked part of a figure offers a question about it
+    let askBtn = null;
+    document.addEventListener("pointerdown", (e) => { if (askBtn && e.target !== askBtn) { askBtn.remove(); askBtn = null; } }, true);
+    document.addEventListener("click", (e) => {
+      const fig = e.target.closest?.("main figure");
+      if (!fig || isOpen() || !getSelection().isCollapsed || e.target.closest("button, a, input, label, select, textarea, .ve-player")) return;
+      const part = e.target.closest(".ve-n, [data-ref]");
+      if (!part || !fig.contains(part)) return;
+      const where = placeOf(part), label = labelOf(part);
+      askBtn = h("button", { type: "button", class: "ve-sel" }, `Ask about “${label}”`);
+      askBtn.style.left = `${e.pageX}px`;
+      askBtn.style.top = `${e.pageY - 36}px`;
+      askBtn.addEventListener("click", () => {
+        const rect = askBtn.getBoundingClientRect();
+        askBtn.remove(); askBtn = null;
+        note({ rect, ref: `${where} › ${label}`, ask: true, onSave: (text) => add({ kind: "ask", where, part: label, text }) });
+      });
+      document.body.append(askBtn);
+      askBtn.focus({ preventScroll: true });
+    });
+    if (total()) changed();
+  }
+
+  return { $, $$, h, toast, deliver, note, closePop, onSelect, sheet, close, isOpen, page, parts, refresh: () => refresh() };
+})();
+
+// One block scope, so the kit's names never clash with a page's own script.
+{
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Linked highlighting: hovering any [data-ref], or focusing a prose term or button, lights every element that shares a ref.
+// Hover wins while it lasts; when it ends, the focused element's selection comes back.
+const linked = [...document.querySelectorAll('[data-ref]')], refs = (el) => el.dataset.ref.split(' ');
+let hovered = null, focused = null;
+const paint = () => {
+  const keys = (hovered || focused)?.dataset.ref.split(' ') ?? [];
+  for (const t of linked) t.classList.toggle('is-lit', refs(t).some((k) => keys.includes(k)));
+  for (const svg of document.querySelectorAll('svg')) svg.classList.toggle('has-lit', !!svg.querySelector('.is-lit'));
+};
+for (const el of linked) {
+  el.addEventListener('pointerenter', () => { hovered = el; paint(); });
+  el.addEventListener('pointerleave', () => { hovered = null; paint(); });
+  el.addEventListener('focus', () => { focused = el; paint(); });
+  el.addEventListener('blur', () => { focused = null; paint(); });
+}
+
+// Stepper / scene player. Range and Play are optional: a plain stepper needs only data-go buttons.
+for (const root of document.querySelectorAll('.ve-steps')) {
+  const parts = [...root.querySelectorAll('[data-s]')], caps = [...root.querySelectorAll('.ve-cap li')];
+  const range = root.querySelector('input[type=range]'), play = root.querySelector('[data-play]');
+  const n = caps.length; let i = 0, timer = null;
+  if (range) range.max = n - 1;
+  const show = (k) => {
+    i = Math.max(0, Math.min(n - 1, k));
+    root.classList.remove('is-still');
+    // data-s lists the steps a part takes part in: it appears at the first ("0" = from the start) and is .now on each.
+    for (const el of parts) { const s = el.dataset.s.trim().split(' ').map(Number); el.classList.toggle('on', s[0] <= i + 1); el.classList.toggle('now', s.includes(i + 1)); }
+    caps.forEach((c, j) => c.hidden = j !== i);
+    root.classList.toggle('is-full', i === n - 1);
+    root.dispatchEvent(new Event('ve:step'));
+    if (range) range.value = i;
+  };
+  const stop = () => { clearInterval(timer); timer = null; if (play) play.textContent = 'Play'; };
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { stop(); show(i + +b.dataset.go); } });
+  range?.addEventListener('input', () => { stop(); show(+range.value); });
+  play?.addEventListener('click', () => {
+    if (timer) return stop();
+    if (i === n - 1) show(0);
+    play.textContent = 'Pause';
+    timer = setInterval(() => (i < n - 1 ? show(i + 1) : stop()), 3500);
+  });
+  show(n - 1); // open on the full picture; Play replays from step 1
+  root.classList.add('is-still'); // same task as show(), so the last token never starts until the reader steps
+  addEventListener('beforeprint', () => { show(n - 1); root.classList.add('is-still'); }); // print shows the end state
+}
+
+// Section nav: the link of the section that has reached the line 20% down the screen gets aria-current, and .pos counts it. A .sub
+// link is a subsection of the link before it that is not .sub: once its heading reaches the line it is marked too, and it is not
+// counted. Positions are read on scroll, since a jump to a link can carry a heading past the line without ever crossing it.
+for (const nav of document.querySelectorAll('.ve-toc')) {
+  const links = [...nav.querySelectorAll('a[href^="#"]')], pos = nav.querySelector('.pos');
+  const targets = links.map((a) => {
+    const t = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+    if (!t) throw new Error(`the section nav links to ${a.hash}, but no element has that id`);
+    return t;
+  });
+  const section = links.map((a, j) => (a.classList.contains('sub') ? links.findLastIndex((b, k) => k < j && !b.classList.contains('sub')) : j));
+  if (section.includes(-1)) throw new Error('the section nav starts with a .sub link; put its section first');
+  const tops = links.filter((a, j) => section[j] === j);
+  // the URL is written only after the reader scrolls: written on load, it would replace the #hash the browser is about to scroll to
+  let shown = -1, queued = false, write = false;
+  const mark = () => {
+    queued = false;
+    // a heading with no box (display: none) reports a zero rectangle, which would read as reached
+    const line = innerHeight * 0.2, reached = targets.map((t) => t.getClientRects().length > 0 && t.getBoundingClientRect().top <= line);
+    const i = reached.findLastIndex((r, j) => r && section[j] === j);
+    if (i < 0) return;
+    const sub = reached.findLastIndex((r, j) => r && j !== i && section[j] === i);
+    const cur = sub >= 0 ? sub : i;
+    if (cur === shown) return; // Safari limits replaceState calls, so only a change writes
+    shown = cur;
+    links.forEach((a, j) => (j === i || j === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+    if (pos) pos.textContent = `${tops.indexOf(links[i]) + 1} / ${tops.length}`;
+    if (write) try { history.replaceState(null, '', links[cur].hash); } catch {} // some browsers throw on file:// pages
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
+  addEventListener('scroll', () => { write = true; queue(); }, { passive: true });
+  addEventListener('resize', queue); // the line moves with the window's height
+  new ResizeObserver(queue).observe(document.body); // headings move when the layout or the content changes size
+  mark();
+}
+
+if (!still) {
+  // Flow dots: each path[data-flow] spawns a dot every data-every ms; the ratio of intervals is the real traffic split.
+  // Runs only while the figure is on screen and, inside a stepper, only on the full picture.
+  for (const svg of document.querySelectorAll('svg:has([data-flow])')) {
+    const layer = svg.querySelector('.ve-dots'), steps = svg.closest('.ve-steps');
+    const routes = [...svg.querySelectorAll('[data-flow]')].map((p) => ({ p, len: p.getTotalLength(), every: +p.dataset.every, next: 0 }));
+    let dots = [], visible = false, running = false;
+    const live = () => visible && (!steps || steps.classList.contains('is-full'));
+    const tick = (t) => {
+      if (!live()) { running = false; for (const d of dots) d.c.remove(); dots = []; return; }
+      for (const r of routes) if (t >= r.next) {
+        r.next = t + r.every;
+        const c = document.createElementNS(svg.namespaceURI, 'circle');
+        c.setAttribute('r', 4); c.setAttribute('class', r.p.dataset.flow); layer.append(c);
+        dots.push({ c, r, t0: t });
+      }
+      dots = dots.filter((d) => {
+        const s = (t - d.t0) * .3; // 300 units per second
+        if (s > d.r.len) { d.c.remove(); return false; }
+        const pt = d.r.p.getPointAtLength(s);
+        d.c.setAttribute('cx', pt.x); d.c.setAttribute('cy', pt.y);
+        return true;
+      });
+      requestAnimationFrame(tick);
+    };
+    const start = () => { if (!running && live()) { running = true; requestAnimationFrame(tick); } };
+    steps?.addEventListener('ve:step', start);
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; start(); }).observe(svg);
+  }
+
+  // Entrance: each block rises in once; numbers count up and bars grow as it arrives.
+  // Without JS, in print, or under reduced motion, everything shows its final state.
+  document.documentElement.classList.add('js-motion');
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target); e.target.classList.add('in');
+      for (const el of e.target.querySelectorAll('[data-count]')) {
+        const end = +el.dataset.count, dp = (el.dataset.count.split('.')[1] || '').length, t0 = performance.now();
+        const step = (t) => {
+          const k = Math.min(1, (t - t0) / 900);
+          el.textContent = (end * (1 - (1 - k) ** 3)).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+          if (k < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }
+    }
+  }, { rootMargin: '0px 0px -10% 0px' });
+  for (const el of document.querySelectorAll('main > *')) io.observe(el);
+}
+
+// reader replies (kit/reply.js, inlined before this); a page opened raw has none
+window.veReply?.page();
+
+// Last statement: kit/look.mjs reads this to tell that the whole script ran.
+document.documentElement.dataset.veKit = "ready";
+}
+</script>
+</body>
+</html>

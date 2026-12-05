@@ -25,6 +25,9 @@ follow-up: []
 
 # AI 에이전트 테스트 작성 기준의 공백 조사
 
+설명 페이지: [test-writing-criteria-gaps-investigation.html](./test-writing-criteria-gaps-investigation.html).
+이 조사를 그림으로 풀어 쓴 페이지이며, 작성 기준 커밋 `49f903df` 시점의 기록이다.
+
 ## Summary
 
 GitHub 스타가 많은 저장소들이 테스트 작성 기준을 어떻게 적어 두는지 원문으로 확인하고,

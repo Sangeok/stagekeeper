@@ -158,6 +158,20 @@ completed/YYYY-MM-DD-<area-or-symptom>-investigation.md
 조사 문서는 단순 추측으로 끝내지 않는다. 확인된 사실, 강한 추론, 아직 검증되지
 않은 가설을 구분해 작성한다.
 
+## Companion Files
+
+조사 문서를 풀어 쓴 HTML 페이지처럼 한 조사 문서에 딸린 파일은 그 문서 옆에 둔다.
+
+- 파일명은 부모 문서와 같게 하고 확장자만 바꾼다. 예를 들어
+  `active/<name>-investigation.md`의 설명 페이지는 `active/<name>-investigation.html`이다.
+- 부모 문서 본문에서 딸린 파일을 상대 링크로 가리킨다. `npm run docs:check`는 Markdown의
+  상대 링크가 추적 중인 파일을 가리키는지 검사하므로, 둘 중 하나만 옮기면 실패한다.
+- 부모를 `completed/`로 옮길 때 딸린 파일도 같은 날짜 접두사를 붙여 함께 옮기고 링크를
+  고친다. 예: `completed/YYYY-MM-DD-<name>-investigation.html`
+- 딸린 파일에는 작성 기준 커밋을 적는다. 그 시점의 기록으로 두고, 완료 이동 때 내용을
+  고치지 않는다. 문서 위치나 진행 상태처럼 옮기면 틀려지는 내용은 넣지 않는다.
+- 혼자 열리는 결과 파일만 넣는다. 다시 만들 때만 쓰는 원본은 넣지 않는다.
+
 ## Move Criteria
 
 문서를 `completed/`로 이동하려면 아래 기준을 모두 만족해야 한다.
@@ -165,6 +179,7 @@ completed/YYYY-MM-DD-<area-or-symptom>-investigation.md
 - 주요 원인 후보가 확인되었거나 명확히 배제됨
 - 런타임 확인 결과, 로그, 요청/응답, 재현 조건 같은 근거가 문서에 기록됨
 - 후속 조치가 필요하면 proposal, ADR, dependency 문서 또는 issue/PR로 연결됨
+- 딸린 파일이 있으면 같은 이름 규칙으로 함께 옮겼고, 부모 문서의 링크가 그 파일을 가리킴
 - 남은 불확실성과 추가 확인 필요 항목이 정리됨
 - front matter의 `status`, `completed-at`, `conclusion-summary`, `follow-up`이
   완료 상태와 일치함
