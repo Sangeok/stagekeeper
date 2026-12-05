@@ -25,7 +25,7 @@ export function PipelinePanel({ title, children, busy = false, onClose }: { titl
   return <dialog ref={dialog} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
     onKeyDown={keepFocusInside}
     className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-xl overflow-y-auto border-l border-edge bg-paper p-6 text-ink backdrop:bg-black/30">
-    <div className="mb-6 flex items-center justify-between gap-4"><h2 id={titleId} className="text-lg font-semibold">{title}</h2>
+    <div className="mb-6 flex items-center justify-between gap-4"><h2 id={titleId} className="text-title font-semibold">{title}</h2>
       <Button size="sm" variant="quiet" disabled={busy} onClick={onClose}>Close</Button></div>
     {children}
   </dialog>;

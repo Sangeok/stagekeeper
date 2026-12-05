@@ -38,7 +38,7 @@ export function ProjectListPage({ model, action, disconnect, reconnect }: Props)
     return (
       <li key={p.slug} className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-rule px-4 py-3 first:rounded-t-lg last:rounded-b-lg last:border-b-0 has-[>a:hover]:bg-field">
         <Link href={projectPath(p.slug)} className="flex min-w-0 flex-[1_1_10rem] flex-col gap-1">
-          <span className={cn("text-[15px] leading-5 font-medium [overflow-wrap:anywhere]", isDisconnected && "text-quiet")}>{p.name}</span>
+          <span className={cn("text-lead leading-5 font-medium [overflow-wrap:anywhere]", isDisconnected && "text-quiet")}>{p.name}</span>
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-quiet">
             <span className="font-mono [overflow-wrap:anywhere]">{p.repoOwner}/{p.repo}</span>
             {isDisconnected
@@ -57,10 +57,10 @@ export function ProjectListPage({ model, action, disconnect, reconnect }: Props)
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-[800px] flex-col gap-7 px-5 pt-9 pb-14">
+    <main className="mx-auto flex w-full max-w-app flex-col gap-7 px-5 pt-9 pb-14">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
+          <h1 className="text-heading">Projects</h1>
           <p>{summary.line}</p>
           {summary.full && !summary.over ? <p className="text-sm text-quiet">
             To connect another, disconnect one or <Link href={billingPath()} className="text-mine underline underline-offset-2">compare plans</Link>.

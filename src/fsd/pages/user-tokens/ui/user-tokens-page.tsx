@@ -21,9 +21,9 @@ type Props = {
 
 export function UserTokensPage({ mcpUrl, tokens, approvals, issue, revoke, rename, setSessionApprovals, at }: Props): ReactElement {
   return (
-    <main className="mx-auto flex w-full max-w-[800px] flex-col gap-8 px-5 pt-9 pb-14">
+    <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">
       <section className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Tokens</h1>
+        <h1 className="text-heading">Tokens</h1>
         <p className="text-sm text-quiet">
           A user token connects every repository you own from one shell. It says who you are, not which project — the
           project comes from <Code className="text-ink">harness.json</Code>&apos;s{" "}

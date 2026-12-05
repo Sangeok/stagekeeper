@@ -76,7 +76,7 @@ function FullBanner({ turn, view, now, tab, slug, nextSteps, runnerRow }: FullBa
   const inboxCardsAreBelow = turn.kind === "mine" && tab === "inbox" && turn.open.kind === "inbox";
   return (
     <section className="flex flex-col gap-2">
-      <h1 className={cn("type-display flex items-center gap-3.5", turn.kind === "mine" && "text-mine")}>
+      <h1 className={cn("text-display text-balance flex items-center gap-3.5", turn.kind === "mine" && "text-mine")}>
         {view === "theirs" ? (
           <span aria-hidden="true" className="inline-block size-2 shrink-0 animate-breathe rounded-full bg-current" />
         ) : null}
@@ -162,7 +162,7 @@ function CompactBanner({ turn, view, tab, slug, pathname, runner, now }: Compact
 function SetupList({ steps, current, clientChoice, runnerRow }: { steps: SetupStep[]; current: number; clientChoice: ReactNode; runnerRow: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h1 className="type-display">{HEADLINE.setup}</h1>
+      <h1 className="text-display text-balance">{HEADLINE.setup}</h1>
       {runnerRow}
       {clientChoice}
       <ol className="mt-2 flex flex-col border-t border-rule">
@@ -179,7 +179,7 @@ function SetupList({ steps, current, clientChoice, runnerRow }: { steps: SetupSt
               <span
                 aria-hidden="true"
                 className={cn(
-                  "grid size-[18px] place-items-center rounded-full border-[1.5px] text-[11px] leading-none",
+                  "grid size-[18px] place-items-center rounded-full border-[1.5px] text-xs leading-none",
                   step.done ? "border-ink bg-ink text-paper" : isCurrent ? "border-mine text-mine" : "border-edge",
                 )}
               >

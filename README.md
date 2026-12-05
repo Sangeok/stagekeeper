@@ -331,7 +331,7 @@ npm run dev              # http://localhost:3000
 | `npm run build` | `prisma generate`, then `next build` |
 | `npm run start` | Serve the production build |
 | `npm run check` | The CI static gate: `plugin/lib` sync check, ESLint and FSD/server boundaries, `docs:check`, `verify:ci-coverage`, `next typegen`, `tsc --noEmit`, architecture and project-availability tests |
-| `npm run lint` | ESLint, then FSD and server boundary checks |
+| `npm run lint` | ESLint, then FSD/server/shared boundary checks and the design token check (`verify:design`) |
 | `npm run docs:check` | Test-report front matter rules and every relative link in tracked Markdown (included in `check`) |
 | `npm test` | Shared/app policy and recursive plugin runtime tests |
 | `npm run test:fsd` | `src/fsd/**/*.test.ts` and `src/fsd/**/*.test.mjs` |

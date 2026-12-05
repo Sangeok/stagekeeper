@@ -3,7 +3,7 @@ import type { HTMLAttributes } from "react";
 import { cn } from "@/fsd/shared/lib/class-name";
 
 export function Code({ className, ...rest }: HTMLAttributes<HTMLElement>) {
-  return <code className={cn("font-mono text-[0.92em]", className)} {...rest} />;
+  return <code className={cn("font-mono text-code", className)} {...rest} />;
 }
 
 export function CodeBlock({ className, ...rest }: HTMLAttributes<HTMLElement>) {

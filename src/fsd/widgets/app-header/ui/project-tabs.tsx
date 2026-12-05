@@ -10,7 +10,7 @@ export function ProjectTabs({ slug, pendingCount }: { slug: string; pendingCount
   const active = activeProjectTab(usePathname(), slug);
   return (
     <nav className="border-b border-rule">
-      <div className="mx-auto flex w-full max-w-[800px] gap-[22px] overflow-x-auto overflow-y-hidden px-5">
+      <div className="mx-auto flex w-full max-w-app gap-[22px] overflow-x-auto overflow-y-hidden px-5">
         {PROJECT_TABS.map((tab) => {
           const isActive = tab.id === active;
           return (
@@ -25,7 +25,7 @@ export function ProjectTabs({ slug, pendingCount }: { slug: string; pendingCount
             >
               {tab.label}
               {tab.id === "inbox" && pendingCount > 0 ? (
-                <span className="min-w-[18px] rounded-full bg-mine px-1.5 text-center font-mono text-[11px] leading-4 text-on-mine">
+                <span className="min-w-[18px] rounded-full bg-mine px-1.5 text-center font-mono text-xs text-on-mine">
                   {pendingCount}
                 </span>
               ) : null}

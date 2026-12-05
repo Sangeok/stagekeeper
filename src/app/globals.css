@@ -54,6 +54,39 @@
 
   --animate-breathe: breathe 2.4s ease-in-out infinite;
 }
+@theme {
+  --text-*: initial;
+  --text-caption: 11px;
+  --text-caption--line-height: 16px;
+  --text-caption--letter-spacing: 0.06em;
+  --text-caption--font-weight: 500;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-lead: 15px;
+  --text-lead--line-height: 22px;
+  --text-title: 17px;
+  --text-title--line-height: 24px;
+  --text-title--letter-spacing: -0.015em;
+  --text-heading: 24px;
+  --text-heading--line-height: 32px;
+  --text-heading--letter-spacing: -0.025em;
+  --text-heading--font-weight: 600;
+  --text-display: clamp(28px, 2vw + 20px, 40px);
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -0.025em;
+  --text-display--font-weight: 600;
+  --text-display-hero: clamp(34px, 4.2vw, 54px);
+  --text-display-hero--line-height: 1.02;
+  --text-display-hero--letter-spacing: -0.03em;
+  --text-display-hero--font-weight: 600;
+  --text-code: max(12px, 0.92em);
+
+  --container-app: 800px;
+  --container-marketing: 1040px;
+  --container-docs: 1160px;
+}
 @keyframes breathe {
   0%, 100% { opacity: 0.3; }
   50% { opacity: 1; }
@@ -67,8 +100,8 @@
     background: var(--ground);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 20px;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
     -webkit-font-smoothing: antialiased;
   }
   code, kbd, pre, samp {
@@ -84,15 +117,5 @@
       animation: none;
       opacity: 1;
     }
-  }
-}
-
-@layer components {
-  .type-display {
-    font-size: clamp(28px, 2vw + 20px, 40px);
-    line-height: 1.05;
-    font-weight: 600;
-    letter-spacing: -0.025em;
-    text-wrap: balance;
   }
 }

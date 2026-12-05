@@ -9,9 +9,9 @@ type UsageView = { kind: "limited"; percent: number; resetAt: string | null } | 
 export function BillingPage({ plan, usage }: { plan: Plan; usage: UsageView }): ReactElement {
   const rows = planMatrix();
   return (
-    <main className="mx-auto flex w-full max-w-[800px] flex-col gap-8 px-5 pt-9 pb-14">
+    <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Plan</h1>
+        <h1 className="text-heading">Plan</h1>
         <p className="text-sm text-quiet">
           You are on <span className="font-medium text-ink">{planLabel(plan)}</span>.
         </p>
@@ -20,12 +20,12 @@ export function BillingPage({ plan, usage }: { plan: Plan; usage: UsageView }): 
       <section aria-labelledby="account-usage-heading" className="flex flex-col gap-3 border-y border-rule py-5">
         <h2 id="account-usage-heading" className="font-medium">Account usage</h2>
         {usage.kind === "limited" ? <>
-          <p className="text-2xl font-semibold">{usage.percent}% used</p>
+          <p className="text-heading">{usage.percent}% used</p>
           <progress aria-label="Account usage" value={usage.percent} max={100} className="h-2 w-full accent-ink" />
           {usage.percent === 100 && usage.resetAt ? <p className="text-sm text-quiet">
             New runs available at <time dateTime={usage.resetAt}>{usage.resetAt.slice(0, 16).replace("T", " ")} UTC</time>.
           </p> : null}
-        </> : <p className="text-xl font-medium">{usage.kind === "unlimited" ? "Unlimited" : "Usage unavailable. Refresh to try again."}</p>}
+        </> : <p className="text-heading font-medium">{usage.kind === "unlimited" ? "Unlimited" : "Usage unavailable. Refresh to try again."}</p>}
         <p className="text-sm text-quiet">Shared across your projects and tokens. A 5-hour window starts with the first new run. Usage is shown as of this page load.</p>
       </section>
 

@@ -12,8 +12,8 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
   }, [error]);
 
   return (
-    <main className="mx-auto flex w-full max-w-[800px] flex-col gap-2 px-5 pt-9 pb-14">
-      <h1 className="text-2xl font-semibold tracking-tight">Something went wrong.</h1>
+    <main className="mx-auto flex w-full max-w-app flex-col gap-2 px-5 pt-9 pb-14">
+      <h1 className="text-heading">Something went wrong.</h1>
       <p className="text-sm text-quiet">Try again, or go back to your projects.</p>
       <div className="mt-1 flex items-center gap-4">
         <Button variant="mine" onClick={() => retry()}>

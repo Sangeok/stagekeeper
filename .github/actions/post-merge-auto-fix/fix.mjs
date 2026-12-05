@@ -12,6 +12,7 @@ const CHECK_SETTINGS = ["package.json", "package-lock.json", "eslint.config.mjs"
 export const CHECK_SCRIPTS = Object.freeze([
   "scripts/build.mjs",
   "scripts/checks/verify-ci-coverage.mjs",
+  "scripts/checks/verify-design-tokens.mjs",
   "scripts/checks/verify-docs.mjs",
   "scripts/checks/verify-fsd-boundaries.mjs",
   "scripts/checks/verify-server-boundaries.mjs",

@@ -42,7 +42,7 @@ function InboxCardContent({ item, now, transition, approve, discard, canWrite, r
           <p className="font-mono text-xs text-quiet">
             {item.key} · {item.area || "—"} {item.type ? <Chip tone="done">{item.type}</Chip> : null}
           </p>
-          <h3 className="text-[17px] leading-6 font-medium tracking-[-0.01em]">{item.title}</h3>
+          <h3 className="text-title font-medium">{item.title}</h3>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-quiet">
             <StatusLine item={item} now={now} />
             {overBudget ? <OverBudgetChip /> : null}
