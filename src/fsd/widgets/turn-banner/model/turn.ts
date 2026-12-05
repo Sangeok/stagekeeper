@@ -1,8 +1,11 @@
 import { slotAgent, dispatcherFor, PROJECT_AGENTS } from "@harness/app-core/pipeline/pipeline.mjs";
+import { WORKING_TIMEOUT_MS } from "@harness/app-core/execution/runner-status.mjs";
 import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 import { canPropose, isOpen } from "@harness/app-core/pipeline/transitions.mjs";
 import { isAwaitingAcceptance, pendingInboxCount } from "@/fsd/entities/board-item";
 import { gateLabel } from "@/fsd/entities/pipeline";
+import { agoLabel } from "@/fsd/shared/lib/relative-time";
+import { runnerMovesWork, type RunnerFacts } from "./runner";
 
 export type TurnHandoff = { step: string; note: string | null };
 
@@ -16,6 +19,8 @@ export type TurnItem = {
   gate: string | null;
   node: string | null;
   dispatched: boolean;
+  activeAt: string | null;
+  updatedAt: string;
 };
 
 export type SetupState = { tokenIssued: boolean; rosterSynced: boolean };
@@ -34,15 +39,36 @@ export type TurnTarget = { kind: "inbox" } | { kind: "item"; key: string };
 export type Turn =
   | { kind: "setup"; steps: SetupStep[]; current: number }
   | { kind: "mine"; count: number; detail: string; why: string | null; next: NextStep[]; open: TurnTarget }
-  | { kind: "theirs"; detail: string; next: NextStep[] }
+  | { kind: "theirs"; detail: string; next: NextStep[]; activeAt: string | null; lastActivity: string | null }
   | { kind: "none"; detail: string };
 
-export const HEADLINE: Record<Turn["kind"], string> = {
+export type TurnView = Turn["kind"] | "idle";
+
+export const HEADLINE: Record<TurnView, string> = {
   setup: "Set up in three steps",
   mine: "Waiting on you",
   theirs: "Agents are working",
+  idle: "Waiting for your session",
   none: "Nothing open",
 };
+
+export const LAST_ACTIVITY = { full: "Last activity {when}", short: "last activity {when}" } as const;
+
+export function lastActivityLine(form: keyof typeof LAST_ACTIVITY, at: string, now: number): string {
+  return LAST_ACTIVITY[form].replace("{when}", agoLabel(new Date(at), new Date(now)));
+}
+
+export function turnView(turn: Turn, runner: RunnerFacts | undefined, now: number): TurnView {
+  if (turn.kind !== "theirs") return turn.kind;
+  const ranRecently = turn.activeAt !== null && now - Date.parse(turn.activeAt) <= WORKING_TIMEOUT_MS;
+  return ranRecently || runnerMovesWork(runner, now) ? "theirs" : "idle";
+}
+
+function latest(values: readonly (string | null)[]): string | null {
+  let out: string | null = null;
+  for (const value of values) if (value !== null && (out === null || Date.parse(value) > Date.parse(out))) out = value;
+  return out;
+}
 
 const NONE_DETAIL = "Add work to the backlog or run a pipeline. Discover work finds candidates when included; Assign work selects and assigns eligible backlog items.";
 const BLOCKED_WHY = "Assign work waits until you clear one.";
@@ -178,6 +204,8 @@ export function deriveTurn(items: readonly TurnItem[], setup: SetupState): Turn 
       kind: "theirs",
       detail: sessionWorkItems.map(sessionWorkLine).join(" · "),
       next: nextSteps(sessionWorkItems),
+      activeAt: latest(sessionWorkItems.map((i) => i.activeAt)),
+      lastActivity: latest(sessionWorkItems.flatMap((i) => [i.updatedAt, i.activeAt])),
     };
   }
 

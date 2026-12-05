@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { copyLock } from "@/fsd/shared/lib/copy-lock";
-import { WATCH_LINE, deriveTurn, nextStepLine, type TurnItem } from "./turn";
+import type { RunnerFacts, TurnRunner } from "./runner";
+import { WATCH_LINE, deriveTurn, nextStepLine, turnView, type TurnItem } from "./turn";
 
 const ready = { tokenIssued: true, rosterSynced: true };
 const cursorFor = (status: string, validation: string | null): { gate: string | null; node: string | null } => {
@@ -23,6 +24,8 @@ const item = (key: string, status: string, validation: string | null = null, age
   acceptanceFailed: false,
   handoff: null,
   dispatched: true,
+  activeAt: null,
+  updatedAt: "2026-10-01T00:00:00.000Z",
   ...cursorFor(status, validation),
 });
 const failed = (key: string): TurnItem => ({ ...item(key, "done"), acceptanceFailed: true });
@@ -305,5 +308,58 @@ describe("the first-run connect step", () => {
     assert.equal(turn.kind, "setup");
     const connect = turn.kind === "setup" ? turn.steps.find((step) => step.key === "connect") : undefined;
     assert.deepEqual([connect?.detail], copyLock("turn-banner-connect"));
+  });
+});
+
+describe("deriveTurn — activity of the work it names", () => {
+  it("carries the latest run activity and the latest change of the named work, ignoring held items", () => {
+    const turn = deriveTurn([
+      { ...item("A", "implementing"), activeAt: "2026-10-20T10:00:00.000Z", updatedAt: "2026-10-19T00:00:00.000Z" },
+      { ...item("B", "planning"), activeAt: "2026-10-20T11:00:00.000Z", updatedAt: "2026-10-18T00:00:00.000Z" },
+      { ...item("C", "planning"), dispatched: false, updatedAt: "2026-10-20T11:30:00.000Z" },
+      { ...item("HELD", "on_hold"), updatedAt: "2026-10-20T11:59:00.000Z" },
+    ], ready);
+
+    if (turn.kind !== "theirs") assert.fail(turn.kind);
+    assert.equal(turn.activeAt, "2026-10-20T11:00:00.000Z");
+    assert.equal(turn.lastActivity, "2026-10-20T11:30:00.000Z");
+  });
+});
+
+describe("turnView — whether agents are working", () => {
+  const NOW = Date.parse("2026-10-20T12:00:00.000Z");
+  const minutesAgo = (n: number) => new Date(NOW - n * 60_000).toISOString();
+  const runner = (patch: Partial<TurnRunner> = {}): TurnRunner => ({
+    client: "claude", mode: "session", host: "desk", branch: null, permission: null, autostart: false, state: "idle",
+    waitReason: null, stopReason: null, signinCode: null, limitedUntil: null, seenAt: minutesAgo(1), idleSince: null, lastActivity: null, ...patch,
+  });
+  const facts = (value: TurnRunner | null, paused = false): RunnerFacts => ({ runner: value, paused, renderedAt: new Date(NOW).toISOString() });
+  const sessionWork = (activeAt: string | null) => deriveTurn([{ ...item("ITEM-01", "implementing"), activeAt }], ready);
+
+  it("counts a dispatched run active in the last 60 minutes as working, with no runner", () => {
+    assert.equal(turnView(sessionWork(minutesAgo(60)), facts(null), NOW), "theirs");
+    assert.equal(turnView(sessionWork(minutesAgo(61)), facts(null), NOW), "idle");
+    assert.equal(turnView(sessionWork(null), facts(null), NOW), "idle");
+  });
+
+  it("counts the work as moving only while a live runner can start the next step", () => {
+    const stale = sessionWork(minutesAgo(90));
+    for (const [name, value, expected] of [
+      ["live idle runner", facts(runner()), "theirs"],
+      ["waiting for Claude's usage limit", facts(runner({ mode: "resident", limitedUntil: minutesAgo(-30) })), "theirs"],
+      ["paused while a step still runs", facts(runner({ state: "working", lastActivity: minutesAgo(5) }), true), "theirs"],
+      ["paused and idle", facts(runner(), true), "idle"],
+      ["waiting for a commit or stash", facts(runner({ state: "waiting", waitReason: "dirty" })), "idle"],
+      ["waiting for its branch", facts(runner({ state: "waiting", waitReason: "branch" })), "idle"],
+      ["silent", facts(runner({ seenAt: minutesAgo(5) })), "idle"],
+      ["stopped", facts(runner({ state: "stopped", stopReason: "error" })), "idle"],
+      ["no runner row", facts(null), "idle"],
+    ] as const) assert.equal(turnView(stale, value, NOW), expected, name);
+  });
+
+  it("leaves your turn, nothing open and setup unchanged without a runner", () => {
+    assert.equal(turnView(deriveTurn([item("FEAT-01", "proposed")], ready), facts(null), NOW), "mine");
+    assert.equal(turnView(deriveTurn([accepted("DONE")], ready), facts(null), NOW), "none");
+    assert.equal(turnView(deriveTurn([], ready), facts(null), NOW), "setup");
   });
 });

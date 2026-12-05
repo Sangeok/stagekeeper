@@ -13,10 +13,10 @@ type Cursor = {
 type Step = { outcome: string; note: string | null; at: Date; accepted: boolean | null };
 type OpenRun = {
   key: string | null; agent: string; pipelineRunId: string | null; pipelineEntryId: string | null;
-  stepId: string; steps: Step[]; projectId: string; closedAt: Date | null;
+  stepId: string; openedAt: Date; steps: Step[]; projectId: string; closedAt: Date | null;
 };
 const cursor: Cursor = { id: "run", boardItemId: "item", entryId: "entry", node: "implement", version: { format: "slots-v1" }, projectId: "owned", closedAt: null };
-const run: OpenRun = { key: "K", agent: "dev", pipelineRunId: "run", pipelineEntryId: "entry", stepId: "work", steps: [], projectId: "owned", closedAt: null };
+const run: OpenRun = { key: "K", agent: "dev", pipelineRunId: "run", pipelineEntryId: "entry", stepId: "work", openedAt: at, steps: [], projectId: "owned", closedAt: null };
 
 function database(pipelines: Cursor[], agents: OpenRun[]) {
   const queries: { pipeline?: unknown; agent?: unknown } = {};
@@ -82,7 +82,7 @@ it("limits both reads to open project records and selects the latest eligible st
   assert.deepEqual(db.queries.agent, {
     where: { projectId: "owned", closedAt: null },
     select: {
-      pipelineRunId: true, pipelineEntryId: true, key: true, agent: true, stepId: true,
+      pipelineRunId: true, pipelineEntryId: true, key: true, agent: true, stepId: true, openedAt: true,
       steps: { where: { OR: [{ accepted: true }, { accepted: null }] }, orderBy: { at: "desc" }, take: 1, select: { outcome: true, note: true, at: true } },
     },
   });
@@ -116,6 +116,24 @@ it("keeps legacy handoff iteration order and slot first-match order", async () =
 it("retains legacy keyed handoff when there is no cursor", async () => {
   const db = database([], [{ ...run, steps: [{ outcome: "handoff", note: null, at: new Date(at.getTime() + 1), accepted: true }] }]);
   assert.deepEqual((await loadExecutionFacts(db.client, "owned", [item]))[0], {
-    boardItemId: "item", cursorNode: null, activityDispatched: false, turnDispatched: false, handoff: { step: "work", note: null },
+    boardItemId: "item", cursorNode: null, activityDispatched: false, turnDispatched: false, activeAt: null, handoff: { step: "work", note: null },
   });
+});
+
+it("dates turn dispatch by the later of the dispatching run's opening and its latest eligible step", async () => {
+  const opened = new Date(at.getTime() + 10);
+  const later = new Date(at.getTime() + 20);
+  const step = (accepted: boolean | null): Step => ({ outcome: "ok", note: null, at: later, accepted });
+  for (const [name, format, patch, expected] of [
+    ["opening only", "slots-v1", { openedAt: opened }, opened],
+    ["later accepted step", "slots-v1", { openedAt: opened, steps: [step(true)] }, later],
+    ["later pending step", null, { openedAt: opened, steps: [step(null)] }, later],
+    ["rejected step", "slots-v1", { openedAt: opened, steps: [step(false)] }, opened],
+    ["run at another entry", "slots-v1", { openedAt: opened, pipelineEntryId: "other" }, null],
+    ["another dispatcher", null, { openedAt: opened, agent: "other" }, null],
+  ] as [string, string | null, Partial<OpenRun>, Date | null][]) {
+    const db = database([{ ...cursor, version: { format } }], [{ ...run, ...patch }]);
+    const [facts] = await loadExecutionFacts(db.client, "owned", [item]);
+    assert.deepEqual(facts.activeAt, expected, name);
+  }
 });

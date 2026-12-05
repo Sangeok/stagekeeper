@@ -130,6 +130,12 @@ export function hasLiveRunner(facts: RunnerFacts | undefined, now: number): bool
   return facts?.runner != null && runnerLiveness(facts.runner, now) === "live";
 }
 
+export function runnerMovesWork(facts: RunnerFacts | undefined, now: number): boolean {
+  if (facts === undefined || facts.runner === null || runnerLiveness(facts.runner, now) !== "live") return false;
+  if (facts.runner.state === "working") return true;
+  return !facts.paused && facts.runner.state !== "waiting";
+}
+
 export const showsPauseControl = (facts: RunnerFacts | undefined): boolean => facts !== undefined && (facts.runner !== null || facts.paused);
 
 function fullRunnerLine(facts: RunnerFacts, now: number): RunnerLine | null {

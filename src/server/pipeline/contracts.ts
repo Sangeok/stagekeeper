@@ -9,6 +9,7 @@ export type ExecutionFacts = {
   cursorNode: string | null;
   activityDispatched: boolean;
   turnDispatched: boolean;
+  activeAt: Date | null;
   handoff: { step: string; note: string | null } | null;
 };
 export type { TemplatePin, TemplateMetadata, TemplateRunContext } from "./template-selection";
