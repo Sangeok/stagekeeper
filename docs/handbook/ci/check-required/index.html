@@ -32,15 +32,15 @@
       </div>
       <ul class="groups">
         <li>
-          <h3 class="group-name"><a href="task-worktrees.html">task-worktrees</a></h3>
+          <h3 class="group-name"><a href="task-worktrees.html"><code>task-worktrees</code></a></h3>
           <p>Windows와 macOS에서 PR 병합, 작업 디렉터리 정리, 파일과 브랜치 보존을 검사합니다.</p>
         </li>
         <li>
-          <h3 class="group-name"><a href="common.html">common</a></h3>
-          <p>정적 검사와 도구 테스트, 패키지와 플러그인 테스트, FSD 테스트, 빌드를 각각 실행합니다.</p>
+          <h3 class="group-name"><a href="common.html">정적 검사·패키지/플러그인 테스트·FSD 테스트·빌드 (<code>common</code>)</a></h3>
+          <p>Ubuntu에서 네 작업을 병렬로 실행합니다. 정적 검사 작업은 저장소 도구도 테스트하고, 빌드 작업은 산출물도 검사합니다.</p>
         </li>
         <li>
-          <h3 class="group-name"><a href="server.html">server</a></h3>
+          <h3 class="group-name"><a href="server.html"><code>server</code></a></h3>
           <p>PostgreSQL 18을 시작합니다. DB 없이 실행하는 서버 테스트와 실제 데이터베이스를 쓰는 서버 테스트를 차례로 실행합니다.</p>
         </li>
       </ul>
@@ -105,7 +105,7 @@
     const log = document.getElementById("decision-log");
     const template = document.getElementById("group-control");
     const groups = Array.from(flow.querySelectorAll(".groups li"), card => {
-      const name = card.querySelector("h3").textContent;
+      const name = card.querySelector(".group-name code").textContent;
       const control = template.content.cloneNode(true);
       const select = control.querySelector("select");
       select.setAttribute("aria-label", name + " 그룹 결과");
