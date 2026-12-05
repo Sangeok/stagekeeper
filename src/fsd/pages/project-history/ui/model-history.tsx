@@ -26,7 +26,7 @@ function RetryModel({ row, retry }: { row: Row; retry: Retry }) {
 
 export function ModelHistory({ slug, page, retry }: { slug: string; page: { rows: Row[]; next: string | null }; retry: Retry }) {
   const href = "/p/" + encodeURIComponent(slug) + "/history";
-  return <section className="flex flex-col gap-4"><h1 className="text-xl font-semibold">Model executions</h1><Link className="underline" href={href}>History</Link>
+  return <section className="flex flex-col gap-4"><h1 className="text-heading">Model executions</h1><Link className="underline" href={href}>History</Link>
     {page.rows.length === 0 ? <p>No model executions recorded.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>
       {["Time","Work","Role","Client","Host","Requested","Observed","Result"].map(label => <th className="p-2" key={label}>{label}</th>)}
     </tr></thead><tbody>{page.rows.map(row => <tr className="border-t border-edge" key={row.id}>

@@ -39,7 +39,7 @@ type CompletedRegistration = Extract<CreateProjectState, { status: "created" | "
 export function ProjectRegistrationResult({ state, mcpUrl }: { state: CompletedRegistration; mcpUrl: string }): ReactElement {
   const heading = state.status === "created" ? "Project created" : state.status === "existing" ? "Project already connected" : "Repository disconnected";
   return <section className="flex flex-col gap-4">
-    <h2 className="text-lg font-semibold tracking-tight">{heading}</h2>
+    <h2 className="text-title font-semibold">{heading}</h2>
     {state.status === "created" ? <ConnectionSteps mcpUrl={mcpUrl} /> : <p className="text-sm text-quiet">{state.status === "disconnected"
       ? "Your data is preserved. Open the project and choose Reconnect repository."
       : "Use the existing project."}</p>}

@@ -14,7 +14,7 @@ export function Th({ className, ...rest }: ThHTMLAttributes<HTMLTableCellElement
   return (
     <th
       className={cn(
-        "border-b border-rule px-3.5 py-2 text-[11px] font-medium uppercase tracking-[0.06em] text-quiet",
+        "border-b border-rule px-3.5 py-2 text-caption uppercase text-quiet",
         className,
       )}
       {...rest}

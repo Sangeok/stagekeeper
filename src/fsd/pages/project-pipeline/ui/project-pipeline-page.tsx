@@ -9,7 +9,7 @@ type Props = {
 };
 export function ProjectPipelinePage(props: Props) {
   return <>
-    <h1 className="text-2xl font-semibold tracking-tight">Pipeline</h1>
+    <h1 className="text-heading">Pipeline</h1>
     <PipelineList key={props.projectId} {...props} />
   </>;
 }

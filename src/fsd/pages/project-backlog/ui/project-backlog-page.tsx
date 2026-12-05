@@ -22,7 +22,7 @@ export function ProjectBacklogPage({ slug, rows, includeRemoved, editing, add, r
   return (
     <>
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Backlog</h1>
+        <h1 className="text-heading">Backlog</h1>
         <Link
           href={backlogHref(slug, { includeRemoved: !includeRemoved })}
           className="text-xs text-quiet underline underline-offset-2"

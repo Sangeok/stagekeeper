@@ -11,7 +11,7 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
 
   return (
     <section className="flex flex-col gap-2">
-      <h1 className="text-2xl font-semibold tracking-tight">Something went wrong.</h1>
+      <h1 className="text-heading">Something went wrong.</h1>
       <p className="text-sm text-quiet">
         Try again. If you were approving or sending something back, open the Inbox to check whether it went through.
       </p>

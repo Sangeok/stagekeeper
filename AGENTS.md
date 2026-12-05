@@ -24,6 +24,8 @@ For frontend code, follow `docs/architecture/fsd.md`:
 - Put product frontend code in `src/fsd` and preserve the dependency direction
   `pages -> widgets -> features -> entities -> shared`.
 - Import another slice only through its public API. Keep same-layer slices isolated.
+- Before changing screens, read `docs/conventions/design.md` (tokens, type scale, widths)
+  and `docs/conventions/product-copy.md` (screen copy); `npm run verify:design` checks sizes.
 - Keep backend application services in `src/server`, app-owned pure policy in
   `packages/app-core`, plugin-shipped shared contracts in `packages/shared`, and
   plugin-only code in `plugin/runtime`. Follow `docs/architecture/shared-modules.md`

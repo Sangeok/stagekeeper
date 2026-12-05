@@ -13,7 +13,7 @@ export function DocsFrame({ id, children }: { id: DocsId; children: ReactNode })
   const next = DOCS_PAGES[index + 1];
 
   return (
-    <div className="mx-auto grid w-full max-w-[1160px] flex-1 gap-8 px-4 py-8 md:px-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-14 lg:py-12">
+    <div className="mx-auto grid w-full max-w-docs flex-1 gap-8 px-4 py-8 md:px-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-14 lg:py-12">
       <aside className="min-w-0 lg:sticky lg:top-8 lg:self-start">
         <nav aria-label="Documentation">
           <p className="mb-3 text-xs font-medium text-quiet">Docs</p>
@@ -29,13 +29,13 @@ export function DocsFrame({ id, children }: { id: DocsId; children: ReactNode })
           </ul>
         </nav>
       </aside>
-      <main id="docs-content" tabIndex={-1} className="min-w-0 max-w-[760px] scroll-mt-6 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-mine">
+      <main id="docs-content" tabIndex={-1} className="min-w-0 max-w-3xl scroll-mt-6 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-mine">
         <article>
           <header className="border-b border-rule pb-8">
-            <h1 className="max-w-[28ch] text-[clamp(28px,3.5vw,40px)] leading-[1.12] font-semibold tracking-[-0.025em] text-balance">{page.title}</h1>
-            <p className="mt-5 max-w-[65ch] text-base leading-7 text-quiet">{page.description}</p>
+            <h1 className="max-w-[28ch] text-display text-balance">{page.title}</h1>
+            <p className="mt-5 max-w-[65ch] text-lead leading-7 text-quiet">{page.description}</p>
           </header>
-          <div className="mt-9 space-y-10 text-[15px] leading-7 [&_h2]:mb-4 [&_h2]:text-xl [&_h2]:leading-7 [&_h2]:font-semibold [&_h2]:tracking-tight [&_p+p]:mt-4 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 [&_a]:underline [&_a]:underline-offset-4 [&_th]:text-left [&_th]:font-medium [&_th]:text-quiet [&_th]:align-top [&_td]:align-top">
+          <div className="mt-9 space-y-10 text-lead leading-7 [&_h2]:mb-4 [&_h2]:text-heading [&_p+p]:mt-4 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 [&_a]:underline [&_a]:underline-offset-4 [&_th]:text-left [&_th]:font-medium [&_th]:text-quiet [&_th]:align-top [&_td]:align-top">
             {children}
           </div>
         </article>

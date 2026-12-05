@@ -40,7 +40,7 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
         <p className="font-mono text-xs text-quiet">
           {item.key} · {item.agent} · {item.area}
         </p>
-        <h1 className="text-2xl font-semibold tracking-tight">{item.title}</h1>
+        <h1 className="text-heading">{item.title}</h1>
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <Chip tone="done">{statusLabel(item.status)}</Chip>
           <span className="font-mono text-xs text-quiet">Proposed {utcMinute(item.proposedOn)}</span>
@@ -57,11 +57,11 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
 
       <dl className="flex flex-col gap-4 text-sm">
         <div>
-          <dt className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-quiet">Evidence</dt>
+          <dt className="mb-1 text-caption uppercase text-quiet">Evidence</dt>
           <dd className="whitespace-pre-wrap">{item.reason}</dd>
         </div>
         <div>
-          <dt className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-quiet">Result</dt>
+          <dt className="mb-1 text-caption uppercase text-quiet">Result</dt>
           <dd>
             {item.results.length === 0 ? (
               <span className="text-quiet">None yet</span>
@@ -75,7 +75,7 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
           </dd>
         </div>
         <div>
-          <dt className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-quiet">Validation</dt>
+          <dt className="mb-1 text-caption uppercase text-quiet">Validation</dt>
           <dd>
             {item.validation ?? <NotVerifiedChip />}
           </dd>

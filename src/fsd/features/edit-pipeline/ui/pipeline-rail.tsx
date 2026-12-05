@@ -289,7 +289,7 @@ function EdgeSlot({
   }
   return (
     <div className="flex flex-col items-center justify-center gap-1">
-      {autoLabel ? <span className="text-[11px] text-quiet">{autoLabel}</span> : null}
+      {autoLabel ? <span className="text-xs text-quiet">{autoLabel}</span> : null}
       {editable ? <button
         type="button"
         aria-label={label === undefined ? "Insert step" : `Insert ${label}`}
@@ -331,7 +331,7 @@ function NodeCard({
     <div className="flex min-w-[132px] flex-col justify-between gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5">
       <div className="flex flex-col gap-1">
         <span className="text-sm font-medium">{nodeLabel(kind)}</span>
-        <span className="text-[11px] text-quiet">{description ?? (kind === "accept" ? "the main loop" : agent === "" ? "nobody yet" : agent)}</span>
+        <span className="text-xs text-quiet">{description ?? (kind === "accept" ? "the main loop" : agent === "" ? "nobody yet" : agent)}</span>
       </div>
       {editable && (removable || swappable) ? (
         <div className="flex gap-2">
@@ -359,7 +359,7 @@ function NodeCard({
           ) : null}
         </div>
       ) : null}
-      {!removable && !swappable ? <span className="text-[11px] text-quiet">required</span> : null}
+      {!removable && !swappable ? <span className="text-xs text-quiet">required</span> : null}
     </div>
   );
 }

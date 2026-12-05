@@ -13,7 +13,7 @@ export default function LoginPage() {
         }}
         className="flex w-full max-w-sm flex-col items-center gap-6 text-center"
       >
-        <h1 className="type-display">Stagekeeper</h1>
+        <h1 className="text-display text-balance">Stagekeeper</h1>
         <p className="text-sm text-quiet">Sign in with GitHub to continue.</p>
         <Button variant="mine" type="submit" className="w-full">
           Continue with GitHub

@@ -73,7 +73,7 @@ const FACTS = [
 export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; signInAction: () => Promise<void> }) {
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <SiteHeader>
+      <SiteHeader width="marketing">
         {signedIn ? (
           <Link href={projectsPath()} className="text-sm underline underline-offset-[3px]">
             Open projects
@@ -87,26 +87,26 @@ export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; sig
         )}
       </SiteHeader>
 
-      <main className="mx-auto w-full max-w-[1040px] px-4 pb-[72px] md:px-6">
+      <main className="mx-auto w-full max-w-marketing px-4 pb-[72px] md:px-6">
         <section className="grid items-start gap-10 py-16 md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] md:gap-14 md:py-[88px]">
           <div>
             <p className="mb-4 text-sm font-medium text-quiet">A pipeline for Claude Code</p>
-            <h1 className="text-[clamp(34px,4.2vw,54px)] leading-[1.02] font-semibold tracking-[-0.03em] text-balance">
+            <h1 className="text-display-hero text-balance">
               {HEADLINE.agents}
               <br />
               <span className="text-mine">{HEADLINE.you}</span>
             </h1>
-            <p className="mt-[22px] max-w-[52ch] text-[17px] leading-[26px] text-quiet">
+            <p className="mt-[22px] max-w-[52ch] text-title text-quiet">
               {LANDING_INTRO}
             </p>
             <div className="mt-[30px] flex flex-wrap items-center gap-x-5 gap-y-3">
               {signedIn ? (
-                <ButtonLink variant="mine" href={projectsPath()} className="px-4 py-[9px] text-[15px] leading-[22px]">
+                <ButtonLink variant="mine" href={projectsPath()} className="px-4 py-[9px] text-lead">
                   Open projects
                 </ButtonLink>
               ) : (
                 <form action={signInAction}>
-                  <button type="submit" className={buttonClass("mine", "md", "px-4 py-[9px] text-[15px] leading-[22px]")}>
+                  <button type="submit" className={buttonClass("mine", "md", "px-4 py-[9px] text-lead")}>
                     Continue with GitHub
                   </button>
                 </form>
@@ -124,7 +124,7 @@ export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; sig
         </section>
 
         <section className="border-t border-rule py-11">
-          <h2 className="mb-[22px] text-[11px] font-medium uppercase leading-4 tracking-[0.06em] text-quiet">An example workflow</h2>
+          <h2 className="mb-[22px] text-caption uppercase text-quiet">An example workflow</h2>
           <ol className="grid gap-3.5 md:grid-cols-7 md:gap-0">
             {CYCLE.map((step) => (
               <li
@@ -143,23 +143,23 @@ export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; sig
                 >
                   {step.n}
                 </span>
-                <span className={cn("text-[15px] font-medium tracking-[-0.01em]", step.you && "text-mine")}>{step.label}</span>
+                <span className={cn("text-lead font-medium", step.you && "text-mine")}>{step.label}</span>
                 {step.you ? <span className="ml-auto text-xs font-medium text-mine md:ml-0">you</span> : null}
               </li>
             ))}
           </ol>
-          <p className="mt-[26px] max-w-[80ch] text-sm leading-[21px] text-quiet">Verified is an independent plan verification, on Pro and Max. Accepted is the acceptance record.</p>
+          <p className="mt-[26px] max-w-[80ch] text-sm text-quiet">Verified is an independent plan verification, on Pro and Max. Accepted is the acceptance record.</p>
         </section>
 
         <section className="border-t border-rule py-11">
-          <h2 className="mb-2 text-[11px] font-medium uppercase leading-4 tracking-[0.06em] text-quiet">Where the pipeline waits</h2>
-          <p className="max-w-[80ch] text-[15px]">A gate is a place where the pipeline waits for your approval. Two gates are the default, not a requirement.</p>
-          <p className="mt-2 max-w-[80ch] text-sm leading-[21px] text-quiet">Free uses a fixed pipeline. Pro and Max let you change steps and gates.</p>
+          <h2 className="mb-2 text-caption uppercase text-quiet">Where the pipeline waits</h2>
+          <p className="max-w-[80ch] text-lead">A gate is a place where the pipeline waits for your approval. Two gates are the default, not a requirement.</p>
+          <p className="mt-2 max-w-[80ch] text-sm text-quiet">Free uses a fixed pipeline. Pro and Max let you change steps and gates.</p>
           <div className="mt-[22px] grid gap-4 md:grid-cols-3">
             {GATE_SETUPS.map((setup) => (
               <div key={setup.title} className="flex min-w-0 flex-col gap-3 rounded-[10px] border border-rule bg-ground p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <h3 className="text-[17px] leading-6 font-semibold tracking-[-0.015em]">{setup.title}</h3>
+                  <h3 className="text-title font-semibold">{setup.title}</h3>
                   <span className="text-xs text-quiet">{setup.plans}</span>
                 </div>
                 <ol className="flex flex-col gap-1.5">
@@ -175,7 +175,7 @@ export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; sig
                     </li>
                   ))}
                 </ol>
-                <p className="text-sm leading-[21px] text-quiet">{setup.body}</p>
+                <p className="text-sm text-quiet">{setup.body}</p>
               </div>
             ))}
           </div>
@@ -183,35 +183,35 @@ export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; sig
 
         <section className="grid gap-8 border-t border-rule py-11 md:grid-cols-2 md:gap-14">
           <div>
-            <h2 className="mb-2 text-[17px] leading-6 font-semibold tracking-[-0.015em]">Acceptance is always required.</h2>
-            <p className="max-w-[48ch] text-sm leading-[21px] text-quiet">Removing gates does not remove acceptance. The session reproduces five checks and records the result. A failed check waits for you.</p>
+            <h2 className="mb-2 text-title font-semibold">Acceptance is always required.</h2>
+            <p className="max-w-[48ch] text-sm text-quiet">Removing gates does not remove acceptance. The session reproduces five checks and records the result. A failed check waits for you.</p>
             <ol className="mt-4 flex flex-col gap-2.5">
               {Object.entries(ACCEPTANCE_CHECK_LABELS).map(([number, name]) => (
                 <li key={number} className="flex items-baseline gap-3 text-sm">
                   <span aria-hidden="true" className="font-mono text-xs text-quiet">{number}</span>
                   <span>
                     <span className="font-medium">{name}</span>
-                    <span className="block leading-[21px] text-quiet">{ACCEPTANCE_CHECK_MEANINGS[number]}</span>
+                    <span className="block text-quiet">{ACCEPTANCE_CHECK_MEANINGS[number]}</span>
                   </span>
                 </li>
               ))}
             </ol>
           </div>
           <div>
-            <h2 className="mb-2 text-[17px] leading-6 font-semibold tracking-[-0.015em]">Keep the session running.</h2>
-            <p className="max-w-[48ch] text-sm leading-[21px] text-quiet">
+            <h2 className="mb-2 text-title font-semibold">Keep the session running.</h2>
+            <p className="max-w-[48ch] text-sm text-quiet">
               <span className="font-mono text-ink">/harness:watch</span> watches for the next available work and lets your Claude Code session continue through steps that do not need you. It does not open gates or push commits for you.
             </p>
-            <p className="mt-3 max-w-[48ch] text-sm leading-[21px] text-quiet">The session waits at a gate and at a failed check. An item waiting at a gate does not block other ready work.</p>
-            <p className="mt-3 max-w-[48ch] text-sm leading-[21px] text-quiet">Pro and Max add a background runner.</p>
+            <p className="mt-3 max-w-[48ch] text-sm text-quiet">The session waits at a gate and at a failed check. An item waiting at a gate does not block other ready work.</p>
+            <p className="mt-3 max-w-[48ch] text-sm text-quiet">Pro and Max add a background runner.</p>
           </div>
         </section>
 
         <section className="grid gap-7 border-t border-rule pt-11 md:grid-cols-3 md:gap-8">
           {FACTS.map((fact) => (
             <div key={fact.title}>
-              <h3 className="mb-2 text-[17px] leading-6 font-semibold tracking-[-0.015em]">{fact.title}</h3>
-              <p className="max-w-[34ch] text-sm leading-[21px] text-quiet">{fact.body}</p>
+              <h3 className="mb-2 text-title font-semibold">{fact.title}</h3>
+              <p className="max-w-[34ch] text-sm text-quiet">{fact.body}</p>
             </div>
           ))}
         </section>
@@ -230,11 +230,11 @@ function InboxDemo() {
   return (
     <div aria-hidden="true" className="overflow-hidden rounded-[10px] border border-rule bg-ground md:mt-1.5">
       <div className="h-0.5 bg-mine" />
-      <div className="flex gap-[18px] overflow-x-auto overflow-y-hidden border-b border-rule px-4 pt-2.5 text-[13px] whitespace-nowrap text-quiet">
+      <div className="flex gap-[18px] overflow-x-auto overflow-y-hidden border-b border-rule px-4 pt-2.5 text-sm whitespace-nowrap text-quiet">
         {PROJECT_TABS.map((tab) =>
           tab.id === "inbox" ? (
             <span key={tab.id} className="inline-flex shrink-0 items-center gap-1.5 border-b-2 border-ink pb-2 font-medium text-ink">
-              {tab.label} <span className="rounded-full bg-mine px-1.5 font-mono text-[11px] leading-4 text-on-mine">1</span>
+              {tab.label} <span className="rounded-full bg-mine px-1.5 font-mono text-xs text-on-mine">1</span>
             </span>
           ) : (
             <span key={tab.id} className="shrink-0 pb-2">
@@ -244,11 +244,11 @@ function InboxDemo() {
         )}
       </div>
       <div className="flex flex-col gap-3.5 px-4 pt-5 pb-4">
-        <p className="text-[26px] leading-[1.05] font-semibold tracking-[-0.025em] text-mine">Waiting on you</p>
+        <p className="text-heading text-mine">Waiting on you</p>
         <div className={cardClass({ decision: true, className: "gap-2.5 px-4 pt-4 pb-3.5" })}>
           <div>
             <p className="font-mono text-xs text-quiet">ITEM-01 · README.md</p>
-            <p className="text-base leading-[22px] font-medium tracking-[-0.01em]">Add an install section to the README</p>
+            <p className="text-lead font-medium">Add an install section to the README</p>
             <p className="text-xs text-quiet">
               <b className="font-medium text-ink">{statusLabel("in_review")}</b> · dev submitted a plan 3 days ago
             </p>

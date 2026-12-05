@@ -73,7 +73,7 @@ export function ProjectConnectionControl({ target, summary, disconnect, reconnec
     <div ref={menuRef} className="relative" onKeyDown={(event) => { if (event.key === "Escape" && menuOpen) closeMenu(); }}>
       <button ref={triggerRef} id={triggerId} type="button" aria-label={`More actions for ${target.name}`} aria-haspopup="menu" aria-expanded={menuOpen} disabled={busy}
         onClick={() => setMenuOpen(!menuOpen)}
-        className="inline-flex size-[30px] items-center justify-center rounded-md border border-transparent text-base leading-none text-quiet hover:border-rule hover:bg-field hover:text-ink aria-expanded:border-rule aria-expanded:bg-field aria-expanded:text-ink disabled:opacity-50">⋯</button>
+        className="inline-flex size-[30px] items-center justify-center rounded-md border border-transparent text-lead leading-none text-quiet hover:border-rule hover:bg-field hover:text-ink aria-expanded:border-rule aria-expanded:bg-field aria-expanded:text-ink disabled:opacity-50">⋯</button>
       {menuOpen ? <div role="menu" className="absolute top-full right-0 z-10 mt-1 flex min-w-56 flex-col rounded-lg border border-edge bg-paper p-1 text-sm">
         <button ref={itemRef} type="button" role="menuitem" onClick={() => { setMenuOpen(false); setConfirming(true); }}
           className="rounded px-2.5 py-2 text-left hover:bg-field">Disconnect repository…</button>
