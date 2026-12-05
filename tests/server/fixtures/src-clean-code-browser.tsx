@@ -233,7 +233,7 @@ function TurnFixture() {
   const [tab, setTab] = useState<ProjectTabSegment>("");
   const [setup, setSetup] = useState(true);
   const turn: Turn = setup ? deriveTurn([], { tokenIssued: true, rosterSynced: false }) : {
-    kind: "theirs", detail: "Current fixture work", next: [
+    kind: "theirs", detail: "Current fixture work", activeAt: null, lastActivity: null, next: [
       { kind: "continue", key: "K-1", line: "Continue the pipeline for K-1." },
       { kind: "handoff", key: "K-2", line: "Commit the prepared file, then continue the pipeline for K-2.", note: null },
     ],

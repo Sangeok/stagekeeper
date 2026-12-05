@@ -14,7 +14,7 @@ import { ButtonLink } from "@/fsd/shared/ui/button";
 import { Chip } from "@/fsd/shared/ui/chip";
 import { Code } from "@/fsd/shared/ui/code";
 import { RuntimeClientChoice } from "@/fsd/shared/ui/runtime-client-choice";
-import { HEADLINE, type SetupStep, type Turn, type TurnTarget } from "../model/turn";
+import { HEADLINE, lastActivityLine, turnView, type SetupStep, type Turn, type TurnTarget, type TurnView } from "../model/turn";
 import type { RuntimeClient } from "../model/next-step";
 import { formatSetupDetail } from "../model/setup-detail";
 import { hasLiveRunner, runnerShortLine, type RunnerFacts } from "../model/runner";
@@ -37,7 +37,8 @@ function TurnBannerContent({ turn, slug, runner, pause, plan }: TurnBannerProps)
   const now = useRunnerNow(runner?.renderedAt);
   const tab = activeProjectTab(pathname, slug);
   const isFullBanner = tab === "board" || tab === "inbox";
-  if (!isFullBanner) return <CompactBanner turn={turn} tab={tab} slug={slug} pathname={pathname} runner={runner} now={now} />;
+  const view = turnView(turn, runner, now);
+  if (!isFullBanner) return <CompactBanner turn={turn} view={view} tab={tab} slug={slug} pathname={pathname} runner={runner} now={now} />;
   const runnerRow = runner === undefined ? null : <RunnerRow facts={runner} now={now} pause={pause} />;
   if (turn.kind === "setup") return <SetupList
     steps={turn.steps.map(step => ({ ...step, detail: formatSetupDetail(step, client) }))}
@@ -49,7 +50,7 @@ function TurnBannerContent({ turn, slug, runner, pause, plan }: TurnBannerProps)
     ? <NextStepContent steps={turn.next} client={client} onClientChange={setClient}
       showWatch={!hasLiveRunner(runner, now)} showRunnerHint={runner !== undefined && runner.runner === null} showFreeLine={plan === "free"} />
     : null;
-  return <FullBanner turn={turn} tab={tab} slug={slug} nextSteps={nextSteps} runnerRow={runnerRow} />;
+  return <FullBanner turn={turn} view={view} now={now} tab={tab} slug={slug} nextSteps={nextSteps} runnerRow={runnerRow} />;
 }
 
 function OpenTargetLink({ open, slug }: { open: TurnTarget; slug: string }) {
@@ -67,13 +68,16 @@ function OpenTargetLink({ open, slug }: { open: TurnTarget; slug: string }) {
   );
 }
 
-function FullBanner({ turn, tab, slug, nextSteps, runnerRow }: { turn: Exclude<Turn, { kind: "setup" }>; tab: Tab; slug: string; nextSteps: ReactNode; runnerRow: ReactNode }) {
-  const headline = HEADLINE[turn.kind];
+type FullBannerProps = { turn: Exclude<Turn, { kind: "setup" }>; view: TurnView; now: number; tab: Tab; slug: string; nextSteps: ReactNode; runnerRow: ReactNode };
+
+function FullBanner({ turn, view, now, tab, slug, nextSteps, runnerRow }: FullBannerProps) {
+  const headline = HEADLINE[view];
+  const idleSince = view === "idle" && turn.kind === "theirs" ? turn.lastActivity : null;
   const inboxCardsAreBelow = turn.kind === "mine" && tab === "inbox" && turn.open.kind === "inbox";
   return (
     <section className="flex flex-col gap-2">
       <h1 className={cn("type-display flex items-center gap-3.5", turn.kind === "mine" && "text-mine")}>
-        {turn.kind === "theirs" ? (
+        {view === "theirs" ? (
           <span aria-hidden="true" className="inline-block size-2 shrink-0 animate-breathe rounded-full bg-current" />
         ) : null}
         {headline}
@@ -81,6 +85,7 @@ function FullBanner({ turn, tab, slug, nextSteps, runnerRow }: { turn: Exclude<T
       {runnerRow}
       {inboxCardsAreBelow ? null : <p className="max-w-[60ch] text-sm text-quiet">{turn.detail}</p>}
       {turn.kind === "mine" && turn.why !== null ? <p className="text-xs text-quiet">{turn.why}</p> : null}
+      {idleSince !== null ? <p className="text-xs text-quiet">{lastActivityLine("full", idleSince, now)}</p> : null}
       {nextSteps}
       {turn.kind === "mine" && !inboxCardsAreBelow ? (
         <div className="mt-1">
@@ -106,7 +111,7 @@ function compactAction(open: TurnTarget, slug: string, pathname: string): Compac
   return pathname === href ? null : { href, label: `Open ${open.key} →` };
 }
 
-function compactView(turn: Turn, tab: Tab, slug: string, pathname: string): CompactView {
+function compactView(turn: Turn, view: TurnView, now: number, tab: Tab, slug: string, pathname: string): CompactView {
   switch (turn.kind) {
     case "setup": {
       const step = turn.steps[turn.current - 1];
@@ -118,7 +123,10 @@ function compactView(turn: Turn, tab: Tab, slug: string, pathname: string): Comp
         action: compactAction(turn.open, slug, pathname),
       };
     case "theirs":
-      return { detail: turn.detail, action: null };
+      return {
+        detail: view === "idle" && turn.lastActivity !== null ? `${turn.detail} · ${lastActivityLine("short", turn.lastActivity, now)}` : turn.detail,
+        action: null,
+      };
     case "none":
       return {
         detail: turn.detail,
@@ -127,9 +135,11 @@ function compactView(turn: Turn, tab: Tab, slug: string, pathname: string): Comp
   }
 }
 
-function CompactBanner({ turn, tab, slug, pathname, runner, now }: { turn: Turn; tab: Tab; slug: string; pathname: string; runner?: RunnerFacts; now: number }) {
+type CompactBannerProps = { turn: Turn; view: TurnView; tab: Tab; slug: string; pathname: string; runner?: RunnerFacts; now: number };
+
+function CompactBanner({ turn, view, tab, slug, pathname, runner, now }: CompactBannerProps) {
   const isMyTurn = turn.kind === "mine";
-  const { detail, action } = compactView(turn, tab, slug, pathname);
+  const { detail, action } = compactView(turn, view, now, tab, slug, pathname);
   const runnerTail = runner !== undefined && runnerShortLine(runner, now) !== null ? runner : null;
   return (
     <div
@@ -138,7 +148,7 @@ function CompactBanner({ turn, tab, slug, pathname, runner, now }: { turn: Turn;
         isMyTurn ? "border-mine-soft bg-mine-soft" : "border-rule bg-paper",
       )}
     >
-      <b className={cn("font-medium", isMyTurn && "text-mine")}>{turn.kind === "setup" ? "Setting up" : HEADLINE[turn.kind]}</b>
+      <b className={cn("font-medium", isMyTurn && "text-mine")}>{view === "setup" ? "Setting up" : HEADLINE[view]}</b>
       <span className="text-quiet">{detail}{runnerTail !== null ? <>{" · "}<RunnerShort facts={runnerTail} now={now} /></> : null}</span>
       {action !== null ? (
         <Link href={action.href} className={cn("ml-auto", isMyTurn ? "text-mine" : "text-ink")}>

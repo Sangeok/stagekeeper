@@ -24,7 +24,7 @@ it("starts setup in Claude with selected, inline init guidance", () => {
 });
 
 it("renders both ready entries with Claude defaults and leaves compact tabs compact", () => {
-  const turn: Turn = { kind: "theirs", detail: "Current work", next: [
+  const turn: Turn = { kind: "theirs", detail: "Current work", activeAt: null, lastActivity: "2026-10-20T12:00:00.000Z", next: [
     { kind: "continue", key: "K-1", line: "Continue the pipeline for K-1." },
     { kind: "handoff", key: "K-2", line: "Commit the prepared file, then continue the pipeline for K-2.", note: null },
   ] };
@@ -39,7 +39,8 @@ const RENDERED = "2026-10-20T12:00:00.000Z";
 const minutesAgo = (n: number) => new Date(Date.parse(RENDERED) - n * 60_000).toISOString();
 const live: TurnRunner = { client: "claude", mode: "session", host: "desk", branch: null, permission: null, autostart: false, state: "idle", waitReason: null, stopReason: null, signinCode: null, limitedUntil: null, seenAt: minutesAgo(1), idleSince: null, lastActivity: null };
 const facts = (runner: TurnRunner | null, paused = false): RunnerFacts => ({ runner, paused, renderedAt: RENDERED });
-const working: Turn = { kind: "theirs", detail: "dev is implementing ITEM-01", next: [{ kind: "continue", key: "ITEM-02", line: "Continue the pipeline for ITEM-02: plan — dev writes the plan." }] };
+const working: Turn = { kind: "theirs", detail: "dev is implementing ITEM-01", activeAt: minutesAgo(5), lastActivity: minutesAgo(5), next: [{ kind: "continue", key: "ITEM-02", line: "Continue the pipeline for ITEM-02: plan — dev writes the plan." }] };
+const stalled: Turn = { kind: "theirs", detail: "ITEM-01 is waiting for dev", activeAt: null, lastActivity: minutesAgo(3 * 24 * 60), next: [{ kind: "continue", key: "ITEM-01", line: "Continue the pipeline for ITEM-01: plan — dev writes the plan." }] };
 
 function renderWith(turn: Turn, pathname: string, runner: RunnerFacts | undefined, pause = true, plan?: Plan): string {
   const banner = createElement(TurnBanner, { turn, slug: "alpha", runner, plan, pause: pause ? async (paused: boolean) => ({ success: true as const, data: paused }) : undefined });
@@ -102,4 +103,27 @@ it("ends the strip with the short form and no button on other tabs", () => {
   assert.match(strip, /<code[^>]*>desk<\/code>/);
   assert.doesNotMatch(strip, />Pause<|Or leave/);
   assert.doesNotMatch(renderWith(working, "/p/alpha/backlog", facts(null)), / · Runner/);
+});
+
+it("says the work waits for your session when no runner or recent run moves it", () => {
+  const html = renderWith(stalled, "/p/alpha", facts(null));
+  const text = visibleText(html);
+
+  assert.match(text, /Waiting for your session/);
+  assert.doesNotMatch(text, /Agents are working/);
+  assert.doesNotMatch(html, /animate-breathe|<h1[^>]*text-mine/);
+  assert.ok(text.includes("Last activity 3 days ago"));
+  assert.match(text, /Continue the pipeline for ITEM-01: plan/);
+  const strip = visibleText(renderWith(stalled, "/p/alpha/backlog", facts(null)));
+  assert.ok(strip.includes("Waiting for your session"));
+  assert.ok(strip.includes("ITEM-01 is waiting for dev · last activity 3 days ago"));
+});
+
+it("keeps Agents are working with the breathing dot and no last-activity line while a live runner can start work", () => {
+  const html = renderWith(stalled, "/p/alpha", facts(live));
+
+  assert.match(visibleText(html), /Agents are working/);
+  assert.match(html, /animate-breathe/);
+  assert.doesNotMatch(visibleText(html), /Last activity/);
+  assert.doesNotMatch(visibleText(renderWith(stalled, "/p/alpha/backlog", facts(live))), /last activity/);
 });

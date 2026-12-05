@@ -23,7 +23,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
 
   return (
     <div className="flex flex-1 flex-col">
-      {access.available ? <TurnBar turn={turn} /> : null}
+      {access.available ? <TurnBar turn={turn} runner={runner} /> : null}
       <AppHeader login={user.login} project={project} projects={projects} plan={user.plan} />
       <ProjectTabs slug={slug} pendingCount={inboxCount} />
       <main className="mx-auto flex w-full max-w-[800px] flex-1 flex-col gap-8 px-5 pt-9 pb-14">

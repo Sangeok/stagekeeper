@@ -172,9 +172,10 @@ Until it is in, the main loop waits for acceptance. Only a recorded failure make
 
 ## 5. Turn banner (top of every project tab)
 
-A 2px bar at the very top of the viewport carries the turn as a color: you = `--mine`, agents =
-ink, nothing or setting up = hairline. Under the header, **Board and Inbox show the full banner**;
-Backlog, Pipeline, History and item pages show a **one-line strip** with the same words.
+A 2px bar at the very top of the viewport carries the turn as a color: you = `--mine`, agents
+working = ink, waiting for your session, nothing or setting up = hairline. Under the header,
+**Board and Inbox show the full banner**; Backlog, Pipeline, History and item pages show a
+**one-line strip** with the same words.
 Selected-out projects keep their selection recovery banner and show no turn strip.
 
 | Owner | Headline | Detail |
@@ -182,8 +183,18 @@ Selected-out projects keep their selection recovery banner and show no turn stri
 | you | **Waiting on you** | ITEM-01 is ready for your approval / ITEM-01 needs a plan request / FEAT-06 is waiting before Verify / FEAT-02 failed acceptance / ITEM-01 is waiting for your commit. Several: "2 plans are ready for your approval" · "2 items need a plan request" · "2 items are waiting at a gate" · "2 items failed acceptance" · "2 items are waiting for your commit", joined with " · " |
 | you, pm blocked | (same) | second line "Assign work waits until you clear one." — strip: "… · Assign work waits until you clear one" |
 | agents | **Agents are working** (with a breathing dot — the only motion in the product) | dev is writing the plan for ITEM-01 / the plan for ITEM-01 is being verified / dev is implementing ITEM-01 / ITEM-02 is waiting for acceptance. **Nobody dispatched yet:** "ITEM-01 is waiting for dev" · "FEAT-04 is waiting for verification" — opening a gate moves the item, it does not start an agent |
+| agents, nothing moving | **Waiting for your session** (no dot) | the same lines as the agents' row, then a quiet second line "Last activity 3 days ago" — strip: "ITEM-01 is waiting for dev · last activity 3 days ago" |
 | nobody | **Nothing open** | Add work to the backlog or run a pipeline. Discover work finds candidates when included; Assign work selects and assigns eligible backlog items. — button **Open backlog** |
 | first run | **Set up in three steps** | the checklist below |
+
+The agents' turn reads **Agents are working** only while their work moves: a live runner can start
+the next step, or a run of a named item had activity in the last 60 minutes (its opening or its latest
+step). A paused runner counts only while a step it started still runs; a runner waiting for a commit, a
+stash or its branch does not count; one waiting for Claude's usage limit does. Otherwise the same turn
+reads **Waiting for your session**: no dot, a hairline bar, the same detail line and the same **Next,
+in Claude Code** box — the box is the only blue. "Last activity" is the latest change of the named
+items or their runs, in days ("today", "1 day ago", "3 days ago"). An acceptance the owner runs in a
+session without a runner reads as waiting until the item moves.
 
 Rules: one item → name it; several → count them. Your turn is where the item's pipeline run
 stands, not what its status is: an item is yours when the run waits at a gate, when acceptance failed, or when it waits for your commit. The first three categories are gates, named by gate

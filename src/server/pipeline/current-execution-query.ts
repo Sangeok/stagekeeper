@@ -12,13 +12,12 @@ export async function loadExecutionFacts(db: PrismaClient, projectId: string, it
     db.agentRun.findMany({
       where: { projectId, closedAt: null },
       select: {
-        pipelineRunId: true, pipelineEntryId: true, key: true, agent: true, stepId: true,
+        pipelineRunId: true, pipelineEntryId: true, key: true, agent: true, stepId: true, openedAt: true,
         steps: { where: { OR: [{ accepted: true }, { accepted: null }] }, orderBy: { at: "desc" }, take: 1, select: { outcome: true, note: true, at: true } },
       },
     }),
   ]);
   const cursor = new Map(pipelineRuns.map(run => [run.boardItemId, run]));
-  const running = new Set(openRuns.filter(run => run.key !== null).map(run => [run.key, run.agent].join("\u0000")));
   const updatedAt = new Map(items.map(item => [item.key, item.updatedAt]));
   const handoffs = new Map<string, NonNullable<ExecutionFacts["handoff"]>>();
   for (const run of openRuns) {
@@ -34,7 +33,8 @@ export async function loadExecutionFacts(db: PrismaClient, projectId: string, it
     const at = pipeline?.node ?? null;
     const node = at !== null && !isGateId(at) ? at : null;
     const who = node === null ? null : dispatcherFor(node, item.agent);
-    const keyedMatch = who !== null && running.has([item.key, who].join("\u0000"));
+    const keyedRuns = who === null ? [] : openRuns.filter(run => run.key === item.key && run.agent === who);
+    const keyedMatch = keyedRuns.length > 0;
     const agent = node === null ? null : slotAgent(node);
     const isSlotRun = pipeline?.version.format === SLOT_FORMAT;
     const boundRun = isSlotRun ? openRuns.find(run => run.pipelineRunId === pipeline.id && run.pipelineEntryId === pipeline.entryId && run.agent === dispatcherFor(at, item.agent)) : undefined;
@@ -43,12 +43,24 @@ export async function loadExecutionFacts(db: PrismaClient, projectId: string, it
     const last = boundRun?.steps[0];
     const slotHandoff = boundRun && last?.outcome === "handoff" && handoffIsLive(last.at, item.updatedAt)
       ? { step: boundRun.stepId, note: last.note } : null;
+    const turnRuns = isSlotRun ? boundRun === undefined ? [] : [boundRun] : keyedRuns;
     return {
       boardItemId: item.id,
       cursorNode: at,
       activityDispatched: keyedMatch || nullKeyBoundMatch,
-      turnDispatched: isSlotRun ? boundRun !== undefined : keyedMatch,
+      turnDispatched: turnRuns.length > 0,
+      activeAt: latestActivity(turnRuns),
       handoff: isSlotRun ? slotHandoff : handoffs.get(item.key) ?? null,
     };
   });
+}
+
+function latestActivity(runs: readonly { openedAt: Date; steps: readonly { at: Date }[] }[]): Date | null {
+  let latest: Date | null = null;
+  for (const run of runs) {
+    for (const at of [run.openedAt, run.steps[0]?.at]) {
+      if (at !== undefined && (latest === null || at > latest)) latest = at;
+    }
+  }
+  return latest;
 }

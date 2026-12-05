@@ -29,7 +29,7 @@ it("GET derives failures only for the latest unaccepted done at an open accept c
       "@/server/pipeline/api": { loadExecutionFacts: async (_db: unknown, projectId: string, input: unknown) => {
         assert.equal(projectId, "p");
         assert.deepEqual(JSON.parse(JSON.stringify(input)), [{ id: "new", key: "K", agent: "dev", updatedAt: new Date(0).toISOString() }]);
-        return [{ boardItemId: "new", cursorNode: node, activityDispatched: true, turnDispatched: node === "implement", handoff: null }];
+        return [{ boardItemId: "new", cursorNode: node, activityDispatched: true, turnDispatched: node === "implement", activeAt: node === "implement" ? new Date(1_000) : null, handoff: null }];
       } },
       "@/server/runners/api.server": { readRunnerState: async () => ({ runner: null, pausedAt: null, lastActivity: null, renderedAt: new Date(0) }) },
       "../model/runner": { signinCode }, "../model/turn": { deriveTurn: (value: TurnItem[]) => { items = value; return { kind: "none", detail: "fixture" }; } },
@@ -39,6 +39,8 @@ it("GET derives failures only for the latest unaccepted done at an open accept c
     const data = await exports.loadTurn("p");
     assert.equal(items[0].acceptanceFailed, expected);
     assert.equal(items[0].dispatched, node === "implement");
+    assert.equal(items[0].activeAt, node === "implement" ? new Date(1_000).toISOString() : null);
+    assert.equal(items[0].updatedAt, new Date(0).toISOString());
     assert.deepEqual(JSON.parse(JSON.stringify(data.runner)), { runner: null, paused: false, renderedAt: "1970-01-01T00:00:00.000Z" });
     assert.equal(JSON.stringify(failureQuery), JSON.stringify({ where: { clearedAt: null, boardItem: { projectId: "p" } }, select: { boardItemId: true } }));
   }

@@ -60,6 +60,8 @@ export async function loadTurn(projectId: string): Promise<TurnData> {
       gate: at !== null && isGateId(at) ? at : null,
       node,
       dispatched: execution?.turnDispatched ?? false,
+      activeAt: execution?.activeAt?.toISOString() ?? null,
+      updatedAt: r.updatedAt.toISOString(),
     };
   });
 
