@@ -137,6 +137,23 @@ it("exposes the decision tool only to the managed verifier coordinator", async t
   await assert.rejects(f.tools.call("resident_review_decide", {}), /not available/);
 });
 
+it("gives the first review scratch guidance and records a missing required input without dispatching the verifier", async t => {
+  const f = await reviewFixture(t, {}, {});
+  const key = "K-1";
+  const review = await f.tools.call("resident_plan_review", { key });
+  for (const guide of [managedVerifyInstructions("codex", key), managedVerifyInstructions("claude", key), review.review.next]) {
+    for (const term of ["role_command_exec", "STAGEKEEPER_ROLE_SCRATCH", "role_file_write", "revise-plan"]) assert.ok(guide.includes(term), term);
+  }
+  const pathToInput = path.join(f.root, "required-input.txt");
+  await assert.rejects(f.tools.call("role_file_read", { path: pathToInput }), RolePathMissingError);
+  const reason = "Required verification input required-input.txt is missing.";
+  await f.tools.call("resident_review_decide", { key, planCommit: review.planCommit, decision: "blocked", blocker: "missing-input", reason });
+  const transitions = f.calls.filter(call => call.name === "board_transition");
+  assert.deepEqual(transitions.map(call => call.args.result), [reason]);
+  assert.equal(transitions[0].args.to, "on_hold");
+  assert.equal(f.roles.length, 0);
+});
+
 it("binds resident_git to the plan commit and the item's recorded report commits from board_get", async () => {
   const readers = [];
   const f = await fixture({ createRoleGit: options => { readers.push(options); return { call: async (name, query) => ({ name, query }) }; } });
