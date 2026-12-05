@@ -84,8 +84,8 @@ it("a user token approves a gate from the session on Pro, records the session ch
     const run = await db.pipelineRun.findFirstOrThrow({ where: { boardItemId: f.boardItemId } });
     const approved = await callMcp(ownerMcp, hu.plain, "gate_approve", { project: f.id, key: f.key, gate: "before-plan", gateEntry: { runId: run.id, entryId: run.entryId } });
     assert.ok(!approved.result?.isError, JSON.stringify(approved.result));
-    const events = await db.transitionEvent.findMany({ where: { boardItemId: f.boardItemId, note: "gate:before-plan" } });
-    assert.deepEqual(events.map((event) => [event.actor, event.actorId, event.channel]), [["human", f.userId, "session"]]);
+    const events = await db.transitionEvent.findMany({ where: { boardItemId: f.boardItemId, actor: "human", channel: "session" } });
+    assert.deepEqual(events.map((event) => [event.from, event.to, event.actorId]), [["proposed", "planning", f.userId]]);
     assert.ok((await setUserTokenSessionApprovals(db, { userId: f.userId, tokenId: stored.id, enabled: false })).ok);
     const eventsBefore = await db.transitionEvent.count({ where: { boardItemId: f.boardItemId } });
     const refused = await callMcp(ownerMcp, hu.plain, "gate_approve", { project: f.id, key: f.key, gate: "before-plan" });

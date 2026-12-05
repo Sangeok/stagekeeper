@@ -982,7 +982,7 @@ source만 바꾼 PR에서는 실행하지 않는다. 그런 변경의 LPAC 전�
 범위 격리를 유지하고 `pull_request_target`에서 PR 코드를 실행해 공유 캐시를 만들지 않는다.
 
 검증과 child-process smoke를 통과한 런타임은 후속 프로젝트 테스트 전에 캐시한다.
-공유 배포 인수는 일회용 DB에 고정된 이전 checkout의 마이그레이션을 먼저 적용한다. 이전 서버에서 역할 영수증과 승인 대기 항목을 만든 뒤 후보의 `migrate deploy`를 실행한다. 같은 이전 서버에서 새 프로젝트를 등록하고 기존 영수증과 게이트를 다시 읽은 다음, 후보 서버로 교체해 구형 플러그인의 재개를 확인한다. CI는 모델 라우팅 migration의 SQL·Prisma 스키마를 검토한 Git 객체와 대조한다. 다른 migration이나 네이티브 런타임 변경은 별도 호환성 검증이 필요하다.
+공유 배포 인수는 일회용 DB에 고정된 이전 checkout의 마이그레이션을 먼저 적용한다. 이전 서버에서 역할 영수증과 승인 대기 항목을 만든 뒤 후보의 `migrate deploy`를 실행한다. 같은 이전 서버에서 새 프로젝트를 등록하고 기존 영수증과 게이트를 다시 읽은 다음, 후보 서버로 교체해 구형 플러그인의 재개를 확인한다. CI는 모델 라우팅 migration과 단일 사용자 토큰 migration의 SQL, 그리고 Prisma 스키마를 검토한 Git 객체와 대조한다. 이전 스키마에서 만드는 고정 사용자와 토큰은 이전 checkout의 Prisma 클라이언트로 만들고, migration 뒤에는 그 토큰의 세션 승인이 꺼져 있는지 확인한다. 다른 migration이나 네이티브 런타임 변경은 별도 호환성 검증이 필요하다.
 
 Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTIME`으로 준비한 런타임 경로를 전달한다. macOS job은 `STAGEKEEPER_MACOS_RUNTIME_REQUIRED=1`로 준비한 번들 런타임을 사용한다. [관리형 단계 시험](../../plugin/bin/harness-managed-step.test.mjs)은 Windows x64·macOS arm64에서 해당 런타임을 포함한 번들을 만들고 설치 런처로 `managed-step`을 호출한다. 격리된 `npm test`의 출력, 요청 모델, 서버 종료 통지 및 세션 반납을 확인한다. [양방향 전송 시험](../../plugin/runtime/model-transport.test.mjs)은 모델 대역으로 Codex와 Claude 사이의 도구 호출과 종료를 검사한다. Windows에서는 PowerShell 표준 입출력, 긴 지시문, Job Object의 하위 프로세스 종료도 검사한다. 실모델 전송 시험은 두 클라이언트에 로그인한 호스트에서 `node scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs --run-models <Codex 모델 ID> <Claude 모델 ID 또는 별칭>`으로 실행한다.
 

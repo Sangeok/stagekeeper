@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { release } from "node:os";
@@ -14,8 +14,11 @@ import { ACCEPTANCE_CODEX_ARCHIVES, ACCEPTANCE_CODEX_VERSION, acceptanceClientEn
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const previousCommit = "85c66fb1d9e02c3d9416710240cbfca3f0023939";
-const modelMigration = "20261130090000_pipeline_role_models";
-const modelMigrationFile = `prisma/migrations/${modelMigration}/migration.sql`;
+const reviewedMigrations = [
+  ["20261130090000_pipeline_role_models", "84687fea2ef21dc34176b64c12f8ab9d4ead272f"],
+  ["20261205090000_single_user_token", "d5116e4ec5144a8e93b607c4d36d61e2323b5626"],
+];
+const migrationFile = name => `prisma/migrations/${name}/migration.sql`;
 const templateCommit = "7b3370fa27df1a5702b80eb0cb8962cbde70a154";
 const foregroundTemplateBase = "99245acd018d26a7c1238f34323951159c41d954";
 const marketplaceName = "stagekeeper-local";
@@ -114,9 +117,9 @@ async function main() {
   assert.equal(git(repository, ["diff", "--name-only", previousCommit, sourceCommit, "--",
     "plugin/runtime/macos/sandbox-identity.c", "scripts/windows/build-windows-role-node.ps1", "scripts/windows/windows-role-runtime-cache.mjs"]), "", "Native runtime requires a separate migration");
   assert.deepEqual(git(repository, ["diff", "--name-status", "--no-renames", previousCommit, sourceCommit, "--", "prisma/migrations"]).split("\n"),
-    ["A\t" + modelMigrationFile], "Only the reviewed additive model migration may follow the previous server");
-  assert.equal(git(repository, ["rev-parse", sourceCommit + ":" + modelMigrationFile]), "84687fea2ef21dc34176b64c12f8ab9d4ead272f", "The reviewed migration changed");
-  assert.equal(git(repository, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "fa918589ee412c8323eb6e96dcc2c5acb6b1e71d", "The candidate schema needs a matching upgrade rehearsal");
+    reviewedMigrations.map(([name]) => "A\t" + migrationFile(name)), "Only reviewed migrations may follow the previous server");
+  for (const [name, blob] of reviewedMigrations) assert.equal(git(repository, ["rev-parse", sourceCommit + ":" + migrationFile(name)]), blob, "The reviewed migration changed");
+  assert.equal(git(repository, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "fb8bce9646d598b92c2b796b3b25d68a76b05fd8", "The candidate schema needs a matching upgrade rehearsal");
   mkdirSync(options.evidence, { mode: 0o700 });
   const work = realpathSync.native(options.evidence), privateRoot = path.join(work, "private");
   mkdirSync(privateRoot, { mode: 0o700 });
@@ -146,15 +149,14 @@ async function main() {
   function passed(name) { summary.checks.push(name); save(); console.log(JSON.stringify({ stage: name, result: "pass" })); }
   const { withPrisma } = await import("../lib/prisma.ts");
   const { openWaitingItem, verifyApprovedResume } = await import("./shared-foreground-resume.mjs");
-  const { createFixtureUser } = await import("./support/smoke-database.ts");
   const { createRepository } = await import("./support/repository-fixture.ts");
   const { newToken } = await import("../../src/server/tokens/api.ts");
   const { changeUserPlan } = await import("../../src/server/projects/api.ts");
   const previousDatabase = await import(pathToFileURL(path.join(options.previous, "scripts/lib/prisma.ts")).href);
   let withDatabase = previousDatabase.withPrisma;
   const db = action => withDatabase(action, database);
-  const migrationCount = () => db(client => client.$queryRaw`SELECT COUNT(*)::int AS count FROM "_prisma_migrations"
-    WHERE migration_name = ${modelMigration} AND finished_at IS NOT NULL AND rolled_back_at IS NULL`);
+  const appliedReviewedMigrations = async () => (await db(client => client.$queryRaw`SELECT migration_name FROM "_prisma_migrations"
+    WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`)).map(row => row.migration_name).filter(name => reviewedMigrations.some(([reviewed]) => reviewed === name)).sort();
 
   try {
     const oldLib = git(repository, ["ls-tree", "-r", "--name-only", previousCommit, "--", "plugin/lib"]).split("\n");
@@ -176,7 +178,7 @@ async function main() {
     assert.match(corpus, /^# pass 2\s*$/m, "Both historical corpus contract tests must execute");
     summary.privateCorpus = { executed: 2, scope: "installation-and-graph-contracts" };
     passed("private-corpus-paths-and-cross-version-hashes");
-    assert.deepEqual(await migrationCount(), [{ count: 0 }], "The fixture must start on the previous database schema");
+    assert.deepEqual(await appliedReviewedMigrations(), [], "The fixture must start on the previous database schema");
     const channel = await db(client => client.templateChannel.findUniqueOrThrow({ where: { id: "default" } }));
     assert.equal(channel.mode, "legacy"); assert.equal(channel.legacyWritesBlocked, false); assert.equal(channel.activeReleaseId, null);
     assert.equal(await db(client => client.user.count()), 0);
@@ -225,7 +227,11 @@ await bootstrapSmokeTemplates({databaseUrl:process.env.DATABASE_URL,run,work:pro
       launch: (file, args, settings) => spawn(file, args.map(value => value.endsWith("node_modules/next/dist/bin/next") || value.endsWith("node_modules\\next\\dist\\bin\\next") ? oldNext : value), { ...settings, cwd: options.previous }),
     });
     const origin = activeServer.origin;
-    const token = newToken(), userId = await createFixtureUser(`smb-${randomUUID().slice(0, 8)}`, token.hash, database);
+    const token = newToken(), userId = await db(async client => {
+      const user = await client.user.create({ data: { login: `smb-${randomUUID().slice(0, 8)}`, githubId: -randomInt(1, 2_000_000_000) } });
+      await client.userToken.create({ data: { userId: user.id, hash: token.hash, label: "e2e smoke" } });
+      return user.id;
+    });
     users.push(userId);
     await db(client => changeUserPlan(client, { userId, plan: "max", note: "GitHub shared distribution acceptance" }));
     function helper(bundle, repo, environment, task, args, expected = 0) {
@@ -291,7 +297,9 @@ console.log(JSON.stringify(value));`;
     command("deploy-candidate-migrations", process.execPath, [path.join(repository, "node_modules/prisma/build/index.js"), "migrate", "deploy"],
       { env: { ...process.env, DATABASE_URL: database } });
     withDatabase = withPrisma;
-    assert.deepEqual(await migrationCount(), [{ count: 1 }]);
+    assert.deepEqual(await appliedReviewedMigrations(), reviewedMigrations.map(([name]) => name));
+    assert.deepEqual(await db(client => client.userToken.findMany({ where: { userId }, select: { sessionApprovals: true, parentTokenId: true } })),
+      [{ sessionApprovals: false, parentTokenId: null }]);
     assert.deepEqual(await db(client => client.project.findUniqueOrThrow({ where: { id: projectRow.id },
       select: { claudeModel: true, codexModel: true, modelRevision: true } })), { claudeModel: null, codexModel: null, modelRevision: 0 });
     assert.deepEqual(await db(client => client.pipelineRun.findUniqueOrThrow({ where: { id: waitingItem.board.currentRunId },

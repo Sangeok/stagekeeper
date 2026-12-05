@@ -462,14 +462,16 @@ const RENEWAL_FAILURES = {
 
 async function renewalFixture(t, { kind, left, plan }) {
   const f = await fixture(t, { plan });
-  let issued = 0;
+  let issued = 0, release;
+  const startReported = new Promise(resolve => { release = resolve; });
   f.setCredential(async (request, res) => {
-    if (++issued > 2) { RENEWAL_FAILURES[kind](request, res); return; }
+    if (++issued > 2) { await startReported; RENEWAL_FAILURES[kind](request, res); return; }
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify(issued === 1 ? { token: DELEGATED, expiresAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() }
       : { token: KEPT, expiresAt: new Date(Date.now() + left).toISOString() }));
   });
-  return f;
+  const start = async () => { try { return await f.run(START); } finally { release(); } };
+  return Object.assign(f, { start });
 }
 const roleRuns = f => f.record().filter(entry => entry.args[1] !== "Reply with OK.");
 
@@ -477,7 +479,7 @@ it("keeps the runner's current credential for the next run when renewal fails fo
   for (const kind of ["429", "500", "network"]) {
     const f = await renewalFixture(t, { kind, left: 30 * 60_000, plan: [{ kind: "noop" }, { kind: "success" }] });
 
-    const started = await f.run(START);
+    const started = await f.start();
     assert.equal(started.event.event, "started", started.text.join("\n"));
     const runs = await f.waitFor(() => roleRuns(f).length >= 2 && roleRuns(f), 30000, `a second run after a ${kind} renewal`);
 
@@ -495,7 +497,7 @@ it("stops before the next run when the server refuses the runner's own token or 
   for (const { kind, left } of cases) {
     const f = await renewalFixture(t, { kind, left, plan: [{ kind: "noop" }] });
 
-    const started = await f.run(START);
+    const started = await f.start();
     assert.equal(started.event.event, "started", started.text.join("\n"));
     await f.waitFor(() => f.status()?.state === "stopped" && !existsSync(f.lockPath), 30000, `the runner to stop after a ${kind} renewal`);
 
