@@ -22,7 +22,7 @@ registerTools(server, {
   propose: success, transition: success, submitPlan: success, submitReport: success,
   recordValidation: success, agentNext: success, pipelineNext: success,
 } as unknown as ToolDeps);
-registerOwnerTools(server, { requestLimit: async () => null, access: async () => ({ available: true, plan: "max" }), owner: async () => true, gate: success } as unknown as OwnerToolDeps);
+registerOwnerTools(server, { requestLimit: async () => null, access: async () => ({ available: true, plan: "max" }), projectFor: async (slug: string) => slug, gate: success } as unknown as OwnerToolDeps);
 
 const call = (tool: string, args: Record<string, unknown> = {}): Call => ({ tool, args });
 const receipt = { runId: "fixture-run", revision: 0, stepId: "fixture-step" };
@@ -57,7 +57,7 @@ async function measure(sequence: string, calls: Call[], project: string): Promis
   for (const entry of calls) {
     const registered = tools.get(entry.tool); assert.ok(registered);
     const args = registered.schema.parse({ ...entry.args, project });
-    const ctx = { http: { authInfo: { extra: { projectId: project, userId: "fixture-account", tokenId: "fixture-token" } } } };
+    const ctx = { http: { authInfo: { extra: { userId: "fixture-account", tokenId: "fixture-token", credentialId: "fixture-token", delegated: false, sessionApprovals: true } } } };
     const result = await registered.invoke(args as never, ctx as never);
     assert.notEqual(result.isError, true, entry.tool);
     observations.push({ at: performance.now(), account: "fixture-account", project, sequence });

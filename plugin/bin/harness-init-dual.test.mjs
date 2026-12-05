@@ -81,8 +81,8 @@ async function fixture(t, respond = null) {
     else { response.writeHead(404); response.end("{}"); }
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve)); t.after(() => { server.closeAllConnections(); server.close(); });
-  const env = { ...process.env, HARNESS_CLAUDE_CLI: claudeFixtureExecutable(), HARNESS_TOKEN: "hs_" + "a".repeat(43), HARNESS_VERIFIER_SKILL_DIR: skill };
-  delete env.HARNESS_TEMPLATES_DIR; delete env.HARNESS_PLAN; delete env.HARNESS_OWNER_TOKEN;
+  const env = { ...process.env, HARNESS_CLAUDE_CLI: claudeFixtureExecutable(), HARNESS_TOKEN: "hu_" + "a".repeat(43), HARNESS_VERIFIER_SKILL_DIR: skill };
+  delete env.HARNESS_TEMPLATES_DIR; delete env.HARNESS_PLAN;
   const run = (client, ...args) => new Promise(resolve => execFile(process.execPath, [BIN, "--root", root, "--server", `http://127.0.0.1:${server.address().port}`, "--client", client, ...args], { env, windowsHide: true, timeout: 35000 }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, output: stdout + stderr })));
   return { root, run, requests, skill, env };
 }

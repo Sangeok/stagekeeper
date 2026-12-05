@@ -4,7 +4,6 @@ export const PROJECT_TABS = [
   { id: "backlog", segment: "/backlog", label: "Backlog" },
   { id: "pipeline", segment: "/pipeline", label: "Pipeline" },
   { id: "history", segment: "/history", label: "History" },
-  { id: "tokens", segment: "/tokens", label: "Tokens" },
 ] as const;
 
 export type ProjectTabId = (typeof PROJECT_TABS)[number]["id"];

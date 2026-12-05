@@ -982,7 +982,7 @@ source만 바꾼 PR에서는 실행하지 않는다. 그런 변경의 LPAC 전�
 범위 격리를 유지하고 `pull_request_target`에서 PR 코드를 실행해 공유 캐시를 만들지 않는다.
 
 검증과 child-process smoke를 통과한 런타임은 후속 프로젝트 테스트 전에 캐시한다.
-공유 배포 인수는 일회용 DB에 고정된 이전 checkout의 마이그레이션을 먼저 적용한다. 이전 서버에서 역할 영수증과 승인 대기 항목을 만든 뒤 후보의 `migrate deploy`를 실행한다. 같은 이전 서버에서 새 프로젝트를 등록하고 기존 영수증과 게이트를 다시 읽은 다음, 후보 서버로 교체해 구형 플러그인의 재개를 확인한다. CI는 모델 라우팅 migration의 SQL·Prisma 스키마를 검토한 Git 객체와 대조한다. 다른 migration이나 네이티브 런타임 변경은 별도 호환성 검증이 필요하다.
+공유 배포 인수는 일회용 DB에 고정된 이전 checkout의 마이그레이션을 먼저 적용한다. 이전 서버에서 역할 영수증과 승인 대기 항목을 만든 뒤 후보의 `migrate deploy`를 실행한다. 같은 이전 서버에서 새 프로젝트를 등록하고 기존 영수증과 게이트를 다시 읽은 다음, 후보 서버로 교체해 구형 플러그인의 재개를 확인한다. CI는 모델 라우팅 migration과 단일 사용자 토큰 migration의 SQL, 그리고 Prisma 스키마를 검토한 Git 객체와 대조한다. 이전 스키마에서 만드는 고정 사용자와 토큰은 이전 checkout의 Prisma 클라이언트로 만들고, migration 뒤에는 그 토큰의 세션 승인이 꺼져 있는지 확인한다. 다른 migration이나 네이티브 런타임 변경은 별도 호환성 검증이 필요하다.
 
 Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTIME`으로 준비한 런타임 경로를 전달한다. macOS job은 `STAGEKEEPER_MACOS_RUNTIME_REQUIRED=1`로 준비한 번들 런타임을 사용한다. [관리형 단계 시험](../../plugin/bin/harness-managed-step.test.mjs)은 Windows x64·macOS arm64에서 해당 런타임을 포함한 번들을 만들고 설치 런처로 `managed-step`을 호출한다. 격리된 `npm test`의 출력, 요청 모델, 서버 종료 통지 및 세션 반납을 확인한다. [양방향 전송 시험](../../plugin/runtime/model-transport.test.mjs)은 모델 대역으로 Codex와 Claude 사이의 도구 호출과 종료를 검사한다. Windows에서는 PowerShell 표준 입출력, 긴 지시문, Job Object의 하위 프로세스 종료도 검사한다. 실모델 전송 시험은 두 클라이언트에 로그인한 호스트에서 `node scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs --run-models <Codex 모델 ID> <Claude 모델 ID 또는 별칭>`으로 실행한다.
 
@@ -1102,7 +1102,7 @@ node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehea
 다시 보내지 않고 최신 상태를 읽어야 하며, Evidence·Documents·History는 계속 보여야 한다.
 
 DB 없는 실제 컴포넌트 시험은 `--ui-only`로 실행한다. `/fixture?mode=token-issuance`는
-세 발급 폼의 성공·거부·응답 미확인과 Previous token/만료값 보존을 제어하고,
+같은 mount에 둔 사용자 토큰 발급 폼 두 개의 성공·거부·응답 미확인과 Previous token/만료값 보존을 제어하고,
 `/fixture?mode=documents`는 같은 URL의 별개 보고를 추가·삭제·재정렬한다.
 `/fixture?mode=item-actions`는 Verify에 멈춘 In review 항목의 상세 페이지를 쓰기 가능으로 렌더링한다.
 More actions의 Send back·Put on hold·Discard가 보내는 humanTransition·discard 입력을 `window.fixture.payloads`에 기록하고
@@ -1129,7 +1129,7 @@ npm run test:build-output
 ```
 
 `rehearsals/rehearse-account-usage-and-tokens.ts --interactive`의 `http://127.0.0.1:55477/state`는
-fixture 소유자의 종류별 토큰 수와 Reference·revoked 여부만 반환한다(평문·hash·세션 제외).
+fixture 소유자의 사용자 토큰 수와 Reference·revoked 여부만 반환한다(평문·hash·세션 제외).
 `/lose-next-action`으로 응답을 잃은 발급은 +1, Refresh list는 +0, 수동 Revoke는 지정 Reference만
 종료시키는지 확인한다. 동일 이름의 기존 토큰도 보존해야 한다. `/finish`로 종료한다.
 
@@ -1181,8 +1181,8 @@ Board의 `activityDispatched`와 배너의 `turnDispatched`는 서로 다른 기
 공개 API 뒤 내부 이동은 허용하고, 복제·외부 재수출·wildcard·private import는 거부 fixture로 확인한다.
 설치 값·다섯 Docs 본문·문구 잠금 검증은 기존 product 테스트에 유지한다.
 
-발급 상태·제출·복구는 `features/manage-token/ui/token-issuance-form.tsx`가 소유한다.
-기존 `--ui-only` suite의 `token independent instances` 사례는 hs/ho·hu/ho를 같은 mount에서 요청하고,
+발급 상태·제출·복구는 `features/manage-user-token/ui/token-issuance-form.tsx`가 소유한다.
+기존 `--ui-only` suite의 `token independent instances` 사례는 같은 mount의 두 발급 폼(fixture id `issue-hs`·`issue-hu`)에 요청하고,
 응답을 역순으로 정산하여 token·만료·alert 격리와 자동 요청 부재를 검사한다.
 기존 scope별 실패·응답 미확인·Previous token·Refresh list와 cleanup 사례도 유지한다.
 fixture의 refresh double은 실제 RSC state 보존의 증거가 아니므로, 앞의 실제 Next 토큰 인수 절차도 수행한다.
@@ -1196,9 +1196,8 @@ fixture의 refresh double은 실제 RSC state 보존의 증거가 아니므로, 
 | 잠금 | 문서의 자리 | 시험 | 묶는 대상 |
 | --- | --- | --- | --- |
 | §13 표의 행 | `board_transition`·`plan_submit`·`agent_next`·`backlog_add` | `src/server/mcp/tools.test.mjs` | MCP 도구 설명(글자 일치) |
-| `token-reveal-shared`·`-project`·`-user` | §9 Token reveal | `src/fsd/entities/project-token/ui/token-reveal.test.ts` | `TokenReveal`(hs_·hu_ 각각 렌더) |
-| `token-reveal-codex`·`-project`·`-user` | Codex 연결·재개 | 같은 파일 | 실제 Codex install/init 표시·token scope·watch 미표시; Claude 기본 잠금은 유지 |
-| `owner-token-reveal`·`-codex` | §9 Owner token reveal | 같은 파일 | Claude 기본 안내·Codex owner endpoint/환경 변수 참조·token-free 등록 명령 |
+| `token-reveal-shared`·`-user` | §9 Token reveal | `src/fsd/entities/project-token/ui/token-reveal.test.ts` | `TokenReveal`(hu_ 렌더, 토큰 모양과 무관하게 터미널별 프로젝트 단계 없음) |
+| `token-reveal-codex`·`-codex-user` | Codex 연결·재개 | 같은 파일 | 실제 Codex install/init 표시·한 번 저장 단계·watch 미표시; Claude 기본 잠금은 유지 |
 | `turn-banner-connect` | §5 First run | `src/fsd/widgets/turn-banner/model/turn.test.ts` | 서버 모델의 중립 `detail`(글자 일치) |
 | `turn-banner-connect-claude`·`-codex` | §5 First run의 클라이언트 선택 | `src/fsd/widgets/turn-banner/model/setup-detail.test.ts`, `ui/turn-banner.test.ts` | 선택한 init 표시·서버 판정 불변; 브라우저 fixture가 setup/next·탭 유지·slug reset을 검증 |
 | `turn-banner-watch` | §5 Next, in Claude Code | `src/fsd/widgets/turn-banner/model/turn.test.ts`, `ui/next-step.test.mjs` | `WATCH_LINE` 글자 일치·실제 본문·명령 Code·빈 상자·Copy payload |

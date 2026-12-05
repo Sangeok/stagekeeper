@@ -26,7 +26,7 @@ async function runSmoke(options: Options, databaseUrl: string, env: NodeJS.Proce
   const work = realpathSync.native(mkdtempSync(path.join(env.RUNNER_TEMP ?? tmpdir(), "stagekeeper-e2e-")));
   const startup = new AbortController();
   const run = new Run(path.join(work, "commands.log"), startup.signal);
-  const token = newToken("user");
+  const token = newToken();
   const login = `stagekeeper-e2e-${randomBytes(4).toString("hex")}`;
   const record: Record<string, unknown> = { client: options.client, os: osLabel(), scenario: options.scenario, pluginSource: options.pluginSource, steps: run.steps };
   const childEnv: NodeJS.ProcessEnv = { ...env, DATABASE_URL: databaseUrl, TEST_DATABASE_URL: databaseUrl };

@@ -161,13 +161,12 @@ it("answers through the real REST route with the codes and holder the CLI branch
   try {
     f = await fixture(db);
     const token = newToken();
-    await db.projectToken.create({ data: { projectId: f.projectId, hash: token.hash, label: "runner" } });
+    const stored = await db.userToken.create({ data: { userId: f.userId, hash: token.hash, label: "runner" } });
     const call = (body: unknown, authorization = `Bearer ${token.plain}`) => runnerRoute(new Request("http://localhost/api/runner", {
-      method: "POST", headers: { authorization, "content-type": "application/json" }, body: JSON.stringify(body) }));
+      method: "POST", headers: { authorization, "content-type": "application/json" }, body: JSON.stringify({ project: f!.id, ...body as object }) }));
     const started = await call({ op: "start", session: A, mode: "session", host: "desk" });
     assert.deepEqual([started.status, await started.json()], [200, { ok: true, paused: false }]);
-    assert.equal((await db.runner.findUniqueOrThrow({ where: { projectId: f.projectId } })).tokenId,
-      (await db.projectToken.findUniqueOrThrow({ where: { hash: token.hash } })).id);
+    assert.equal((await db.runner.findUniqueOrThrow({ where: { projectId: f.projectId } })).tokenId, stored.id);
     const busy = await call({ op: "start", session: B, mode: "session", host: "laptop" });
     const body = await busy.json() as { code: string; holder: { mode: string; host: string; seenAt: string } };
     assert.equal(busy.status, 409); assert.equal(body.code, "RUNNER_BUSY"); assert.deepEqual([body.holder.mode, body.holder.host], ["session", "desk"]);

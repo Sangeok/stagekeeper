@@ -9,6 +9,7 @@ import { isRunbookVersion, codexRunbookVersion } from "../lib/templates/runbook.
 import { validateCodexBundle } from "../lib/templates/codex-bundle.mjs";
 
 import { installationFromMetadata, readInstalledTemplate } from "./template-installation.mjs";
+import { WatchFailure } from "./local-session.mjs";
 import { TEMPLATE_PROTOCOL, compatibleInstallation } from "../lib/templates/release-contract.mjs";
 
 export function serverUrl(value) {
@@ -18,13 +19,19 @@ export function serverUrl(value) {
   return url.href.replace(/\/+$/, "");
 }
 
+const hash = value => createHash("sha256").update(value).digest("hex");
+
+export function bindingTokenHash(token, environment = process.env) {
+  const bound = environment.HARNESS_BINDING_TOKEN_HASH;
+  return typeof bound === "string" && /^[0-9a-f]{64}$/.test(bound) ? bound : hash(token);
+}
+
 export function connectionInput(root, options = {}) {
   const configText = readFileSync(join(root, "harness.json"), "utf8"), config = parseHarnessConfig(configText);
   const token = process.env.HARNESS_TOKEN;
-  if (!parseBearer(`Bearer ${token}`, "agent") && !parseBearer(`Bearer ${token}`, "user")) throw new Error("HARNESS_TOKEN must be an agent or user token");
-  if (token.startsWith("hu_") && !config.project.slug) throw new Error("User token requires project.slug; run the client init skill");
+  if (!parseBearer(`Bearer ${token}`)) throw new WatchFailure("invalid-token");
+  if (!config.project.slug) throw new Error("User token requires project.slug; run the client init skill");
   const client = parseClient(options.client), server = serverUrl(options.server ?? process.env.HARNESS_SERVER);
-  const hash = value => createHash("sha256").update(value).digest("hex");
   let runbook = null;
   if (client === "codex") {
     const metadata = JSON.parse(readFileSync(join(root, "docs/harness/codex-package.json"), "utf8"));
@@ -33,7 +40,7 @@ export function connectionInput(root, options = {}) {
   }
   const { installation } = readInstalledTemplate(root, client);
   return { config, token, server, client, runbook, installation,
-    binding: { root, server, project: config.project.slug, configHash: hash(configText), tokenHash: hash(token) } };
+    binding: { root, server, project: config.project.slug, configHash: hash(configText), tokenHash: bindingTokenHash(token) } };
 }
 
 export async function mcpRequest(input, method, params, signal) {

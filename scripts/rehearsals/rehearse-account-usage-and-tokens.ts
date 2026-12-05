@@ -25,10 +25,7 @@ async function main(): Promise<void> {
   let loseNext = false;
   const entries = readActionRegistry(".next/server/server-reference-manifest.json");
   const actionId = (name: string): string => resolveActionId(entries, {
-    sourcePath: ["issueUserToken", "renameUserToken", "revokeUserToken"].includes(name)
-      ? "src/fsd/features/manage-user-token/api/manage-user-token.server.ts"
-      : "src/fsd/features/manage-token/api/manage-token.server.ts",
-    exportName: name, runtime: "node",
+    sourcePath: "src/fsd/features/manage-user-token/api/manage-user-token.server.ts", exportName: name, runtime: "node",
   });
   const cookie = async (userId: string) => `${cookieName}=${await encode({ token: { uid: userId, name: "Usage fixture" }, secret, salt: cookieName, maxAge: 3600 })}`;
   async function post(name: string, args: unknown[], session?: string): Promise<{ status: number; text: string }> {
@@ -57,85 +54,66 @@ async function main(): Promise<void> {
       if (ready) break; await delay(100);
     }
     assert.ok(ready, "Local Next server must start");
-    const findToken = (kind: "agent" | "owner" | "user", where: { id?: string; hash?: string }) => kind === "agent" ? db.projectToken.findFirstOrThrow({ where }) : kind === "owner" ? db.ownerToken.findFirstOrThrow({ where }) : db.userToken.findFirstOrThrow({ where });
-    for (const kind of ["agent", "owner", "user"] as const) {
-      const issue = kind === "agent" ? "issueToken" : kind === "owner" ? "issueOwnerToken" : "issueUserToken";
-      const rename = kind === "agent" ? "renameToken" : kind === "owner" ? "renameOwnerToken" : "renameUserToken";
-      const revoke = kind === "agent" ? "revokeToken" : kind === "owner" ? "revokeOwnerToken" : "revokeUserToken";
-      const prefix = kind === "user" ? [] : [owner.id];
-      const countTokens = () => kind === "agent" ? db.projectToken.count({where:{projectId:owner!.projectId}}) : kind === "owner" ? db.ownerToken.count({where:{projectId:owner!.projectId}}) : db.userToken.count({where:{userId:owner!.userId}});
-      const label = `${kind} transport fixture`;
-      const expiresAt = "2999-01-01T00:00:00.000Z";
-      const invalid = await post(issue, [...prefix, label, "2020-01-01T00:00:00.000Z"], session);
-      assert.ok(invalid.text.includes("Choose a future expiry")); assert.equal(await countTokens(), 0);
-      const issued = await post(issue, [...prefix, label, expiresAt], session);
-      assert.equal(issued.status, 200); assert.ok(issued.text.includes('"success":true'));
-      const row: Awaited<ReturnType<typeof findToken>> = kind === "agent" ? await db.projectToken.findFirstOrThrow({where:{projectId:owner.projectId}}) : kind === "owner" ? await db.ownerToken.findFirstOrThrow({where:{projectId:owner.projectId}}) : await db.userToken.findFirstOrThrow({where:{userId:owner.userId}}); assert.equal(row.expiresAt?.toISOString(), expiresAt);
-      const sentinel = newToken(kind === "agent" ? undefined : kind);
-      if (kind === "agent") await db.projectToken.create({ data: { projectId: owner.projectId, hash: sentinel.hash, label: "sentinel" } });
-      else if (kind === "owner") await db.ownerToken.create({ data: { projectId: owner.projectId, userId: owner.userId, hash: sentinel.hash, label: "sentinel" } });
-      else await db.userToken.create({ data: { userId: owner.userId, hash: sentinel.hash, label: "sentinel" } });
-      const snapshot = () => kind === "agent" ? db.projectToken.findMany({ where: { projectId: owner!.projectId }, orderBy: { id: "asc" } }) : kind === "owner" ? db.ownerToken.findMany({ where: { projectId: owner!.projectId }, orderBy: { id: "asc" } }) : db.userToken.findMany({ where: { userId: owner!.userId }, orderBy: { id: "asc" } });
-      const beforeInvalid = await snapshot();
-      for (const invalidId of ["", " \t", undefined, null, {}, []]) {
-        const refused = await post(rename, [...prefix, invalidId, "must not apply"], session);
-        assert.ok(refused.text.includes("Token not found"));
-        const thrown = await post(revoke, [...prefix, invalidId], session);
-        assert.ok(thrown.status >= 400 || thrown.text.includes(':E{'), "production revoke must reject malformed input");
-        assert.deepEqual(await snapshot(), beforeInvalid);
-      }
-      const renamed = await post(rename, [...prefix, row.id, `${kind} renamed`], session);
-      assert.ok(renamed.text.includes('"success":true'));
-      const read = (): ReturnType<typeof findToken> => findToken(kind, {id:row.id});
-      const changed: Awaited<ReturnType<typeof findToken>> = await read(); assert.deepEqual(changed, { ...row, label: `${kind} renamed` });
-      await post(rename, [...prefix, row.id, "foreign"], foreignSession); assert.deepEqual(await read(), changed);
-      await post(rename, [...prefix, row.id, "anonymous"]); assert.deepEqual(await read(), changed);
-      await post(revoke, [...prefix, row.id], foreignSession); assert.deepEqual(await read(), changed);
-      await post(revoke, [...prefix, row.id]); assert.deepEqual(await read(), changed);
-      const blank = await post(rename, [...prefix, row.id, " "], session); assert.ok(blank.text.includes("Enter a token name")); assert.deepEqual(await read(), changed);
-      await post(revoke, [...prefix, row.id], session); assert.ok((await read()).revokedAt);
-      assert.equal((await findToken(kind, { hash: sentinel.hash })).revokedAt, null, "normal revoke touches only the selected token");
-      const ended = await post(rename, [...prefix, row.id, `${kind} ended`], session); assert.ok(ended.text.includes('"success":true'));
-      const markup = await get(kind === "user" ? "/settings/tokens" : `/p/${owner.id}/tokens`, session);
-      assert.ok(markup.includes(`${kind} ended`) && markup.includes("Ended tokens") && markup.includes("Revoked"));
-      for (const [available, disconnectedAt, plan] of [[false, null, "pro"], [false, new Date(), "pro"], [true, null, "free"]] as const) {
-        await db.project.update({ where: { id: owner.projectId }, data: { available, disconnectedAt } });
-        await db.subscription.update({ where: { userId: owner.userId }, data: { plan } });
-        const probe = newToken(kind === "agent" ? undefined : kind);
-        const tokenData = { hash: probe.hash, label: "recovery probe" };
-        const probeRow = kind === "agent" ? await db.projectToken.create({ data: { ...tokenData, projectId: owner.projectId } }) : kind === "owner" ? await db.ownerToken.create({ data: { ...tokenData, projectId: owner.projectId, userId: owner.userId } }) : await db.userToken.create({ data: { ...tokenData, userId: owner.userId } });
-        const named = await post(rename, [...prefix, probeRow.id, "recovery named"], session);
-        if (kind === "user" || available) assert.ok(named.text.includes('"success":true'));
-        else assert.ok(named.text.includes('"success":false'));
-        await post(revoke, [...prefix, probeRow.id], session);
-        assert.ok((await findToken(kind, { id: probeRow.id })).revokedAt);
-      }
-      await db.project.update({ where: { id: owner.projectId }, data: { available: true, disconnectedAt: null } });
-      await db.subscription.update({ where: { userId: owner.userId }, data: { plan: "pro" } });
+    const findToken = (where: { id?: string; hash?: string }) => db.userToken.findFirstOrThrow({ where });
+    const countTokens = () => db.userToken.count({ where: { userId: owner!.userId } });
+    const snapshot = () => db.userToken.findMany({ where: { userId: owner!.userId }, orderBy: { id: "asc" } });
+    const label = "user transport fixture";
+    const expiresAt = "2999-01-01T00:00:00.000Z";
+    const invalid = await post("issueUserToken", [label, "2020-01-01T00:00:00.000Z"], session);
+    assert.ok(invalid.text.includes("Choose a future expiry")); assert.equal(await countTokens(), 0);
+    const issued = await post("issueUserToken", [label, expiresAt], session);
+    assert.equal(issued.status, 200); assert.ok(issued.text.includes('"success":true'));
+    const row = await db.userToken.findFirstOrThrow({ where: { userId: owner.userId } }); assert.equal(row.expiresAt?.toISOString(), expiresAt);
+    assert.equal(row.parentTokenId, null); assert.equal(row.sessionApprovals, true);
+    const sentinel = newToken();
+    await db.userToken.create({ data: { userId: owner.userId, hash: sentinel.hash, label: "sentinel" } });
+    const beforeInvalid = await snapshot();
+    for (const invalidId of ["", " \t", undefined, null, {}, []]) {
+      const refused = await post("renameUserToken", [invalidId, "must not apply"], session);
+      assert.ok(refused.text.includes("Token not found"));
+      const thrown = await post("revokeUserToken", [invalidId], session);
+      assert.ok(thrown.status >= 400 || thrown.text.includes(':E{'), "production revoke must reject malformed input");
+      assert.deepEqual(await snapshot(), beforeInvalid);
     }
-    const tokens = { agent: newToken(), owner: newToken("owner"), user: newToken("user") };
-    for (const kind of ["agent", "owner", "user"] as const) {
-      const credential = tokens[kind];
-      const data = {hash:credential.hash,label:`${kind} browser fixture`,expiresAt:new Date(0),usageTrackingStartedAt:new Date()};
-      if(kind === "agent") await db.projectToken.create({data:{...data,projectId:owner.projectId}});
-      else if(kind === "owner") await db.ownerToken.create({data:{...data,projectId:owner.projectId,userId:owner.userId}});
-      else await db.userToken.create({data:{...data,userId:owner.userId}});
+    const renamed = await post("renameUserToken", [row.id, "user renamed"], session);
+    assert.ok(renamed.text.includes('"success":true'));
+    const read = () => findToken({ id: row.id });
+    const changed = await read(); assert.deepEqual(changed, { ...row, label: "user renamed" });
+    await post("renameUserToken", [row.id, "foreign"], foreignSession); assert.deepEqual(await read(), changed);
+    await post("renameUserToken", [row.id, "anonymous"]); assert.deepEqual(await read(), changed);
+    await post("revokeUserToken", [row.id], foreignSession); assert.deepEqual(await read(), changed);
+    await post("revokeUserToken", [row.id]); assert.deepEqual(await read(), changed);
+    const blank = await post("renameUserToken", [row.id, " "], session); assert.ok(blank.text.includes("Enter a token name")); assert.deepEqual(await read(), changed);
+    await post("revokeUserToken", [row.id], session); assert.ok((await read()).revokedAt);
+    assert.equal((await findToken({ hash: sentinel.hash })).revokedAt, null, "normal revoke touches only the selected token");
+    const ended = await post("renameUserToken", [row.id, "user ended"], session); assert.ok(ended.text.includes('"success":true'));
+    const markup = await get("/settings/tokens", session);
+    assert.ok(markup.includes("user ended") && markup.includes("Ended tokens") && markup.includes("Revoked"));
+    for (const [available, disconnectedAt, plan] of [[false, null, "pro"], [false, new Date(), "pro"], [true, null, "free"]] as const) {
+      await db.project.update({ where: { id: owner.projectId }, data: { available, disconnectedAt } });
+      await db.subscription.update({ where: { userId: owner.userId }, data: { plan } });
+      const probe = newToken();
+      const probeRow = await db.userToken.create({ data: { hash: probe.hash, label: "recovery probe", userId: owner.userId } });
+      const named = await post("renameUserToken", [probeRow.id, "recovery named"], session);
+      assert.ok(named.text.includes('"success":true'));
+      await post("revokeUserToken", [probeRow.id], session);
+      assert.ok((await findToken({ id: probeRow.id })).revokedAt);
     }
+    await db.project.update({ where: { id: owner.projectId }, data: { available: true, disconnectedAt: null } });
+    await db.subscription.update({ where: { userId: owner.userId }, data: { plan: "pro" } });
+    const user = newToken();
+    await db.userToken.create({ data: { hash: user.hash, label: "user browser fixture", expiresAt: new Date(0), usageTrackingStartedAt: new Date(), userId: owner.userId } });
     for (const path of ["/api/project", "/api/templates", "/api/runbook", "/api/projects"]) {
       const response: Response = await fetch(`${origin}${path}?project=${owner.id}`, { method: path === "/api/runbook" || path === "/api/projects" ? "POST" : "GET",
-        headers: { authorization: `Bearer ${tokens.user.plain}` }, body: path === "/api/runbook" || path === "/api/projects" ? "{}" : undefined });
+        headers: { authorization: `Bearer ${user.plain}` }, body: path === "/api/runbook" || path === "/api/projects" ? "{}" : undefined });
       assert.equal(response.status, 401);
     }
-    for (const [kind, path] of [["agent", "/api/mcp"], ["user", "/api/mcp"], ["owner", "/api/mcp/owner"]] as const) {
-      assert.equal((await rpc(path, tokens[kind].plain, "tools/list", {})).status, 401);
+    for (const path of ["/api/mcp", "/api/mcp/owner"]) {
+      for (const token of [user.plain, `hs_${"a".repeat(43)}`, `ho_${"o".repeat(43)}`]) assert.equal((await rpc(path, token, "tools/list", {})).status, 401);
     }
-    for (const kind of ["agent", "owner", "user"] as const) {
-      const row = await findToken(kind, {hash:tokens[kind].hash}); assert.equal(row.lastUsedAt, null);
-      const args = {where:{id:row.id},data:{expiresAt:null}};
-      if(kind === "agent") await db.projectToken.updateMany(args);
-      else if(kind === "owner") await db.ownerToken.updateMany(args);
-      else await db.userToken.updateMany(args);
-    }
+    const expiredRow = await findToken({ hash: user.hash }); assert.equal(expiredRow.lastUsedAt, null);
+    await db.userToken.updateMany({ where: { id: expiredRow.id }, data: { expiresAt: null } });
+    const tokens = { user };
     const userBefore = await db.user.findUniqueOrThrow({ where: { id: owner.userId } });
     const initial = await rpc("/api/mcp", tokens.user.plain, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fixture", version: "1" } });
     assert.equal(initial.status, 200);
@@ -160,7 +138,7 @@ async function main(): Promise<void> {
       const budgets: {scope:string;count:number}[] = await db.requestRateWindow.findMany({ where: { ownerUserId: owner.userId } });
       assert.equal(budgets.length, 2); assert.ok(budgets.every((row) => row.count === calls), name);
     }
-    const gateResponse = await rpc("/api/mcp/owner", tokens.owner.plain, "tools/call", { name: "gate_approve", arguments: { key: "missing", gate: "before-implement" } }); assert.equal(gateResponse.status, 200);
+    const gateResponse = await rpc("/api/mcp/owner", tokens.user.plain, "tools/call", { name: "gate_approve", arguments: { project: owner.id, key: "missing", gate: "before-implement" } }); assert.equal(gateResponse.status, 200);
     const ownerBudgets = await db.requestRateWindow.findMany({ where: { ownerUserId: owner.userId } }); assert.ok(ownerBudgets.every((row) => row.count === 15));
     const after = await db.user.findUniqueOrThrow({ where: { id: owner.userId } }); assert.equal(after.usageRunCount, userBefore.usageRunCount);
     await db.requestRateWindow.updateMany({ where: { ownerUserId: owner.userId, scope: "account" }, data: { count: 1200 } });
@@ -171,7 +149,7 @@ async function main(): Promise<void> {
       assert.equal(body.code, "RATE_LIMITED"); assert.equal(response.headers.get("Retry-After"), String(body.retryAfterSec));
     }
     for (const [path, token, name, input] of [["/api/mcp", tokens.user.plain, "project_get", { project: owner.id }],
-      ["/api/mcp/owner", tokens.owner.plain, "gate_approve", { key: "missing", gate: "before-implement" }]] as const) {
+      ["/api/mcp/owner", tokens.user.plain, "gate_approve", { project: owner.id, key: "missing", gate: "before-implement" }]] as const) {
       const response: Response = await rpc(path, token, "tools/call", { name, arguments: input });
       assert.equal(response.status, 200); const text = await response.text();
       const json = response.headers.get("content-type")?.includes("text/event-stream")
@@ -191,7 +169,7 @@ async function main(): Promise<void> {
     await db.user.update({ where: { id: owner.userId }, data: { usageWindowStartedAt: new Date(Date.now() - 5 * 3600_000), usageRunCount: 100 } });
     assert.ok((await get("/billing", session)).includes("0% used"));
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: owner.userId } })).usageRunCount, 100);
-    console.log("Next HTTP rehearsal passed: 3 token lifecycles, 6 auth/rate paths, 15 request boundaries, SDK exclusions and plan snapshots.");
+    console.log("Next HTTP rehearsal passed: 1 token lifecycle, 6 auth/rate paths, 15 request boundaries, SDK exclusions and plan snapshots.");
     if (process.argv.includes("--interactive")) {
       let finish!: () => void; const finished = new Promise<void>((resolve) => { finish = resolve; });
       proxy = createServer(async (req, res) => {
@@ -212,24 +190,18 @@ async function main(): Promise<void> {
         if (req.url === "/lose-next-action") { loseNext = true; res.end("Next action response will be lost"); return; }
         if (req.url === "/state") {
           try {
-            const select = { id: true, revokedAt: true };
-            const [agent, owned, user] = await Promise.all([
-              db.projectToken.findMany({ where: { projectId: owner!.projectId }, select }),
-              db.ownerToken.findMany({ where: { projectId: owner!.projectId, userId: owner!.userId }, select }),
-              db.userToken.findMany({ where: { userId: owner!.userId }, select }),
-            ]);
-            const summary = (rows: { id: string; revokedAt: Date | null }[], prefix: string) => ({ count: rows.length,
-              tokens: rows.map(row => ({ reference: `${prefix}:${row.id}`, revoked: row.revokedAt !== null })) });
+            const rows = await db.userToken.findMany({ where: { userId: owner!.userId, parentTokenId: null }, select: { id: true, revokedAt: true, sessionApprovals: true } });
             res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-            res.end(JSON.stringify({ agent: summary(agent, "token"), owner: summary(owned, "owner"), user: summary(user, "user") }));
+            res.end(JSON.stringify({ user: { count: rows.length,
+              tokens: rows.map(row => ({ reference: `user:${row.id}`, revoked: row.revokedAt !== null, sessionApprovals: row.sessionApprovals })) } }));
           } catch { res.writeHead(500).end("Fixture state unavailable"); }
           return;
         }
-        const path = req.url === "/project" ? `/p/${owner!.id}/tokens` : req.url === "/billing" ? "/billing" : "/settings/tokens";
+        const path = req.url === "/billing" ? "/billing" : "/settings/tokens";
         res.writeHead(302, { "set-cookie": `${session}; Path=/; HttpOnly; SameSite=Lax`, location: browserOrigin + path }); res.end();
       });
       await new Promise<void>((resolve, reject) => { bridge!.once("error", reject); bridge!.listen(55477, "127.0.0.1", resolve); });
-      console.log("UI fixture ready at http://127.0.0.1:55477/user (/project, /billing, /state, /lose-next-action, /finish). Loopback only.");
+      console.log("UI fixture ready at http://127.0.0.1:55477/user (/billing, /state, /lose-next-action, /finish). Loopback only.");
       await finished;
     }
   } finally {

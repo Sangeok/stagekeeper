@@ -43,7 +43,7 @@ it("the native MCP hook injects verified installation without granting permissio
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
   const invoke = async () => {
-    const child = execFile(process.execPath, ["plugin/bin/harness-template-guard.mjs"], { env: { ...process.env, HARNESS_TOKEN: "hs_" + "x".repeat(43), HARNESS_SERVER: `http://127.0.0.1:${server.address().port}` } });
+    const child = execFile(process.execPath, ["plugin/bin/harness-template-guard.mjs"], { env: { ...process.env, HARNESS_TOKEN: "hu_" + "x".repeat(43), HARNESS_SERVER: `http://127.0.0.1:${server.address().port}` } });
     child.stdin.end(JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "mcp__harness__agent_next", cwd: root, tool_input: args }));
     let output = ""; for await (const chunk of child.stdout) output += chunk;
     return JSON.parse(output);

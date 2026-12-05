@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useActionState, useCallback, useRef, useState, type ReactElement } from "react";
+import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 
-import { TokenReveal } from "@/fsd/entities/project-token";
 import { projectPath } from "@/fsd/shared/routes/project";
+import { userTokensPath } from "@/fsd/shared/routes/user-tokens";
 import { Button } from "@/fsd/shared/ui/button";
+import { Code } from "@/fsd/shared/ui/code";
 import { Field, Input } from "@/fsd/shared/ui/field";
 import { IDLE, type CreateProjectState } from "../model/create-project-state";
 import { SLUG_HINT } from "../model/project-slug";
@@ -38,11 +40,22 @@ export function ProjectRegistrationResult({ state, mcpUrl }: { state: CompletedR
   const heading = state.status === "created" ? "Project created" : state.status === "existing" ? "Project already connected" : "Repository disconnected";
   return <section className="flex flex-col gap-4">
     <h2 className="text-lg font-semibold tracking-tight">{heading}</h2>
-    {state.status === "created" ? <TokenReveal token={state.token} mcpUrl={mcpUrl} /> : <p className="text-sm text-quiet">{state.status === "disconnected"
+    {state.status === "created" ? <ConnectionSteps mcpUrl={mcpUrl} /> : <p className="text-sm text-quiet">{state.status === "disconnected"
       ? "Your data is preserved. Open the project and choose Reconnect repository."
-      : "Use the existing project. No new token was created."}</p>}
+      : "Use the existing project."}</p>}
     <Link className="self-start text-sm underline underline-offset-2" href={projectPath(state.slug)}>Open /p/{state.slug}</Link>
   </section>;
+}
+
+function ConnectionSteps({ mcpUrl }: { mcpUrl: string }): ReactElement {
+  return <div className="flex flex-col gap-2 text-sm text-quiet">
+    <p>Connect the repository from your coding client:</p>
+    <ol className="flex list-decimal flex-col gap-1 pl-5">
+      <li>Issue a token in <Link className="underline underline-offset-2" href={userTokensPath()}>Settings → Tokens</Link> and save it on this machine. One token connects every repository you own, so skip this step if this machine already has one.</li>
+      <li>Open the repository in your coding client with the token set. Use <Code>{clientRuntime("claude").init_command}</Code> in Claude Code or <Code>{clientRuntime("codex").init_command}</Code> in Codex; it connects the repository and tells you the next steps.</li>
+      <li>If it asks for the server address, give it this: <Code>{mcpUrl}</Code></li>
+    </ol>
+  </div>;
 }
 
 export function NewProjectForm(props: Props): ReactElement {

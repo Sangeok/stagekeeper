@@ -5,7 +5,8 @@ import { installReadyFixture } from "../../tests/plugin/template-fixture.mjs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createServer } from "node:http";
-import { callTool, McpDomainError, McpInputError } from "./mcp-client.mjs";
+import { createHash } from "node:crypto";
+import { callTool, connectionInput, McpDomainError, McpInputError } from "./mcp-client.mjs";
 
 async function fixture(t) {
   const root = mkdtempSync(path.join(realpathSync(tmpdir()), "template-mcp-test-"));
@@ -54,4 +55,25 @@ it("rejects malformed lists and preserves object-only runtime and domain failure
   f.respond([]); await assert.rejects(callTool(f.input, "agent_next"), /protocol-error/);
   f.respond({ error: "unavailable" }, { isError: true });
   await assert.rejects(callTool(f.input, "backlog_list"), error => error instanceof McpDomainError && error.body.error === "unavailable");
+});
+
+it("accepts only a Stagekeeper user token and binds a runner's child to the runner's own token", async t => {
+  const f = await fixture(t);
+  const saved = Object.fromEntries(["HARNESS_TOKEN", "HARNESS_SERVER", "HARNESS_BINDING_TOKEN_HASH"].map(name => [name, process.env[name]]));
+  t.after(() => { for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } });
+  process.env.HARNESS_SERVER = "http://127.0.0.1:9";
+  delete process.env.HARNESS_BINDING_TOKEN_HASH;
+  for (const token of ["hs_" + "a".repeat(43), "ho_" + "a".repeat(43), "hu_" + "a".repeat(42), ""]) {
+    process.env.HARNESS_TOKEN = token;
+    assert.throws(() => connectionInput(f.input.binding.root, { client: "codex" }), { code: "invalid-token", message: "HARNESS_TOKEN must be a Stagekeeper user token (hu_…)." });
+  }
+  const token = "hu_" + "d".repeat(43);
+  process.env.HARNESS_TOKEN = token;
+  assert.equal(connectionInput(f.input.binding.root, { client: "codex" }).binding.tokenHash, createHash("sha256").update(token).digest("hex"));
+  process.env.HARNESS_BINDING_TOKEN_HASH = "b".repeat(64);
+  const bound = connectionInput(f.input.binding.root, { client: "codex" });
+  assert.equal(bound.binding.tokenHash, "b".repeat(64));
+  assert.equal(bound.token, token);
+  process.env.HARNESS_BINDING_TOKEN_HASH = "not-a-hash";
+  assert.equal(connectionInput(f.input.binding.root, { client: "codex" }).binding.tokenHash, createHash("sha256").update(token).digest("hex"));
 });

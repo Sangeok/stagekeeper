@@ -52,7 +52,7 @@ function setupSteps(setup: SetupState): SetupStep[] {
     {
       key: "token",
       title: "Token issued",
-      detail: "Shown once when you created the project. Issue another on the Tokens tab.",
+      detail: "Issue a token in Settings → Tokens and save it on this machine. One token connects every repository you own.",
       done: setup.tokenIssued || setup.rosterSynced,
     },
     {

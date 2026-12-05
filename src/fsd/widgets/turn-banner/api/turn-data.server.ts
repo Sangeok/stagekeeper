@@ -35,7 +35,9 @@ export async function loadTurn(projectId: string): Promise<TurnData> {
   const [rows, facts, tokenCount, workspaceCount, , failures, runner] = await Promise.all([
     board,
     executions,
-    prisma.projectToken.count({ where: { projectId, revokedAt: null } }),
+    prisma.userToken.count({ where: {
+      user: { ownedProjects: { some: { id: projectId } } }, parentTokenId: null, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    } }),
     prisma.workspace.count({ where: { projectId } }),
     prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { id: true } }),
     prisma.acceptanceFailure.findMany({ where: { clearedAt: null, boardItem: { projectId } }, select: { boardItemId: true } }),

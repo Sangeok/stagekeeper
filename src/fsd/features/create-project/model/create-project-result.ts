@@ -5,9 +5,9 @@ type RegistrationResult =
   | { status: "disconnected"; slug: string; reason: string }
   | { status: "capped" | "integrity"; reason: string };
 
-export function toCreateProjectState(result: RegistrationResult, createdToken: string): CreateProjectState {
+export function toCreateProjectState(result: RegistrationResult): CreateProjectState {
   switch (result.status) {
-    case "created": return { status: "created", slug: result.slug, token: createdToken };
+    case "created": return { status: "created", slug: result.slug };
     case "existing": return { status: "existing", slug: result.slug };
     case "disconnected": return { status: "disconnected", slug: result.slug };
     case "capped":

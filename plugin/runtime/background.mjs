@@ -8,6 +8,7 @@ export const RUN_LIMIT_MS = 2 * 60 * 60_000;
 export const FAILURE_LIMIT = 3;
 export const REQUEST_FAILURE_LIMIT = 5;
 export const RUN_LOG_KEEP = 50;
+export const APPROVAL_SERVER_RULE = "mcp__harness_owner";
 const FILES_SHOWN = 3;
 const RESULT_MAX = 150;
 const MINUTE_MS = 60_000;
@@ -72,11 +73,17 @@ export function pushBlockedEnv(env) {
   return out;
 }
 
+export function delegatedEnvironment(env, credential, bindingTokenHash) {
+  const out = { ...env, HARNESS_TOKEN: credential.token, HARNESS_BINDING_TOKEN_HASH: bindingTokenHash };
+  delete out.HARNESS_OWNER_TOKEN;
+  return out;
+}
+
 export function runArguments({ session, permission, settings }) {
   return ["-p", `/harness:watch --once --session ${session}`,
     "--permission-mode", permission === "auto" ? "auto" : "acceptEdits",
     "--settings", settings,
-    "--disallowedTools", "Bash(git push:*)", "PowerShell(git push*)", "ScheduleWakeup", "CronCreate",
+    "--disallowedTools", "Bash(git push:*)", "PowerShell(git push*)", APPROVAL_SERVER_RULE, "ScheduleWakeup", "CronCreate",
     "--output-format", "stream-json", "--verbose"];
 }
 
@@ -87,7 +94,7 @@ export function backgroundSettings(config) {
   for (const workspace of config.workspaces ?? []) for (const command of workspace.verify ?? []) allow.push(`Bash(${command})`, `PowerShell(${command})`);
   allow.push("PowerShell(powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File *harness.ps1* *)",
     "Bash(powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File *harness.ps1* *)");
-  return { permissions: { allow: [...new Set(allow)], deny: ["Bash(git push:*)", "PowerShell(git push*)"] } };
+  return { permissions: { allow: [...new Set(allow)], deny: ["Bash(git push:*)", "PowerShell(git push*)", APPROVAL_SERVER_RULE] } };
 }
 
 const CUT_OFF_LINE = "error: Claude stopped background work before it finished";
@@ -314,9 +321,11 @@ export async function runResident(context, deps) {
       startFailures = 0;
       if (ready.paused) { await sleepActive(interval); continue; }
     }
+    const target = work.items.find(item => item.modelTarget)?.modelTarget ?? work.head?.modelTarget;
+    const refused = await execution.prepare?.(target ? { target } : {});
+    if (refused) return refused;
     Object.assign(status, { state: "working" });
     save();
-    const target = work.items.find(item => item.modelTarget)?.modelTarget ?? work.head?.modelTarget;
     const completed = await awaitRun(target);
     const { end, endedFor, pausedDuringRun } = completed;
     let { stopAfter } = completed;

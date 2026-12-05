@@ -23,8 +23,8 @@ it("the exact released 0.5.33 init refuses both ready and pending v2 locks witho
   git(["checkout-index", "--all", `--prefix=${scratch.replaceAll("\\", "/")}/plugin/`], env);
   const source = path.join(scratch, "source"), root = path.join(scratch, "checkout");
   mkdirSync(root);
-  const templates = { "CLAUDE.runbook.md": "Runbook {{runbook_version}}\n", "agents/dev.md": "---\nname: {{ws.agent}}\n---\nStub\n" };
-  for (const role of ["pm", "feature-scout", "doc-auditor", "plan-verifier", "qa-verifier", "impl-verifier"]) templates[`agents/${role}.md`] = `---\nname: ${role}\ndescription: Fixture\n---\nStub\n`;
+  const templates = { "CLAUDE.runbook.md": "Runbook {{runbook_version}}\n", "agents/dev.md": "---\nname: {{ws.agent}}\ntools: Read, mcp__harness__agent_next\n---\nStub\n" };
+  for (const role of ["pm", "feature-scout", "doc-auditor", "plan-verifier", "qa-verifier", "impl-verifier"]) templates[`agents/${role}.md`] = `---\nname: ${role}\ndescription: Fixture\ntools: Read, mcp__harness__agent_next\n---\nStub\n`;
   for (const name of ["plans/README.md", "plans/template.md", "plans/verification-paths.md", "agents/README.md"]) templates[`docs/${name}`] = "Document\n";
   for (const [name, body] of Object.entries(templates)) {
     const file = path.join(source, "en", name); mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, body);

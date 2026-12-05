@@ -74,6 +74,11 @@ describe("deriveTurn — setup", () => {
     assert.equal(turn.kind, "setup");
     if (turn.kind === "setup") assert.equal(turn.current, 3);
   });
+  it("sends the token step to Settings → Tokens, where one token serves every repository", () => {
+    const turn = deriveTurn([], { tokenIssued: false, rosterSynced: false });
+    if (turn.kind !== "setup") throw new Error("expected setup");
+    assert.equal(turn.steps[0].detail, "Issue a token in Settings → Tokens and save it on this machine. One token connects every repository you own.");
+  });
   it("counts the token step done once the repository is connected without a project token", () => {
     const connected = deriveTurn([], { tokenIssued: false, rosterSynced: true });
     assert.equal(connected.kind, "setup");

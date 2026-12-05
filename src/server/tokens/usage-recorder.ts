@@ -1,5 +1,4 @@
-export type TokenUsageKind = "agent" | "owner" | "user";
-export type TokenUsageRecorder = (kind: TokenUsageKind, tokenId: string, at: Date) => Promise<void>;
+export type TokenUsageRecorder = (tokenId: string, at: Date) => Promise<void>;
 
 const USAGE_WRITE_INTERVAL_MS = 60_000;
 
@@ -10,13 +9,11 @@ type UsageUpdate = {
   ] };
   data: { lastUsedAt: Date };
 };
-type UsageDelegate = { updateMany(args: UsageUpdate): Promise<{ count: number }> };
-type UsageDb = { projectToken: UsageDelegate; ownerToken: UsageDelegate; userToken: UsageDelegate };
+type UsageDb = { userToken: { updateMany(args: UsageUpdate): Promise<{ count: number }> } };
 
 export function makeRecordTokenUsage(db: UsageDb): TokenUsageRecorder {
-  const delegates = { agent: db.projectToken, owner: db.ownerToken, user: db.userToken };
-  return async (kind, tokenId, at) => {
-    await delegates[kind].updateMany({
+  return async (tokenId, at) => {
+    await db.userToken.updateMany({
       where: {
         id: tokenId,
         revokedAt: null,
@@ -32,16 +29,15 @@ export function makeRecordTokenUsage(db: UsageDb): TokenUsageRecorder {
 
 export async function tryRecordTokenUsage(
   recorder: TokenUsageRecorder | undefined,
-  kind: TokenUsageKind,
   tokenId: string,
   at: Date,
 ): Promise<void> {
   if (!recorder) return;
   try {
-    await recorder(kind, tokenId, at);
+    await recorder(tokenId, at);
   } catch {
     try {
-      console.warn("Token usage recording failed", { kind });
+      console.warn("Token usage recording failed");
     } catch {
       return;
     }

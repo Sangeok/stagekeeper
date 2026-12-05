@@ -11,7 +11,7 @@ const REASONS = {
   "invalid-arguments": "Invalid watch arguments. Check the mode, required values, and positive timing limits.",
   "invalid-config": "Watch configuration is invalid. Run /harness:init and start again.",
   "missing-server": "Server URL required: pass --server <url> or set HARNESS_SERVER.",
-  "invalid-token": "HARNESS_TOKEN must be a project or user token.",
+  "invalid-token": "HARNESS_TOKEN must be a Stagekeeper user token (hu_…).",
   "missing-project": "A user token requires harness.json project.slug. Run /harness:init.",
   "identity-mismatch": "This token does not match the configured repository. Stop and reconnect with /harness:init.",
   "binding-changed": "The checkout, server, or configuration changed. Stop and start a new watch.",

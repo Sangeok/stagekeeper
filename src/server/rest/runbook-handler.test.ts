@@ -3,15 +3,16 @@ import { describe, it } from "node:test";
 
 import { runbookVersion } from "@harness/shared/templates/runbook.mjs";
 import { newToken } from "@/server/tokens/api";
+import type { UserTokenRecord } from "@/server/tokens/contracts";
 import { makeRecordRunbook, type RunbookDeps } from "./runbook-handler";
 
 const { plain: rawToken, hash: tokenHash } = newToken();
 const authorizationHeader = `Bearer ${rawToken}`;
-const tokenRecord = { id: "agent-token", projectId: "project-1", expiresAt: null, revokedAt: null };
+const tokenRecord: UserTokenRecord = { id: "user-token", userId: "user1", expiresAt: null, revokedAt: null, sessionApprovals: false, parentTokenId: null, parent: null };
 const version = runbookVersion("# runbook\n");
 
 type Options = {
-  tokenRecord?: Awaited<ReturnType<RunbookDeps["findTokenByHash"]>>;
+  tokenRecord?: UserTokenRecord | null;
   access?: Awaited<ReturnType<RunbookDeps["projectAccess"]>>;
 };
 
@@ -22,10 +23,11 @@ function setup(options: Options = {}) {
       templateMode: async () => "legacy",
       readRelease: async () => ({ ok: false, reason: "No versioned fixture" }),
       requestLimit: async () => null,
-    findTokenByHash: async (hash) => {
+    findUserTokenByHash: async (hash) => {
       seenHashes.push(hash);
       return options.tokenRecord === undefined ? tokenRecord : options.tokenRecord;
     },
+    projectFor: async (slug) => (slug === "mine" ? "project-1" : null),
     projectAccess: async () => options.access ?? { plan: "pro", available: true },
     saveRunbookVersion: async (projectId, value) => { saved.push({ projectId, version: value }); },
   };
@@ -33,26 +35,27 @@ function setup(options: Options = {}) {
 }
 
 describe("recordRunbook", () => {
-  it("stores the version against the token's project", async () => {
+  it("stores the version against the named project", async () => {
     const { recordRunbook, saved, seenHashes } = setup();
-    assert.deepEqual(await recordRunbook(authorizationHeader, { version }), { ok: true });
+    assert.deepEqual(await recordRunbook(authorizationHeader, { version, project: "mine" }), { ok: true });
     assert.deepEqual(saved, [{ projectId: "project-1", version }]);
     assert.deepEqual(seenHashes, [tokenHash]);
   });
 
   it("refuses a missing or malformed bearer token without writing", async () => {
-    for (const header of [null, "Token abc", "Bearer nope"]) {
-      const { recordRunbook, saved } = setup();
-      const result = await recordRunbook(header, { version });
+    for (const header of [null, "Token abc", "Bearer nope", `Bearer hs_${"a".repeat(43)}`, `Bearer ho_${"a".repeat(43)}`]) {
+      const { recordRunbook, saved, seenHashes } = setup();
+      const result = await recordRunbook(header, { version, project: "mine" });
       assert.deepEqual(result, { ok: false, status: 401, reason: "bearer token required" });
       assert.deepEqual(saved, []);
+      assert.deepEqual(seenHashes, []);
     }
   });
 
   it("refuses an unknown or revoked token without writing", async () => {
-    for (const record of [null, { id: "agent-token", projectId: "project-1", expiresAt: null, revokedAt: new Date() }]) {
+    for (const record of [null, { ...tokenRecord, revokedAt: new Date() }]) {
       const { recordRunbook, saved } = setup({ tokenRecord: record });
-      const result = await recordRunbook(authorizationHeader, { version });
+      const result = await recordRunbook(authorizationHeader, { version, project: "mine" });
       assert.deepEqual(result, { ok: false, status: 401, reason: "invalid or revoked token" });
       assert.deepEqual(saved, []);
     }
@@ -60,13 +63,13 @@ describe("recordRunbook", () => {
 
   it("refuses a locked project without writing, preserving the reason", async () => {
     const { recordRunbook, saved } = setup({ access: { plan: "free", available: false, code: "not-selected", reason: "project cap reached" } });
-    const result = await recordRunbook(authorizationHeader, { version });
+    const result = await recordRunbook(authorizationHeader, { version, project: "mine" });
     assert.deepEqual(result, { ok: false, status: 403, reason: "project cap reached" });
     assert.deepEqual(saved, []);
   });
 
   it("refuses a body that is not a 12-hex version", async () => {
-    for (const body of [null, {}, { version: 1 }, { version: "" }, { version: "ZZZZZZZZZZZZ" }, { version: `${version}00` }]) {
+    for (const body of [{ project: "mine" }, { project: "mine", version: 1 }, { project: "mine", version: "" }, { project: "mine", version: "ZZZZZZZZZZZZ" }, { project: "mine", version: `${version}00` }]) {
       const { recordRunbook, saved } = setup();
       const result = await recordRunbook(authorizationHeader, body);
       assert.equal(result.ok, false);
@@ -76,9 +79,8 @@ describe("recordRunbook", () => {
   });
 });
 
-describe("recordRunbook with a user token", () => {
-  const user = newToken("user");
-  const userHeader = `Bearer ${user.plain}`;
+describe("recordRunbook project scope", () => {
+  const userHeader = authorizationHeader;
 
   function userSetup(options: { projectId?: string | null } = {}) {
     const saved: { projectId: string; version: string }[] = [];
@@ -87,8 +89,7 @@ describe("recordRunbook with a user token", () => {
       templateMode: async () => "legacy",
       readRelease: async () => ({ ok: false, reason: "No versioned fixture" }),
       requestLimit: async () => null,
-      findTokenByHash: async () => { throw new Error("hu_ must not reach the agent-token lookup"); },
-      findUserTokenByHash: async () => ({ id: "user-token", userId: "user1", expiresAt: null, revokedAt: null }),
+      findUserTokenByHash: async () => tokenRecord,
       projectFor: async (slug, userId) => {
         slugs.push([slug, userId]);
         return options.projectId === undefined ? "project-1" : options.projectId;

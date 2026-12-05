@@ -22,13 +22,13 @@ const descriptions = () => {
 const WEB_ONLY = ["gate_approve", "board_approve", "board_bounce", "board_hold", "board_discard", "board_resume",
   "retryAcceptance", "acceptance_retry", "changeItemPipeline", "change_pipeline", "savePipeline", "setPipelineRule", "backlog_update", "backlog_remove", "token_issue", "command_create"];
 
-const ctx = { http: { authInfo: { extra: { projectId: "p1", tokenId: "t1" } } } };
+const ctx = { http: { authInfo: { extra: { userId: "u1", tokenId: "t1" } } } };
 const ws = [{ id: "web", path: "apps/web", agent: "dev", verify: ["npm test"], knowledge: null, readOnly: [] }];
 const open = { plan: "max", available: true };
 
 it("acceptance_fail preserves scope, request budget, service failure and the committed-record schema", async () => {
   const schema = descriptions().acceptance_fail.inputSchema;
-  const input = { key: "K", checks: [3, 5], note: "missing push", path: "docs/fail.md", commit: "abc" };
+  const input = { project: "mine", key: "K", checks: [3, 5], note: "missing push", path: "docs/fail.md", commit: "abc" };
   assert.deepEqual(schema.parse(input), input);
   for (const checks of [[], [0], [6], [1.5], ["3"], [1, 2, 3, 4, 5, 5]]) assert.equal(schema.safeParse({ ...input, checks }).success, false);
   const calls = [];
@@ -60,7 +60,7 @@ describe("agent-scoped MCP tools", () => {
       access: async () => open,
       pipelineNext: async (projectId, key, runbook, client) => { calls.push([projectId, key, runbook, client]); return { ok: true, item: { action: "done", runtime: { client: "codex", protocol: "harness-runtime-v1" } } }; },
     });
-    const result = await handlers.pipeline_next({ key: "X-1", runbook: "012345abcdef", client: "codex" }, ctx);
+    const result = await handlers.pipeline_next({ project: "mine", key: "X-1", runbook: "012345abcdef", client: "codex" }, ctx);
     assert.deepEqual(calls, [["p1", "X-1", "012345abcdef", "codex"]]);
     assert.deepEqual(JSON.parse(result.content[0].text).runtime, { client: "codex", protocol: "harness-runtime-v1" });
     for (const name of ["pipeline_next", "agent_next"]) {
@@ -78,13 +78,11 @@ describe("agent-scoped MCP tools", () => {
     for (const n of WEB_ONLY) assert.ok(!names.includes(n), `web-only tool registered: ${n}`);
     for (const n of names) assert.doesNotMatch(n, /\./);
   });
-  it("every tool advertises where project comes from and when it is required", () => {
+  it("every tool advertises where project comes from and that every call needs it", () => {
     for (const [name, meta] of Object.entries(descriptions())) {
       const field = meta.inputSchema.shape.project;
-      assert.ok(field.isOptional(), `${name}: hs_ compatibility`);
-      assert.match(field.description, /harness.json project.slug/, name);
-      assert.match(field.description, /Required on every call.*hu_/, name);
-      assert.match(field.description, /ignored.*hs_/, name);
+      assert.ok(field.isOptional(), `${name}: a missing project gets the fix in words`);
+      assert.equal(field.description, "Project slug from harness.json project.slug. Required on every call. Keep the same project on resume and outcome calls.", name);
     }
     assert.ok(COPY.includes(PROJECT_REQUIRED), "product-copy must document the actual missing-scope error");
   });
@@ -119,8 +117,8 @@ describe("agent-scoped MCP tools", () => {
       access: async () => open,
       projectSync: async (projectId, workspaces, language) => { calls.push({ projectId, workspaces, language }); return { ok: true, item: workspaces.length }; },
     });
-    await handlers.project_sync({ workspaces: ws, language: "ko" }, ctx);
-    await handlers.project_sync({ workspaces: ws }, ctx);
+    await handlers.project_sync({ project: "mine", workspaces: ws, language: "ko" }, ctx);
+    await handlers.project_sync({ project: "mine", workspaces: ws }, ctx);
     assert.deepEqual(calls.map((c) => [c.projectId, c.language]), [["p1", "ko"], ["p1", undefined]]);
   });
   it("pipeline_next hands the key (or none) and the runbook version (or none) through to the deps", async () => {
@@ -130,10 +128,10 @@ describe("agent-scoped MCP tools", () => {
       access: async () => open,
       pipelineNext: async (projectId, key, runbook) => { calls.push([projectId, key, runbook]); return { ok: true, item: key ? { key, node: "plan", version: 1, action: "dispatch", agent: "dev", hint: "h" } : { head: null, items: [] } }; },
     });
-    const one = await handlers.pipeline_next({ key: "X-1" }, ctx);
-    await handlers.pipeline_next({}, ctx);
-    await handlers.pipeline_next({ runbook: "a85859257e4c" }, ctx);
-    await handlers.pipeline_next({ runbook: "not-a-version" }, ctx);
+    const one = await handlers.pipeline_next({ project: "mine", key: "X-1" }, ctx);
+    await handlers.pipeline_next({ project: "mine" }, ctx);
+    await handlers.pipeline_next({ project: "mine", runbook: "a85859257e4c" }, ctx);
+    await handlers.pipeline_next({ project: "mine", runbook: "not-a-version" }, ctx);
     assert.deepEqual(calls, [["p1", "X-1", undefined], ["p1", undefined, undefined], ["p1", undefined, "a85859257e4c"], ["p1", undefined, "not-a-version"]]);
     assert.equal(JSON.parse(one.content[0].text).action, "dispatch");
   });
@@ -167,7 +165,7 @@ describe("not-selected projects", () => {
     const calls = AGENT_TOOL_NAMES.filter((name) => !ANSWERS_WHEN_LOCKED.has(name)).map((name) => [name, ARGS[name] ?? {}]);
     assert.ok(calls.length > 0);
     for (const [name, args] of calls) {
-      const r = await h[name](args, ctx);
+      const r = await h[name]({ ...args, project: "mine" }, ctx);
       assert.equal(r.isError, true, name);
       assert.equal(body(r).error, NOT_SELECTED_REASON, name);
     }
@@ -175,7 +173,7 @@ describe("not-selected projects", () => {
 
   it("project_get still answers, and carries the reason — the only channel the agent has", async () => {
     const h = handlersWith({ projectGet: async () => ({ id: "p1", slug: "s", workspaces: [] }) });
-    const r = await h.project_get({}, ctx);
+    const r = await h.project_get({ project: "mine" }, ctx);
     assert.notEqual(r.isError, true);
     assert.equal(body(r).available, false);
     assert.equal(body(r).reason, NOT_SELECTED_REASON);
@@ -183,7 +181,7 @@ describe("not-selected projects", () => {
 
   it("an unlocked project passes through untouched", async () => {
     const h = handlersWith({ access: async () => open, projectGet: async () => ({ id: "p1", slug: "s", workspaces: [] }) });
-    const r = await h.project_get({}, ctx);
+    const r = await h.project_get({ project: "mine" }, ctx);
     assert.equal(body(r).available, true);
   });
 
@@ -192,7 +190,7 @@ describe("not-selected projects", () => {
       access: async () => ({ plan: "free", available: false, code: "integrity", reason: "Project ownership is unavailable." }),
       projectGet: async () => { throw new Error("project detail must not be fetched"); },
     });
-    const result = await h.project_get({}, ctx);
+    const result = await h.project_get({ project: "mine" }, ctx);
     assert.equal(result.isError, true);
     assert.deepEqual(body(result), { error: "Project ownership is unavailable." });
   });
@@ -209,7 +207,7 @@ describe("not-selected projects", () => {
     };
     const h = handlersWith({ access: async () => open, projectGet: async () => project });
 
-    const r = await h.project_get({}, ctx);
+    const r = await h.project_get({ project: "mine" }, ctx);
 
     assert.deepEqual(body(r), { ...project, createdAt: "2026-09-13T00:00:00.000Z", available: true });
     assert.equal("ownerUserId" in body(r), false);
@@ -309,13 +307,15 @@ describe("user-scoped tokens resolve the project from the argument", () => {
     }
   });
 
-  it("(a) an agent token never consults projectFor — the hs_ branch returns first", async () => {
+  it("(a) a project bound to the credential is not a scope — the call still needs its project", async () => {
+    const bound = { http: { authInfo: { extra: { projectId: "p1", userId: "user1", tokenId: "usr1" } } } };
     const h = handlersWith({
-      projectFor: async () => { throw new Error("hs_ must not resolve a slug"); },
+      projectFor: async (slug, userId) => (slug === "mine" && userId === "user1" ? "p2" : null),
       backlogList: async (projectId) => [{ projectId }],
     });
-    const r = await h.backlog_list({ project: "ignored" }, ctx);
-    assert.deepEqual(body(r), [{ projectId: "p1" }]);
+    for (const name of AGENT_TOOL_NAMES) assert.equal(body(await h[name]({}, bound)).error, PROJECT_REQUIRED, name);
+    assert.deepEqual(body(await h.backlog_list({ project: "mine" }, bound)), [{ projectId: "p2" }]);
+    await assert.rejects(() => h.backlog_list({ project: "mine" }, { http: { authInfo: { extra: { projectId: "p1", tokenId: "t1" } } } }), /unauthenticated/);
   });
 });
 
@@ -330,7 +330,7 @@ it("invalid normalized workspaces never reach projectSync", async () => {
   const handlers = {};
   let calls = 0;
   registerTools({ registerTool: (name, _meta, handler) => { handlers[name] = handler; } }, { access: async () => open, projectSync: async () => { calls++; } });
-  const result = await handlers.project_sync({ workspaces: [{ ...ws[0], verify: [] }] }, ctx);
+  const result = await handlers.project_sync({ project: "mine", workspaces: [{ ...ws[0], verify: [] }] }, ctx);
   assert.equal(result.isError, true);
   assert.equal(calls, 0);
 });
@@ -353,11 +353,12 @@ it("backlog_add requires the scout payload and strips any client-assigned key", 
     projectFor: async (slug, user) => slug === "owned" && user === "u" ? "p2" : null,
     backlogAdd: async (projectId, payload) => { calls.push([projectId, payload]); return { ok: true, item: { key: "ITEM-01" } }; },
   });
-  assert.deepEqual(JSON.parse((await handlers.backlog_add(input, ctx)).content[0].text), { key: "ITEM-01" });
   const user = { http: { authInfo: { extra: { userId: "u", tokenId: "t" } } } };
   assert.equal((await handlers.backlog_add(input, user)).isError, true);
   assert.equal((await handlers.backlog_add({ ...input, project: "foreign" }, user)).isError, true);
-  assert.equal((await handlers.backlog_add({ ...input, project: "owned" }, user)).isError, undefined);
-  assert.deepEqual(calls.map(([projectId]) => projectId), ["p1", "p2"]);
+  assert.deepEqual(JSON.parse((await handlers.backlog_add({ ...input, project: "owned" }, user)).content[0].text), { key: "ITEM-01" });
+  assert.deepEqual(calls.map(([projectId]) => projectId), ["p2"]);
 });
-const registerTools = (server, deps) => registerProductionTools(server, { requestLimit: async () => null, ...deps });
+const registerTools = (server, deps) => registerProductionTools(server, {
+  requestLimit: async () => null, projectFor: async (slug, userId) => (slug === "mine" && userId === "u1" ? "p1" : null), ...deps,
+});

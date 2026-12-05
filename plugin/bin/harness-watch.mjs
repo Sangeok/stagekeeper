@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readInstalledTemplate, TemplateConfigurationChanged } from "../runtime/template-installation.mjs";
-import { verifyTemplateSupport } from "../runtime/mcp-client.mjs";
+import { bindingTokenHash, verifyTemplateSupport } from "../runtime/mcp-client.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -17,7 +17,7 @@ const REASONS = {
   "invalid-arguments": "Invalid watch arguments. Check the mode, required values, and positive timing limits.",
   "invalid-config": "Watch configuration is invalid. Run /harness:init and start again.",
   "missing-server": "Server URL required: pass --server <url> or set HARNESS_SERVER.",
-  "invalid-token": "HARNESS_TOKEN must be a project or user token.",
+  "invalid-token": "HARNESS_TOKEN must be a Stagekeeper user token (hu_…).",
   "missing-project": "A user token requires harness.json project.slug. Run /harness:init.",
   "identity-mismatch": "This token does not match the configured repository. Stop and reconnect with /harness:init.",
   "binding-changed": "The checkout, server, or configuration changed. Stop and start a new watch.",
@@ -87,11 +87,11 @@ function localInput(location, options) {
     runbook = checkoutRunbookVersion(location.root);
   } catch { fail("invalid-config"); }
   const token = process.env.HARNESS_TOKEN;
-  if (!parseBearer(`Bearer ${token}`, "agent") && !parseBearer(`Bearer ${token}`, "user")) fail("invalid-token");
-  if (token.startsWith("hu_") && !config.project.slug) fail("missing-project");
+  if (!parseBearer(`Bearer ${token}`)) fail("invalid-token");
+  if (!config.project.slug) fail("missing-project");
   const server = serverUrl(options.server ?? process.env.HARNESS_SERVER);
   const binding = { root: location.root, server, project: config.project.slug,
-    configHash: hash(configText), tokenHash: hash(token) };
+    configHash: hash(configText), tokenHash: bindingTokenHash(token) };
   try { readInstalledTemplate(location.root, "claude"); }
   catch (error) { fail(error instanceof TemplateConfigurationChanged ? "binding-changed" : "invalid-config"); }
   return { config, runbook, token, server, binding };

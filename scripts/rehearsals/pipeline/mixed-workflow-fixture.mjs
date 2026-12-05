@@ -55,8 +55,9 @@ export async function createMixedFixture(db, directory) {
   await db.templateChannel.update({ where: { id: "default" }, data: { mode: "versioned", legacyWritesBlocked: true, activeReleaseId: candidate.item.releaseId, revision: 1 } });
   const user = await db.user.create({ data: { login: slug, githubId: 9000101, subscription: { create: { plan: "max" } } } });
   const token = newToken();
+  await db.userToken.create({ data: { userId: user.id, label: scenario, hash: token.hash } });
   const project = await db.project.create({ data: { slug, name: slug, repoOwner: "stagekeeper-e2e", repo: slug, branch: "main", language: "en",
-    ownerUserId: user.id, workAutomationPaused: true, tokens: { create: { label: scenario, hash: token.hash } },
+    ownerUserId: user.id, workAutomationPaused: true,
     workspaces: { create: { wsId: workspace.id, path: workspace.path, agent: workspace.agent, verify: workspace.verify } } } });
   return { root, projectId: project.id, userId: user.id, token: token.plain };
 }

@@ -9,10 +9,6 @@ import { makeProjectIdentityFor } from "./project-identity-handler";
 
 export const projectIdentityFor = makeProjectIdentityFor({
   requestLimit: limitProjectRequest,
-  findTokenByHash: (hash) => prisma.projectToken.findUnique({
-    where: { hash },
-    select: { id: true, revokedAt: true, expiresAt: true, projectId: true },
-  }),
   findUserTokenByHash,
   recordTokenUsage,
   projectFor: projectForUser,

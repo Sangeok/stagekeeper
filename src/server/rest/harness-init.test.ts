@@ -11,6 +11,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { newToken } from "@/server/tokens/api";
+import type { UserTokenRecord } from "@/server/tokens/contracts";
 import { runbookVersion } from "@harness/shared/templates/runbook.mjs";
 import type { Plan } from "../projects/entitlement";
 import { makeTemplatesFor } from "./templates-handler";
@@ -25,7 +26,7 @@ const CLI = fileURLToPath(new URL("../../../plugin/bin/harness-init.mjs", import
 const RUNBOOK = "# Runbook\nversion {{runbook_version}}\n{{report_table}}\n";
 const rows = [
   ...["dev", "pm", "plan-verifier", "doc-auditor", "feature-scout", "qa-verifier", "impl-verifier"].map((agent) => ({
-    path: `agents/${agent}.md`, body: `---\nname: ${agent}\ndescription: Test role.\n---\nStub\n## step:start\nPrivate step\nnext: done\n`,
+    path: `agents/${agent}.md`, body: `---\nname: ${agent}\ndescription: Test role.\ntools: Read, mcp__harness__agent_next\n---\nStub\n## step:start\nPrivate step\nnext: done\n`,
   })),
   ...["plans/README.md", "plans/template.md", "plans/verification-paths.md", "agents/README.md"].map((path) => ({ path: `docs/${path}`, body: "# Test document\n" })),
   { path: "CLAUDE.runbook.md", body: RUNBOOK },
@@ -55,22 +56,21 @@ function run(root: string, server: string, token: string, ...args: string[]): Pr
 }
 
 async function service(t: TestContext, plan: Plan = "free") {
-  const user = newToken("user"), agent = newToken();
+  const user = newToken();
+  const userRecord: UserTokenRecord = { id: "user-token", userId: "user", expiresAt: null, revokedAt: null, sessionApprovals: false, parentTokenId: null, parent: null };
   const saved: { projectId: string; version: string }[] = [];
   const requests: { path: string; project: unknown }[] = [];
   const scopes: string[] = [];
   let templateQueries = 0;
   let access: ProjectAccess = { plan, available: true };
   let disconnectAfterTemplates = false;
-  let agentRevoked = false;
   let rateLimited = false;
   const deps = {
     templateMode: async () => "versioned" as const,
     readRelease: async () => { templateQueries++; if (disconnectAfterTemplates) access = { plan, available: false, code: "disconnected", reason: DISCONNECTED_REASON };
       return { ok: true as const, item: { id: "fixture-release", contract: TEMPLATE_CONTRACT, contractHash: manifestHash(TEMPLATE_CONTRACT), language: "en", rows: rows.map(row => ({ ...row, lang: "en" })) } }; },
     requestLimit: async (): Promise<RequestRateFailure | null> => rateLimited ? { ok: false, code: "RATE_LIMITED", reason: "Request limit reached.", retryAfterSec: 23 } : null,
-    findTokenByHash: async (hash: string) => hash === agent.hash ? { id: "agent-token", projectId: "legacy", expiresAt: null, revokedAt: agentRevoked ? new Date() : null } : null,
-    findUserTokenByHash: async (hash: string) => hash === user.hash ? { id: "user-token", userId: "user", expiresAt: null, revokedAt: null } : null,
+    findUserTokenByHash: async (hash: string) => hash === user.hash ? userRecord : null,
     projectFor: async (slug: string, userId: string) => {
       scopes.push(slug);
       return userId === "user" && ["mathgic", "another"].includes(slug) ? slug : null;
@@ -97,7 +97,7 @@ async function service(t: TestContext, plan: Plan = "free") {
         const body = JSON.parse(raw);
         requests.push({ path: url.pathname, project: body.project ?? null });
         const result = await recordRunbook(header, body);
-        if (result.ok) saved.push({ projectId: body.project ?? "legacy", version: body.version });
+        if (result.ok) saved.push({ projectId: body.project, version: body.version });
         res.statusCode = result.ok ? 200 : result.status;
         if (!result.ok && result.code === "RATE_LIMITED") res.setHeader("Retry-After", String(result.retryAfterSec));
         res.end(JSON.stringify(result.ok ? { ok: true } : failureBody(result)));
@@ -114,8 +114,8 @@ async function service(t: TestContext, plan: Plan = "free") {
   t.after(() => new Promise<void>((done, reject) => server.close((error) => error ? reject(error) : done())));
   const address = server.address();
   assert.ok(address && typeof address !== "string");
-  return { url: `http://127.0.0.1:${address.port}`, user: user.plain, agent: agent.plain, saved, requests, scopes, templateQueries: () => templateQueries,
-    setAccess: (value: ProjectAccess) => { access = value; }, revokeAgent: () => { agentRevoked = true; },
+  return { url: `http://127.0.0.1:${address.port}`, user: user.plain, saved, requests, scopes, templateQueries: () => templateQueries,
+    setAccess: (value: ProjectAccess) => { access = value; },
     disconnectAfterTemplates: () => { disconnectAfterTemplates = true; },
     limitRequests: () => { rateLimited = true; },
   };
@@ -152,14 +152,12 @@ describe("init against the REST project-scope contract", () => {
     assert.ok(existsSync(join(root, "CLAUDE.md"))); assert.equal(s.saved.length, 0);
     assert.deepEqual(s.requests.map((r) => r.path), ["/api/templates", "/api/runbook"]);
   });
-  it("keeps not-selected refusals distinct and offers only conditional guidance on revoked hs_", async (t) => {
+  it("keeps not-selected refusals distinct from disconnection", async (t) => {
     const s = await service(t); const root = checkout(t, "mathgic");
     s.setAccess({ plan: "free", available: false, code: "not-selected", reason: NOT_SELECTED_REASON });
     const locked = await run(root, s.url, s.user); assert.equal(locked.code, 1);
     assert.ok(locked.output.includes(NOT_SELECTED_REASON)); assert.ok(!locked.output.includes(DISCONNECTED_REASON));
-    s.revokeAgent(); const revoked = await run(root, s.url, s.agent);
-    assert.equal(revoked.code, 1); assert.match(revoked.output, /401.*If this project was disconnected/);
-    assert.match(revoked.output, /issue a new project token/); assert.deepEqual(readdirSync(root), ["harness.json"]);
+    assert.deepEqual(readdirSync(root), ["harness.json"]);
   });
   for (const plan of ["free", "pro", "max"] as const) {
     it(`initializes and refreshes a hu_ checkout on ${plan}, recording its runbook each time`, async (t) => {
@@ -200,14 +198,15 @@ describe("init against the REST project-scope contract", () => {
     });
   }
 
-  for (const slug of [undefined, "another"]) {
-    it(`preserves hs_ token scope with configured slug ${String(slug)}`, async (t) => {
-      const s = await service(t);
-      const result = await run(checkout(t, slug), s.url, s.agent);
-      assert.equal(result.code, 0, result.output);
+  for (const prefix of ["hs_", "ho_"]) {
+    it(`refuses a retired ${prefix} token without resolving a project, querying templates or writing files`, async (t) => {
+      const s = await service(t), root = checkout(t, "mathgic");
+      const result = await run(root, s.url, prefix + "a".repeat(43));
+      assert.notEqual(result.code, 0, result.output);
       assert.deepEqual(s.scopes, []);
-      assert.ok(s.requests.every((request) => request.project === null));
-      assert.deepEqual(s.saved, [{ projectId: "legacy", version: runbookVersion(releaseDeliverable(rows, "free", "claude").templates["CLAUDE.runbook.md"]) }]);
+      assert.equal(s.templateQueries(), 0);
+      assert.deepEqual(s.saved, []);
+      assert.deepEqual(readdirSync(root), ["harness.json"]);
     });
   }
 

@@ -304,7 +304,7 @@ Billing 내부 세 symbol은 같은 slice의 선언으로 해석한다. Billing 
 기여 렌즈: **Simplicity**. 판정: 선택적 개선. 근거 확신도: High.
 기존 [FSD-REV-003](../completed/2026-10-23-fsd-frontend-clean-code-review.md#L205)의 미선택 후보를 현재 소스로 재확인했다.
 
-[rename-token-form.tsx:8](../../../src/fsd/features/manage-token/ui/rename-token-form.tsx#L8)와
+[rename-token-form.tsx:8](https://github.com/Sangeok/stagekeeper/blob/ffd524af618944e2f2165465bc25e4ad3de83c6d/src/fsd/features/manage-token/ui/rename-token-form.tsx#L8)와
 [rename-user-token-form.tsx:8](https://github.com/Sangeok/stagekeeper/blob/a6d6933e8b499446683dc07fc77d9448d602b449/src/fsd/features/manage-user-token/ui/rename-user-token-form.tsx#L8)는
 함수 이름 외에 동일하다. 필수 입력·pending·서버 거절·예외·reset/refresh·오류 문구도 같다.
 

@@ -12,10 +12,6 @@ export const templatesFor = makeTemplatesFor({
   templateMode: () => readTemplateChannelMode(prisma),
   readRelease: input => readTemplateDelivery(prisma, input),
   requestLimit: limitProjectRequest,
-  findTokenByHash: (hash) => prisma.projectToken.findUnique({
-    where: { hash },
-    select: { id: true, revokedAt: true, expiresAt: true, projectId: true },
-  }),
   findUserTokenByHash,
   recordTokenUsage,
   projectFor: projectForUser,

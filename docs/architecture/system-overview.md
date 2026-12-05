@@ -40,7 +40,7 @@ macOS Codex는 같은 scoped 파일·Git 도구와 Seatbelt snapshot 명령을 �
         ▼
 [Application Services / src/server] ─────► [Postgres]
         ▲                                      상태의 진실
-        │ MCP over HTTP, project token (+ owner token, /api/mcp/owner)
+        │ MCP over HTTP, user token hu_ (/api/mcp, approval server /api/mcp/owner)
 [사용자의 Claude Code / Codex foreground·resident 어댑터]
         ▲
         │ 로컬 설치·생성
@@ -53,7 +53,8 @@ macOS Codex는 같은 scoped 파일·Git 도구와 Seatbelt snapshot 명령을 �
 | --- | --- | --- |
 | 웹 사용자 | 프로젝트·백로그 관리, 그래프의 게이트(어느 자리든), 파이프라인 편집(Pro·Max), 백로그에서 보드에 올리기, 반려·재개 | 에이전트 역할로 증거를 대신 작성 |
 | 클라이언트 역할 에이전트 | MCP로 항목 조회·제안·보고·허용된 상태 전이, feature-scout의 근거 있는 백로그 추가(run당 3건) | 사람 전용 게이트 전이 |
-| 소유자 토큰(사용자의 세션) | 그래프의 어느 게이트든 열기(세션 채널) | 되돌리기·보류·Reopen·폐기·백로그 편집·그래프 편집 |
+| 사용자의 세션(승인 허용이 켜진 `hu_`, Pro·Max) | 사용자가 그 대화에서 승인하라고 할 때 그래프의 어느 게이트든 열기(세션 채널, 호출마다 클라이언트 권한 확인) | 되돌리기·보류·Reopen·폐기·백로그 편집·그래프 편집 |
+| 백그라운드 실행기(24시간 위임 자격) | 에이전트 MCP·프로젝트 범위 REST 호출 | 게이트 승인, 프로젝트 등록, 다른 자격 발급 |
 | 파이프라인(서버, 그래프의 자동 경계) | 게이트 없는 경계 전이(actor `pipeline`, 원장에 남는다) | 게이트가 있는 경계, 되돌리기·보류·Reopen·폐기 |
 | Stagekeeper 서버 | 인증·인가, 상태 기계, 동시성, 감사 이벤트 강제 | 사용자 모델 실행 |
 | 플러그인 | 에이전트 정의·템플릿·MCP 연결을 사용자 저장소에 물질화 | 서비스 상태의 원본 보관 |
@@ -64,11 +65,11 @@ macOS Codex는 같은 scoped 파일·Git 도구와 Seatbelt snapshot 명령을 �
 개인 프로젝트는 한 사용자에게 직접 귀속된다. `projects/access-query`가 직접 소유권과 저장된
 사용 가능 상태를 읽고 entitlement facade를 통해 웹/MCP/템플릿/런북에 같은 판정을 제공한다.
 `projects/availability-service`는 등록·플랜·사용 목록의 원자적 변경과 원장을 소유한다.
-`projects/connection-service`는 데이터 보존형 연결 해제·웹 재연결을, `tokens/project-token-service`는 잠금 안의
-새 credential 발급을 소유한다. 세 writer는 등록·플랜·사용 선택과 같은 User 행 잠금을 공유한다.
-연결된 미선택 프로젝트는 웹 읽기·사용 선택·토큰 폐기·연결 해제와 agent MCP project_get을 허용한다.
-해제된 프로젝트는 등록 상한을 점유하지 않고 소유자에게 읽기 전용으로 남는다. hs_/ho_는 폐기하고
-hu_는 보존하며 project_get을 포함한 새 연동 요청을 차단한다. 재연결은 기존 id/slug/데이터를 복원하는
+`projects/connection-service`는 데이터 보존형 연결 해제·웹 재연결을 소유한다. 두 writer는 같은 User 행 잠금을
+공유한다. `tokens`는 사용자 토큰의 이름·승인 허용·사용 기록과 실행기 위임 자격 발급을 소유하며 이 잠금을 쓰지 않는다.
+연결된 미선택 프로젝트는 웹 읽기·사용 선택·연결 해제와 agent MCP project_get을 허용한다.
+해제된 프로젝트는 등록 상한을 점유하지 않고 소유자에게 읽기 전용으로 남는다. 토큰은 폐기하지 않으며
+project_get을 포함한 새 연동 요청을 차단한다. 재연결은 기존 id/slug/데이터를 복원하는
 명시적 웹 동작이다. 상세 계약과 활성화 순서는 [repository-disconnection.md](./repository-disconnection.md)를 따른다.
 repoOwner는 GitHub 계정이며 외부 owner DTO로 변환한다. 개인 프로젝트의 ProjectMember와 legacy owner
 storage는 제거됐다. 일반 runtime은 legacy 구조를 읽거나 쓰지 않는다. 구버전 D2 복구 CLI·SQL과

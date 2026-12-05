@@ -9,6 +9,7 @@ import type { PauseRunnerAction } from "@/fsd/features/pause-runner";
 
 import { cn } from "@/fsd/shared/lib/class-name";
 import { activeProjectTab, itemPath, type ProjectTabId, projectPath } from "@/fsd/shared/routes/project";
+import { userTokensPath } from "@/fsd/shared/routes/user-tokens";
 import { ButtonLink } from "@/fsd/shared/ui/button";
 import { Chip } from "@/fsd/shared/ui/chip";
 import { Code } from "@/fsd/shared/ui/code";
@@ -41,7 +42,6 @@ function TurnBannerContent({ turn, slug, runner, pause, plan }: TurnBannerProps)
   if (turn.kind === "setup") return <SetupList
     steps={turn.steps.map(step => ({ ...step, detail: formatSetupDetail(step, client) }))}
     current={turn.current}
-    slug={slug}
     clientChoice={<RuntimeClientChoice value={client} options={OPTIONS} onChange={setClient} />}
     runnerRow={runnerRow}
   />;
@@ -149,7 +149,7 @@ function CompactBanner({ turn, tab, slug, pathname, runner, now }: { turn: Turn;
   );
 }
 
-function SetupList({ steps, current, slug, clientChoice, runnerRow }: { steps: SetupStep[]; current: number; slug: string; clientChoice: ReactNode; runnerRow: ReactNode }) {
+function SetupList({ steps, current, clientChoice, runnerRow }: { steps: SetupStep[]; current: number; clientChoice: ReactNode; runnerRow: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
       <h1 className="type-display">{HEADLINE.setup}</h1>
@@ -181,7 +181,7 @@ function SetupList({ steps, current, slug, clientChoice, runnerRow }: { steps: S
                   <DetailText text={step.detail} />
                 </small>
               </span>
-              <SetupAside step={step} slug={slug} />
+              <SetupAside step={step} />
             </li>
           );
         })}
@@ -202,8 +202,8 @@ function DetailText({ text }: { text: string }) {
   return <>{parts.map((part, index) => INIT_COMMANDS.includes(part) ? <Code key={index}>{part}</Code> : part)}</>;
 }
 
-function SetupAside({ step, slug }: { step: SetupStep; slug: string }) {
-  if (step.key === "token") return <StepLink href={projectPath(slug, "/tokens")}>Tokens</StepLink>;
+function SetupAside({ step }: { step: SetupStep }) {
+  if (step.key === "token") return <StepLink href={userTokensPath()}>Tokens</StepLink>;
   if (step.key === "connect" && !step.done) return <Chip tone="done">Not connected yet</Chip>;
   return <span />;
 }

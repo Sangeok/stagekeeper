@@ -121,10 +121,8 @@ it("all six actual transports return rate metadata and denied calls cannot creat
   const pool = connections(1); const [db] = pool.all; let userId: string | undefined;
   try {
     const f = await fixture(db, { plan: "pro" }); userId = f.userId;
-    const hs = newToken(), hu = newToken("user"), ho = newToken("owner");
-    await db.projectToken.create({ data: { projectId: f.projectId, hash: hs.hash, label: "agent" } });
+    const hu = newToken();
     await db.userToken.create({ data: { userId, hash: hu.hash, label: "user" } });
-    await db.ownerToken.create({ data: { projectId: f.projectId, userId, hash: ho.hash, label: "owner" } });
     await seed(db, userId, null, REQUEST_LIMITS.account);
     const before = await db.project.findUniqueOrThrow({ where: { id: f.projectId } });
     for (const [handler, path, body] of [[identity, "/api/project", undefined], [templates, "/api/templates", undefined],
@@ -135,8 +133,8 @@ it("all six actual transports return rate metadata and denied calls cannot creat
       assert.equal(json.code, "RATE_LIMITED"); assert.ok(json.retryAfterSec > 0); assert.equal(response.headers.get("Retry-After"), String(json.retryAfterSec));
       assert.deepEqual(Object.keys(json).sort(), ["code", "error", "retryAfterSec"]);
     }
-    for (const [handler, token, name, args] of [[mcp, hs.plain, "agent_next", { agent: "pm" }], [mcp, hu.plain, "project_get", { project: f.id }],
-      [ownerMcp, ho.plain, "gate_approve", { key: f.key, gate: "before-implement" }]] as const) {
+    for (const [handler, token, name, args] of [[mcp, hu.plain, "agent_next", { agent: "pm", project: f.id }], [mcp, hu.plain, "project_get", { project: f.id }],
+      [ownerMcp, hu.plain, "gate_approve", { project: f.id, key: f.key, gate: "before-implement" }]] as const) {
       const response = await handler(new Request("https://example.test/api/mcp", { method: "POST", headers: {
         authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream",
       }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) }));

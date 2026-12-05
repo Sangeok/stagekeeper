@@ -176,7 +176,7 @@ it("rejects invalid arguments before requests or state writes", async (t) => {
 
 it("rejects token shape, owner tokens, missing user slug and forbidden server URLs without writes", async (t) => {
   const f = await fixture(t);
-  for (const token of ["", "ho_" + "a".repeat(43), "hu_" + "a".repeat(40), "hu_" + "a".repeat(42), "hu_" + "a".repeat(44), "hu_" + "!".repeat(43)]) {
+  for (const token of ["", "hs_" + "a".repeat(43), "ho_" + "a".repeat(43), "hu_" + "a".repeat(40), "hu_" + "a".repeat(42), "hu_" + "a".repeat(44), "hu_" + "!".repeat(43)]) {
     assert.equal((await f.start([], { HARNESS_TOKEN: token })).event.code, "invalid-token");
   }
   for (const url of ["ftp://localhost", "http://u:p@localhost", "http://localhost?token=x", "http://localhost#x", "not-a-url"]) {
@@ -189,7 +189,7 @@ it("rejects token shape, owner tokens, missing user slug and forbidden server UR
 });
 
 it("refuses an unmanaged legacy installation before network or session writes", async t => {
-  const f = await fixture(t, { config: { ...CONFIG, project: { owner: "owner", repo: "repo", branch: "main" } }, body: "Legacy runbook.", token: "hs_" + "a".repeat(43) });
+  const f = await fixture(t, { body: "Legacy runbook." });
   const { event } = await f.start(["--server", `${f.url}/api/mcp/owner/`], { HARNESS_SERVER: "https://invalid.example" });
   assert.equal(event.event, "error"); assert.equal(event.code, "invalid-config");
   assert.equal(f.calls.length, 0); assert.equal(existsSync(f.directory), false);

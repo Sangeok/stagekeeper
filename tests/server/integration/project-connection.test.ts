@@ -13,7 +13,6 @@ import { readProjectAccess } from "../../../src/server/projects/api";
 import { DISCONNECTED_REASON } from "../../../src/server/projects/access-query";
 import { type TransactionHost } from "../../../src/server/projects/contracts";
 import { disconnectProject, reconnectProject } from "../../../src/server/projects/connection-service";
-import { issueProjectToken, issueProjectOwnerToken } from "../../../src/server/tokens/project-token-service";
 import { changeUserPlan, withAvailabilityTransaction } from "../../../src/server/projects/api";
 import { loadProjectConnection, selectProjectForUse } from "../../../src/server/projects/availability-service";
 import { registerProjectResultIn } from "../../../src/server/projects/registration-command";
@@ -104,29 +103,13 @@ function observeOwnerLock(db: PrismaClient): { client: TransactionHost; attempte
   return { client, attempted };
 }
 
-it("preserves project identity and every populated child, revokes project credentials, and denies all six transports", async () => {
+it("preserves project identity, every populated child and the user's tokens, and denies all six transports", async () => {
   const pool = connections(1); const db = pool.all[0]; let f: Fixture | undefined;
   try {
     f = await connectionFixture(db);
-    const hs = newToken(); const ho = newToken("owner"); const hu = newToken("user");
-    await db.projectToken.create({ data: { projectId: f.projectId, hash: hs.hash, label: "live" } });
-    await db.ownerToken.create({ data: { projectId: f.projectId, userId: f.userId, hash: ho.hash, label: "live" } });
+    const hu = newToken();
     await db.userToken.create({ data: { userId: f.userId, hash: hu.hash, label: "account" } });
-    const otherProject = await db.project.create({ data: { ownerUserId: f.userId, slug: `${f.id}-other`, name: "other", repoOwner: f.id, repo: "other", branch: "main", available: false } });
-    const oldRevocation = new Date("2026-01-01T00:00:00Z");
-    await db.projectToken.createMany({ data: [
-      { projectId: f.projectId, hash: newToken().hash, label: "previously revoked", expiresAt: null, revokedAt: oldRevocation },
-      { projectId: otherProject.id, hash: newToken().hash, label: "other repository" },
-    ] });
-    await db.ownerToken.createMany({ data: [
-      { projectId: f.projectId, userId: f.userId, hash: newToken("owner").hash, label: "previously revoked", expiresAt: null, revokedAt: oldRevocation },
-      { projectId: otherProject.id, userId: f.userId, hash: newToken("owner").hash, label: "other repository" },
-    ] });
-    const unchangedCredentials = () => Promise.all([
-      db.projectToken.findMany({ where: { OR: [{ projectId: otherProject.id }, { projectId: f!.projectId, label: "previously revoked" }] }, orderBy: { id: "asc" } }),
-      db.ownerToken.findMany({ where: { OR: [{ projectId: otherProject.id }, { projectId: f!.projectId, label: "previously revoked" }] }, orderBy: { id: "asc" } }),
-    ]);
-    const credentialsBefore = await unchangedCredentials();
+    await db.userToken.create({ data: { userId: f.userId, hash: newToken().hash, label: "previously revoked", revokedAt: new Date("2026-01-01T00:00:00Z") } });
     await db.template.createMany({ data: [{ lang: f.id, path: "docs/plans/README.md", body: "private template" }, { lang: f.id, path: "CLAUDE.runbook.md", body: "private runbook" }] });
     const project = await db.project.findUniqueOrThrow({ where: { id: f.projectId } });
     const rb = { project: f.id, version: runbookVersion("private runbook") };
@@ -142,7 +125,7 @@ it("preserves project identity and every populated child, revokes project creden
     assert.equal(normalAgent.result?.isError, undefined);
     await ensureRun(db, f.projectId, f.boardItemId, "proposed", false);
     const gateRun = await db.pipelineRun.findFirstOrThrow({ where: { boardItemId: f.boardItemId } });
-    const normalOwner = await callMcp(ownerMcp, ho.plain, "gate_approve", { key: f.key, gate: "before-plan", gateEntry: { runId: gateRun.id, entryId: gateRun.entryId } });
+    const normalOwner = await callMcp(ownerMcp, hu.plain, "gate_approve", { project: f.id, key: f.key, gate: "before-plan", gateEntry: { runId: gateRun.id, entryId: gateRun.entryId } });
     assert.ok(!normalOwner.result?.isError, normalOwner.body);
     const pipeline = await db.pipelineRun.findFirstOrThrow({ where: { boardItemId: f.boardItemId } });
     const run = await db.agentRun.create({ data: { projectId: f.projectId, agent: "dev", key: f.key, tokenId: "preserved", stepId: "start", pipelineRunId: pipeline.id, pipelineEntryId: pipeline.entryId } });
@@ -153,7 +136,7 @@ it("preserves project identity and every populated child, revokes project creden
     const identityBefore = await db.project.findUniqueOrThrow({ where: { id: f.projectId } });
     assert.deepEqual(await disconnectProject(db, { userId: f.userId, targetProjectId: f.projectId, expectedVersion: 1 }), { status: "success", changed: true, version: 2 });
     assert.deepEqual(await preserved(db, f), before);
-    assert.deepEqual(await unchangedCredentials(), credentialsBefore);
+    assert.equal((await db.userToken.findUniqueOrThrow({ where: { hash: hu.hash } })).revokedAt, null);
     const disconnected = await db.project.findUniqueOrThrow({ where: { id: f.projectId } });
     assert.deepEqual({ ...disconnected, available: identityBefore.available, disconnectedAt: identityBefore.disconnectedAt }, identityBefore);
     for (const [index, endpoint] of endpoints.entries()) {
@@ -175,15 +158,8 @@ it("preserves project identity and every populated child, revokes project creden
       assert.equal(result.result?.isError, true, name);
       assert.deepEqual(result.result?.content, [{ type: "text", text: JSON.stringify({ error: DISCONNECTED_REASON }) }], name);
     }
-    for (const result of [await callMcp(agentMcp, hs.plain, "project_get", {}), await callMcp(ownerMcp, ho.plain, "gate_approve", { key: f.key, gate: "before-plan" })]) {
-      assert.equal(result.status, 401); assert.ok(!result.body.includes(DISCONNECTED_REASON));
-    }
-    for (const endpoint of [() => identity(request("/api/project", hs.plain)), () => templates(request(`/api/templates?lang=${f!.id}`, hs.plain)), () => runbook(request("/api/runbook", hs.plain, rb))]) assert.equal((await endpoint()).status, 401);
-    const retainedOwner = newToken("owner");
-    await db.ownerToken.create({ data: { projectId: f.projectId, userId: f.userId, hash: retainedOwner.hash, label: "retained guard fixture" } });
-    const refusedOwner = await callMcp(ownerMcp, retainedOwner.plain, "gate_approve", { key: f.key, gate: "before-plan" });
+    const refusedOwner = await callMcp(ownerMcp, hu.plain, "gate_approve", { project: f.id, key: f.key, gate: "before-plan" });
     assert.equal(refusedOwner.result?.isError, true); assert.deepEqual(refusedOwner.result?.content, [{ type: "text", text: JSON.stringify({ error: DISCONNECTED_REASON }) }]);
-    await db.ownerToken.updateMany({ where: { hash: retainedOwner.hash }, data: { revokedAt: new Date() } });
     const board = createBoardService(db);
     const historyBefore = await board.projectHistory(f.projectId, { view: "all", since: null, before: null });
     assert.ok(historyBefore.rows.length > 0);
@@ -193,10 +169,7 @@ it("preserves project identity and every populated child, revokes project creden
     assert.deepEqual(await reconnectProject(db, { userId: f.userId, targetProjectId: f.projectId, expectedVersion: 2 }), { status: "success", changed: true, version: 3 });
     assert.deepEqual(await preserved(db, f), before);
     assert.deepEqual(await board.projectHistory(f.projectId, { view: "all", since: null, before: null }), historyBefore);
-    assert.deepEqual(await unchangedCredentials(), credentialsBefore);
-    assert.equal((await callMcp(agentMcp, hs.plain, "project_get", {})).status, 401);
-    const issued = await issueProjectToken(db, { userId: f.userId, projectId: f.projectId, label: "replacement" });
-    assert.ok(issued.ok); assert.equal((await identity(request("/api/project", issued.item.token))).status, 200);
+    assert.equal((await callMcp(agentMcp, hu.plain, "project_get", { project: f.id })).result?.isError, undefined);
     const events = await db.projectAvailabilityEvent.findMany({ where: { ownerUserId: f.userId }, orderBy: { version: "asc" } });
     assert.deepEqual(events.slice(1).map((e) => [e.reason, e.targetProjectId, e.addedProjectIds, e.removedProjectIds, e.availableProjectIds]), [
       ["disconnect-project", f.projectId, [], [f.projectId], []], ["reconnect-project", f.projectId, [f.projectId], [], [f.projectId]],
@@ -213,11 +186,11 @@ it("preserves project identity and every populated child, revokes project creden
   } finally { try { if (f) await db.template.deleteMany({ where: { lang: f.id } }); await cleanup(db, f?.userId); } finally { await pool.disconnect(); } }
 });
 
-it("rolls project, credentials, version and events back when event storage or CAS fails", async () => {
+it("rolls project, version and events back when event storage or CAS fails", async () => {
   const pool = connections(1); const db = pool.all[0]; let f: Fixture | undefined;
   try {
     f = await connectionFixture(db); const token = newToken();
-    await db.projectToken.create({ data: { projectId: f.projectId, hash: token.hash, label: "original" } });
+    await db.userToken.create({ data: { userId: f.userId, hash: token.hash, label: "original" } });
     const before = await db.project.findUniqueOrThrow({ where: { id: f.projectId } });
     const failure = db.$extends({ query: { projectAvailabilityEvent: { create() { throw new Error("injected availability event failure"); } } } }) as unknown as TransactionHost;
     const input = { userId: f.userId, targetProjectId: f.projectId, expectedVersion: 1 };
@@ -227,7 +200,7 @@ it("rolls project, credentials, version and events back when event storage or CA
     assert.deepEqual(await db.project.findUniqueOrThrow({ where: { id: f.projectId } }), before);
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: f.userId } })).projectAvailabilityVersion, 1);
     assert.equal(await db.projectAvailabilityEvent.count({ where: { ownerUserId: f.userId } }), 1);
-    assert.equal((await db.projectToken.findUniqueOrThrow({ where: { hash: token.hash } })).revokedAt, null);
+    assert.equal((await db.userToken.findUniqueOrThrow({ where: { hash: token.hash } })).revokedAt, null);
     let attempts = 0;
     const retried = db.$extends({ query: { projectAvailabilityEvent: { async create({ args, query }) {
       if (++attempts === 1) throw Object.assign(new Error("injected serialization retry"), { code: "P2034" });
@@ -241,7 +214,7 @@ it("rolls project, credentials, version and events back when event storage or CA
 it("permits zero-connected plan changes/new registration and preserves account dispatch usage and approved in-flight writes", async () => {
   const pool = connections(1); const db = pool.all[0]; let f: Fixture | undefined; const gate = checkpoint(); let pending: Promise<unknown> | undefined;
   try {
-    f = await connectionFixture(db); const token = newToken("user");
+    f = await connectionFixture(db); const token = newToken();
     await db.userToken.create({ data: { userId: f.userId, hash: token.hash, label: "retained" } });
     await db.agentRun.create({ data: { projectId: f.projectId, tokenId: "audit", agent: "pm", stepId: "start" } });
     const usageAnchor = new Date();
@@ -250,8 +223,7 @@ it("permits zero-connected plan changes/new registration and preserves account d
       templateMode: async () => "legacy",
       readRelease: async () => ({ ok: false, reason: "No versioned fixture" }),
       requestLimit: async () => null,
-      findTokenByHash: async () => null,
-      findUserTokenByHash: async () => ({ id: "user-token", userId: f!.userId, expiresAt: null, revokedAt: null }),
+      findUserTokenByHash: async () => ({ id: "user-token", userId: f!.userId, expiresAt: null, revokedAt: null, sessionApprovals: true, parentTokenId: null, parent: null }),
       projectFor: async () => f!.projectId,
       projectAccess: (id) => readProjectAccess(db, id),
       saveRunbookVersion: async (id, version) => { await gate.hook(); await db.project.update({ where: { id }, data: { runbookVersion: version } }); },
@@ -276,31 +248,6 @@ it("permits zero-connected plan changes/new registration and preserves account d
     const full = await reconnectProject(db, { userId: f.userId, targetProjectId: f.projectId, expectedVersion: 3 });
     assert.deepEqual(full, { status: "error", code: "capped", plan: "free", limit: 1 });
   } finally { try { gate.release(); await Promise.allSettled([pending]); await cleanup(db, f?.userId); } finally { await pool.disconnect(); } }
-});
-
-it("serializes disconnect with both token issuers in either lock order without leaving a usable credential", async () => {
-  for (const issue of [issueProjectToken, issueProjectOwnerToken]) for (const disconnectFirst of [true, false]) {
-    const pool = connections(2); const [a, b] = pool.all; const gate = checkpoint(); let f: Fixture | undefined;
-    let first: Promise<unknown> | undefined; let second: Promise<unknown> | undefined;
-    try {
-      f = await connectionFixture(a);
-      const input = { userId: f.userId, targetProjectId: f.projectId, expectedVersion: 1 };
-      const tokenInput = { userId: f.userId, projectId: f.projectId, label: "competing" };
-      const held = afterOwnerLock(a, gate.hook);
-      first = disconnectFirst ? disconnectProject(held, input) : issue(held, tokenInput);
-      await gate.entered();
-      const observed = observeOwnerLock(b);
-      second = disconnectFirst ? issue(observed.client, tokenInput) : disconnectProject(observed.client, input);
-      await observed.attempted;
-      gate.release(); const [firstResult, secondResult] = await Promise.all([first, second]);
-      const issuance = (disconnectFirst ? secondResult : firstResult) as Awaited<ReturnType<typeof issue>>;
-      assert.equal(issuance.ok, !disconnectFirst);
-      if (!issuance.ok) assert.equal(issuance.reason, DISCONNECTED_REASON);
-      const tokens = issue === issueProjectToken ? await a.projectToken.findMany({ where: { projectId: f.projectId } }) : await a.ownerToken.findMany({ where: { projectId: f.projectId } });
-      assert.equal(tokens.length, disconnectFirst ? 0 : 1); assert.ok(tokens.every((token) => token.revokedAt !== null));
-      assert.equal(await a.projectAvailabilityEvent.count({ where: { ownerUserId: f.userId, reason: "disconnect-project" } }), 1);
-    } finally { try { gate.release(); await Promise.allSettled([first, second]); await cleanup(a, f?.userId); } finally { await pool.disconnect(); } }
-  }
 });
 
 it("serializes registration, plan changes and project selection against disconnect in both orders", async () => {

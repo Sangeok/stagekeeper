@@ -10,7 +10,6 @@ const input: RegisterProjectInput = {
   owner: "octocat",
   repo: "stagekeeper",
   branch: "main",
-  initialTokenHash: "hash",
 };
 
 function transactionWithOwnedCount(owned: number): {
@@ -36,16 +35,13 @@ function transactionWithOwnedCount(owned: number): {
 }
 
 describe("registerProjectResultIn", () => {
-  it("writes direct ownership, availability, and the initial token without legacy shadows", async () => {
+  it("writes direct ownership and availability without a token or legacy shadows", async () => {
     const { calls, transaction } = transactionWithOwnedCount(0);
 
     const result = await registerProjectResultIn(transaction, input);
 
     assert.deepEqual(result, { status: "created", projectId: "new-project", slug: "stagekeeper" });
     assert.equal(calls.length, 1);
-    const initial = calls[0]?.data.tokens?.create;
-    assert.ok(initial && !Array.isArray(initial));
-    assert.ok(initial.usageTrackingStartedAt instanceof Date);
     assert.deepEqual(calls[0]?.data, {
       slug: "stagekeeper",
       name: "Stagekeeper",
@@ -56,7 +52,6 @@ describe("registerProjectResultIn", () => {
       lastSelectedAt: null,
       lastSyncedAt: null,
       ownerUser: { connect: { id: "user-1" } },
-      tokens: { create: { hash: "hash", label: "initial", usageTrackingStartedAt: initial.usageTrackingStartedAt } },
     });
   });
 
@@ -131,13 +126,5 @@ describe("registerProjectResultIn — agent registration", () => {
     assert.equal(result.status, "created");
     assert.equal(result.status === "created" && result.slug, "stagekeeper-2");
     assert.deepEqual(calls.slugQueries, [{ startsWith: "stagekeeper" }]);
-  });
-
-  it("omits the token relation entirely when no initialTokenHash is given", async () => {
-    const { calls, transaction } = owned([]);
-
-    await registerProjectResultIn(transaction, agentInput);
-
-    assert.equal("tokens" in (calls.creates[0]?.data ?? {}), false);
   });
 });

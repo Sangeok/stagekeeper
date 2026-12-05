@@ -73,7 +73,7 @@ DB 연결을 새로 요구하지 않는다.
 
 | 공개 server 값 | 현재 외부 생산 소비자 |
 | --- | --- |
-| `tokens/api.ts`: newToken | create-project·manage-user-token의 FSD 서버 Action, 기존 발급 리허설(파일별 목록 참조); macOS 리허설은 main 내부 동적 import |
+| `tokens/api.ts`: newToken | manage-user-token의 FSD 서버 Action, 기존 발급 리허설(파일별 목록 참조); macOS 리허설은 main 내부 동적 import |
 | `tokens/api.ts`: hashToken | mcp/auth, rest/scope |
 | `templates/api.ts`: releaseDeliverable | rest/runbook-handler, rest/templates-handler |
 | `templates/api.ts`: selectTemplateLanguage | pipeline/template-selection |
@@ -144,6 +144,7 @@ Client Component 의존 그래프에 들어갈 수 없다. FSD 파일이라는 �
 ### 분리하면서 보존하는 helper와 타입
 
 - `tokenPrefix`는 기존 private `prefixOf`의 공개 이름이다. 발급과 파싱의 kind 검증·오류를 공유한다.
+  `TOKEN_KINDS`에는 `user`(`hu_`)만 남아 다른 kind는 `unknown token kind`로 거부한다.
 - `runnerTimestamp`는 기존 private `time(value, field)`의 공개 이름이다. shared의
   `limitedResult`와 app-core 상태 판정이 같은 날짜 검증·밀리초 반환·오류를 사용한다.
 - `qaText`, `qaHttpUrl`은 기존 QA private `text`, `httpUrl`의 공개 이름이다. server 보고와

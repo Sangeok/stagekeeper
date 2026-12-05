@@ -118,7 +118,7 @@ Should는 의미 있는 정확성·변경 위험, Consider는 근거가 있는 �
 
 **관측:** 다음 네 adapter 파일의 Action은 `slug: string`을 런타임 형태 검사 없이 프로젝트 guard에 전달한다.
 
-- [manage-token.server.ts:12](../../../src/fsd/features/manage-token/api/manage-token.server.ts#L12)
+- [manage-token.server.ts:12](https://github.com/Sangeok/stagekeeper/blob/ffd524af618944e2f2165465bc25e4ad3de83c6d/src/fsd/features/manage-token/api/manage-token.server.ts#L12)
 - [edit-backlog.server.ts:11](../../../src/fsd/features/edit-backlog/api/edit-backlog.server.ts#L11)
 - [edit-pipeline.server.ts:13](../../../src/fsd/features/edit-pipeline/api/edit-pipeline.server.ts#L13)
 - [automatic-scout.server.ts:9](https://github.com/Sangeok/stagekeeper/blob/087a8bedddae1e36aa4ffbd8046ed799386ee598/src/fsd/features/edit-pipeline/api/automatic-scout.server.ts#L9)

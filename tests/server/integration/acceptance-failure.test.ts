@@ -36,7 +36,7 @@ for (const format of [null, "slots-v1"] as const) it(`persists failure → owner
     const h: Record<string, (input: object, context: object) => Promise<{ content: { type: string; text?: string }[] }>> = {};
     const server = { registerTool: (name: string, metadata: unknown, handler: typeof h[string]) => { void metadata; h[name] = handler; } };
     registerTools(server as unknown as Parameters<typeof registerTools>[0], deps);
-    const response = await h.pipeline_next({ key: f.key }, { http: { authInfo: { extra: { projectId: f.projectId, tokenId: "agent" } } } });
+    const response = await h.pipeline_next({ key: f.key, project: f.id }, { http: { authInfo: { extra: { userId: f.userId, tokenId: "agent" } } } });
     assert.deepEqual(JSON.parse(response.content[0].text!), expected);
     assert.equal((await board.failAcceptance(f.projectId, failInput(f), "token:other")).ok, false);
     assert.equal((await board.submitReport(f.projectId, reportInput(f), "token:agent")).ok, false);

@@ -8,12 +8,13 @@ import type { registerProject as RegisterProject } from "../../src/server/rest/a
 import type { POST as ProjectsPost } from "../../src/app/api/projects/route";
 import { loadModule } from "./fixtures/load-module";
 
-function registrationFixture(authenticated = true, options: { command?: object; row?: unknown; error?: Error } = {}) {
-  let transactions = 0; let writes = 0; let receivedSlug: unknown;
+function registrationFixture(authenticated = true, options: { command?: object; row?: unknown; error?: Error; delegated?: boolean } = {}) {
+  let transactions = 0; let writes = 0; let limits = 0; let receivedSlug: unknown;
   const deps: Record<string, unknown> = {
     "server-only": {}, "@/server/tokens/api.server": { recordTokenUsage: async () => {} }, "@/generated/prisma/client": { Prisma },
     "./access-query": access,
-    "@/server/usage/api.server": { limitAccountRequest: async () => null }, "./scope": { resolveUserScope: async () => authenticated ? { ok: true, userId: "owner" } : { ok: false, status: 401, reason: "unauthenticated" } },
+    "@/server/usage/api.server": { limitAccountRequest: async () => { limits++; return null; } },
+    "./scope": { resolveUserScope: async () => authenticated ? { ok: true, userId: "owner", delegated: options.delegated === true } : { ok: false, status: 401, reason: "unauthenticated" } },
     "./availability-service": { AvailabilityConflict, withAvailabilityTransaction: async (_db: unknown, work: (tx: unknown) => Promise<unknown>) => { transactions++; if (options.error) throw options.error; return work({}); } },
     "./registration-command": { registerProjectResultIn: async (_tx: unknown, input: { slug?: string }) => { writes++; receivedSlug = input.slug; return options.command ?? { status: "created", projectId: "p" }; } },
     "@/server/db": { prisma: { project: { findUnique: async () => Object.hasOwn(options, "row") ? options.row : ({ repoOwner: "owner", repo: "repo", branch: "release/1.0", name: "Stored", slug: "stored", disconnectedAt: null }) } } },
@@ -22,7 +23,7 @@ function registrationFixture(authenticated = true, options: { command?: object; 
   deps["@/server/projects/api"] = { ...slugRules, ...service };
   const exported = loadModule<{ registerProject: typeof RegisterProject }>("src/server/rest/project-registration.ts", deps, { Response });
   const route = loadModule<{ POST: typeof ProjectsPost }>("src/app/api/projects/route.ts", { "@/server/rest/api.server": exported, "@/fsd/shared/routes/project": { projectPath: (slug: string) => `/p/${slug}` } }, { Response });
-  return { exported, route, counters: () => ({ transactions, writes, receivedSlug }) };
+  return { exported, route, counters: () => ({ transactions, writes, receivedSlug }), limits: () => limits };
 }
 
 it("invalid explicit slugs reject through the actual POST body before any transaction or write", async () => {
@@ -32,6 +33,20 @@ it("invalid explicit slugs reject through the actual POST body before any transa
     assert.equal(response.status, 400); assert.deepEqual(Object.keys(await response.json()), ["error"]);
     assert.deepEqual(f.counters(), { transactions: 0, writes: 0, receivedSlug: undefined });
   }
+});
+
+it("refuses a runner credential with 403 before the request budget or any transaction", async () => {
+  const f = registrationFixture(true, { delegated: true });
+
+  const response = await f.route.POST(new Request("https://example.test/api/projects", { method: "POST", body: JSON.stringify({ owner: "owner", repo: "repo" }) }));
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "A runner credential cannot register a project." });
+  assert.deepEqual(f.counters(), { transactions: 0, writes: 0, receivedSlug: undefined });
+  assert.equal(f.limits(), 0);
+  const control = registrationFixture(true, { delegated: false });
+  assert.equal((await control.route.POST(new Request("https://example.test/api/projects", { method: "POST", body: JSON.stringify({ owner: "owner", repo: "repo" }) }))).status, 201);
+  assert.equal(control.limits(), 1);
 });
 
 it("actual POST maps service failures and the committed disconnected slug to the original HTTP body", async () => {

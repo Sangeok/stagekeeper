@@ -161,8 +161,8 @@ async function main(): Promise<void> {
       await db.template.createMany({ data: rows });
       await db.project.update({ where: { id: f.projectId }, data: { language: templateLanguage } });
       const token = newToken();
-      await db.projectToken.create({ data: { projectId: f.projectId, hash: token.hash, label: "isolated acceptance rehearsal" } });
-      const response = await fetch(`${origin}/api/templates?lang=${templateLanguage}`, { headers: { authorization: `Bearer ${token.plain}` } });
+      await db.userToken.create({ data: { userId: f.userId, hash: token.hash, label: "isolated acceptance rehearsal" } });
+      const response = await fetch(`${origin}/api/templates?lang=${templateLanguage}&project=${f.id}`, { headers: { authorization: `Bearer ${token.plain}` } });
       assert.equal(response.status, 200);
       const body = await response.json() as { templates: Record<string, string>; entitlement: { plan: string; agents: string[] } };
       assert.deepEqual(body, deliverable(rows, "pro"));

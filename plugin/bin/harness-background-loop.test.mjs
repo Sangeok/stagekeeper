@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { backgroundSettings, classifyRun, fileList, fillNotice, noticeTime, porcelainPaths, pushBlockedEnv, quoteWindowsArgument, readStreamLine,
-  runArguments, runResident } from "../runtime/background.mjs";
+import { APPROVAL_SERVER_RULE, backgroundSettings, classifyRun, delegatedEnvironment, fileList, fillNotice, noticeTime, porcelainPaths, pushBlockedEnv,
+  quoteWindowsArgument, readStreamLine, runArguments, runResident } from "../runtime/background.mjs";
 
 const WORK = { items: [{ key: "ITEM-01", node: "plan", version: 1, action: "dispatch", agent: "dev", format: null, entry: null }], head: null, runbookStale: false };
 const NEXT = { items: [{ ...WORK.items[0], node: "verify" }], head: null, runbookStale: false };
@@ -206,18 +206,59 @@ it("parses porcelain output, quotes Windows arguments and blocks push in the chi
   assert.equal(appended.GIT_CONFIG_KEY_2, "url.stagekeeper-push-blocked://.pushInsteadOf");
 });
 
+it("denies the approval server to every background run, in its settings and on its command line, in both permission modes", () => {
+  assert.equal(APPROVAL_SERVER_RULE, "mcp__harness_owner");
+  for (const permission of ["auto", "allowlist"]) {
+    const args = runArguments({ session: "s", permission, settings: "x" });
+    assert.ok(args.slice(args.indexOf("--disallowedTools") + 1, args.indexOf("--output-format")).includes(APPROVAL_SERVER_RULE), permission);
+  }
+  const settings = backgroundSettings({ workspaces: [{ verify: ["npm test"] }] });
+  assert.ok(settings.permissions.deny.includes(APPROVAL_SERVER_RULE));
+  assert.ok(!settings.permissions.allow.some(rule => rule.startsWith(APPROVAL_SERVER_RULE)));
+});
+
+it("hands a run the delegated credential and the runner's binding instead of the token it was started with", () => {
+  const env = delegatedEnvironment({ PATH: "/bin", HARNESS_TOKEN: "hu_real", HARNESS_OWNER_TOKEN: "ho_owner", HARNESS_SERVER: "https://s.example" },
+    { token: "hu_delegated", expiresAt: "2026-12-06T00:00:00.000Z" }, "b".repeat(64));
+  assert.deepEqual(env, { PATH: "/bin", HARNESS_TOKEN: "hu_delegated", HARNESS_SERVER: "https://s.example", HARNESS_BINDING_TOKEN_HASH: "b".repeat(64) });
+});
+
+it("stops before a run when the execution cannot prepare it, and starts nothing", async () => {
+  const { deps, calls } = harness({ overviews: [WORK] });
+  const prepared = [];
+  deps.execution.prepare = async options => { prepared.push(options); return "runner-credential"; };
+  assert.equal(await runResident({ branch: "main", interval: 1000 }, deps), "runner-credential");
+  assert.equal(calls.runs, 0);
+  assert.deepEqual(prepared, [{}]);
+  assert.ok(!calls.beats.some(beat => beat.state === "working"));
+});
+
+it("prepares each run before starting it and passes the model target", async () => {
+  const target = { protocol: "role-models-v1", kind: "item", key: "ITEM-01", entry: { runId: "r", entryId: "e", slotId: "s" },
+    owner: { client: "claude", model: "m" }, role: { client: "claude", model: "m" }, revision: 1 };
+  const { deps, calls } = harness({ overviews: [{ ...WORK, items: [{ ...WORK.items[0], modelTarget: target }] }, NONE, NONE],
+    lifecycle: ["active", "active", "active", "active", "active", "stopping"] });
+  const order = [];
+  deps.execution.prepare = async options => { order.push(["prepare", options]); return null; };
+  const start = deps.execution.start;
+  deps.execution.start = options => { order.push(["start", options.target ?? null]); return start(options); };
+  assert.equal(await runResident({ branch: "main", interval: 1000 }, deps), "owner");
+  assert.equal(calls.runs, 1);
+  assert.deepEqual(order, [["prepare", { target }], ["start", target]]);
+});
+
 it("builds the claude arguments, the allow list and reads only init and result", () => {
   const args = runArguments({ session: "s-1", permission: "auto", settings: "/x/settings.json" });
   assert.deepEqual(args.slice(0, 4), ["-p", "/harness:watch --once --session s-1", "--permission-mode", "auto"]);
   const disallowed = args.slice(args.indexOf("--disallowedTools") + 1, args.indexOf("--output-format"));
-  assert.deepEqual(disallowed, ["Bash(git push:*)", "PowerShell(git push*)", "ScheduleWakeup", "CronCreate"]);
+  assert.deepEqual(disallowed, ["Bash(git push:*)", "PowerShell(git push*)", "mcp__harness_owner", "ScheduleWakeup", "CronCreate"]);
   assert.equal(runArguments({ session: "s", permission: "allowlist", settings: "x" })[3], "acceptEdits");
   const settings = backgroundSettings({ workspaces: [{ verify: ["npm test"] }] });
   assert.ok(settings.permissions.allow.includes("mcp__harness"));
   assert.ok(settings.permissions.allow.includes("Bash(npm test)") && settings.permissions.allow.includes("PowerShell(npm test)"));
   assert.ok(settings.permissions.allow.includes("PowerShell(git commit *)"));
   assert.ok(!settings.permissions.allow.some(rule => /push/.test(rule)));
-  assert.deepEqual(settings.permissions.deny, ["Bash(git push:*)", "PowerShell(git push*)"]);
+  assert.deepEqual(settings.permissions.deny, ["Bash(git push:*)", "PowerShell(git push*)", "mcp__harness_owner"]);
   const run = {};
   readStreamLine(JSON.stringify({ type: "system", subtype: "hook_started" }), run);
   readStreamLine(JSON.stringify({ type: "system", subtype: "init", permissionMode: "auto" }), run);

@@ -39,12 +39,10 @@ function fixture(options: { errors?: unknown[]; row?: unknown; owned?: unknown[]
   return { client, creates, counts: () => ({ transactions, snapshots }) };
 }
 
-it("web registration uses one transaction, stores only the supplied hash and never reads a post-commit snapshot", async () => {
+it("web registration uses one transaction, stores no token and never reads a post-commit snapshot", async () => {
   const f = fixture();
-  assert.deepEqual(await registerWebProject(f.client, { ...input, initialTokenHash: "hash-only" }), { ok: true, item: { status: "created", projectId: "p", slug: "mine" } });
-  const token = f.creates[0].data.tokens?.create;
-  assert.ok(token && !Array.isArray(token));
-  assert.equal(token.hash, "hash-only");
+  assert.deepEqual(await registerWebProject(f.client, input), { ok: true, item: { status: "created", projectId: "p", slug: "mine" } });
+  assert.equal(Object.hasOwn(f.creates[0].data, "tokens"), false);
   assert.deepEqual(f.counts(), { transactions: 1, snapshots: 0 });
 });
 
@@ -60,7 +58,7 @@ it("web slug collisions make one attempt while REST retries once for both Prisma
   for (const meta of [{ target: ["slug"] }, { driverAdapterError: { cause: { constraint: { index: "Project_slug_key" } } } }]) {
     const error = collision(meta);
     const web = fixture({ errors: [error] });
-    assert.deepEqual(await registerWebProject(web.client, { ...input, initialTokenHash: "hash" }), { ok: false, reason: "'mine' is already taken." });
+    assert.deepEqual(await registerWebProject(web.client, input), { ok: false, reason: "'mine' is already taken." });
     assert.equal(web.counts().transactions, 1);
     const rest = fixture({ errors: [error] });
     assert.equal((await registerRepositoryProject(rest.client, input)).status, "created");
@@ -76,7 +74,7 @@ it("unrelated constraints and storage errors propagate without extra registratio
   for (const error of [collision({ target: ["githubId"] }), new Error("storage unavailable")]) {
     for (const web of [true, false]) {
       const f = fixture({ errors: [error] });
-      await assert.rejects(web ? registerWebProject(f.client, { ...input, initialTokenHash: "hash" }) : registerRepositoryProject(f.client, input), e => e === error);
+      await assert.rejects(web ? registerWebProject(f.client, input) : registerRepositoryProject(f.client, input), e => e === error);
       assert.deepEqual(f.counts(), { transactions: 1, snapshots: 0 });
     }
   }
@@ -85,12 +83,12 @@ it("unrelated constraints and storage errors propagate without extra registratio
 it("transaction contention keeps its retry budget and channel-specific result", async () => {
   for (const web of [true, false]) {
     const f = fixture({ errors: Array(3).fill(new AvailabilityConflict()) });
-    const result = web ? await registerWebProject(f.client, { ...input, initialTokenHash: "hash" }) : await registerRepositoryProject(f.client, input);
+    const result = web ? await registerWebProject(f.client, input) : await registerRepositoryProject(f.client, input);
     assert.deepEqual(result, web ? { ok: false, reason: new AvailabilityConflict().message } : { status: "conflict", reason: new AvailabilityConflict().message });
     assert.deepEqual(f.counts(), { transactions: 3, snapshots: 0 });
   }
   const error = new ProjectIntegrityError();
-  await assert.rejects(registerWebProject(fixture({ errors: [error] }).client, { ...input, initialTokenHash: "hash" }), e => e === error);
+  await assert.rejects(registerWebProject(fixture({ errors: [error] }).client, input), e => e === error);
   assert.deepEqual(await registerRepositoryProject(fixture({ errors: [error] }).client, input), { status: "integrity", reason: error.message });
 });
 
@@ -119,7 +117,7 @@ it("existing, disconnected, capped and integrity results preserve the command's 
     for (const web of [true, false]) {
       const f = fixture({ owned: [...projects] });
       if (web) {
-        const result = await registerWebProject(f.client, { ...input, initialTokenHash: "hash" });
+        const result = await registerWebProject(f.client, input);
         assert.ok(result.ok); assert.equal(result.item.status, status);
       } else assert.equal((await registerRepositoryProject(f.client, input)).status, status);
       assert.equal(f.creates.length, 0);

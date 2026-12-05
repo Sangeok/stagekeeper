@@ -1,21 +1,19 @@
 import "server-only";
 import { recordTokenUsage } from "@/server/tokens/api.server";
-import { limitProjectRequest } from "@/server/usage/api.server";
+import { limitAccountRequest, limitProjectRequest } from "@/server/usage/api.server";
 import { prisma } from "@/server/db";
 import { projectAccess } from "@/server/projects/api.server";
 import { findUserTokenByHash } from "@/server/tokens/api.server";
+import { issueRunnerCredential } from "@/server/tokens/api";
 import { projectForUser } from "@/server/projects/api.server";
 import { runRunnerOp } from "@/server/runners/api.server";
+import { makeRunnerCredentialRequest } from "./runner-credential-handler";
 import { makeRunnerRequest } from "./runner-handler";
 import { resolveRestScope } from "./scope";
 import { saveModelCatalog } from "@/server/runners/api";
 
 const runnerDeps = {
   requestLimit: limitProjectRequest,
-  findTokenByHash: (hash: string) => prisma.projectToken.findUnique({
-    where: { hash },
-    select: { id: true, revokedAt: true, expiresAt: true, projectId: true },
-  }),
   findUserTokenByHash,
   recordTokenUsage,
   projectFor: projectForUser,
@@ -24,6 +22,13 @@ const runnerDeps = {
 };
 
 export const runnerRequest = makeRunnerRequest(runnerDeps);
+
+export const runnerCredentialRequest = makeRunnerCredentialRequest({
+  findUserTokenByHash,
+  recordTokenUsage,
+  requestLimit: limitAccountRequest,
+  issueRunnerCredential: (credential, at) => issueRunnerCredential(prisma, credential, at),
+});
 
 export async function publishModelCatalog(authorization: string | null, value: unknown): Promise<Response> {
   if (!value || typeof value !== "object" || !("catalog" in value)) return Response.json({ error: "Invalid catalog." }, { status: 400 });

@@ -1,7 +1,5 @@
 import { withinLimit, capReason, limitsFor } from "../../shared/plans/limits.mjs";
 
-export const OWNER_TOKEN_PLAN_GATE = "Owner tokens open on Pro. Approve in the Inbox for now.";
-
 export function capError(plan, axis, currentCount) {
   return withinLimit(plan, axis, currentCount + 1) ? null : `${capReason(plan, axis)}. Upgrade the plan to add more.`;
 }

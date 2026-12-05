@@ -107,7 +107,7 @@ async function main(args) {
   const { installedMacosRuntime } = await import(pathToFileURL(path.join(options.packageRoot, "runtime/macos-runtime.mjs")).href);
   const { codexExecutable } = await import(pathToFileURL(path.join(options.packageRoot, "runtime/codex-executable.mjs")).href);
   const runtime = installedMacosRuntime(path.join(options.packageRoot, "runtime/macos/node")), cli = codexExecutable();
-  const token = newToken("user"), login = `macos-${randomUUID().slice(0, 8)}`;
+  const token = newToken(), login = `macos-${randomUUID().slice(0, 8)}`;
   const environment = { ...process.env, DATABASE_URL: databaseUrl, TEST_DATABASE_URL: databaseUrl };
   const helperEnv = { ...environment, PATH: `${path.dirname(cli.executable)}:/usr/bin:/bin`, HARNESS_TOKEN: token.plain, CODEX_HOME: path.join(work, "codex-config") };
   delete helperEnv.HARNESS_OWNER_TOKEN; delete helperEnv.OPENAI_API_KEY; delete helperEnv.NODE_OPTIONS;

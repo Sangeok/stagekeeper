@@ -25,8 +25,8 @@ function agentTool(db: PrismaClient, f: Fixture) {
   const handlers: Record<string, Handler> = {};
   const server = { registerTool: (name: string, metadata: unknown, handler: Handler) => { void metadata; handlers[name] = handler; } };
   registerTools(server as unknown as Parameters<typeof registerTools>[0], createToolDeps(db));
-  const context = { http: { authInfo: { extra: { projectId: f.projectId, tokenId: "agent" } } } };
-  return (name: string, input: object) => handlers[name](input, context);
+  const context = { http: { authInfo: { extra: { userId: f.userId, tokenId: "agent" } } } };
+  return (name: string, input: object) => handlers[name]({ project: f.id, ...input }, context);
 }
 
 async function readyKeys(db: PrismaClient, f: Fixture): Promise<string[]> {

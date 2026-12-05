@@ -54,7 +54,7 @@ missing requirement>` and stop. Do not start a review during this preflight.
 Check that `HARNESS_TOKEN` and either `HARNESS_SERVER` or an explicit server
 argument are present, without printing their values. Tokens stay in the process
 environment; never put them in commands, arguments, scratch files or reports.
-The CLI validates the 46-character project/user token and repository identity.
+The CLI validates the 46-character user token (`hu_`) and repository identity.
 A user token needs `harness.json.project.slug` on **every** MCP request.
 
 Check `claude --version` and the available tool descriptions. Initial supported

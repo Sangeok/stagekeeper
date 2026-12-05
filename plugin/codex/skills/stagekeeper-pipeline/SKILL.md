@@ -22,9 +22,8 @@ and stop.
 ## Board inquiry
 
 Read this checkout's harness.json. Use the parent's registered harness MCP connection. Include
-project.slug as the project argument on each call; a user token requires it. Omit project only
-for a previously confirmed legacy project-token connection without a slug. If the connection or
-project scope is unknown, explain what needs reconnecting and stop.
+project.slug as the project argument on every call. If the connection or project scope is
+unknown, or harness.json has no slug, explain what needs reconnecting and stop.
 
 First call mcp__harness__project_get. Require available to be true, owner and repo to match
 the configured owner and repo case-insensitively, and any configured slug to match exactly.
@@ -136,10 +135,14 @@ dispatch --session <id> --key <KEY> --handoff-commit <commit>; no automatic comm
 The helper checks the current Codex resume binding and the exact committed artifact. The
 resumed role first calls agent_next without outcome and submits its next result with the
 receipt just returned. A handoff rotates the revision even when run and step are unchanged.
-An owner gate_approve result's next advice is not dispatch authority: re-query next with Codex client and source
-version. Do not approve gates yourself. Acceptance belongs to this main loop: reproduce all
-five original runbook checks, write/commit the acceptance section only with actual permission,
-then report_submit as main-loop. Never delegate acceptance to the implementation role.
+Call mcp__harness_owner__gate_approve only when the owner asked in this conversation to approve
+that gate, and pass project.slug as project. Codex asks the owner before the call runs. If the
+server refuses because session approvals are off for the token or not on the plan, relay its
+message; the owner can approve in the web Inbox. A gate_approve result's next advice is not
+dispatch authority: re-query next with Codex client and source version. Acceptance belongs to
+this main loop: reproduce all five original runbook checks, write/commit the acceptance section
+only with actual permission, then report_submit as main-loop. Never delegate acceptance to the
+implementation role.
 If any of the five acceptance checks fails, call `acceptance_fail` once with its check
 numbers and a note of at most 150 characters. Follow current commit permission for any
 optional failure record. Tell the owner and wait for their item-page retry or reopen;

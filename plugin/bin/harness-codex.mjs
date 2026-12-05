@@ -2,7 +2,7 @@
 import { managedWait, writeManagedDiagnostic } from "../runtime/managed-diagnostics.mjs";
 import { runManagedPipelineStep } from "../runtime/managed-main-loop.mjs";
 import { modelCaller } from "../runtime/runner-client.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitRoot, stateFiles, checkSession, startSession, requestStop, releaseSession } from "../runtime/local-session.mjs";
@@ -12,6 +12,8 @@ import { CodexPlatformUnsupported, supportsCodexPlatform } from "../runtime/code
 import { installedRoleRuntime } from "../runtime/role-command-backend.mjs";
 import { RUNTIME_PROTOCOL } from "../lib/execution/client-runtime.mjs";
 import { verifierPackage } from "../runtime/codex-agent.mjs";
+import { AppServer, APPROVAL_SERVER, requirePromptedApprovals } from "../runtime/codex-server.mjs";
+import { codexModelEnvironment } from "../runtime/model-transport.mjs";
 import { confirmCommitHandoff } from "../runtime/commit-handoff.mjs";
 import { recoverMacosCommands } from "../runtime/macos-recovery.mjs";
 import { verifierTarget } from "../runtime/verifier-dispatch.mjs";
@@ -22,6 +24,15 @@ export class CodexRoleUnsupported extends Error {
     super("Implementation verification (impl-verify) is not available on Codex yet; no role run started. Continue this item from Claude Code, or remove impl-verify from the Pipeline tab so items that have not started skip it.");
     this.name = "CodexRoleUnsupported";
     this.code = "codex-role-unsupported";
+  }
+}
+
+export class ApprovalServerLeft extends AggregateError {
+  constructor(failure, rollback) {
+    const detail = error => String(error?.message ?? error).replace(/\s+/g, " ").trim();
+    super([failure, rollback], `Registering the approval server ${APPROVAL_SERVER} failed (${detail(failure)}), and its removal could not be confirmed (${detail(rollback)}). ${APPROVAL_SERVER} may still be registered. Remove it by hand with: codex mcp remove ${APPROVAL_SERVER}`);
+    this.name = "ApprovalServerLeft";
+    this.code = "codex-approval-server-left";
   }
 }
 
@@ -37,13 +48,48 @@ export function dispatchBinding(next, workspaces) {
 }
 
 export function codexFailure(error, session = null) {
-  if (error instanceof RoleExecutionUnavailable || error instanceof CodexRoleUnsupported || error instanceof CodexPlatformUnsupported) {
+  if (error instanceof RoleExecutionUnavailable || error instanceof CodexRoleUnsupported || error instanceof CodexPlatformUnsupported || error instanceof ApprovalServerLeft) {
     return { event: "error", session, code: error.code, reason: error.message };
   }
   return { event: "error", session, code: "codex-refused", reason: "Codex configuration, runtime, binding, permission or server check failed. Keep ownership until owned work is quiescent; resolve with $harness-init. No completion is claimed." };
 }
 
 export const qaWorkflowFile = verifierWorkflowFile;
+
+async function promptApprovals(cli, url, root, environment) {
+  const server = new AppServer(spawn(cli.executable, [...cli.prefix, "app-server", "--stdio", "--strict-config"], { cwd: root, env: codexModelEnvironment(environment), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }));
+  try { await requirePromptedApprovals(server, url, root); } finally { await server.close(); }
+}
+
+export async function registerMcpServers(cli, server, root, environment = process.env) {
+  const codex = args => execFileSync(cli.executable, [...cli.prefix, ...args], { env: environment, encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  const register = (name, url) => codex(["mcp", "add", name, "--url", url, "--bearer-token-env-var", "HARNESS_TOKEN"]);
+  const confirm = (name, url) => {
+    const installed = JSON.parse(codex(["mcp", "get", name, "--json"]));
+    if (installed.transport?.url !== url || installed.transport?.bearer_token_env_var !== "HARNESS_TOKEN") throw new Error("Actual MCP registration differs");
+    console.log(JSON.stringify({ event: "mcp-registered", client: "codex", server: name, protocol: RUNTIME_PROTOCOL }));
+  };
+  const removeApprovalServer = () => {
+    codex(["mcp", "remove", APPROVAL_SERVER]);
+    try { codex(["mcp", "get", APPROVAL_SERVER, "--json"]); }
+    catch (error) {
+      if (String(error?.stderr ?? "").includes(`No MCP server named '${APPROVAL_SERVER}' found`)) return;
+      throw error;
+    }
+    throw new Error(`${APPROVAL_SERVER} is still registered after removal`);
+  };
+  const agentUrl = `${server}/api/mcp`, approvalUrl = `${server}/api/mcp/owner`;
+  register("harness", agentUrl);
+  confirm("harness", agentUrl);
+  register(APPROVAL_SERVER, approvalUrl);
+  try {
+    await promptApprovals(cli, approvalUrl, root, environment);
+    confirm(APPROVAL_SERVER, approvalUrl);
+  } catch (error) {
+    try { removeApprovalServer(); } catch (rollback) { throw new ApprovalServerLeft(error, rollback); }
+    throw error;
+  }
+}
 
 function optionsFor(argv) {
   const [operation, ...args] = argv;
@@ -85,10 +131,7 @@ async function main() {
       if (metadata.verifier?.path !== verifier.path || metadata.verifier.checksum !== verifier.checksum) throw new Error("Verifier package changed");
       const cli = codexExecutable();
       console.log(JSON.stringify({ event: "cli-selected", ...cli }));
-      execFileSync(cli.executable, [...cli.prefix, "mcp", "add", "harness", "--url", `${input.server}/api/mcp`, "--bearer-token-env-var", "HARNESS_TOKEN"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-      console.log(JSON.stringify({ event: "mcp-registered", client: "codex", protocol: RUNTIME_PROTOCOL }));
-      const installed = JSON.parse(execFileSync(cli.executable, [...cli.prefix, "mcp", "get", "harness", "--json"], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }));
-      if (installed.transport?.url !== `${input.server}/api/mcp` || installed.transport?.bearer_token_env_var !== "HARNESS_TOKEN") throw new Error("Actual MCP registration differs");
+      await registerMcpServers(cli, input.server, location.root);
       await callTool(input, "project_sync", { workspaces: input.config.workspaces, language: input.config.language });
       console.log(JSON.stringify({ event: "project-synced", client: "codex", protocol: RUNTIME_PROTOCOL }));
       await verifyProject(input); await verifyCodexSupport(input);

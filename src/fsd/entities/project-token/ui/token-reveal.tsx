@@ -1,17 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { CLIENTS, clientRuntime, parseClient } from "@harness/shared/execution/client-runtime.mjs";
 
-import { cn } from "@/fsd/shared/lib/class-name";
 import { installCommands } from "@/fsd/shared/config/plugin-install";
-import { userTokensPath } from "@/fsd/shared/routes/user-tokens";
 import { Card } from "@/fsd/shared/ui/card";
 import { Code, CodeBlock } from "@/fsd/shared/ui/code";
 import { CopyButton } from "@/fsd/shared/ui/copy-button";
 import { RuntimeClientChoice } from "@/fsd/shared/ui/runtime-client-choice";
-import { type ConnectCommand, connectCommands, codexInstallCommands, profileLine, saveCommands, tokenKind } from "../model/connect-command";
+import { type ConnectCommand, codexInstallCommands, profileLine, saveCommands } from "../model/connect-command";
 
 type RuntimeClient = NonNullable<Parameters<typeof clientRuntime>[0]>;
 const OPTIONS = CLIENTS.map(parseClient).map(value => ({ value, label: value === "claude" ? "Claude Code" : "Codex" }));
@@ -26,7 +23,6 @@ function TokenRevealContent({ token, mcpUrl }: { token: string; mcpUrl: string }
 }
 
 export function TokenRevealView({ token, mcpUrl, client, onClientChange }: { token: string; mcpUrl: string; client: RuntimeClient; onClientChange: (client: RuntimeClient) => void }) {
-  const isUserToken = tokenKind(token) === "user";
   const clientName = client === "claude" ? "Claude Code" : "Codex";
   const initCommand = clientRuntime(client).init_command;
   return (
@@ -60,15 +56,11 @@ export function TokenRevealView({ token, mcpUrl, client, onClientChange }: { tok
         </p>
       </div>
 
-      {isUserToken ? <SaveUserToken token={token} clientName={clientName} /> : <SetProjectToken token={token} clientName={clientName} />}
+      <SaveToken token={token} clientName={clientName} />
 
       <div className="flex flex-col gap-1">
         <p className="text-sm font-medium">3. Start {clientName} in this repository</p>
-        <p className="text-xs text-quiet">
-          {isUserToken
-            ? `Change to the repository directory and start ${clientName}.`
-            : `From the same terminal, change to the repository directory and start ${clientName}.`}
-        </p>
+        <p className="text-xs text-quiet">Change to the repository directory and start {clientName}.</p>
         <CodeBlock>{client}</CodeBlock>
       </div>
 
@@ -86,32 +78,7 @@ export function TokenRevealView({ token, mcpUrl, client, onClientChange }: { tok
   );
 }
 
-function SetProjectToken({ token, clientName }: { token: string; clientName: string }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium">2. Set the token in the terminal that will start {clientName}</p>
-      <p className="text-xs text-quiet">
-        {clientName} reads this environment variable when it starts. A repository <Code>.env</Code> file is not loaded for
-        this connection. The MCP registration stores only a <Code>{"${HARNESS_TOKEN}"}</Code> reference, never the value.
-      </p>
-      {connectCommands(token).map((entry) => (
-        <CommandRow key={entry.kind} entry={entry} />
-      ))}
-      <p className="text-xs text-quiet">
-        This environment variable lasts only in this terminal. In a new terminal, set the same token again from your secure storage before starting {clientName}.
-      </p>
-      <p className="text-xs text-quiet">
-        For your own machine across multiple projects, use a{" "}
-        <Link href={userTokensPath()} className="underline underline-offset-2">
-          user token
-        </Link>{" "}
-        to set one once for every repository.
-      </p>
-    </div>
-  );
-}
-
-function SaveUserToken({ token, clientName }: { token: string; clientName: string }) {
+function SaveToken({ token, clientName }: { token: string; clientName: string }) {
   const line = profileLine(token);
   return (
     <div className="flex flex-col gap-2">
@@ -129,7 +96,7 @@ function SaveUserToken({ token, clientName }: { token: string; clientName: strin
         It works until you revoke it — you don&apos;t need a new token when you restart {clientName} or your computer.
       </p>
       {saveCommands().map((entry) => (
-        <CommandRow key={entry.kind} entry={entry} wrap />
+        <CommandRow key={entry.kind} entry={entry} />
       ))}
       <p className="text-xs text-quiet">
         macOS · Linux — add this line to <Code>~/.zshrc</Code> or <Code>~/.bashrc</Code> in an editor, then open a new
@@ -143,11 +110,11 @@ function SaveUserToken({ token, clientName }: { token: string; clientName: strin
   );
 }
 
-function CommandRow({ entry, wrap = false }: { entry: ConnectCommand; wrap?: boolean }) {
+function CommandRow({ entry }: { entry: ConnectCommand }) {
   return (
-    <div className={cn("grid grid-cols-[6rem_minmax(0,1fr)_auto] gap-2", wrap ? "items-start" : "items-center")}>
+    <div className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-start gap-2">
       <span className="text-xs text-quiet">{entry.label}</span>
-      <CodeBlock className={wrap ? "break-words whitespace-pre-wrap" : "truncate"}>{entry.command}</CodeBlock>
+      <CodeBlock className="break-words whitespace-pre-wrap">{entry.command}</CodeBlock>
       <CopyButton text={entry.command} />
     </div>
   );

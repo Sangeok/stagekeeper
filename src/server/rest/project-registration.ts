@@ -23,6 +23,7 @@ export async function registerProject(
 ): Promise<RegisterProjectResponse> {
   const scope = await resolveUserScope(findUserTokenByHash, authorizationHeader, recordTokenUsage);
   if (!scope.ok) return scope;
+  if (scope.delegated) return { ok: false, status: 403, reason: "A runner credential cannot register a project." };
   const limited = await limitAccountRequest(scope.userId);
   if (limited) return { ...limited, status: 429 };
 

@@ -1,4 +1,5 @@
-import { issueUserToken, revokeUserToken, renameUserToken } from "@/fsd/features/manage-user-token/index.server";
+import { allowsSessionApprovals } from "@harness/app-core/plans/entitlement.mjs";
+import { issueUserToken, revokeUserToken, renameUserToken, setSessionApprovals } from "@/fsd/features/manage-user-token/index.server";
 import { UserTokensPage } from "@/fsd/pages/user-tokens/index.server";
 import { AppHeader } from "@/fsd/widgets/app-header";
 import { loadHeaderUser } from "@/fsd/widgets/app-header/index.server";
@@ -11,8 +12,8 @@ export default async function Page() {
   const [user, tokens] = await Promise.all([
     loadHeaderUser(userId),
     prisma.userToken.findMany({
-      where: { userId },
-      select: { id: true, label: true, createdAt: true, revokedAt: true, expiresAt: true, lastUsedAt: true, usageTrackingStartedAt: true },
+      where: { userId, parentTokenId: null },
+      select: { id: true, label: true, createdAt: true, revokedAt: true, expiresAt: true, lastUsedAt: true, usageTrackingStartedAt: true, sessionApprovals: true },
       orderBy: { createdAt: "desc" },
     }),
   ]);
@@ -22,9 +23,11 @@ export default async function Page() {
       <UserTokensPage
         mcpUrl={mcpUrl()}
         tokens={tokens}
+        approvals={allowsSessionApprovals(user.plan) ? "switch" : "hidden"}
         issue={issueUserToken}
         revoke={revokeUserToken}
         rename={renameUserToken}
+        setSessionApprovals={setSessionApprovals}
         at={new Date()}
       />
     </>

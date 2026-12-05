@@ -42,7 +42,7 @@ export const DOCS_PAGES = [
     path: docsPath("security"),
     nav: "Security",
     title: "MCP tokens and agent permissions",
-    description: "Understand project, user, and owner tokens, their permissions, expiry, revocation, and where Stagekeeper stores records.",
+    description: "Understand Stagekeeper tokens, session approvals, expiry, revocation, and where Stagekeeper stores records.",
   },
 ] as const satisfies readonly DocsPage[];
 
