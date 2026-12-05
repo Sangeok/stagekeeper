@@ -13,10 +13,10 @@ it("fences client, stopped-session and sign-in operations through the real REST 
   try {
     f = await fixture(db, { plan: "pro" });
     const token = newToken();
-    await db.projectToken.create({ data: { projectId: f.projectId, hash: token.hash, label: "resident-client-test" } });
-    const call = async (body: unknown) => {
+    await db.userToken.create({ data: { userId: f.userId, hash: token.hash, label: "resident-client-test" } });
+    const call = async (body: object) => {
       const response = await POST(new Request("http://localhost/api/runner", { method: "POST",
-        headers: { authorization: `Bearer ${token.plain}`, "content-type": "application/json" }, body: JSON.stringify(body) }));
+        headers: { authorization: `Bearer ${token.plain}`, "content-type": "application/json" }, body: JSON.stringify({ project: f!.id, ...body }) }));
       return { status: response.status, body: await response.json() };
     };
     const start = { op: "start", session: SESSION, client: "codex", mode: "resident", branch: "dev", host: "current-pc", permission: "scoped", autostart: false };

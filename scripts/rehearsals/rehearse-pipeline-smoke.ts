@@ -246,7 +246,7 @@ async function runPipelineSmoke(options: Options, databaseUrl: string, env: Node
   const work = realpathSync.native(mkdtempSync(path.join(env.RUNNER_TEMP ?? tmpdir(), "stagekeeper-pipeline-")));
   const startup = new AbortController();
   const run = new Run(path.join(work, "commands.log"), startup.signal);
-  const token = newToken("user");
+  const token = newToken();
   const login = `stagekeeper-e2e-${randomBytes(4).toString("hex")}`;
   const scenario = SMOKE_SCENARIOS[options.scenario];
   const record: Record<string, unknown> = { client: "claude", os: osLabel(), scenario: options.scenario, steps: run.steps };

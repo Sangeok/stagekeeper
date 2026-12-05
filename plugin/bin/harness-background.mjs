@@ -12,8 +12,9 @@ import { managedWait } from "../runtime/managed-diagnostics.mjs";
 import { runManagedPipelineStep } from "../runtime/managed-main-loop.mjs";
 import { modelCaller } from "../runtime/runner-client.mjs";
 import { actionableWork } from "../runtime/execution/watch.mjs";
-import { backgroundSettings, classifyRun, fileList, fillNotice, INTERVAL_MS, porcelainPaths, pushBlockedEnv, quoteWindowsArgument,
-  readStreamLine, ResidentRunUnsettled, RUN_LIMIT_MS, RUN_LOG_KEEP, runArguments, runResident } from "../runtime/background.mjs";
+import { APPROVAL_SERVER_RULE, backgroundSettings, classifyRun, delegatedEnvironment, fileList, fillNotice, INTERVAL_MS, porcelainPaths, pushBlockedEnv,
+  quoteWindowsArgument, readStreamLine, ResidentRunUnsettled, RUN_LIMIT_MS, RUN_LOG_KEEP, runArguments, runResident } from "../runtime/background.mjs";
+import { credentialKeeper, requestRunnerCredential } from "../runtime/runner-credential.mjs";
 import { atomicWrite, checkoutRunbookVersion, clearState, gitRoot, isAlive, lifecycleOf, markUnsettled, matchesBinding, NewerState, readState, readStateWithGuard,
   recordAlive, recordedChildren, registerChild, replacedProcesses, requestStop, residentLock, settleChild, stateFiles, withGuard, writeStopRequest } from "../runtime/local-session.mjs";
 import { callTool, connectionInput, verifyProject, verifyCodexSupport } from "../runtime/mcp-client.mjs";
@@ -40,7 +41,7 @@ export const REASONS = {
   "invalid-arguments": "Invalid background arguments. Check the operation and its values.",
   "invalid-config": "Watch configuration is invalid. Run /harness:init and start again.",
   "missing-server": "Server URL required: pass --server <url> or set HARNESS_SERVER.",
-  "invalid-token": "HARNESS_TOKEN must be a project or user token.",
+  "invalid-token": "HARNESS_TOKEN must be a Stagekeeper user token (hu_…).",
   "identity-mismatch": "This token does not match the configured repository. Stop and reconnect with /harness:init.",
   "request-failed": "Five consecutive requests failed. Resolve the server or connection error before starting again.",
   "dirty": "Uncommitted changes: {files}. Commit or stash them before you start the runner.",
@@ -57,6 +58,7 @@ export const REASONS = {
   "no-route": "This Stagekeeper server does not take runners yet. Use /harness:watch in a Claude Code session.",
   "no-claude": "Claude Code (claude.exe) was not found on PATH. Install the native Claude Code, then start again.",
   "claude-failed": "Claude Code did not start. Run claude once in a terminal to check the sign-in, then start again.",
+  "runner-credential": "Stagekeeper could not issue the background runner credential. Check HARNESS_TOKEN and the server, then start again.",
   "runner-exited": "The runner exited before it started work. Check {log}.",
   "not-running": "No background runner is running in this checkout.",
   "held": "A stopped runner still holds this checkout (started {startedAt}). No runner process is left. Check the checkout, then release it with /harness:background release.",
@@ -214,7 +216,7 @@ async function probePermission(root, settings, env, directory) {
   let started;
   const probe = spawnClaude({ root, env, claude, requestFile: path.join(directory, "probe.launch.json"),
     args: ["-p", "Reply with OK.", "--permission-mode", "auto", "--settings", settings,
-      "--disallowedTools", "Bash(git push:*)", "PowerShell(git push*)", "--output-format", "stream-json", "--verbose"],
+      "--disallowedTools", "Bash(git push:*)", "PowerShell(git push*)", APPROVAL_SERVER_RULE, "--output-format", "stream-json", "--verbose"],
     onLine: line => { readStreamLine(line, run); if (run.permissionMode) started?.end(); } });
   started = probe;
   if (run.permissionMode) probe.end();
@@ -279,7 +281,7 @@ function pruneRuns(runs) {
 
 function connection(root, options) {
   const token = process.env.HARNESS_TOKEN;
-  if (!parseBearer(`Bearer ${token}`, "agent") && !parseBearer(`Bearer ${token}`, "user")) refuse("invalid-token");
+  if (!parseBearer(`Bearer ${token}`)) refuse("invalid-token");
   if (!nonempty(options.server ?? process.env.HARNESS_SERVER)) refuse("missing-server");
   let input;
   try {
@@ -341,6 +343,14 @@ async function startChecks(location, files, options) {
 }
 
 const runnerTarget = input => ({ server: input.server, token: input.token, project: input.config.project.slug, client: input.client });
+const credentialTarget = input => ({ server: input.server, token: input.token });
+
+async function probeEnvironment(input, env) {
+  let credential;
+  try { credential = await requestRunnerCredential(credentialTarget(input)); }
+  catch { refuse("runner-credential"); }
+  return delegatedEnvironment(env, credential, input.binding.tokenHash);
+}
 
 async function retryingRunnerCall(target, payload) {
   let result;
@@ -359,7 +369,7 @@ async function start(location, files, options) {
   const settings = settingsFile(directory);
   if (input.client === "claude") writeFileSync(settings, JSON.stringify(backgroundSettings(input.config), null, 2) + "\n");
   const env = pushBlockedEnv({ ...process.env, HARNESS_SERVER: input.server });
-  const permission = input.client === "codex" ? "scoped" : await probePermission(location.root, settings, env, directory);
+  const permission = input.client === "codex" ? "scoped" : await probePermission(location.root, settings, await probeEnvironment(input, env), directory);
   const session = randomUUID();
   const host = runnerHost();
   await withGuard(files, () => {
@@ -608,6 +618,13 @@ async function resident(location, files, options) {
     atomicWrite(files.lock, state.lock);
   });
   const env = pushBlockedEnv({ ...process.env, HARNESS_SERVER: input.server, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "0" });
+  const credential = credentialKeeper(credentialTarget(input), { runLimit: options.runLimit, log });
+  let childEnv = null;
+  const prepareRun = async () => {
+    childEnv = null;
+    try { childEnv = delegatedEnvironment(env, await credential(), input.binding.tokenHash); return null; }
+    catch (error) { log(`runner credential failed: ${error?.message ?? error}`); return "runner-credential"; }
+  };
   const settings = settingsFile(directory);
   const claude = input.client === "claude" ? claudeCommand() : null;
   const status = { ...saved, pid: process.pid };
@@ -639,7 +656,8 @@ async function resident(location, files, options) {
     const stream = createWriteStream(path.join(runs, `${id}.jsonl`));
     const run = { permissionMode: null, result: null };
     const startedAt = now();
-    const child = spawnClaude({ root: location.root, env, claude, requestFile: path.join(runs, `${id}.launch.json`), log: stream,
+    if (!childEnv) throw new Error("Runner credential required before a run");
+    const child = spawnClaude({ root: location.root, env: childEnv, claude, requestFile: path.join(runs, `${id}.launch.json`), log: stream,
       args: runArguments({ session, permission: saved.permission, settings }), onLine: line => readStreamLine(line, run) });
     const owned = { pid: child.child.pid, nonce: randomUUID() };
     let endedFor = null;
@@ -667,12 +685,13 @@ async function resident(location, files, options) {
   };
   execution = input.client === "codex"
     ? createCodexExecution({ input, files, session, branch: saved.branch, beat, record: event => log(JSON.stringify(event)) })
-    : { start: startRun, classify: classifyRun, stopMode: "drain" };
+    : { start: startRun, classify: classifyRun, stopMode: "drain", prepare: prepareRun };
   const legacy = execution;
   let managedActive = false;
   execution = {
     get stopMode() { return managedActive ? "interrupt" : legacy.stopMode; },
     observeLease: result => legacy.observeLease?.(result),
+    prepare: options => (options.target ? null : legacy.prepare?.(options) ?? null),
     start(options) {
       if (!options.target) { managedActive = false; return legacy.start(options); }
       managedActive = true;
@@ -728,7 +747,8 @@ async function resident(location, files, options) {
   return finish(files, { session, target, reason, save, log, directory, nonce });
 }
 
-const NOTICE_FOR = { stuck: "stuck", error: "error", plan: "plan", replaced: "replaced", missing: "missing" };
+const NOTICE_FOR = { stuck: "stuck", error: "error", plan: "plan", replaced: "replaced", missing: "missing", "runner-credential": "error" };
+const SERVER_STOP_REASON = { "runner-credential": "error" };
 
 async function finish(files, { session, target, reason, save, log, directory, nonce }) {
   log(`runner ${session} stopping: ${reason}`);
@@ -741,8 +761,9 @@ async function finish(files, { session, target, reason, save, log, directory, no
     return true;
   }).catch(error => { recordStateFailure(directory, "settle", error); return false; });
   if (!settled) { save({ state: "stopping", stopReason: "unsettled" }); return { event: "stopping", session, code: "resident-run-unsettled" }; }
-  if (["owner", "stuck", "error", "plan"].includes(reason)) {
-    const stop = await reportStop(target, session, reason);
+  const reported = SERVER_STOP_REASON[reason] ?? reason;
+  if (["owner", "stuck", "error", "plan"].includes(reported)) {
+    const stop = await reportStop(target, session, reported);
     if (stop.kind === "transient") log(`runner ${session} could not report its stop to the server`);
   }
   const cleared = await withGuard(files, () => {

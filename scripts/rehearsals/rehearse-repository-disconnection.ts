@@ -68,8 +68,6 @@ async function main(): Promise<void> {
       db.user.findUniqueOrThrow({ where: { id: owner.userId } }),
       db.project.findMany({ where: { ownerUserId: owner.userId }, orderBy: { id: "asc" } }),
       db.projectAvailabilityEvent.findMany({ where: { ownerUserId: owner.userId }, orderBy: { version: "asc" } }),
-      db.projectToken.findMany({ where: { projectId: owner.projectId }, orderBy: { id: "asc" } }),
-      db.ownerToken.findMany({ where: { projectId: owner.projectId }, orderBy: { id: "asc" } }),
       db.boardItem.findMany({ where: { projectId: owner.projectId }, orderBy: { id: "asc" } }),
       db.agentRun.findMany({ where: { projectId: owner.projectId }, orderBy: { id: "asc" } }),
       db.pipelineVersion.findMany({ where: { projectId: owner.projectId }, orderBy: { id: "asc" } }),
@@ -88,9 +86,8 @@ async function main(): Promise<void> {
     owner = await fixture(db, { plan: "pro" }); foreign = await fixture(db);
     await db.user.update({ where: { id: owner.userId }, data: { projectAvailabilityVersion: 1 } });
     await db.projectAvailabilityEvent.create({ data: { ownerUserId: owner.userId, version: 1, actor: "user", reason: "registration", toPlan: "pro", addedProjectIds: [owner.projectId], removedProjectIds: [], availableProjectIds: [owner.projectId] } });
-    const hu = newToken("user"); const hs = newToken();
+    const hu = newToken();
     await db.userToken.create({ data: { userId: owner.userId, hash: hu.hash, label: "fixture" } });
-    await db.projectToken.create({ data: { projectId: owner.projectId, hash: hs.hash, label: "fixture" } });
     await db.transitionEvent.create({ data: { boardItemId: owner.boardItemId, actor: "human", to: "in_review", note: "retained event" } });
     await db.report.create({ data: { boardItemId: owner.boardItemId, actor: "dev", path: "retained.md", commit: "1234567" } });
     const { ensureRun } = await import("../../src/server/pipeline/run-service");
@@ -106,7 +103,7 @@ async function main(): Promise<void> {
     const foreignResult = await post(disconnectId, body, foreignCookie);
     assert.equal(foreignResult.status, 200); assert.match(foreignResult.text, /Project not found/);
     assert.deepEqual(await state(), protectedState);
-    for (const bearer of [undefined, hu.plain, hs.plain]) {
+    for (const bearer of [undefined, hu.plain]) {
       const noSession = await post(disconnectId, body, undefined, bearer);
       assert.ok([303, 307].includes(noSession.status) || noSession.text.includes("/login"), "A valid transport without a session must require login");
       assert.deepEqual(await state(), protectedState);
@@ -114,7 +111,7 @@ async function main(): Promise<void> {
     const stale = await post(disconnectId, body, ownedCookie);
     assert.equal(stale.status, 200); assert.match(stale.text, /"status":"stale"/); assert.deepEqual(await state(), protectedState);
     const root = `/p/${owner.id}`;
-    const paths = [root, `${root}/inbox`, `${root}/backlog`, `${root}/items/${owner.key}`, `${root}/pipeline`, `${root}/history`, `${root}/tokens`,
+    const paths = [root, `${root}/inbox`, `${root}/backlog`, `${root}/items/${owner.key}`, `${root}/pipeline`, `${root}/history`,
       `${root}/history?item=${owner.key}`, `${root}/history?mode=events&view=all`, `${root}/history?view=key`,
       `${root}/history?before=2020-01-01T00%3A00%3A00.000Z.i.absent&item=${owner.key}`, `${root}/history?item=${owner.key}&itemBefore=2020-01-01T00%3A00%3A00.000Z.e.absent`];
     for (const path of paths) {
@@ -132,7 +129,7 @@ async function main(): Promise<void> {
     const reconnected = await post(reconnectId, reconnectBody, ownedCookie);
     assert.equal(reconnected.status, 200); assert.match(reconnected.text, /"status":"success"/);
     assert.equal((await db.project.findUniqueOrThrow({ where: { id: owner.projectId } })).disconnectedAt, null);
-    assert.ok((await db.projectToken.findUniqueOrThrow({ where: { hash: hs.hash } })).revokedAt);
+    assert.equal((await db.userToken.findUniqueOrThrow({ where: { hash: hu.hash } })).revokedAt, null);
     if (process.argv.includes("--interactive") || process.argv.includes("--transport-loss")) {
       const { withAvailabilityTransaction } = await import("../../src/server/projects/availability-service");
       const { registerProjectResultIn } = await import("../../src/server/projects/registration-command");
@@ -220,7 +217,7 @@ async function main(): Promise<void> {
         assert.ok(empty.includes("0 of 5 repositories connected on the Pro plan.")); assert.ok(empty.includes("No connected repositories."));
         assert.match((await post(reconnectId, JSON.stringify([{ targetProjectId: owner.projectId, expectedVersion: versionBefore + 2 }]), ownedCookie, undefined, proxyOrigin)).text, /"status":"success"/);
         assert.equal((await db.project.findUniqueOrThrow({ where: { id: owner.projectId } })).disconnectedAt, null);
-        assert.ok((await db.projectToken.findUniqueOrThrow({ where: { hash: hs.hash } })).revokedAt);
+        assert.equal((await db.userToken.findUniqueOrThrow({ where: { hash: hu.hash } })).revokedAt, null);
         console.log("RDC transport loss: commit/event once, stale replay, read-only populated History Items/expanded/Events pagination, zero-connected and explicit reconnection passed.");
       }
       if (process.argv.includes("--interactive")) {
@@ -232,7 +229,7 @@ async function main(): Promise<void> {
       bridge.closeAllConnections(); await new Promise<void>((resolve) => bridge!.close(() => resolve())); bridge = undefined;
       proxy.closeAllConnections(); await new Promise<void>((resolve) => proxy!.close(() => resolve())); proxy = undefined;
     }
-    console.log("RDC real Next actions: owner/foreign/no-session/bearer/spoof/stale passed without a connection feature flag; 7 owner detail routes + History modes/cursors are read-only and isolated.");
+    console.log("RDC real Next actions: owner/foreign/no-session/bearer/spoof/stale passed without a connection feature flag; 6 owner detail routes + History modes/cursors are read-only and isolated.");
   } finally {
     if (bridge) { bridge.closeAllConnections(); await new Promise<void>((resolve) => bridge!.close(() => resolve())); }
     if (proxy) { proxy.closeAllConnections(); await new Promise<void>((resolve) => proxy!.close(() => resolve())); }

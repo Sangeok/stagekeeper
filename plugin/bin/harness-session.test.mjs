@@ -250,6 +250,18 @@ it("stops/releases using no config or token and refuses ambiguous CLI arguments"
   for (const args of [[], ["--start", "--check"], ["--start", "--commit", "yes"], ["--stop", "--session", "x", "--client", "codex"], ["--release", "--session", "x", "--force"], ["--start", "--commit", "yes", "--commit", "no", "--propose", "no"]]) assert.throws(() => parseArguments(args));
 });
 
+it("refuses a project or owner token before reading the session or the server", () => {
+  const f = fixture();
+  writeFileSync(path.join(f.root, "harness.json"), JSON.stringify({ version: 1, project: { owner: "o", repo: "r", branch: "main", slug: "p" }, workspaces: [{ id: "app", path: ".", agent: "dev", verify: ["npm test"] }] }));
+  for (const token of ["hs_" + "a".repeat(43), "ho_" + "a".repeat(43)]) {
+    const result = spawnSync(process.execPath, ["plugin/bin/harness-session.mjs", "--root", f.root, "--start", "--commit", "no", "--propose", "no", "--client", "claude"],
+      { env: { ...childEnvironment(), HARNESS_TOKEN: token, HARNESS_SERVER: "http://127.0.0.1:1" }, encoding: "utf8", windowsHide: true });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { event: "error", session: null, code: "invalid-token", reason: "HARNESS_TOKEN must be a Stagekeeper user token (hu_…)." });
+  }
+  assert.equal(existsSync(f.files.lock), false);
+});
+
 it("legacy v1 defaults remain Claude/watch/active and a poller cannot be released early", async () => {
   const f = fixture(), start = await startSession(f.files, f.binding, { client: "claude", commit: false, propose: false });
   const state = readState(f.files); delete state.lock.client; delete state.lock.mode; delete state.lock.lifecycle; delete state.lock.children;

@@ -85,21 +85,17 @@ type Scoped =
 
 async function scope(args: { project?: unknown }, ctx: Ctx, deps: ToolDeps): Promise<Scoped> {
   const extra = ctx.http?.authInfo?.extra;
-  const tokenId = extra?.tokenId;
-  if (typeof tokenId !== "string") throw new Error("unauthenticated");
-  if (typeof extra?.projectId === "string") {
-    return { ok: true, projectId: extra.projectId, tokenId, actorRef: `token:${tokenId}` };
-  }
-  if (typeof extra?.userId !== "string") throw new Error("unauthenticated");
+  const tokenId = extra?.tokenId, userId = extra?.userId;
+  if (typeof tokenId !== "string" || typeof userId !== "string") throw new Error("unauthenticated");
   if (typeof args?.project !== "string") return { ok: false, reason: PROJECT_REQUIRED };
-  const projectId = await deps.projectFor(args.project, extra.userId);
+  const projectId = await deps.projectFor(args.project, userId);
   if (projectId === null) return { ok: false, reason: NOT_YOURS };
   return { ok: true, projectId, tokenId, actorRef: `token:${tokenId}` };
 }
 
 const workspace = z.object({ id: z.string(), path: z.string(), agent: z.string(), verify: z.array(z.string()), knowledge: z.string().nullable(), readOnly: z.array(z.string()) });
 
-const project = { modelProof: modelProofSchema.optional(), project: z.string().optional().describe("Project slug from harness.json project.slug. Required on every call with a user token (hu_); ignored for a project token (hs_). Keep the same project on resume and outcome calls.") };
+const project = { modelProof: modelProofSchema.optional(), project: z.string().optional().describe("Project slug from harness.json project.slug. Required on every call. Keep the same project on resume and outcome calls.") };
 
 export function registerTools(server: McpServer, deps: ToolDeps) {
   server.registerTool("project_get", { description: "Project, roster, and workspaces.", inputSchema: z.object({ ...project }) }, async (args, ctx: Ctx) => {

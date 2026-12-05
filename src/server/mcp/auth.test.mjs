@@ -2,117 +2,71 @@ import assert from "node:assert/strict";
 import { withMcpAuth } from "mcp-handler";
 import { describe, it } from "node:test";
 import { newToken } from "@/server/tokens/api";
-import { makeVerifyOwnerToken, makeVerifyToken } from "./auth";
+import { makeVerifyToken } from "./auth";
 
-it("records accepted credentials once by internal ID while retaining AuthInfo and lookup failures", async () => {
-  const req = new Request("http://h.local/api/mcp");
-  for (const kind of ["agent", "user", "owner"]) {
-    const token = newToken(kind);
+const req = () => new Request("http://h.local/api/mcp");
+const record = (fields = {}) => ({ id: "root", userId: "user1", revokedAt: null, expiresAt: null, sessionApprovals: true, parentTokenId: null, parent: null, ...fields });
+const delegatedRecord = (parent = { revokedAt: null, expiresAt: null }) => record({ id: "runner", parentTokenId: "root", parent });
+const retired = (prefix) => prefix + "a".repeat(43);
+
+it("records accepted credentials once against the parent token while retaining AuthInfo and lookup failures", async () => {
+  for (const row of [record(), delegatedRecord()]) {
+    const token = newToken();
     const calls = [];
-    const lookup = async () => ({ id: "internal", projectId: "p", userId: "u", expiresAt: null, revokedAt: null });
+    const lookup = async () => row;
     const recorder = async (...args) => { calls.push(args); };
-    const verify = kind === "owner" ? makeVerifyOwnerToken(lookup, recorder) : makeVerifyToken(lookup, lookup, recorder);
-    const info = await verify(req, token.plain);
+    const info = await makeVerifyToken(lookup, recorder)(req(), token.plain);
     assert.equal(info.token, token.plain); assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0].slice(0, 2), [kind, "internal"]); assert.ok(calls[0][2] instanceof Date);
+    assert.equal(calls[0].length, 2); assert.equal(calls[0][0], "root"); assert.ok(calls[0][1] instanceof Date);
     const original = console.warn;
     try {
       console.warn = () => { throw new Error("diagnostic failure"); };
       const fail = async () => { throw new Error("recording failed"); };
-      const failed = kind === "owner" ? makeVerifyOwnerToken(lookup, fail) : makeVerifyToken(lookup, lookup, fail);
-      assert.deepEqual(await failed(req, token.plain), info);
+      assert.deepEqual(await makeVerifyToken(lookup, fail)(req(), token.plain), info);
     } finally { console.warn = original; }
     const unavailable = async () => { throw new Error("credential lookup failed"); };
-    const broken = kind === "owner" ? makeVerifyOwnerToken(unavailable, recorder) : makeVerifyToken(unavailable, unavailable, recorder);
-    await assert.rejects(broken(req, token.plain), /credential lookup failed/);
+    await assert.rejects(makeVerifyToken(unavailable, recorder)(req(), token.plain), /credential lookup failed/);
     assert.equal(calls.length, 1);
   }
 });
 
-it("does not record missing, malformed, wrong-kind, unknown or revoked credentials", async () => {
+it("refuses missing, malformed and retired project or owner tokens before any lookup", async () => {
+  let lookups = 0, writes = 0;
+  const verify = makeVerifyToken(async () => { lookups++; return record(); }, async () => { writes++; });
+  for (const plain of [undefined, "", "malformed", "hu_short", retired("hs_"), retired("ho_")]) assert.equal(await verify(req(), plain), undefined, String(plain));
+  assert.equal(lookups, 0); assert.equal(writes, 0);
+});
+
+it("does not accept or record unknown, revoked, expired or orphaned credentials", async () => {
   let writes = 0;
-  const record = async () => { writes++; };
-  const req = new Request("http://h.local/api/mcp");
-  for (const owner of [false, true]) {
-    const kind = owner ? "owner" : "agent";
-    for (const row of [null, { id: "t", projectId: "p", userId: "u", expiresAt: null, revokedAt: new Date() }]) {
-      const find = async () => row;
-      const verify = owner ? makeVerifyOwnerToken(find, record) : makeVerifyToken(find, find, record);
-      for (const plain of [undefined, "malformed", newToken(kind).plain, newToken(owner ? "agent" : "owner").plain]) assert.equal(await verify(req, plain), undefined);
-    }
+  const past = new Date(Date.now() - 1000);
+  for (const row of [null, record({ revokedAt: past }), record({ expiresAt: past }), delegatedRecord({ revokedAt: past, expiresAt: null }),
+    delegatedRecord({ revokedAt: null, expiresAt: past }), delegatedRecord(null)]) {
+    const verify = makeVerifyToken(async () => row, async () => { writes++; });
+    assert.equal(await verify(req(), newToken().plain), undefined, JSON.stringify(row));
   }
   assert.equal(writes, 0);
 });
 
 describe("makeVerifyToken", () => {
-  const { plain, hash } = newToken();
-  const rows = { [hash]: { id: "tok1", projectId: "proj1", expiresAt: null, revokedAt: null } };
+  const root = newToken(), off = newToken(), runner = newToken();
+  const rows = { [root.hash]: record(), [off.hash]: record({ id: "off", sessionApprovals: false }), [runner.hash]: delegatedRecord() };
   const verify = makeVerifyToken(async (h) => rows[h] ?? null);
-  const req = () => new Request("http://h.local/api/mcp");
 
-  it("valid token → project scope in extra", async () => {
-    const info = await verify(req(), plain);
-    assert.equal(info.clientId, "proj1");
-    assert.deepEqual(info.extra, { projectId: "proj1", tokenId: "tok1" });
-  });
-  it("missing, malformed, unknown, revoked → undefined (401 by withMcpAuth)", async () => {
-    assert.equal(await verify(req(), undefined), undefined);
-    assert.equal(await verify(req(), "nope"), undefined);
-    assert.equal(await verify(req(), newToken().plain), undefined);
-    const revoked = makeVerifyToken(async () => ({ id: "t", projectId: "p", expiresAt: null, revokedAt: new Date() }));
-    assert.equal(await revoked(req(), plain), undefined);
-  });
-});
-
-describe("makeVerifyToken with a user token", () => {
-  const agent = newToken();
-  const user = newToken("user");
-  const agentRows = { [agent.hash]: { id: "tok1", projectId: "proj1", expiresAt: null, revokedAt: null } };
-  const userRows = { [user.hash]: { id: "usr1", userId: "user1", expiresAt: null, revokedAt: null } };
-  const verify = makeVerifyToken(async (h) => agentRows[h] ?? null, async (h) => userRows[h] ?? null);
-  const req = () => new Request("http://h.local/api/mcp");
-
-  it("(n) valid user token → user scope in extra, clientId is the token id", async () => {
-    const info = await verify(req(), user.plain);
+  it("a root user token carries its user, token and session-approval switch", async () => {
+    const info = await verify(req(), root.plain);
     assert.deepEqual(info.scopes, ["agent"]);
-    assert.equal(info.clientId, "usr1");
-    assert.deepEqual(info.extra, { userId: "user1", tokenId: "usr1" });
+    assert.equal(info.clientId, "root");
+    assert.deepEqual(info.extra, { userId: "user1", tokenId: "root", credentialId: "root", delegated: false, sessionApprovals: true });
+    assert.deepEqual((await verify(req(), off.plain)).extra, { userId: "user1", tokenId: "off", credentialId: "off", delegated: false, sessionApprovals: false });
   });
-  it("(o) the agent token still resolves to project scope — the hu_ branch does not disturb it", async () => {
-    const info = await verify(req(), agent.plain);
-    assert.equal(info.clientId, "proj1");
-    assert.deepEqual(info.extra, { projectId: "proj1", tokenId: "tok1" });
+  it("a delegated credential acts for its parent token and can never approve", async () => {
+    const info = await verify(req(), runner.plain);
+    assert.equal(info.clientId, "runner");
+    assert.deepEqual(info.extra, { userId: "user1", tokenId: "root", credentialId: "runner", delegated: true, sessionApprovals: false });
   });
-  it("(p) an owner token is still refused, and so are unknown and revoked user tokens", async () => {
-    assert.equal(await verify(req(), newToken("owner").plain), undefined);
-    assert.equal(await verify(req(), newToken("user").plain), undefined);
-    const revoked = makeVerifyToken(
-      async () => null,
-      async () => ({ id: "u", userId: "user1", expiresAt: null, revokedAt: new Date() }),
-    );
-    assert.equal(await revoked(req(), user.plain), undefined);
-  });
-  it("without the user lookup the verifier ignores hu_ entirely (hs_-only deployments)", async () => {
-    const agentOnly = makeVerifyToken(async (h) => agentRows[h] ?? null);
-    assert.equal(await agentOnly(req(), user.plain), undefined);
-  });
-});
-
-describe("makeVerifyOwnerToken", () => {
-  const { plain, hash } = newToken("owner");
-  const rows = { [hash]: { id: "own1", projectId: "proj1", userId: "user1", expiresAt: null, revokedAt: null } };
-  const verify = makeVerifyOwnerToken(async (h) => rows[h] ?? null);
-  const req = () => new Request("http://h.local/api/mcp/owner");
-
-  it("valid owner token → project + user scope in extra", async () => {
-    const info = await verify(req(), plain);
-    assert.deepEqual(info.scopes, ["owner"]);
-    assert.deepEqual(info.extra, { projectId: "proj1", userId: "user1", ownerTokenId: "own1" });
-  });
-  it("an agent token is refused by the owner verifier, and vice versa", async () => {
+  it("an unknown user token is refused", async () => {
     assert.equal(await verify(req(), newToken().plain), undefined);
-    const agentVerify = makeVerifyToken(async () => ({ id: "t", projectId: "p", expiresAt: null, revokedAt: null }));
-    assert.equal(await agentVerify(req(), plain), undefined);
   });
 });
 
@@ -123,17 +77,15 @@ it("the installed MCP auth wrapper accepts captured pre-expiry auth, then rechec
     static now() { return clock; }
   };
   try {
-    for (const kind of ["agent", "user", "owner"]) {
+    for (const row of [record({ expiresAt: new Date(1001) }), delegatedRecord({ revokedAt: null, expiresAt: new Date(1001) })]) {
       clock = 1000; let lookedUp = 0, recorded = 0, handled = 0;
-      const credential = newToken(kind);
-      const row = { id: "credential", projectId: "project", userId: "user", revokedAt: null, expiresAt: new Date(1001) };
+      const credential = newToken();
       const find = async () => { lookedUp++; return row; };
-      const record = async (_kind, _id, at) => { recorded++; assert.equal(at.getTime(), 1000); clock = 2000; };
-      const verify = kind === "owner" ? makeVerifyOwnerToken(find, record) : makeVerifyToken(find, find, record);
-      const handler = withMcpAuth(async () => { handled++; return Response.json({ ok: true }); }, verify, { required: true });
+      const recordUsage = async (_id, at) => { recorded++; assert.equal(at.getTime(), 1000); clock = 2000; };
+      const handler = withMcpAuth(async () => { handled++; return Response.json({ ok: true }); }, makeVerifyToken(find, recordUsage), { required: true });
       const request = () => new Request("https://example.test/api/mcp", { headers: { authorization: `Bearer ${credential.plain}` } });
-      assert.equal((await handler(request())).status, 200, kind);
-      assert.equal((await handler(request())).status, 401, kind);
+      assert.equal((await handler(request())).status, 200, row.id);
+      assert.equal((await handler(request())).status, 401, row.id);
       assert.equal(lookedUp, 2); assert.equal(recorded, 1); assert.equal(handled, 1);
     }
   } finally { globalThis.Date = NativeDate; }

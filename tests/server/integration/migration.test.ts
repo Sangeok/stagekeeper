@@ -99,7 +99,7 @@ it("replays all 17 prior SQL files whole on one connection and adds RDC without 
       INSERT INTO "Command" (id,"projectId",kind,body) VALUES ('c','p','test','preserved');
       INSERT INTO "Template" (lang,path,body,"updatedAt") VALUES ('en','test.md','preserved',CURRENT_TIMESTAMP);
     `);
-    const tables = [...PRESERVED_TABLES, "UserToken"];
+    const tables = [...PRESERVED_TABLES, "ProjectToken", "OwnerToken", "UserToken"];
     assert.equal(new Set(tables).size, 18);
     const snapshot = async () => {
       const result: Record<string, unknown> = {};

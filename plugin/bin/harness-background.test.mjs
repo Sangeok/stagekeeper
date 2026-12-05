@@ -16,6 +16,8 @@ import { atomicWrite, clearState, LEGACY_RECLAIM_GUARD, readState, recordedChild
 
 const BIN = fileURLToPath(new URL("./harness-background.mjs", import.meta.url));
 const TOKEN = "hu_" + "b".repeat(43);
+const DELEGATED = "hu_" + "d".repeat(43);
+const SESSION_BIN = fileURLToPath(new URL("./harness-session.mjs", import.meta.url));
 const VERSION = "012345abcdef";
 const COPY = readFileSync(new URL("../../docs/conventions/product-copy.md", import.meta.url), "utf8");
 const CONFIG = { version: 1, project: { owner: "owner", repo: "repo", branch: "main", slug: "owner-repo" },
@@ -28,11 +30,13 @@ for (const key of Object.keys(BASE_ENV)) if (key.startsWith("HARNESS_") || key.s
 
 const FAKE_CLAUDE = `
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
 const count = Number(process.env.GIT_CONFIG_COUNT ?? 0);
 const record = () => appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ args, pid: process.pid, server: process.env.HARNESS_SERVER,
   count: process.env.GIT_CONFIG_COUNT ?? null, key: process.env["GIT_CONFIG_KEY_" + (count - 1)] ?? null,
-  value: process.env["GIT_CONFIG_VALUE_" + (count - 1)] ?? null, bgWait: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS ?? null }) + "\\n");
+  value: process.env["GIT_CONFIG_VALUE_" + (count - 1)] ?? null, bgWait: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS ?? null,
+  token: process.env.HARNESS_TOKEN ?? null, owner: process.env.HARNESS_OWNER_TOKEN ?? null }) + "\\n");
 const out = value => process.stdout.write(JSON.stringify(value) + "\\n");
 if (args[1] === "Reply with OK.") record();
 out({ type: "system", subtype: "hook_started" });
@@ -45,6 +49,10 @@ else {
   const step = plan.length > 1 ? plan.shift() : plan[0];
   writeFileSync(process.env.FAKE_PLAN, JSON.stringify(plan));
   record();
+  if (step.check) {
+    const checked = spawnSync(process.execPath, [process.env.FAKE_SESSION_BIN, "--root", process.cwd(), "--check", "--client", "claude", "--session", args[1].split(" ").pop()], { encoding: "utf8" });
+    appendFileSync(process.env.FAKE_CHECK, checked.stdout.trim().split("\\n").pop() + "\\n");
+  }
   if (step.kind === "hang" && process.env.STAGEKEEPER_TEST_CRASH_CLIENT) writeFileSync(process.env.STAGEKEEPER_TEST_CRASH_CLIENT, JSON.stringify({ pid: process.pid }));
   if (step.touch) writeFileSync(step.touch, "partial\\n");
   if (step.kind === "limited") {
@@ -98,7 +106,10 @@ const stopEvidence = (f, session) => {
 async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, controlledCrash = false } = {}) {
   const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-background-test-"));
   const runnerCalls = [];
+  const credentialCalls = [];
   let overview = READY;
+  let credential = (_request, res) => { res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ token: DELEGATED, expiresAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() })); };
   let runner = (body, res) => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ ok: true, paused: false })); };
   const server = createServer(async (req, res) => {
     if (req.method === "GET" && req.url.startsWith("/api/templates?")) {
@@ -108,6 +119,7 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
     let raw = "";
     for await (const chunk of req) raw += chunk;
     if (req.url === "/test/advance") { overview = EMPTY; res.end("{}"); return; }
+    if (req.url === "/api/runner/credential") { credentialCalls.push({ method: req.method, authorization: req.headers.authorization, body: raw }); await credential(req, res); return; }
     const body = JSON.parse(raw);
     if (req.url === "/api/runner") { runnerCalls.push(body); await runner(body, res); return; }
     const value = body.params.name === "project_get" ? IDENTITY : overview;
@@ -131,10 +143,11 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
   const planFile = path.join(tools, "plan.json");
   writeFileSync(planFile, JSON.stringify(plan));
   const record = path.join(tools, "record.jsonl");
+  const checks = path.join(tools, "checks.jsonl");
   const notices = path.join(tools, "notices.jsonl");
   const directory = path.join(root, ".git", "harness");
   const env = { ...BASE_ENV, HARNESS_TOKEN: TOKEN, HARNESS_SERVER: url, STAGEKEEPER_TEST_CLAUDE: fake, STAGEKEEPER_TEST_NOTIFY_FILE: notices,
-    FAKE_PLAN: planFile, FAKE_RECORD: record, ...extra };
+    FAKE_PLAN: planFile, FAKE_RECORD: record, FAKE_CHECK: checks, FAKE_SESSION_BIN: SESSION_BIN, ...extra };
   const crashCheckpoint = path.join(tools, "crash-checkpoint.json");
   if (controlledCrash) {
     const preload = path.join(tools, "crash-checkpoint.mjs");
@@ -194,8 +207,9 @@ syncBuiltinESMExports();
       status: status(), notices: lines(notices).map(notice => notice.kind), runs: lines(record).map(entry => (entry.args[1] === "Reply with OK." ? "probe" : "run")),
       log: existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/).filter(Boolean).slice(-20) : [] });
   };
-  return { root, tools, url, git, run, runnerCalls, directory, lockPath, crashCheckpoint, status, record: () => lines(record), notices: () => lines(notices),
-    setRunner: handler => { runner = handler; }, setOverview: value => { overview = value; },
+  return { root, tools, url, git, run, runnerCalls, credentialCalls, directory, lockPath, crashCheckpoint, status, record: () => lines(record), notices: () => lines(notices),
+    checks: () => lines(checks),
+    setRunner: handler => { runner = handler; }, setOverview: value => { overview = value; }, setCredential: handler => { credential = handler; },
     waitFor: (predicate, limit, what) => waitFor(predicate, limit, what, evidence) };
 }
 
@@ -367,6 +381,130 @@ it("starts a resident runner that runs ready work with push blocked and an unbou
   await f.waitFor(() => !existsSync(f.lockPath) && f.status()?.state === "stopped", 15000, "the runner to stop");
   assert.ok(f.runnerCalls.some(call => call.op === "stop" && call.reason === "owner" && call.session === session));
   assert.equal(f.status().stopReason, "owner");
+});
+
+it("gives every Claude child a delegated credential instead of the runner's own token, and the child still owns its session", async t => {
+  const f = await fixture(t, { plan: [{ kind: "success", check: true }], env: { HARNESS_OWNER_TOKEN: "ho_" + "o".repeat(43) } });
+  const started = await f.run(START);
+  assert.equal(started.event.event, "started", started.text.join("\n"));
+  const run = await f.waitFor(() => f.record().find(entry => entry.args[1] !== "Reply with OK."), 30000, "a run");
+  const probe = f.record().find(entry => entry.args[1] === "Reply with OK.");
+  for (const child of [probe, run]) {
+    assert.equal(child.token, DELEGATED);
+    assert.notEqual(child.token, TOKEN);
+    assert.equal(child.owner, null);
+    assert.ok(child.args.includes("mcp__harness_owner"), child.args.join(" "));
+  }
+  assert.ok(f.credentialCalls.length >= 2);
+  assert.ok(f.credentialCalls.every(call => call.method === "POST" && call.authorization === `Bearer ${TOKEN}` && call.body === ""));
+  const check = await f.waitFor(() => f.checks()[0], 30000, "the child's session check");
+  assert.equal(check.event, "owned", JSON.stringify(check));
+  assert.equal(check.session, started.event.session);
+  assert.equal(check.mode, "resident");
+});
+
+it("refuses a project or owner token before contacting the server or starting Claude", async t => {
+  const f = await fixture(t);
+  for (const token of ["hs_" + "b".repeat(43), "ho_" + "b".repeat(43)]) {
+    const result = await f.run(START, { HARNESS_TOKEN: token });
+    assert.deepEqual([result.code, result.event.code, result.event.reason], [1, "invalid-token", "HARNESS_TOKEN must be a Stagekeeper user token (hu_…)."]);
+  }
+  assert.equal(f.record().length, 0); assert.equal(f.runnerCalls.length, 0); assert.equal(f.credentialCalls.length, 0); assert.equal(existsSync(f.lockPath), false);
+});
+
+it("refuses to start without a runner credential and starts no Claude process", async t => {
+  const refusals = [
+    (_request, res) => { res.statusCode = 401; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ error: "bearer token required" })); },
+    (_request, res) => { res.statusCode = 500; res.end("{}"); },
+    request => { request.socket.destroy(); },
+  ];
+  for (const refusal of refusals) {
+    const f = await fixture(t);
+    f.setCredential(refusal);
+    const started = await f.run(START);
+    assert.equal(started.code, 1, started.text.join("\n"));
+    assert.equal(started.event.code, "runner-credential");
+    assert.equal(started.event.reason, REASONS["runner-credential"]);
+    assert.equal(f.record().length, 0);
+    assert.equal(f.runnerCalls.length, 0);
+    assert.equal(existsSync(f.lockPath), false);
+  }
+});
+
+it("stops instead of running Claude with its own token when the resident runner cannot get its first credential", async t => {
+  const f = await fixture(t);
+  let issued = 0, release;
+  const startReported = new Promise(resolve => { release = resolve; });
+  f.setCredential(async (_request, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (issued++ > 0) { await startReported; res.statusCode = 500; res.end("{}"); return; }
+    res.end(JSON.stringify({ token: DELEGATED, expiresAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() }));
+  });
+  const started = await f.run(START);
+  release();
+  assert.equal(started.event.event, "started", started.text.join("\n"));
+  await f.waitFor(() => f.status()?.state === "stopped" && !existsSync(f.lockPath), 30000, "the runner to stop");
+  assert.equal(f.status().stopReason, "runner-credential");
+  assert.deepEqual(f.record().map(entry => entry.args[1]), ["Reply with OK."]);
+  assert.ok(f.runnerCalls.some(call => call.op === "stop" && call.reason === "error" && call.session === started.event.session));
+  assert.ok(f.notices().some(notice => notice.kind === "error"));
+  assert.match(readFileSync(path.join(f.directory, "background.log"), "utf8"), /stopping: runner-credential/);
+});
+
+const KEPT = "hu_" + "k".repeat(43);
+const RENEWAL_FAILURES = {
+  401: (_request, res) => { res.statusCode = 401; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ error: "bearer token required" })); },
+  403: (_request, res) => { res.statusCode = 403; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ error: "A runner credential cannot issue another credential." })); },
+  429: (_request, res) => { res.statusCode = 429; res.setHeader("Retry-After", "60"); res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ error: "rate limited" })); },
+  500: (_request, res) => { res.statusCode = 500; res.end("{}"); },
+  network: request => { request.socket.destroy(); },
+};
+
+async function renewalFixture(t, { kind, left, plan }) {
+  const f = await fixture(t, { plan });
+  let issued = 0;
+  f.setCredential(async (request, res) => {
+    if (++issued > 2) { RENEWAL_FAILURES[kind](request, res); return; }
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(issued === 1 ? { token: DELEGATED, expiresAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() }
+      : { token: KEPT, expiresAt: new Date(Date.now() + left).toISOString() }));
+  });
+  return f;
+}
+const roleRuns = f => f.record().filter(entry => entry.args[1] !== "Reply with OK.");
+
+it("keeps the runner's current credential for the next run when renewal fails for a passing reason with more than a run left", async t => {
+  for (const kind of ["429", "500", "network"]) {
+    const f = await renewalFixture(t, { kind, left: 30 * 60_000, plan: [{ kind: "noop" }, { kind: "success" }] });
+
+    const started = await f.run(START);
+    assert.equal(started.event.event, "started", started.text.join("\n"));
+    const runs = await f.waitFor(() => roleRuns(f).length >= 2 && roleRuns(f), 30000, `a second run after a ${kind} renewal`);
+
+    assert.deepEqual(runs.map(run => run.token), [KEPT, KEPT], kind);
+    assert.ok(f.record().every(entry => entry.token !== TOKEN), kind);
+    assert.equal(f.credentialCalls.length, 3, kind);
+    assert.notEqual(f.status()?.stopReason, "runner-credential", kind);
+    assert.match(readFileSync(path.join(f.directory, "background.log"), "utf8"), /renewal failed/, kind);
+  }
+});
+
+it("stops before the next run when the server refuses the runner's own token or the current credential would not last a run", async t => {
+  const cases = [{ kind: "401", left: 30 * 60_000 }, { kind: "403", left: 30 * 60_000 },
+    ...Object.keys(RENEWAL_FAILURES).map(kind => ({ kind, left: 5000 }))];
+  for (const { kind, left } of cases) {
+    const f = await renewalFixture(t, { kind, left, plan: [{ kind: "noop" }] });
+
+    const started = await f.run(START);
+    assert.equal(started.event.event, "started", started.text.join("\n"));
+    await f.waitFor(() => f.status()?.state === "stopped" && !existsSync(f.lockPath), 30000, `the runner to stop after a ${kind} renewal`);
+
+    assert.equal(f.status().stopReason, "runner-credential", kind);
+    assert.deepEqual(roleRuns(f).map(run => run.token), [KEPT], kind);
+    assert.ok(f.record().every(entry => entry.token !== TOKEN), kind);
+    assert.equal(f.credentialCalls.length, 3, kind);
+    assert.match(readFileSync(path.join(f.directory, "background.log"), "utf8"), /stopping: runner-credential/, kind);
+  }
 });
 
 it("preserves a successor status written immediately after the stop guard releases", async t => {

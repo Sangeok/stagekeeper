@@ -45,10 +45,6 @@ it("exposes two named session mutations and keeps the ordinary loader behind ser
   assert.ok(!ast.statements.some(node => ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration => ts.isIdentifier(declaration.name) && declaration.name.text === "inputSchema")));
   assert.match(read("src/fsd/features/manage-project-connection/model/project-connection-input.ts"), /expectedVersion: z\.number\(\)\.int\(\)\.min\(0\)\.max\(Number\.MAX_SAFE_INTEGER\)/);
   assert.ok(!read("src/fsd/features/manage-project-connection/index.ts").includes("loadProjectConnection"));
-  const tokens = read("src/fsd/features/manage-token/api/manage-token.server.ts");
-  assert.match(tokens, /await issueProjectToken\(\{ projectId, userId, label, expiresAt \}\)/);
-  assert.match(tokens, /await issueProjectOwnerToken\(\{ projectId, userId, label, expiresAt \}\)/);
-  assert.doesNotMatch(tokens, /projectToken\.create|ownerToken\.create|newToken/);
 });
 
 type ConnectionActions = Pick<typeof import("../../src/fsd/features/manage-project-connection/index.server"), "disconnectRepository" | "reconnectRepository">;
@@ -99,7 +95,7 @@ for (const name of ["disconnectRepository", "reconnectRepository"] as const) {
 }
 
 it("keeps every owner detail GET guarded and the app header connected-only", () => {
-  for (const leaf of ["page.tsx", "inbox/page.tsx", "backlog/page.tsx", "items/[key]/page.tsx", "pipeline/page.tsx", "history/page.tsx", "tokens/page.tsx"]) {
+  for (const leaf of ["page.tsx", "inbox/page.tsx", "backlog/page.tsx", "items/[key]/page.tsx", "pipeline/page.tsx", "history/page.tsx"]) {
     const source = read(`src/app/(app)/p/[slug]/${leaf}`);
     assert.match(source, /await requireProjectOwner\(slug\)/, leaf);
     assert.doesNotMatch(source, /requireProjectWrite|disconnectProject|reconnectProject|\.create\(|\.update\(/, leaf);
@@ -118,9 +114,10 @@ it("all 14 agent tools and the owner tool stop before any domain dependency when
   const access = async () => ({ plan: "pro" as const, available: false as const, code: "disconnected" as const, reason: DISCONNECTED_REASON });
   const domain = () => { calls++; throw new Error("disconnected domain read/write"); };
   registerTools(capture(agent), new Proxy({ access, projectFor: async () => "p" }, { get: (target, key) => key in target ? target[key as keyof typeof target] : domain }) as unknown as ToolDeps);
-  registerOwnerTools(capture(owner), { access, owner: async () => true, gate: domain, requestLimit: domain } as OwnerToolDeps);
+  const ownerDeps: OwnerToolDeps = { access, projectFor: async () => "p", gate: domain, requestLimit: domain };
+  registerOwnerTools(capture(owner), ownerDeps);
   assert.deepEqual(Object.keys(agent).sort(), [...AGENT_TOOL_NAMES].sort()); assert.deepEqual(Object.keys(owner), [...OWNER_TOOL_NAMES]);
-  const ctx = { http: { authInfo: { extra: { projectId: "p", userId: "u", tokenId: "t" } } } };
+  const ctx = { http: { authInfo: { extra: { userId: "u", tokenId: "t", credentialId: "t", delegated: false, sessionApprovals: true } } } };
   for (const handler of [...Object.values(agent), ...Object.values(owner)]) {
     const result = await handler({ project: "p", key: "K-1", workspaces: [], agent: "dev" }, ctx);
     assert.equal(result.isError, true); assert.deepEqual(result.content, [{ type: "text", text: JSON.stringify({ error: DISCONNECTED_REASON }) }]);

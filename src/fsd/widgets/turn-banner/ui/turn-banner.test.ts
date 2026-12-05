@@ -19,6 +19,8 @@ it("starts setup in Claude with selected, inline init guidance", () => {
   assert.deepEqual(missingUnits(copyLock("turn-banner-connect-claude"), html), []);
   assert.match(html, /<code[^>]*>\/harness:init<\/code>/);
   assert.doesNotMatch(html, /\$harness-init/);
+  assert.match(html, /<a[^>]*href="\/settings\/tokens"[^>]*>Tokens<\/a>/);
+  assert.doesNotMatch(html, /\/p\/alpha\/tokens/);
 });
 
 it("renders both ready entries with Claude defaults and leaves compact tabs compact", () => {

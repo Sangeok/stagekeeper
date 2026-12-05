@@ -131,8 +131,4 @@ export function createToolDeps(prisma: PrismaClient): ToolDeps {
 }
 export const prismaToolDeps = createToolDeps(defaultDb);
 
-export const verifyProjectToken = makeVerifyToken(
-  (hash) => defaultDb.projectToken.findUnique({ where: { hash }, select: { id: true, projectId: true, revokedAt: true, expiresAt: true } }),
-  (hash) => findUserTokenByHash(hash, defaultDb),
-  recordTokenUsage,
-);
+export const verifyUserToken = makeVerifyToken((hash) => findUserTokenByHash(hash, defaultDb), recordTokenUsage);

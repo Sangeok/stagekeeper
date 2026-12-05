@@ -23,7 +23,6 @@ const namedExports = (source: ts.SourceFile) => source.statements.filter(ts.isEx
 it("moved server compositions and schemas have exact public provenance and no bypass consumers across src", () => {
   const compositions = [
     ["ProjectInboxPage", "project-inbox", "src/app/(app)/p/[slug]/inbox/page.tsx"],
-    ["ProjectTokensPage", "project-tokens", "src/app/(app)/p/[slug]/tokens/page.tsx"],
     ["UserTokensPage", "user-tokens", "src/app/(app)/settings/tokens/page.tsx"],
   ];
   for (const [name, slice] of compositions) {
@@ -33,7 +32,7 @@ it("moved server compositions and schemas have exact public provenance and no by
   assert.deepEqual(namedExports(parse("src/fsd/entities/project-token/index.server.ts")), [{ name: "TokenTable", from: "./ui/token-table", typeOnly: false }]);
   assert.ok(namedExports(parse("src/fsd/entities/project-token/index.ts")).some(entry => entry.name === "TokenRow" && entry.typeOnly && entry.from === "./model/token-row"));
   assert.ok(!namedExports(parse("src/fsd/entities/project-token/index.ts")).some(entry => entry.name === "TokenTable"));
-  const consumers: Record<string, string[]> = { TokenTable: [], ProjectInboxPage: [], ProjectTokensPage: [], UserTokensPage: [] };
+  const consumers: Record<string, string[]> = { TokenTable: [], ProjectInboxPage: [], UserTokensPage: [] };
   const schemaOwners = new Map([
     ["review-gate", "review-gate-input"], ["propose-item", "propose-input"],
     ["manage-project-connection", "project-connection-input"], ["select-project-for-use", "select-project-input"],
@@ -68,7 +67,7 @@ it("moved server compositions and schemas have exact public provenance and no by
     }
   }
   for (const [name, , route] of compositions) assert.deepEqual(consumers[name], [route]);
-  assert.deepEqual(consumers.TokenTable.sort(), ["src/fsd/pages/project-tokens/ui/project-tokens-page.tsx", "src/fsd/pages/user-tokens/ui/user-tokens-page.tsx"]);
+  assert.deepEqual(consumers.TokenTable, ["src/fsd/pages/user-tokens/ui/user-tokens-page.tsx"]);
   const table = parse("src/fsd/entities/project-token/ui/token-table.tsx");
   assert.ok(!hasDirective(table, "use client") && !hasDirective(table, "use server"));
   for (const node of table.statements.filter(ts.isImportDeclaration)) if (ts.isStringLiteral(node.moduleSpecifier)) assert.doesNotMatch(node.moduleSpecifier.text, /features|pages|@\/server|server-only/);

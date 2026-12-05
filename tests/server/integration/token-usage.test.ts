@@ -1,98 +1,77 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
-import { newToken } from "../../../src/server/tokens/api";
-import { makeVerifyOwnerToken, makeVerifyToken } from "../../../src/server/mcp/auth";
+import { findUserTokenByHash, issueRunnerCredential, newToken } from "../../../src/server/tokens/api";
+import { makeVerifyToken } from "../../../src/server/mcp/auth";
 import { makeRecordTokenUsage } from "../../../src/server/tokens/usage-recorder";
+import type { PrismaClient } from "../../../src/generated/prisma/client";
 import { cleanup, connections, checkpoint, waitForDatabaseLock } from "./support";
 
-it("all three real token tables preserve legacy nulls, throttle boundaries and concurrent monotonicity", async () => {
+it("the real user token table preserves legacy nulls, throttle boundaries and concurrent monotonicity", async () => {
   const { all: [a, b], disconnect } = connections(); let userId: string | undefined;
   try {
     const key = randomUUID(); const user = await a.user.create({ data: { login: key, githubId: -Math.floor(Math.random() * 2_000_000_000) } }); userId = user.id;
-    const project = await a.project.create({ data: { slug: key, name: key, repoOwner: key, repo: key, branch: "main", ownerUserId: user.id } });
-    const legacy = await a.projectToken.create({ data: { projectId: project.id, hash: randomUUID(), label: "legacy" } });
+    const legacy = await a.userToken.create({ data: { userId: user.id, hash: randomUUID(), label: "legacy" } });
     assert.equal(legacy.lastUsedAt, null); assert.equal(legacy.usageTrackingStartedAt, null);
     const initial = new Date("2026-10-02T03:00:00Z");
-    const tokens = {
-      agent: await a.projectToken.create({ data: { projectId: project.id, hash: randomUUID(), label: "agent", usageTrackingStartedAt: initial } }),
-      owner: await a.ownerToken.create({ data: { projectId: project.id, userId: user.id, hash: randomUUID(), label: "owner", usageTrackingStartedAt: initial } }),
-      user: await a.userToken.create({ data: { userId: user.id, hash: randomUUID(), label: "user", usageTrackingStartedAt: initial } }),
-    };
+    const id = (await a.userToken.create({ data: { userId: user.id, hash: randomUUID(), label: "user", usageTrackingStartedAt: initial } })).id;
     const recordA = makeRecordTokenUsage(a); const recordB = makeRecordTokenUsage(b);
-    for (const kind of ["agent", "owner", "user"] as const) {
-      const id = tokens[kind].id; const read = () => kind === "agent" ? a.projectToken.findUniqueOrThrow({ where: { id } }) : kind === "owner" ? a.ownerToken.findUniqueOrThrow({ where: { id } }) : a.userToken.findUniqueOrThrow({ where: { id } });
-      assert.equal((await read()).lastUsedAt, null);
-      await recordA(kind, id, initial); assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime());
-      await recordB(kind, id, new Date(initial.getTime() + 59_999)); assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime());
-      await recordB(kind, id, new Date(initial.getTime() + 60_000)); assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime() + 60_000);
-      await recordA(kind, id, initial); assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime() + 60_000);
-      await Promise.all([recordA(kind, id, new Date(initial.getTime() + 180_000)), recordB(kind, id, new Date(initial.getTime() + 120_000))]);
-      assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime() + 180_000);
-      assert.equal((await read()).usageTrackingStartedAt?.getTime(), initial.getTime());
-    }
-    await recordA("agent", legacy.id, initial);
-    assert.equal((await a.projectToken.findUniqueOrThrow({ where: { id: legacy.id } })).usageTrackingStartedAt, null, "legacy history is not backfilled");
+    const read = () => a.userToken.findUniqueOrThrow({ where: { id } });
+    assert.equal((await read()).lastUsedAt, null);
+    await recordA(id, initial); assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime());
+    await recordB(id, new Date(initial.getTime() + 59_999)); assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime());
+    await recordB(id, new Date(initial.getTime() + 60_000)); assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime() + 60_000);
+    await recordA(id, initial); assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime() + 60_000);
+    await Promise.all([recordA(id, new Date(initial.getTime() + 180_000)), recordB(id, new Date(initial.getTime() + 120_000))]);
+    assert.equal((await read()).lastUsedAt?.getTime(), initial.getTime() + 180_000);
+    assert.equal((await read()).usageTrackingStartedAt?.getTime(), initial.getTime());
+    await recordA(legacy.id, initial);
+    assert.equal((await a.userToken.findUniqueOrThrow({ where: { id: legacy.id } })).usageTrackingStartedAt, null, "legacy history is not backfilled");
   } finally { try { await cleanup(a, userId); } finally { await disconnect(); } }
 });
 
-it("real row locks order both revocation races for every kind and keep authentication after delayed recording", async () => {
+it("real row locks order both revocation races and keep authentication after delayed recording", async () => {
   const { all: [a, b], disconnect } = connections(); let userId: string | undefined;
   try {
     const key = randomUUID(); const user = await a.user.create({ data: { login: key, githubId: -Math.floor(Math.random() * 2_000_000_000) } }); userId = user.id;
-    const project = await a.project.create({ data: { slug: key, name: key, repoOwner: key, repo: key, branch: "main", ownerUserId: user.id } });
-    for (const kind of ["agent", "owner", "user"] as const) {
-      const credential = newToken(kind);
-      const row = kind === "agent" ? await a.projectToken.create({ data: { projectId: project.id, hash: credential.hash, label: key } })
-        : kind === "owner" ? await a.ownerToken.create({ data: { projectId: project.id, userId: user.id, hash: credential.hash, label: key } })
-          : await a.userToken.create({ data: { userId: user.id, hash: credential.hash, label: key } });
-      const read = () => kind === "agent" ? a.projectToken.findUniqueOrThrow({ where: { id: row.id } }) : kind === "owner" ? a.ownerToken.findUniqueOrThrow({ where: { id: row.id } }) : a.userToken.findUniqueOrThrow({ where: { id: row.id } });
-      const at = new Date("2026-10-02T03:00:00Z");
-      for (const revokeFirst of [false, true]) {
-        const reset = { where: { id: row.id }, data: { lastUsedAt: null, revokedAt: null } };
-        await (kind === "agent" ? a.projectToken.updateMany(reset) : kind === "owner" ? a.ownerToken.updateMany(reset) : a.userToken.updateMany(reset));
-        const gate = checkpoint(); const arrived = checkpoint(); let pending: Promise<unknown> | undefined; let holding: Promise<unknown> | undefined;
-        let resultCount: number | undefined; let attempts = 0;
-        const observe = async (query: () => Promise<{ count: number }>) => { attempts++; arrived.release(); await arrived.hook(); const result = await query(); resultCount = result.count; return result; };
-        const observed = b.$extends({ query: {
-          projectToken: { updateMany: ({ query, args }) => observe(() => query(args)) },
-          ownerToken: { updateMany: ({ query, args }) => observe(() => query(args)) },
-          userToken: { updateMany: ({ query, args }) => observe(() => query(args)) },
-        } });
-        let settled = false;
-        try {
-          holding = a.$transaction(async (tx) => {
-            if (revokeFirst) {
-              const args = { where: { id: row.id }, data: { lastUsedAt: null, revokedAt: at } };
-              await (kind === "agent" ? tx.projectToken.updateMany(args) : kind === "owner" ? tx.ownerToken.updateMany(args) : tx.userToken.updateMany(args));
-            } else await makeRecordTokenUsage(tx)(kind, row.id, at);
-            await gate.hook();
-          }, { timeout: 10_000 });
-          await gate.entered();
-          if (revokeFirst) {
-            pending = makeRecordTokenUsage(observed)(kind, row.id, new Date(at.getTime() + 120_000));
-          } else {
-            const args = { where: { id: row.id }, data: { revokedAt: at } };
-            pending = kind === "agent" ? b.projectToken.updateMany(args) : kind === "owner" ? b.ownerToken.updateMany(args) : b.userToken.updateMany(args);
-          }
-          const done = pending.then(() => { settled = true; });
-          if (revokeFirst) await arrived.entered();
-          await waitForDatabaseLock(a); assert.equal(settled, false);
-          gate.release(); await holding; await done;
-          const saved = await read(); assert.ok(saved.revokedAt);
-          assert.equal(saved.lastUsedAt?.getTime() ?? null, revokeFirst ? null : at.getTime());
-          if (revokeFirst) { assert.equal(attempts, 1); assert.equal(resultCount, 0); }
-        } finally { gate.release(); arrived.release(); await Promise.allSettled([holding, pending].filter((value) => value !== undefined)); }
-      }
+    const row = await a.userToken.create({ data: { userId: user.id, hash: newToken().hash, label: key } });
+    const read = () => a.userToken.findUniqueOrThrow({ where: { id: row.id } });
+    const at = new Date("2026-10-02T03:00:00Z");
+    for (const revokeFirst of [false, true]) {
+      await a.userToken.updateMany({ where: { id: row.id }, data: { lastUsedAt: null, revokedAt: null } });
+      const gate = checkpoint(); const arrived = checkpoint(); let pending: Promise<unknown> | undefined; let holding: Promise<unknown> | undefined;
+      let resultCount: number | undefined; let attempts = 0;
+      const observed = b.$extends({ query: { userToken: { async updateMany({ query, args }) {
+        attempts++; arrived.release(); await arrived.hook(); const result = await query(args); resultCount = result.count; return result;
+      } } } });
+      let settled = false;
+      try {
+        holding = a.$transaction(async (tx) => {
+          if (revokeFirst) await tx.userToken.updateMany({ where: { id: row.id }, data: { lastUsedAt: null, revokedAt: at } });
+          else await makeRecordTokenUsage(tx)(row.id, at);
+          await gate.hook();
+        }, { timeout: 10_000 });
+        await gate.entered();
+        pending = revokeFirst
+          ? makeRecordTokenUsage(observed)(row.id, new Date(at.getTime() + 120_000))
+          : b.userToken.updateMany({ where: { id: row.id }, data: { revokedAt: at } });
+        const done = pending.then(() => { settled = true; });
+        if (revokeFirst) await arrived.entered();
+        await waitForDatabaseLock(a); assert.equal(settled, false);
+        gate.release(); await holding; await done;
+        const saved = await read(); assert.ok(saved.revokedAt);
+        assert.equal(saved.lastUsedAt?.getTime() ?? null, revokeFirst ? null : at.getTime());
+        if (revokeFirst) { assert.equal(attempts, 1); assert.equal(resultCount, 0); }
+      } finally { gate.release(); arrived.release(); await Promise.allSettled([holding, pending].filter((value) => value !== undefined)); }
     }
 
-    const credential = newToken(); const token = await a.projectToken.create({ data: { projectId: project.id, hash: credential.hash, label: "latency" } });
+    const credential = newToken(); const token = await a.userToken.create({ data: { userId: user.id, hash: credential.hash, label: "latency" } });
     const gate = checkpoint(); let holding: Promise<unknown> | undefined; let pending: Promise<unknown> | undefined;
     let queries = 0; const counts: number[] = [];
-    const observed = b.$extends({ query: { projectToken: { async updateMany({ args, query }) { queries++; const result = await query(args); counts.push(result.count); return result; } } } });
-    const verify = makeVerifyToken((hash) => b.projectToken.findUnique({ where: { hash }, select: { id: true, projectId: true, expiresAt: true, revokedAt: true } }), undefined, makeRecordTokenUsage(observed));
+    const observed = b.$extends({ query: { userToken: { async updateMany({ args, query }) { queries++; const result = await query(args); counts.push(result.count); return result; } } } });
+    const verify = makeVerifyToken((hash) => findUserTokenByHash(hash, b), makeRecordTokenUsage(observed));
     try {
-      holding = a.$transaction(async (tx) => { await tx.projectToken.updateMany({ where: { id: token.id }, data: { lastUsedAt: null } }); await gate.hook(); }, { timeout: 10_000 });
+      holding = a.$transaction(async (tx) => { await tx.userToken.updateMany({ where: { id: token.id }, data: { lastUsedAt: null } }); await gate.hook(); }, { timeout: 10_000 });
       await gate.entered(); let settled = false;
       pending = verify(new Request("http://example.test/api/mcp"), credential.plain).then((info) => { settled = true; assert.equal(info?.extra?.tokenId, token.id); });
       await waitForDatabaseLock(a); assert.equal(settled, false);
@@ -104,10 +83,34 @@ it("real row locks order both revocation races for every kind and keep authentic
     const original = console.warn;
     try {
       console.warn = () => {};
-      const failed = makeRecordTokenUsage(b.$extends({ query: { ownerToken: { updateMany: () => { throw new Error("record write rejected"); } } } }));
-      const owner = newToken("owner"); const stored = await b.ownerToken.create({ data: { projectId: project.id, userId: user.id, hash: owner.hash, label: "failure" } });
-      const verifyOwner = makeVerifyOwnerToken((hash) => b.ownerToken.findUnique({ where: { hash } }), failed);
-      assert.equal((await verifyOwner(new Request("http://example.test/api/mcp/owner"), owner.plain))?.extra?.ownerTokenId, stored.id);
+      const failed = makeRecordTokenUsage(b.$extends({ query: { userToken: { updateMany: () => { throw new Error("record write rejected"); } } } }));
+      const owner = newToken(); const stored = await b.userToken.create({ data: { userId: user.id, hash: owner.hash, label: "failure" } });
+      const verifyOwner = makeVerifyToken((hash) => findUserTokenByHash(hash, b), failed);
+      assert.equal((await verifyOwner(new Request("http://example.test/api/mcp/owner"), owner.plain))?.extra?.tokenId, stored.id);
     } finally { console.warn = original; }
   } finally { try { await cleanup(a, userId); } finally { await disconnect(); } }
+});
+
+it("a runner credential records usage on its parent and stops with it", async () => {
+  const { all: [db], disconnect } = connections(1); let userId: string | undefined;
+  try {
+    const key = randomUUID(); const user = await db.user.create({ data: { login: key, githubId: -Math.floor(Math.random() * 2_000_000_000) } }); userId = user.id;
+    const root = newToken(); const parent = await db.userToken.create({ data: { userId: user.id, hash: root.hash, label: "laptop" } });
+    const verify = makeVerifyToken((hash) => findUserTokenByHash(hash, db as PrismaClient), makeRecordTokenUsage(db));
+    const rootInfo = await verify(new Request("http://example.test/api/mcp"), root.plain);
+    assert.ok(rootInfo?.extra);
+    const issued = await issueRunnerCredential(db, { userId: user.id, tokenId: parent.id, credentialId: parent.id, delegated: false, sessionApprovals: true }, new Date());
+    assert.ok(issued.ok);
+    const child = await db.userToken.findUniqueOrThrow({ where: { hash: (await import("../../../src/server/tokens/api")).hashToken(issued.item.token) } });
+    assert.deepEqual([child.parentTokenId, child.sessionApprovals, child.userId], [parent.id, false, user.id]);
+    await db.userToken.update({ where: { id: parent.id }, data: { lastUsedAt: null } });
+    const info = await verify(new Request("http://example.test/api/mcp"), issued.item.token);
+    assert.deepEqual(info?.extra, { userId: user.id, tokenId: parent.id, credentialId: child.id, delegated: true, sessionApprovals: false });
+    assert.ok((await db.userToken.findUniqueOrThrow({ where: { id: parent.id } })).lastUsedAt);
+    assert.equal((await db.userToken.findUniqueOrThrow({ where: { id: child.id } })).lastUsedAt, null);
+    await db.userToken.update({ where: { id: parent.id }, data: { revokedAt: new Date() } });
+    assert.equal(await verify(new Request("http://example.test/api/mcp"), issued.item.token), undefined);
+    await db.userToken.delete({ where: { id: parent.id } });
+    assert.equal(await db.userToken.count({ where: { id: child.id } }), 0);
+  } finally { try { await cleanup(db, userId); } finally { await disconnect(); } }
 });

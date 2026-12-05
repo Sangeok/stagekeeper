@@ -1,5 +1,7 @@
 export { findUserTokenByHash } from "./user-query";
-export { renameProjectToken } from "./rename-token";
+export { activeUserCredential } from "./user-credential";
+export { issueRunnerCredential } from "./runner-credential";
 export { renameUserToken } from "./rename-token";
+export { setUserTokenSessionApprovals } from "./session-approvals";
 export { tryRecordTokenUsage } from "./usage-recorder";
 export { newToken, hashToken } from "./token-crypto";

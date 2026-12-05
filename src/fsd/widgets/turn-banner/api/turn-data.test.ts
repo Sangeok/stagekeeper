@@ -19,7 +19,7 @@ it("GET derives failures only for the latest unaccepted done at an open accept c
     let items: TurnItem[] = []; let failureQuery: unknown;
     const rows = [{ id: "new", status, acceptedAt: accepted ? new Date(0) : null, agent: "dev", updatedAt: new Date(0), backlogItem: { key: "K" } }];
     const db = {
-      projectToken: { count: async () => 1 }, workspace: { count: async () => 1 }, agentRun: { findMany: async () => [] },
+      userToken: { count: async () => 1 }, workspace: { count: async () => 1 }, agentRun: { findMany: async () => [] },
       pipelineRun: { findMany: async () => node === null ? [] : [{ id: "run", boardItemId: "new", node, version: { format: null } }] },
       project: { findUniqueOrThrow: async () => ({ id: "p" }) },
       acceptanceFailure: { findMany: async (args: unknown) => { failureQuery = args; return [{ boardItemId: "old" }, ...(currentFailure ? [{ boardItemId: "new" }] : [])]; } },
@@ -49,7 +49,7 @@ it("maps the runner view to banner facts for the project it was asked about", as
   const require = createRequire(import.meta.url);
   const asked: string[] = [];
   const db = {
-    projectToken: { count: async () => 1 }, workspace: { count: async () => 1 }, agentRun: { findMany: async () => [] },
+    userToken: { count: async () => 1 }, workspace: { count: async () => 1 }, agentRun: { findMany: async () => [] },
     pipelineRun: { findMany: async () => [] }, project: { findUniqueOrThrow: async () => ({ id: "p" }) }, acceptanceFailure: { findMany: async () => [] },
   };
   const view = {
@@ -72,6 +72,37 @@ it("maps the runner view to banner facts for the project it was asked about", as
       limitedUntil: null, seenAt: new Date(2_000).toISOString(), idleSince: null, lastActivity: new Date(4_000).toISOString() },
     paused: true, renderedAt: new Date(5_000).toISOString(),
   });
+});
+
+it("bases the token step on the project owner's active root user tokens", async () => {
+  const code = ts.transpileModule(readFileSync("src/fsd/widgets/turn-banner/api/turn-data.server.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const require = createRequire(import.meta.url);
+  for (const count of [0, 2]) {
+    let tokenQuery: { where: { OR: [unknown, { expiresAt: { gt: Date } }] } } | undefined;
+    let facts: { tokenIssued: boolean } | undefined;
+    const db = {
+      userToken: { count: async (args: NonNullable<typeof tokenQuery>) => { tokenQuery = args; return count; } },
+      workspace: { count: async () => 1 }, project: { findUniqueOrThrow: async () => ({ id: "p" }) }, acceptanceFailure: { findMany: async () => [] },
+    };
+    const deps: Record<string, unknown> = {
+      "server-only": {}, "@/server/db": { prisma: db }, "@/server/pipeline/api.server": { latestBoard: async () => [] },
+      "@/server/pipeline/api": { loadExecutionFacts: async () => [] },
+      "@/server/runners/api.server": { readRunnerState: async () => ({ runner: null, pausedAt: null, lastActivity: null, renderedAt: new Date(0) }) },
+      "../model/runner": { signinCode }, "../model/turn": { deriveTurn: (_items: TurnItem[], value: { tokenIssued: boolean }) => { facts = value; return { kind: "none", detail: "fixture" }; } },
+    };
+    const exports = {} as { loadTurn: typeof loadTurn };
+    runInNewContext(code, { exports, Date, require: (name: string) => Object.hasOwn(deps, name) ? deps[name] : require(name) });
+    const before = Date.now();
+
+    await exports.loadTurn("p");
+
+    const now = tokenQuery?.where.OR[1].expiresAt.gt;
+    assert.ok(now instanceof Date && now.getTime() >= before && now.getTime() <= Date.now());
+    assert.deepEqual(JSON.parse(JSON.stringify(tokenQuery)), { where: {
+      user: { ownedProjects: { some: { id: "p" } } }, parentTokenId: null, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now.toISOString() } }],
+    } });
+    assert.equal(facts?.tokenIssued, count > 0);
+  }
 });
 
 it("passes a refused sign-in start's code to the banner and never the stored text of other rows", () => {
@@ -101,7 +132,7 @@ it("retains the awaited project existence failure before deriving any banner", a
   const dependencies: Record<string, unknown> = {
     "server-only": {},
     "@/server/db": { prisma: {
-      projectToken: { count: async () => 1 }, workspace: { count: async () => 1 }, acceptanceFailure: { findMany: async () => [] },
+      userToken: { count: async () => 1 }, workspace: { count: async () => 1 }, acceptanceFailure: { findMany: async () => [] },
       project: { findUniqueOrThrow: async (input: unknown) => {
         assert.deepEqual(JSON.parse(JSON.stringify(input)), { where: { id: "missing" }, select: { id: true } });
         throw failure;

@@ -19,13 +19,13 @@ const FIXTURES = {
   "docs/plans/template.md": "# Plan\n",
   "docs/plans/verification-paths.md": "# Verification paths\n",
   "docs/agents/README.md": "# Agents\n{{roster_table}}\n",
-  "agents/pm.md": "---\nname: pm\ndescription: Picks work.\n---\nroster {{roster_names}}\n\n## step:start\npm step body\nnext: done\n",
-  "agents/qa-verifier.md": "---\nname: qa-verifier\ndescription: Tests user flows.\n---\n\n## step:start requires: done\nqa step body\nnext: done\n",
-  "agents/impl-verifier.md": "---\nname: impl-verifier\ndescription: Verifies implementations.\n---\n\n## step:start requires: done\nimpl-verifier step body\nnext: done\n",
-  "agents/plan-verifier.md": "---\nname: plan-verifier\ndescription: Verifies plans.\n---\n\n## step:start\nverifier step body\n",
-  "agents/doc-auditor.md": "---\nname: doc-auditor\ndescription: Audits docs.\n---\n\n## step:start\nauditor step body\n",
-  "agents/feature-scout.md": "---\nname: feature-scout\ndescription: Scouts features.\n---\n{{scout.question}}\n\n## step:start\nscout step body\n",
-  "agents/dev.md": "---\nname: {{ws.agent}}\n---\nowns {{ws.path}}\n{{ws.verify_block}}\n\n## step:implement requires: implementing\ndev step body\n",
+  "agents/pm.md": "---\nname: pm\ndescription: Picks work.\ntools: mcp__harness__agent_next\n---\nroster {{roster_names}}\n\n## step:start\npm step body\nnext: done\n",
+  "agents/qa-verifier.md": "---\nname: qa-verifier\ndescription: Tests user flows.\ntools: Read, Write, mcp__harness__agent_next\n---\n\n## step:start requires: done\nqa step body\nnext: done\n",
+  "agents/impl-verifier.md": "---\nname: impl-verifier\ndescription: Verifies implementations.\ntools: Read, Bash, mcp__harness__agent_next\n---\n\n## step:start requires: done\nimpl-verifier step body\nnext: done\n",
+  "agents/plan-verifier.md": "---\nname: plan-verifier\ndescription: Verifies plans.\ntools: Read, Bash, mcp__harness__agent_next\n---\n\n## step:start\nverifier step body\n",
+  "agents/doc-auditor.md": "---\nname: doc-auditor\ndescription: Audits docs.\ntools: Read, mcp__harness__agent_next\n---\n\n## step:start\nauditor step body\n",
+  "agents/feature-scout.md": "---\nname: feature-scout\ndescription: Scouts features.\ntools: Read, mcp__harness__agent_next\n---\n{{scout.question}}\n\n## step:start\nscout step body\n",
+  "agents/dev.md": "---\nname: {{ws.agent}}\ntools: Read, Edit, Bash, mcp__harness__agent_next\n---\nowns {{ws.path}}\n{{ws.verify_block}}\n\n## step:implement requires: implementing\ndev step body\n",
   "CLAUDE.runbook.md": "## Harness\nbranch {{board_branch}}\nversion {{runbook_version}}\nfull pipeline\n\nReport only:\n\n{{report_table}}\n",
 };
 const TPL_DIR = mkdtempSync(join(realpathSync(tmpdir()),"harness-tpl-"));
@@ -53,6 +53,7 @@ const runBare = (env, root, ...args) => {
 const run = (root, ...args) => runWith({ HARNESS_TEMPLATES_DIR: TPL_DIR }, root, "https://h.example", ...args);
 const runFree = (root, ...args) => runWith({ HARNESS_TEMPLATES_DIR: TPL_DIR, HARNESS_PLAN: "free" }, root, "https://h.example", ...args);
 const ONE_WS = JSON.stringify({ version: 1, project: { owner: "o", repo: "r", branch: "main" }, workspaces: [{ id: "app", path: ".", agent: "dev", verify: ["npm test"] }] });
+const ONE_WS_WITH_SLUG = JSON.stringify({ ...JSON.parse(ONE_WS), project: { owner: "o", repo: "r", branch: "main", slug: "r" } });
 const fresh = (cfg = ONE_WS) => { const root = mkdtempSync(join(realpathSync(tmpdir()),"harness-")); writeFileSync(join(root, "harness.json"), cfg); return root; };
 
 for (const field of ["project", "executor", "release", "scout"]) it(`reports null ${field} as a field-path config error without generating files`, () => {
@@ -180,7 +181,7 @@ describe("harness-init (v2)", () => {
     const r = run(withOwner, "--owner");
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /^note: --owner no longer writes a server here/m);
-    assert.match(r.out, /harness_owner at user scope when HARNESS_OWNER_TOKEN is set/);
+    assert.match(r.out, /harness_owner at user scope with HARNESS_TOKEN/);
     assert.ok(!existsSync(join(withOwner, ".mcp.json")), "unexpected .mcp.json");
     const plain = fresh();
     const p = run(plain);
@@ -602,12 +603,12 @@ describe("harness-init (v2)", () => {
       }, { registerStatus: 409, registerError: { error: "This repository is disconnected. Open Stagekeeper → Projects and choose Reconnect repository.", reconnectPath: "/p/preserved" } });
     });
 
-    it("points an hs_ token at --print-project when the server refuses with 401", async () => {
+    it("asks for a Stagekeeper user token when the server refuses registration with 401", async () => {
       await withServer(deliverable(ROWS, "pro"), async (server) => {
         const r = await runAsync({ HARNESS_TOKEN: "hs_test" }, gitRoot(), server, "--register");
         assert.equal(r.code, 1, r.out);
-        assert.match(r.out, /user token/);
-        assert.match(r.out, /--print-project/);
+        assert.match(r.out, /Registration needs a Stagekeeper user token \(hu_…\)/);
+        assert.doesNotMatch(r.out, /--print-project|project token/);
       }, { registerStatus: 401 });
     });
 
@@ -643,17 +644,17 @@ describe("harness-init (v2)", () => {
     for (const [path, args] of [["/api/project", ["--print-project"]], ["/api/templates", []]]) {
       it(`${path} 429 states the wait without retries or file writes`, async () => {
         await withServer({}, async (server, seen) => {
-          const root = fresh(ONE_WS); const before = snapshot(root);
-          const result = await runAsync({ HARNESS_TOKEN: "hs_test" }, root, server, ...args);
+          const root = fresh(ONE_WS_WITH_SLUG); const before = snapshot(root);
+          const result = await runAsync({ HARNESS_TOKEN: "hu_test" }, root, server, ...args);
           assert.equal(result.code, 1); assert.match(result.out, /Wait 23 seconds/);
-          assert.equal(seen.length, 1); assert.deepEqual(snapshot(root), before); assert.ok(!result.out.includes("hs_test"));
+          assert.equal(seen.length, 1); assert.deepEqual(snapshot(root), before); assert.ok(!result.out.includes("hu_test"));
         }, { rateAt: () => path });
       });
     }
     it("runbook 429 preserves every generated byte, leaves the version unrecorded and exits unsuccessfully", async () => {
       let rateAt = null;
       await withServer(deliverable(ROWS, "pro"), async (server, seen) => {
-        const root = fresh(ONE_WS); const env = { HARNESS_TOKEN: "hs_test" };
+        const root = fresh(ONE_WS_WITH_SLUG); const env = { HARNESS_TOKEN: "hu_test" };
         assert.equal((await runAsync(env, root, server)).code, 0);
         const before = snapshot(root); rateAt = "/api/runbook";
         const result = await runAsync(env, root, server);
@@ -662,7 +663,7 @@ describe("harness-init (v2)", () => {
         assert.equal(JSON.parse(after["harness.lock.json"]).clients.claude.state, "pending");
         delete before["harness.lock.json"]; delete after["harness.lock.json"]; assert.deepEqual(after, before);
         assert.deepEqual(seen.slice(2).map((row) => row.url.split("?")[0]), ["/api/templates", "/api/runbook"]);
-        assert.ok(!result.out.includes("hs_test"));
+        assert.ok(!result.out.includes("hu_test"));
       }, { rateAt: () => rateAt });
     });
     const invalidResponses = [
@@ -801,4 +802,14 @@ it("tells a user token which project limits registration uses, in the numbers th
   const limits = `connected repositories (Free: ${limitsFor("free").projects}, Pro: ${limitsFor("pro").projects})`;
   assert.ok(skill.includes(limits), `init skill: ${limits}`);
   assert.ok(copy.includes(limits), `product-copy: ${limits}`);
+});
+
+it("registers the approval server with HARNESS_TOKEN on every init, replaces an earlier registration and never preapproves it", () => {
+  const raw = readFileSync(new URL("../skills/init/SKILL.md", import.meta.url), "utf8"), skill = raw.replace(/\s+/g, " ");
+  assert.doesNotMatch(raw, /HARNESS_OWNER_TOKEN/);
+  assert.doesNotMatch(raw, /\bhs_|\bho_|project token|owner token/);
+  assert.ok(skill.includes("claude mcp add --transport http --scope user harness_owner <base>/api/mcp/owner -H 'Authorization: Bearer ${HARNESS_TOKEN}'"));
+  assert.ok(skill.includes("claude mcp remove --scope user harness_owner"));
+  assert.match(skill, /Do not add `mcp__harness_owner` or `gate_approve` to any permission allow list/);
+  assert.match(skill, /Call `gate_approve` only when the user asked in this conversation to approve, and pass `project`/);
 });

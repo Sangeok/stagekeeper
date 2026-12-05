@@ -54,7 +54,7 @@ it("runs the Codex fixture and a native snapshot command through the installed m
   const target = { client: "codex", model: "fixture-codex" };
   const modelTarget = { protocol: "role-models-v1", kind: "item", key: "ITEM-01", agent: null,
     entry: { runId: randomUUID(), entryId: randomUUID(), slotId: "accept" }, role: target, owner: target };
-  const token = "hs_" + randomBytes(32).toString("base64url");
+  const token = "hu_" + randomBytes(32).toString("base64url");
   let active = false, boardRead = false, finished = false;
   function reply(method, params) {
     if (method === "tools/list") return { tools: domain.map(name => ({ name, inputSchema: { type: "object", properties: {} } })) };

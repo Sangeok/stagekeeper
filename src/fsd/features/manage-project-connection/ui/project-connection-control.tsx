@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/fsd/shared/ui/button";
-import { reconnectBlock, STALE_CONNECTION_MESSAGE, UNKNOWN_CONNECTION_MESSAGE, type ProjectConnectionAction, type ProjectConnectionTarget, type ProjectConnectionSummary } from "../model/project-connection-state";
+import { DISCONNECT_NOTICE, reconnectBlock, reconnectNotice, STALE_CONNECTION_MESSAGE, UNKNOWN_CONNECTION_MESSAGE, type ProjectConnectionAction, type ProjectConnectionTarget, type ProjectConnectionSummary } from "../model/project-connection-state";
 
 type Props = { target: ProjectConnectionTarget; summary: ProjectConnectionSummary; disconnect: ProjectConnectionAction; reconnect: ProjectConnectionAction };
 
@@ -87,10 +87,10 @@ export function ProjectConnectionControl({ target, summary, disconnect, reconnec
       <section aria-label={label} className="order-last flex w-full flex-col gap-3 rounded-lg border border-rule bg-paper p-3 text-sm">
         {disconnected ? <>
           <p className="font-medium">{repository}</p>
-          <p>{summary.connectedCount} / {summary.limit ?? "unlimited"} connected. Reconnect this project with its preserved data and settings. Your user token (hu_) still works; project tokens (hs_/ho_) must be issued again.</p>
+          <p>{reconnectNotice(summary)}</p>
         </> : <>
           <p className="font-medium">Disconnect {repository}?</p>
-          <p>Project tokens (hs_/ho_) are revoked. Your data stays readable, and hu_ keeps working.</p>
+          <p>{DISCONNECT_NOTICE}</p>
         </>}
         <div className="flex gap-2">
           <Button ref={actionRef} size="sm" variant={disconnected ? "mine" : "risk"} disabled={busy} onClick={send}>{busy ? "Updating…" : label}</Button>

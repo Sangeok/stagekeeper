@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import type { TokenRow } from "@/fsd/entities/project-token";
 import { TokenTable } from "@/fsd/entities/project-token/index.server";
-import { NewUserTokenForm, RenameTokenForm } from "@/fsd/features/manage-token";
+import { NewTokenForm, RenameTokenForm, SESSION_APPROVALS_PLAN_NOTE } from "@/fsd/features/manage-user-token";
 import type { ActionResult } from "@/fsd/shared/api/result";
 import { Button } from "@/fsd/shared/ui/button";
 import { Code } from "@/fsd/shared/ui/code";
@@ -11,13 +11,15 @@ export type UserTokenRow = TokenRow;
 type Props = {
   mcpUrl: string;
   tokens: UserTokenRow[];
+  approvals: "switch" | "hidden";
   issue: (label: string, expiresAt: string | null) => Promise<ActionResult<{ token: string }>>;
   revoke: (tokenId: string) => Promise<void>;
   rename: (tokenId: string, label: string) => Promise<ActionResult<null>>;
+  setSessionApprovals: (formData: FormData) => Promise<void>;
   at: Date;
 };
 
-export function UserTokensPage({ mcpUrl, tokens, issue, revoke, rename, at }: Props): ReactElement {
+export function UserTokensPage({ mcpUrl, tokens, approvals, issue, revoke, rename, setSessionApprovals, at }: Props): ReactElement {
   return (
     <main className="mx-auto flex w-full max-w-[800px] flex-col gap-8 px-5 pt-9 pb-14">
       <section className="flex flex-col gap-1">
@@ -40,11 +42,16 @@ export function UserTokensPage({ mcpUrl, tokens, issue, revoke, rename, at }: Pr
         </p>
       </section>
 
-      <p className="text-sm text-quiet">A user token does not replace an owner token for gate approvals.</p>
+      <p className="text-sm text-quiet">
+        {approvals === "switch"
+          ? "Session approvals let your own Claude Code or Codex session open a gate when you ask it to. New tokens start with them on. Turn them off for a token on a machine that should not approve."
+          : SESSION_APPROVALS_PLAN_NOTE}
+      </p>
 
-      <NewUserTokenForm issue={issue} mcpUrl={mcpUrl} />
+      <NewTokenForm issue={issue} mcpUrl={mcpUrl} />
 
-      <TokenTable tokens={tokens} at={at} reference="user" headingLevel={2} empty="No tokens yet. Issue one above."
+      <TokenTable tokens={tokens} at={at} headingLevel={2} empty="No tokens yet. Issue one above."
+        approvals={approvals} setSessionApprovals={setSessionApprovals}
         renderName={(row) => <RenameTokenForm label={row.label} rename={rename.bind(null, row.id)} />}
         renderRevoke={(row) => <form action={revoke.bind(null, row.id)}><Button size="sm" type="submit">Revoke</Button></form>} />
     </main>

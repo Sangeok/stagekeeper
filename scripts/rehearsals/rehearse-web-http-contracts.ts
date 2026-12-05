@@ -269,7 +269,7 @@ async function main(options: { mode: "run"; report: WebHttpReportRun } | { mode:
       db.backlogItem.findMany({ where: { projectId: f.projectId }, orderBy: { id: "asc" } }), db.boardItem.findMany({ where: { projectId: f.projectId }, orderBy: { id: "asc" } }),
       db.transitionEvent.findMany({ where: { boardItem: { projectId: f.projectId } }, orderBy: { id: "asc" } }), db.pipelineRun.findMany({ where: { boardItem: { projectId: f.projectId } }, orderBy: { id: "asc" } }),
       db.agentRun.findMany({ where: { projectId: f.projectId }, orderBy: { id: "asc" } }), db.acceptanceFailure.findMany({ where: { boardItem: { projectId: f.projectId } }, orderBy: { id: "asc" } }),
-      db.projectToken.findMany({ where: { projectId: f.projectId }, orderBy: { id: "asc" } }), db.ownerToken.findMany({ where: { projectId: f.projectId }, orderBy: { id: "asc" } }), db.userToken.findMany({ where: { userId: f.userId }, orderBy: { id: "asc" } }),
+      db.userToken.findMany({ where: { userId: f.userId }, orderBy: { id: "asc" } }),
       db.report.findMany({ where: { boardItem: { projectId: f.projectId } }, orderBy: { id: "asc" } }), db.agentRunStep.findMany({ where: { run: { projectId: f.projectId } }, orderBy: { id: "asc" } }),
     ]));
     let lastDiagnostics: Record<string, unknown> = {};
@@ -474,31 +474,28 @@ async function acceptanceCases(context: AcceptanceContext): Promise<void> {
     before = await snapshot(f); html = markup(await get(`/p/${f.id}`, cookie));
     assert.ok(html.includes("plan submitted") && html.includes("proposed 2 days ago"), "fifth-pass assertion 27"); assert.ok(!html.includes("in review for"), "fifth-pass assertion 28"); assert.equal(await snapshot(f), before);
   });
-  await run("token bodies and unchanged usage", "three references, UTC usage, active/ended columns, headings, Free/unavailable rename/revoke and empty copy", async () => {
+  await run("token bodies and unchanged usage", "user references, UTC usage, active/ended columns, headings, plan-gated session approvals, revoke and empty copy", async () => {
     const f = await fixture({ plan: "pro" }), cookie = await session(f.userId), at = new Date();
     let before = await snapshot(f);
-    const emptyProject = markup(await get(`/p/${f.id}/tokens`, cookie)), emptyUser = markup(await get("/settings/tokens", cookie));
-    assert.ok(emptyProject.includes("No tokens yet. Issue one above.") && emptyProject.includes("No owner tokens yet. Issue one above."), "fifth-pass assertion 29");
+    const emptyUser = markup(await get("/settings/tokens", cookie));
     assert.ok(emptyUser.includes("No tokens yet. Issue one above."), "fifth-pass assertion 30"); assert.equal(await snapshot(f), before);
-    const groups: Record<string, string[]> = { token: [], owner: [], user: [] };
-    for (const reference of Object.keys(groups)) for (const kind of ["unknown", "never", "expired", "revoked"]) {
-      const data = { label: `${reference}-${kind}`, hash: randomBytes(32).toString("hex"), usageTrackingStartedAt: kind === "unknown" ? null : at, expiresAt: kind === "expired" ? new Date(at.getTime() - 1) : null, revokedAt: kind === "revoked" ? at : null, lastUsedAt: kind === "revoked" ? at : null };
-      const token = reference === "token" ? await db.projectToken.create({ data: { ...data, projectId: f.projectId } }) : reference === "owner" ? await db.ownerToken.create({ data: { ...data, projectId: f.projectId, userId: f.userId } }) : await db.userToken.create({ data: { ...data, userId: f.userId } });
-      groups[reference].push(token.id);
+    const ids: string[] = [];
+    for (const kind of ["unknown", "never", "expired", "revoked"]) {
+      const data = { label: `user-${kind}`, hash: randomBytes(32).toString("hex"), usageTrackingStartedAt: kind === "unknown" ? null : at, expiresAt: kind === "expired" ? new Date(at.getTime() - 1) : null, revokedAt: kind === "revoked" ? at : null, lastUsedAt: kind === "revoked" ? at : null };
+      ids.push((await db.userToken.create({ data: { ...data, userId: f.userId } })).id);
     }
     before = await snapshot(f);
-    const project = markup(await get(`/p/${f.id}/tokens`, cookie)), user = markup(await get("/settings/tokens", cookie));
-    assert.equal((project.match(/<th(?:\s|>)/g) ?? []).length, 28); assert.equal((user.match(/<th(?:\s|>)/g) ?? []).length, 14);
-    assert.equal((project.match(/<h3 /g) ?? []).length, 4); assert.ok((user.match(/<h2 /g) ?? []).length >= 2, "fifth-pass assertion 31");
-    for (const reference of Object.keys(groups)) for (const id of groups[reference]) assert.ok((reference === "user" ? user : project).includes(`${reference}:${id}`), "fifth-pass assertion 32");
-    for (const body of [project, user]) for (const text of ["Unknown", "Never used", "Expired", "Revoked", "UTC", "Save name"]) assert.ok(body.includes(text), "fifth-pass assertion 33");
-    assert.equal((project.match(/>Revoke</g) ?? []).length, 6); assert.equal((user.match(/>Revoke</g) ?? []).length, 3); assert.equal(await snapshot(f), before);
+    const user = markup(await get("/settings/tokens", cookie));
+    assert.equal((user.match(/<th(?:\s|>)/g) ?? []).length, 16); assert.ok((user.match(/<h2 /g) ?? []).length >= 2, "fifth-pass assertion 31");
+    assert.equal((user.match(/role="switch"/g) ?? []).length, 2); assert.ok(user.includes("Session approvals"), "fifth-pass assertion 34");
+    for (const id of ids) assert.ok(user.includes(`user:${id}`), "fifth-pass assertion 32");
+    for (const text of ["Unknown", "Never used", "Expired", "Revoked", "UTC", "Save name"]) assert.ok(user.includes(text), "fifth-pass assertion 33");
+    assert.equal((user.match(/>Revoke</g) ?? []).length, 3); assert.equal(await snapshot(f), before);
     await db.subscription.delete({ where: { userId: f.userId } });
-    before = await snapshot(f); const free = markup(await get(`/p/${f.id}/tokens`, cookie));
-    assert.ok(!free.includes("Issue owner token") && free.includes("Save name"), "fifth-pass assertion 34"); assert.equal((free.match(/>Revoke</g) ?? []).length, 6); assert.equal(await snapshot(f), before);
-    await db.project.update({ where: { id: f.projectId }, data: { available: false } });
-    before = await snapshot(f); const unavailable = markup(await get(`/p/${f.id}/tokens`, cookie));
-    assert.ok(!unavailable.includes("Save name") && !unavailable.includes("Issue token"), "fifth-pass assertion 35"); assert.equal((unavailable.match(/>Revoke</g) ?? []).length, 6); assert.equal(await snapshot(f), before);
+    before = await snapshot(f); const free = markup(await get("/settings/tokens", cookie));
+    assert.equal((free.match(/<th(?:\s|>)/g) ?? []).length, 14); assert.ok(!free.includes('role="switch"'), "fifth-pass assertion 35");
+    assert.ok(free.includes("Session approvals are available on Pro and Max.") && free.includes("Save name"), "fifth-pass assertion 29");
+    assert.equal((free.match(/>Revoke</g) ?? []).length, 3); assert.equal(await snapshot(f), before);
   });
   await run("Inbox, Documents, History and Failure record bodies", "all rendered hrefs preserve raw reserved filenames and recorded commits; cards/empty composition retained", async () => {
     const control = await prepare("approveGate"), rawPath = "docs/#?% 한글.md";

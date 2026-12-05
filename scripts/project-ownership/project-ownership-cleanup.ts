@@ -54,7 +54,7 @@ export type CleanupReport = {
 type TransactionHost = Pick<PrismaClient, "$transaction">;
 const ref = (value: string): string => createHash("sha256").update(value).digest("hex").slice(0, 12);
 const sorted = (values: readonly string[]): string[] => [...values].sort();
-export const PRESERVED_TABLES = ["User", "Subscription", "Project", "ProjectAvailabilityEvent", "ProjectToken", "OwnerToken", "Workspace", "BacklogItem", "BoardItem", "TransitionEvent", "Report", "Template", "Command", "AgentRun", "AgentRunStep", "PipelineVersion", "PipelineRun"] as const;
+export const PRESERVED_TABLES = ["User", "Subscription", "Project", "ProjectAvailabilityEvent", "Workspace", "BacklogItem", "BoardItem", "TransitionEvent", "Report", "Template", "Command", "AgentRun", "AgentRunStep", "PipelineVersion", "PipelineRun"] as const;
 
 function catalogFingerprint(catalog: CleanupCatalog): string {
   return createHash("sha256").update(JSON.stringify(catalog)).digest("hex");

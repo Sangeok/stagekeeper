@@ -32,10 +32,11 @@ staged Codex role loader path and checksum; incompatible or missing packages blo
 init. Never download or manufacture a replacement. Perform this before any generated write.
 
 Use HARNESS_TOKEN from this shell; never print it or put it in a command, document or config.
+HARNESS_TOKEN must be a Stagekeeper user token (hu_…).
 HARNESS_SERVER must be an HTTP(S) base URL without credentials, query or fragment.
-For a new harness.json use the shared generator's `--client codex --print-project` for hs_,
-or `--client codex --register` for hu_. Confirm returned identity against the intended repo.
-Preserve an existing harness.json, roster and verified project.slug. A hu_ token needs the
+For a new harness.json use the shared generator's `--client codex --register`. Confirm the
+returned identity against the intended repo.
+Preserve an existing harness.json, roster and verified project.slug. The token needs the
 actual registered slug. Draft missing workspaces from the repo and accept user corrections;
 agent names are durable identity. Do not infer a slug from a key or silently replace identity.
 
@@ -46,10 +47,15 @@ files, and use the host's normal approval flow for protected paths. Dry-run writ
 Then run it without dry-run. Preserve `.claude/`, CLAUDE.md and .mcp.json; the generator owns
 only its Codex files and common docs. `files-written` alone is not ready. Require the generator’s `ready:` output and a ready Codex entry in the version 2 installation lock before complete-init. On failure preserve pending files and retry without automatic adoption. Use `--release <ID>` to install the server-requested pinned release.
 
-Run installed `bin/harness-codex.mjs complete-init`. It registers only the harness MCP entry
-with bearer token env var HARNESS_TOKEN, syncs the configured roster/language, and verifies
-actual project and Codex bundle/runtime/version. It preserves all unrelated and owner MCP
-entries. A failed registration/sync is partial initialization; report the last successful
+Run installed `bin/harness-codex.mjs complete-init`. It registers the harness MCP entry and
+the approval server harness_owner (`<server>/api/mcp/owner`), both with bearer token env var
+HARNESS_TOKEN, and sets harness_owner to ask before every tool call, so Codex asks the owner
+before each gate approval. It replaces an earlier harness_owner entry, preserves unrelated MCP
+entries, syncs the configured roster/language, and verifies actual project and Codex
+bundle/runtime/version. If Codex would not ask before every approval or reports a different
+harness_owner registration, it removes harness_owner and fails. If it cannot confirm that removal, it
+fails with codex-approval-server-left; show that reason, which names the command that removes
+harness_owner by hand. A failed registration/sync is partial initialization; report the last successful
 phase and repair it without automatic adopt. Do not copy any auth store or API key.
 
 Read generated docs/harness/codex-runbook.md. Wiring success says `connected` with

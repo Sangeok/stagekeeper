@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { newToken } from "@/server/tokens/api";
+import type { UserTokenRecord } from "@/server/tokens/contracts";
 import { makeTemplatesFor, type TemplateDeps } from "./templates-handler";
 import { RUNTIME_MARKER } from "@harness/shared/execution/client-runtime.mjs";
 import { COMMON_DOCS } from "@harness/shared/templates/codex-bundle.mjs";
@@ -10,7 +11,7 @@ import { limitsFor } from "@harness/shared/plans/limits.mjs";
 
 const { plain: rawToken, hash: tokenHash } = newToken();
 const authorizationHeader = `Bearer ${rawToken}`;
-const tokenRecord = { id: "agent-token", projectId: "project-1", expiresAt: null, revokedAt: null };
+const tokenRecord: UserTokenRecord = { id: "user-token", userId: "user1", expiresAt: null, revokedAt: null, sessionApprovals: false, parentTokenId: null, parent: null };
 const agentStub = "# Agent\n";
 const agentBody = `${agentStub}\n## step:start\nPrivate instructions.\nnext: done\n`;
 const templateRows = [
@@ -23,7 +24,7 @@ const templateRows = [
 ];
 
 type Options = {
-  tokenRecord?: Awaited<ReturnType<TemplateDeps["findTokenByHash"]>>;
+  tokenRecord?: UserTokenRecord | null;
   access?: Awaited<ReturnType<TemplateDeps["projectAccess"]>>;
   templateRows?: Awaited<ReturnType<TemplateDeps["findTemplatesByLanguage"]>>;
 };
@@ -36,10 +37,11 @@ function setup(options: Options = {}) {
       templateMode: async () => "legacy",
       readRelease: async () => ({ ok: false, reason: "No versioned fixture" }),
       requestLimit: async () => null,
-    findTokenByHash: async (hash) => {
+    findUserTokenByHash: async (hash) => {
       calls.tokenHashes.push(hash);
       return options.tokenRecord === undefined ? tokenRecord : options.tokenRecord;
     },
+    projectFor: async (slug) => (slug === "mine" ? "project-1" : null),
     projectAccess: async (projectId) => {
       calls.projectIds.push(projectId);
       return options.access ?? { plan: "pro", available: true };
@@ -63,14 +65,14 @@ describe("templatesFor", () => {
         { path: "CODEX.runbook.md", body: runbook },
       ];
       const options = { templateRows: rows, access: { plan, available: true } } satisfies Options;
-      const result = await setup(options).templatesFor(authorizationHeader, "en", null, "codex");
+      const result = await setup(options).templatesFor(authorizationHeader, "en", "mine", "codex");
       assert.ok(result.ok);
       const serialized = JSON.parse(JSON.stringify(result));
       assert.equal(serialized.templates["agents/dev.md"], stubOf(one));
       assert.equal((serialized.templates["agents/dev.md"].match(/<!-- harness-runtime:[^>]+ -->/g) ?? []).length, 1);
       assert.doesNotMatch(serialized.templates["agents/dev.md"], /PRIVATE STEP|^## step:\S/m);
       assert.equal(serialized.templates["CODEX.runbook.md"], runbook);
-      const rejected = await setup({ ...options, templateRows: rows.map(row => row.path === "agents/dev.md" ? { ...row, body: RUNTIME_MARKER + newline + one } : row) }).templatesFor(authorizationHeader, "en", null, "codex");
+      const rejected = await setup({ ...options, templateRows: rows.map(row => row.path === "agents/dev.md" ? { ...row, body: RUNTIME_MARKER + newline + one } : row) }).templatesFor(authorizationHeader, "en", "mine", "codex");
       assert.equal(rejected.ok, false);
       assert.equal("templates" in rejected, false);
       assert.equal("runtime" in rejected, false);
@@ -84,25 +86,26 @@ describe("templatesFor", () => {
       { path: "CLAUDE.runbook.md", body: "legacy" }, { path: "CODEX.runbook.md", body: RUNTIME_MARKER + "\nsource" },
     ];
     const h = setup({ templateRows: rows });
-    const result = await h.templatesFor(authorizationHeader, "en", null, "codex"); assert.ok(result.ok);
+    const result = await h.templatesFor(authorizationHeader, "en", "mine", "codex"); assert.ok(result.ok);
     const serialized = JSON.parse(JSON.stringify(result));
     assert.deepEqual(serialized.runtime, { client: "codex", protocol: "harness-runtime-v1" }); assert.equal(serialized.templates["CLAUDE.runbook.md"], undefined);
     assert.doesNotMatch(serialized.templates["agents/dev.md"], /Hidden step/);
-    const legacy = await h.templatesFor(authorizationHeader, "en"); assert.ok(legacy.ok); assert.equal(legacy.runtime, undefined);
+    const legacy = await h.templatesFor(authorizationHeader, "en", "mine"); assert.ok(legacy.ok); assert.equal(legacy.runtime, undefined);
     const invalid = setup(); assert.deepEqual(await invalid.templatesFor(authorizationHeader, "en", null, "other"), { ok: false, status: 400, reason: "client must be claude or codex" }); assert.deepEqual(invalid.calls.tokenHashes, []);
   });
   const invalidHeaders = [
     { name: "missing authorization", header: null },
     { name: "empty authorization", header: "" },
     { name: "a non-Bearer scheme", header: `Basic ${rawToken}` },
-    { name: "a malformed token", header: "Bearer hs_invalid" },
-    { name: "an owner token", header: `Bearer ${newToken("owner").plain}` },
+    { name: "a malformed token", header: "Bearer hu_invalid" },
+    { name: "a retired project token", header: `Bearer hs_${"a".repeat(43)}` },
+    { name: "a retired owner token", header: `Bearer ho_${"a".repeat(43)}` },
   ];
   for (const { name, header } of invalidHeaders) {
     it(`returns 401 for ${name} without querying the database`, async () => {
       const { templatesFor, calls } = setup();
 
-      const result = await templatesFor(header, "en");
+      const result = await templatesFor(header, "en", "mine");
 
       assert.deepEqual(result, { ok: false, status: 401, reason: "bearer token required" });
       assert.deepEqual(calls, { tokenHashes: [], projectIds: [], languages: [] });
@@ -112,7 +115,7 @@ describe("templatesFor", () => {
   it("returns 401 for an unknown token without checking access or loading templates", async () => {
     const { templatesFor, calls } = setup({ tokenRecord: null });
 
-    const result = await templatesFor(authorizationHeader, "en");
+    const result = await templatesFor(authorizationHeader, "en", "mine");
 
     assert.deepEqual(result, { ok: false, status: 401, reason: "invalid or revoked token" });
     assert.deepEqual(calls, { tokenHashes: [tokenHash], projectIds: [], languages: [] });
@@ -123,7 +126,7 @@ describe("templatesFor", () => {
       tokenRecord: { ...tokenRecord, revokedAt: new Date("2026-01-01T00:00:00Z") },
     });
 
-    const result = await templatesFor(authorizationHeader, "en");
+    const result = await templatesFor(authorizationHeader, "en", "mine");
 
     assert.deepEqual(result, { ok: false, status: 401, reason: "invalid or revoked token" });
     assert.deepEqual(calls, { tokenHashes: [tokenHash], projectIds: [], languages: [] });
@@ -133,25 +136,25 @@ describe("templatesFor", () => {
     const reason = "project cap reached on the free plan (1); this project is locked";
     const { templatesFor, calls } = setup({ access: { plan: "free", available: false, code: "not-selected", reason } });
 
-    const result = await templatesFor(authorizationHeader, "en");
+    const result = await templatesFor(authorizationHeader, "en", "mine");
 
     assert.deepEqual(result, { ok: false, status: 403, reason });
-    assert.deepEqual(calls, { tokenHashes: [tokenHash], projectIds: [tokenRecord.projectId], languages: [] });
+    assert.deepEqual(calls, { tokenHashes: [tokenHash], projectIds: ["project-1"], languages: [] });
   });
 
   it("returns 404 for the requested language when no templates exist", async () => {
     const { templatesFor, calls } = setup({ templateRows: [] });
 
-    const result = await templatesFor(authorizationHeader, "ko");
+    const result = await templatesFor(authorizationHeader, "ko", "mine");
 
     assert.deepEqual(result, { ok: false, status: 404, reason: "no templates for language: ko" });
-    assert.deepEqual(calls, { tokenHashes: [tokenHash], projectIds: [tokenRecord.projectId], languages: ["ko"] });
+    assert.deepEqual(calls, { tokenHashes: [tokenHash], projectIds: ["project-1"], languages: ["ko"] });
   });
 
   it("returns the free plan's allowed stubs and the one runbook after authentication", async () => {
     const { templatesFor, calls } = setup({ access: { plan: "free", available: true } });
 
-    const result = await templatesFor(authorizationHeader, "ko");
+    const result = await templatesFor(authorizationHeader, "ko", "mine");
 
     assert.deepEqual(result, {
       ok: true,
@@ -165,14 +168,14 @@ describe("templatesFor", () => {
       },
       entitlement: { plan: "free", agents: ["pm", "feature-scout", "work-assigner", "work-discoverer"] },
     });
-    assert.deepEqual(calls, { tokenHashes: [tokenHash], projectIds: [tokenRecord.projectId], languages: ["ko"] });
+    assert.deepEqual(calls, { tokenHashes: [tokenHash], projectIds: ["project-1"], languages: ["ko"] });
   });
 
   for (const plan of ["pro", "max"] as const) {
     it(`returns all report agents as stubs and the full runbook on ${plan}`, async () => {
       const { templatesFor } = setup({ access: { plan, available: true } });
 
-      const result = await templatesFor(authorizationHeader, "en");
+      const result = await templatesFor(authorizationHeader, "en", "mine");
 
       assert.ok(result.ok);
       assert.deepEqual(result.entitlement, { plan, agents: ["pm", "work-assigner", "work-discoverer", "plan-verifier", "doc-auditor", "feature-scout", "qa-verifier", "impl-verifier"] });
@@ -196,14 +199,13 @@ describe("templatesFor", () => {
     const databaseError = new Error("database unavailable");
     deps.findTemplatesByLanguage = async () => { throw databaseError; };
 
-    await assert.rejects(templatesFor(authorizationHeader, "en"), (error) => error === databaseError);
+    await assert.rejects(templatesFor(authorizationHeader, "en", "mine"), (error) => error === databaseError);
   });
 });
 
-describe("templatesFor with a user token", () => {
-  const user = newToken("user");
-  const userHeader = `Bearer ${user.plain}`;
-  const userRecord: { id: string; userId: string; revokedAt: Date | null; expiresAt: Date | null } = { id: "user-token", userId: "user1", expiresAt: null, revokedAt: null };
+describe("templatesFor project scope", () => {
+  const userHeader = authorizationHeader;
+  const userRecord = tokenRecord;
 
   function userSetup(options: { userRecord?: typeof userRecord | null; projectId?: string | null } = {}) {
     const calls: { slugs: [string, string][]; projectIds: string[]; languages: string[] } = {
@@ -213,7 +215,6 @@ describe("templatesFor with a user token", () => {
       templateMode: async () => "legacy",
       readRelease: async () => ({ ok: false, reason: "No versioned fixture" }),
       requestLimit: async () => null,
-      findTokenByHash: async () => { throw new Error("hu_ must not reach the agent-token lookup"); },
       findUserTokenByHash: async () => (options.userRecord === undefined ? userRecord : options.userRecord),
       projectFor: async (slug, userId) => {
         calls.slugs.push([slug, userId]);
@@ -257,7 +258,7 @@ describe("templatesFor with a user token", () => {
   });
 
   it("returns 401 for an unknown or revoked user token without resolving the slug", async () => {
-    for (const record of [null, { id: "user-token", userId: "user1", expiresAt: null, revokedAt: new Date() }]) {
+    for (const record of [null, { ...tokenRecord, revokedAt: new Date() }]) {
       const { templatesFor, calls } = userSetup({ userRecord: record });
 
       const result = await templatesFor(userHeader, "en", "mine");
@@ -265,14 +266,5 @@ describe("templatesFor with a user token", () => {
       assert.deepEqual(result, { ok: false, status: 401, reason: "invalid or revoked token" });
       assert.deepEqual(calls.slugs, []);
     }
-  });
-
-  it("refuses the token outright where the hu_ lookups are not injected", async () => {
-    const { templatesFor, calls } = setup();
-
-    const result = await templatesFor(userHeader, "en", "mine");
-
-    assert.deepEqual(result, { ok: false, status: 401, reason: "bearer token required" });
-    assert.deepEqual(calls, { tokenHashes: [], projectIds: [], languages: [] });
   });
 });

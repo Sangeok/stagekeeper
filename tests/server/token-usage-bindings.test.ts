@@ -19,22 +19,30 @@ type Handler = (request: Request) => Promise<Response>;
 type Verifier = ReturnType<typeof auth.makeVerifyToken>;
 const plainObject = (value: unknown) => JSON.parse(JSON.stringify(value));
 
-function fixture(options: { revoked?: boolean; unknown?: boolean; unavailable?: boolean; recordFailure?: boolean; lookupFailure?: boolean; expired?: boolean } = {}) {
-  const usage: { kind: string; args: unknown }[] = [];
+type FixtureOptions = { revoked?: boolean; unknown?: boolean; unavailable?: boolean; recordFailure?: boolean; lookupFailure?: boolean; expired?: boolean; parentRevoked?: boolean; parentExpired?: boolean };
+
+function fixture(options: FixtureOptions = {}) {
+  const usage: { where: { id: string } }[] = [];
   const reads: unknown[] = [];
-  const tokens = { agent: newToken(), owner: newToken("owner"), user: newToken("user") };
-  const delegate = (kind: keyof typeof tokens) => ({
+  const tokens = { root: newToken(), runner: newToken(), legacyAgent: { plain: `hs_${"a".repeat(43)}` }, legacyOwner: { plain: `ho_${"o".repeat(43)}` } };
+  const ended = (flag: boolean | undefined, expired: boolean | undefined) => ({ revokedAt: flag ? new Date() : null, expiresAt: expired ? new Date(0) : null });
+  type Row = { id: string; parentTokenId: string | null; parent: { revokedAt: Date | null; expiresAt: Date | null } | null };
+  const rows = new Map<string, Row>([
+    [tokens.root.hash, { id: "user-id", parentTokenId: null, parent: null }],
+    [tokens.runner.hash, { id: "runner-id", parentTokenId: "user-id", parent: ended(options.parentRevoked, options.parentExpired) }],
+  ]);
+  const userToken = {
     findUnique: async (args: { where: { hash: string }; select: unknown }) => {
       reads.push(args); if (options.lookupFailure) throw new Error("credential lookup failed");
-      if (options.unknown || args.where.hash !== tokens[kind].hash) return null;
-      return { id: `${kind}-id`, projectId: "p", userId: "u", expiresAt: options.expired ? new Date(0) : null, revokedAt: options.revoked ? new Date() : null };
+      const row = options.unknown ? undefined : rows.get(args.where.hash);
+      return row ? { ...row, userId: "u", sessionApprovals: true, ...ended(options.revoked, options.expired) } : null;
     },
-    updateMany: async (args: unknown) => { usage.push({ kind, args: plainObject(args) }); if (options.recordFailure) throw new Error("private storage error"); return { count: 1 }; },
-  });
+    updateMany: async (args: { where: { id: string } }) => { usage.push(plainObject(args)); if (options.recordFailure) throw new Error("private storage error"); return { count: 1 }; },
+  };
   const prisma = {
     templateChannel: { findUniqueOrThrow: async () => ({ mode: "legacy" }) },
     $transaction: async () => ({ status: "existing", projectId: "p", slug: "mine" }),
-    projectToken: delegate("agent"), ownerToken: delegate("owner"), userToken: delegate("user"),
+    userToken,
     project: {
       findFirst: async ({ where }: { where: { slug: string; ownerUserId: string } }) => where.slug === "mine" && where.ownerUserId === "u" ? { id: "p" } : null,
       findUnique: async () => ({ repoOwner: "owner", repo: "repo", branch: "main", name: "Project", slug: "mine", disconnectedAt: null }),
@@ -82,32 +90,34 @@ function fixture(options: { revoked?: boolean; unknown?: boolean; unavailable?: 
   return { load, tokens, usage, reads };
 }
 
-it("all six production API compositions record actual credential IDs and preserve response contracts", async () => {
+it("all six production API compositions record the root credential ID and preserve response contracts", async () => {
   const f = fixture();
-  for (const [path, kinds] of [["mcp", ["agent", "user"]], ["mcp/owner", ["owner"]]] as const) {
+  for (const path of ["mcp", "mcp/owner"] as const) {
     const route = f.load<{ GET: Handler; POST: Handler }>(`src/app/api/${path}/route.ts`);
     assert.equal(route.GET, route.POST);
-    for (const kind of kinds) for (const method of ["GET", "POST"] as const) {
+    for (const kind of ["root", "runner"] as const) for (const method of ["GET", "POST"] as const) {
+      const before = f.usage.length;
       const response = await route[method](new Request(`http://example.test/api/${path}`, { method, headers: { authorization: `Bearer ${f.tokens[kind].plain}` } }));
-      assert.equal(response.status, 200); assert.equal(f.usage.at(-1)?.kind, kind);
+      assert.equal(response.status, 200); assert.equal(f.usage.length, before + 1); assert.equal(f.usage.at(-1)?.where.id, "user-id");
       const body = await response.json();
       assert.deepEqual(Object.keys(body), ["scopes", "clientId", "extra"]);
-      assert.deepEqual(body.scopes, [kind === "owner" ? "owner" : "agent"]);
-      assert.equal(body.clientId, kind === "user" ? "user-id" : "p");
-      assert.deepEqual(body.extra, kind === "owner" ? { projectId: "p", userId: "u", ownerTokenId: "owner-id" } : kind === "user" ? { userId: "u", tokenId: "user-id" } : { projectId: "p", tokenId: "agent-id" });
+      assert.deepEqual(body.scopes, ["agent"]);
+      const credentialId = kind === "root" ? "user-id" : "runner-id";
+      assert.equal(body.clientId, credentialId);
+      assert.deepEqual(body.extra, { userId: "u", tokenId: "user-id", credentialId, delegated: kind === "runner", sessionApprovals: kind === "root" });
     }
   }
   for (const [path, method, keys] of [["templates", "GET", ["templates", "entitlement"]], ["project", "GET", ["project"]], ["runbook", "POST", ["ok"]], ["projects", "POST", ["project"]]] as const) {
     const route = f.load<Record<"GET" | "POST", Handler>>(`src/app/api/${path}/route.ts`);
-    for (const kind of path === "projects" ? ["user"] as const : ["agent", "user"] as const) {
+    for (const kind of ["root", "runner"] as const) {
       const before = f.usage.length;
       const response = await route[method](new Request(`http://example.test/api/${path}?project=mine`, {
         method, headers: { authorization: `Bearer ${f.tokens[kind].plain}` },
         ...(method === "POST" ? { body: JSON.stringify({ project: "mine", version: "a".repeat(12), owner: "owner", repo: "repo" }) } : {}),
       }));
-      assert.equal(response.status, 200, path); assert.deepEqual(Object.keys(await response.json()), [...keys]);
-      assert.equal(f.usage.length, before + 1); assert.equal(f.usage.at(-1)?.kind, kind);
-      assert.equal((f.usage.at(-1)?.args as { where: { id: string } }).where.id, `${kind}-id`);
+      const refused = path === "projects" && kind === "runner";
+      assert.equal(response.status, refused ? 403 : 200, path); assert.deepEqual(Object.keys(await response.json()), refused ? ["error"] : [...keys]);
+      assert.equal(f.usage.length, before + 1); assert.equal(f.usage.at(-1)?.where.id, "user-id");
     }
   }
   for (const read of f.reads) assert.equal((read as { select: { id: boolean } }).select.id, true);
@@ -123,7 +133,7 @@ it("REST routes record valid credentials before 401/403/body errors and never re
         for (const project of [null, "foreign", "mine"]) {
           const before = f.usage.length;
           const url = `http://example.test/api/${path}${project ? `?project=${project}` : ""}`;
-          const response = await route[method](new Request(url, { method, headers: { authorization: `Bearer ${f.tokens.user.plain}` }, ...(method === "POST" ? { body: path === "runbook" && project ? JSON.stringify({ project, version: "invalid" }) : "invalid-json" } : {}) }));
+          const response = await route[method](new Request(url, { method, headers: { authorization: `Bearer ${f.tokens.root.plain}` }, ...(method === "POST" ? { body: path === "runbook" && project ? JSON.stringify({ project, version: "invalid" }) : "invalid-json" } : {}) }));
           assert.equal(f.usage.length, before + 1, path);
           assert.deepEqual(Object.keys(await response.json()), response.status === 200 ? path === "templates" ? ["templates", "entitlement"] : ["project"] : ["error"]);
           assert.equal(response.status, path === "projects" ? 400 : project === null ? 401 : project === "foreign" || options.unavailable ? 403 : path === "runbook" ? 400 : 200);
@@ -131,19 +141,30 @@ it("REST routes record valid credentials before 401/403/body errors and never re
       }
     } finally { console.warn = original; }
   }
-  for (const options of [{ revoked: true }, { unknown: true }, { expired: true }]) {
+  const routes = [["templates", "GET"], ["project", "GET"], ["runbook", "POST"], ["projects", "POST"], ["mcp", "GET"], ["mcp/owner", "POST"]] as const;
+  const legacy = fixture();
+  for (const [path, method] of routes) {
+    const route = legacy.load<Record<"GET" | "POST", Handler>>(`src/app/api/${path}/route.ts`);
+    for (const header of [null, "Bearer malformed", `Bearer ${legacy.tokens.legacyAgent.plain}`, `Bearer ${legacy.tokens.legacyOwner.plain}`]) {
+      const response = await route[method](new Request(`http://example.test/api/${path}?project=mine`, { method, headers: header ? { authorization: header } : {}, ...(method === "POST" ? { body: "{}" } : {}) }));
+      assert.equal(response.status, 401, `${path} ${header}`);
+    }
+  }
+  assert.equal(legacy.reads.length, 0); assert.equal(legacy.usage.length, 0);
+  for (const options of [{ revoked: true }, { unknown: true }, { expired: true }, { parentRevoked: true }, { parentExpired: true }]) {
     const f = fixture(options);
-    for (const [path, method] of [["templates", "GET"], ["project", "GET"], ["runbook", "POST"], ["projects", "POST"], ["mcp", "GET"], ["mcp/owner", "POST"]] as const) {
+    const denied = options.parentRevoked || options.parentExpired ? [f.tokens.runner] : [f.tokens.root, f.tokens.runner];
+    for (const [path, method] of routes) {
       const route = f.load<Record<"GET" | "POST", Handler>>(`src/app/api/${path}/route.ts`);
-      for (const header of [null, "Bearer malformed", `Bearer ${f.tokens.agent.plain}`, `Bearer ${f.tokens.owner.plain}`, `Bearer ${f.tokens.user.plain}`]) {
-        const response = await route[method](new Request(`http://example.test/api/${path}?project=mine`, { method, headers: header ? { authorization: header } : {}, ...(method === "POST" ? { body: "{}" } : {}) }));
-        assert.equal(response.status, 401);
+      for (const token of denied) {
+        const response = await route[method](new Request(`http://example.test/api/${path}?project=mine`, { method, headers: { authorization: `Bearer ${token.plain}` }, ...(method === "POST" ? { body: "{}" } : {}) }));
+        assert.equal(response.status, 401, `${path} ${JSON.stringify(options)}`);
       }
     }
     assert.equal(f.usage.length, 0);
   }
   const f = fixture({ lookupFailure: true });
   const route = f.load<{ GET: Handler }>("src/app/api/templates/route.ts");
-  await assert.rejects(route.GET(new Request("http://example.test/api/templates", { headers: { authorization: `Bearer ${f.tokens.agent.plain}` } })), /credential lookup failed/);
+  await assert.rejects(route.GET(new Request("http://example.test/api/templates", { headers: { authorization: `Bearer ${f.tokens.root.plain}` } })), /credential lookup failed/);
   assert.equal(f.usage.length, 0);
 });

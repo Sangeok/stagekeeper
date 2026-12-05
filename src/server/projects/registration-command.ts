@@ -11,7 +11,6 @@ export type RegisterProjectInput = {
   owner: string;
   repo: string;
   branch: string;
-  initialTokenHash?: string;
 };
 
 export type RegisterProjectResult =
@@ -60,9 +59,6 @@ export async function registerProjectResultIn(
       lastSelectedAt: null,
       lastSyncedAt: null,
       ownerUser: { connect: { id: input.userId } },
-      ...(input.initialTokenHash === undefined
-        ? {}
-        : { tokens: { create: { hash: input.initialTokenHash, label: "initial", usageTrackingStartedAt: new Date() } } }),
     },
   });
   await appendAvailabilityEventIn(transaction, { owner, change: {

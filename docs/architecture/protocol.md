@@ -14,8 +14,24 @@ Discover work와 Assign work의 실행·선택 근거 계약은 [pipeline-execut
 선택 기록의 필드는 `contextKey`, `policy`, `criterion`, `evidence:[{key,quote}]`,
 `comparisons:[{key,reason}]`, `readiness`, `assignmentReason`, `uncertainties:[]`다.
 후보나 출처가 바뀌면 문맥을 다시 읽고 판단해야 한다. 한 배정 실행에서 한 작업만 등록한다.
-프로젝트 승인 게이트는 Pipeline의 Run 패널에서 소유자가 승인한다. 기존 owner MCP gate_approve는
+프로젝트 승인 게이트는 Pipeline의 Run 패널에서 소유자가 승인한다. 승인 서버의 gate_approve는
 보드 작업의 게이트 계약을 유지한다. 새 실행자는 work-discoverer와 work-assigner이며 PM은 새 head에서 실행하지 않는다.
+
+## 토큰과 자격
+
+토큰은 사용자 토큰 `hu_` 한 종류다(`packages/shared/tokens/format.mjs`의 `TOKEN_KINDS`). 결정과 근거는
+`docs/proposals/active/single-token-device-connect.md`의 1단계다. 토큰은 사람에게만 묶이고 프로젝트는 요청마다
+`harness.json`의 slug로 고른다. 퇴역한 `hs_`(프로젝트 토큰)·`ho_`(소유자 토큰) 접두는 모든 MCP·REST 경로에서
+형식 오류와 같은 401이다. `ProjectToken`·`OwnerToken` 테이블은 schema에 남아 있지만 어떤 코드도 읽거나 쓰지 않는다.
+
+| 자격 | 발급 | 받는 곳 | 거부하는 곳 |
+| --- | --- | --- | --- |
+| 루트 `hu_` | 웹 `/settings/tokens` | 에이전트 MCP, 승인 서버, 모든 REST 경로 | 승인 허용이 꺼져 있거나 Free이면 `gate_approve` |
+| 실행기 위임 자격(`hu_`, `UserToken.parentTokenId` 있음) | `POST /api/runner/credential`(아래 "실행기 위임 자격" 절) | 에이전트 MCP, 프로젝트 범위 REST | `gate_approve`, `POST /api/projects`, 위임 자격 재발급 |
+
+두 MCP 엔드포인트와 REST 경로는 같은 판정(`tokens/user-credential.ts`의 `activeUserCredential`)으로 자격을 읽는다.
+위임 자격은 부모도 미폐기·미만료여야 통하고, 요청의 `tokenId`(사용 기록·실행기 lease·실행 소유권·원장 `actorRef`)는
+부모 토큰 id다. 승인 허용(`UserToken.sessionApprovals`)은 루트 토큰에만 의미가 있다(아래 승인 서버 절).
 
 ## 템플릿 다운로드 — `GET /api/templates`
 
@@ -27,14 +43,13 @@ versioned 응답은 templateRelease와 templateContract를 포함하고 새 플�
 서버는 토큰 인증 → **프로젝트 확정** → 프로젝트 접근 확인 → 단기 요청 제한 → 언어별 템플릿 조회 순으로 처리한다.
 인증이나 접근 확인에 실패하면 템플릿을 조회하지 않는다.
 
-**토큰 두 종류를 받는다.** 에이전트 토큰(`hs_`)은 프로젝트를 스스로 알고 있어 쿼리 인자가 필요 없다 —
-보내도 무시된다. 사용자 토큰(`hu_`)은 사람에게만 묶이므로 `?project=<slug>`가 **필수**이고, 서버는
-호출마다 그 슬러그가 호출자 소유인지 확인한다(`ownerUserId` 일치). 소유자 토큰(`ho_`)은 여기서도 거부한다.
+**`hu_`만 받는다.** 토큰은 사람에게만 묶이므로 `?project=<slug>`가 **필수**이고, 서버는
+호출마다 그 슬러그가 호출자 소유인지 확인한다(`ownerUserId` 일치). 퇴역한 `hs_`·`ho_`는 형식 오류와 같은 401이다.
 
 | 상태 | 의미 |
 | --- | --- |
 | `200` | `{ templates, entitlement: { plan, agents } }`. 에이전트는 스텁, 보고 에이전트·런북은 플랜에 맞춰 제공 |
-| `401` | 토큰 누락·형식 오류·미등록·폐기. 소유자 토큰도 허용하지 않음. **`hu_`인데 `?project=`가 없으면 여기다** — `project required: send harness.json project.slug as project on every request. If the slug is missing, recover it with /harness:init; if it is already set, update the harness plugin or include project in the MCP call.` |
+| `401` | 토큰 누락·형식 오류(퇴역한 `hs_`·`ho_` 포함)·미등록·폐기, 부모가 폐기·만료된 위임 자격. **`?project=`가 없으면 여기다** — `project required: send harness.json project.slug as project on every request. If the slug is missing, recover it with /harness:init; if it is already set, update the harness plugin or include project in the MCP call.` |
 | `403` | 인증은 성공했지만 프로젝트가 해제되었거나 선택되지 않았거나 소유권이 불완전함. 응답의 `error`에 사유 보존. **`hu_`가 남의 슬러그를 가리키면 `not the owner of this project`** — 없는 슬러그도 같은 문장이다 |
 | `404` | 요청한 언어의 템플릿이 없음 |
 | `429` | 계정 또는 프로젝트의 10분 요청 한도 도달. `{ error, code: "RATE_LIMITED", retryAfterSec }`와 `Retry-After` 정수 초 |
@@ -43,22 +58,22 @@ versioned 응답은 templateRelease와 templateContract를 포함하고 새 플�
 
 ## 프로젝트 정체 — `GET /api/project`
 
-`/harness:init`이 `harness.json` 초안의 `project` 블록을 채울 때 `Authorization: Bearer <에이전트 토큰>`으로
+`/harness:init`이 `harness.json` 초안의 `project` 블록을 채울 때 `Authorization: Bearer <사용자 토큰>`으로
 요청한다. 서버는 토큰 인증 → 프로젝트 접근 확인 → 단기 요청 제한 → 정체 조회 순으로 처리한다. 인증이나 접근 확인에
 실패하면 프로젝트를 조회하지 않는다.
 
-**토큰 종류에 따라 이 경로의 뜻이 뒤집힌다.** `hs_`는 쿼리 인자 없이 "이 토큰은 어느 프로젝트냐"를 묻고,
-`hu_`는 `?project=<slug>`로 "이 프로젝트를 확인해 달라"를 묻는다. 첫 연결에는 `harness.json`이 없어
-슬러그도 없다 — 그 경로는 `git remote` 기반 조회·등록이 채운다.
+`hu_`는 `?project=<slug>`로 "이 프로젝트를 확인해 달라"를 묻는다. 쿼리 인자 없이 "이 토큰은 어느 프로젝트냐"를
+묻던 `hs_` 경로는 없어졌다. 첫 연결에는 `harness.json`이 없어 슬러그도 없다 — 그 경로는 `git remote` 기반
+등록(`POST /api/projects`)이 채운다.
 
 **예전에 여기 있던 보안 속성은 의도적으로 제거됐다.** `projectId`가 토큰에서만 나오던 동안에는
 다른 프로젝트를 가리킬 **입력 자체가 없었다**. 이제 입력이 있고, 그 자리를 호출마다의 `ownerUserId`
-일치 검사가 대신한다 — 구조적 불가능에서 검사로 내려온 것이다(`gate_approve`가 이미 쓰는 판정과 같다).
+일치 검사가 대신한다 — 구조적 불가능에서 검사로 내려온 것이다(`gate_approve`도 같은 판정을 쓴다).
 
 | 상태 | 의미 |
 | --- | --- |
 | `200` | `{ project: { owner, repo, branch, name, slug } }`. `slug`는 `harness.json`의 `project.slug`가 되어 이후 `hu_` 호출이 프로젝트를 지목하는 데 쓴다. **`language`는 담지 않는다** — 그 값을 `harness.json`으로 옮기면 템플릿 요청이 없는 언어를 물어 404가 된다 |
-| `401` | 토큰 누락·형식 오류·미등록·폐기. 소유자 토큰도 허용하지 않음. **`hu_`인데 `?project=`가 없으면 여기다**(`project required: …`) |
+| `401` | 토큰 누락·형식 오류(퇴역한 `hs_`·`ho_` 포함)·미등록·폐기, 부모가 폐기·만료된 위임 자격. **`?project=`가 없으면 여기다**(`project required: …`) |
 | `403` | 인증은 성공했지만 프로젝트가 해제되었거나 선택되지 않았거나 소유권이 불완전함. 응답의 `error`에 사유 보존 |
 
 언어에 매이지 않으므로 `404`가 없다. 구버전 서버에는 이 경로 자체가 없어 플러그인이 404를 받고,
@@ -73,10 +88,10 @@ versioned 응답은 templateRelease와 templateContract를 포함하고 새 플�
 공통 사유: `This project is not selected for use. Open Stagekeeper → Projects and choose “Use this project”.`
 토큰 인증은 유지하며 다른 도구나 templates/runbook 접근으로 우회할 수 없다.
 연결 해제는 별도 상태다. 유효한 hu_로 자기 프로젝트를 지정해도 `project_get`을 포함한 agent 15개와
-owner `gate_approve`가 domain 호출 전에 `{ error }`만 반환한다. 정확한 사유는
+승인 서버 `gate_approve`가 domain 호출 전에 `{ error }`만 반환한다. 정확한 사유는
 `This repository is disconnected. Open Stagekeeper → Projects and choose Reconnect repository.`다.
-인증 → 호출자 프로젝트 범위 → 접근 상태 → domain 순서를 유지한다. 해제 시 폐기된 hs_/ho_는 일반 401로
-거부하며 해제 사유나 repository 정보를 노출하지 않는다. hu_의 소유 범위 조회에서 해제된 행을 숨기지 않는다.
+인증 → 호출자 프로젝트 범위 → 접근 상태 → domain 순서를 유지한다. 연결 해제는 토큰을 폐기하지 않는다. 폐기·만료된
+토큰은 일반 401이며 해제 사유나 repository 정보를 노출하지 않는다. hu_의 소유 범위 조회에서 해제된 행을 숨기지 않는다.
 `project_sync` 성공은 Workspace/language/lastSyncedAt을 같은 transaction에 저장한다. 거부·실패는 모두 불변이다.
 `POST /api/runbook`은 같은 access와 단기 요청 제한 이후 12자리 소문자 hex version을 검사한다. 실패 상태는 401/403/400/429,
 성공 body는 `{ ok: true }`다. 이 요청은 lastSyncedAt을 변경하지 않는다. 이 경로에는 쿼리 문자열이 없으므로
@@ -85,6 +100,7 @@ owner `gate_approve`가 domain 호출 전에 `{ error }`만 반환한다. 정확
 ## 저장소 등록·연결 전이
 
 `POST /api/projects`는 hu_ 인증과 동일 소유자 repository의 대소문자 비교를 transaction 안에서 수행한다.
+실행기 위임 자격은 403 `A runner credential cannot register a project.`로 거부한다.
 연결된 기존 repo는 저장된 실제 slug를 반환하고 새 행이나 토큰을 만들지 않는다. 해제된 기존 repo는
 409 `{ error: <해제 사유>, reconnectPath: "/p/<실제 slug>" }`로 웹 재연결을 안내한다. cap·무결성 등
 다른 도메인 실패는 `{ error }`만 반환한다. 등록은 인증 후 계정 단기 한도만 집계하고, 429는 제한 metadata와 Retry-After를 포함한다. 중복 repo가 2개 이상이면 임의로 하나를 골라 URL을 노출하지 않는다.
@@ -100,30 +116,29 @@ disconnect/reconnect는 bearer REST/MCP가 아니라 requireUser로 인증한 �
 호환 경로로 우회하지 않는다. templates 거부는 파일 생성 전에 중단하고, 이미 허용된 파일 생성 뒤
 runbook 거부는 생성 파일을 보존하되 후속 MCP 등록·sync·성공 보고를 중단하도록 경고한다.
 
-## MCP 도구 계약 — 에이전트 토큰 스코프
+## MCP 도구 계약 — 에이전트 서버
 
 서버 이름 `harness`. Claude Code에서 보이는 이름은 `mcp__harness__<tool>`. 도구명은 밑줄(점 금지 — 클라이언트 정규화 회피).
 
-**프로젝트는 토큰이 아니라 인자에서 온다.** 아래 15개 도구 전부가 선택 입력 `project`(슬러그)를 받는다.
-`hs_`는 토큰이 프로젝트를 알고 있어 이 값을 보지 않으므로 **기존 호출이 그대로 통한다**. `hu_`는 이 값이
+**프로젝트는 토큰이 아니라 인자에서 온다.** 아래 15개 도구 전부가 입력 `project`(슬러그)를 받고, 이 값은 매 호출
 **필수**다 — 없으면 `project required: send harness.json project.slug as project on every request. If the slug is missing, recover it with /harness:init; if it is already set, update the harness plugin or include project in the MCP call.`,
 호출자 소유가 아니면 `not the owner of this project`로 거부한다(없는 슬러그도 같은 문장이다).
-판정은 `src/server/mcp/tools.ts`의 `scope()` 한 곳이고, 소유자 서버는 `hu_`를 받지 않는다.
+판정은 `src/server/mcp/tools.ts`의 `scope()` 한 곳이다. 두 MCP 엔드포인트는 같은 검증기(`verifyUserToken`)로 `hu_`를 받는다.
 
 클라이언트의 프로젝트 출처는 현재 checkout의 `harness.json.project.slug`다. init 생성기는 템플릿 쿼리와
 런북 보고 본문에 이를 전달하며, `hu_`에 slug가 없으면 네트워크·파일 쓰기 전에 중단한다. init 스킬의
 `project_get`·`project_sync`도 같은 값을 보낸다. 런북의 메인 루프가 파일에서 읽고 에이전트 briefing에
 전달한다. 파일 도구가 없는 PM도 첫 `agent_next`부터 이를 사용할 수 있어야 한다. 모든 에이전트는
-첫 호출·재개·outcome·보고에 같은 `project`를 넣는다. slug 없는 `hs_`는 메인 루프가 그 호환 경로를
-명시한 경우에만 인자를 생략한다. `harness_owner`의 소유자 토큰 계약은 별개다.
+첫 호출·재개·outcome·보고에 같은 `project`를 넣는다. slug를 생략하는 호환 경로는 없다.
+승인 서버 `gate_approve`도 같은 `project`를 받는다(아래 승인 서버 절).
 
-MCP의 공통 `project` 필드 설명은 `hu_`에서 매 호출 필수라는 점과 설정 출처를 명시한다. `optional`은
-`hs_` 하위호환을 위한 스키마이며, 사용자 토큰의 요구사항을 완화하지 않는다.
+MCP의 공통 `project` 필드 설명은 매 호출 필수라는 점과 설정 출처를 명시한다. 스키마의 `optional`은
+누락을 SDK 스키마 오류 대신 `project required` 안내로 돌려주며 요구사항을 완화하지 않는다.
 
 이 경계의 회귀 검사는 `src/server/rest/harness-init.test.ts`다. 실제 CLI를 로컬 HTTP 서버와 연결하고
 `makeTemplatesFor`·`makeRecordRunbook`의 실제 인증·스코프 코드를 실행한다. DB IO만 대체하며
 `npm run test:server:colocated`를 통해 CI에서 검사한다. 토큰 하나로 두 checkout을 연결하는 경우, 플랜별 첫 생성·재실행,
-slug 누락, `hs_` 호환, dry-run 무쓰기, 타 프로젝트 거부를 포함한다. private 템플릿 검사는
+slug 누락, 퇴역한 `hs_`·`ho_` 거부, dry-run 무쓰기, 타 프로젝트 거부를 포함한다. private 템플릿 검사는
 `HARNESS_RELEASE_SOURCE=<private checkout> HARNESS_RELEASE_COMMIT=<full SHA> npm run test:template-release`로
 실제 원본의 파싱·렌더와 양 client·모든 plan의 HTTP 설치를 검증한다. 기존 private repo의
 `test:templates` suite는 그 repo 자체의 경로·lock v1 계약을 정비한 후 별도로 실행한다.
@@ -134,8 +149,8 @@ slug 누락, `hs_` 호환, dry-run 무쓰기, 타 프로젝트 거부를 포함�
 [template-releases.md](./template-releases.md)를 따른다.
 
 실제 보호 요청은 계정 1,200회·프로젝트 300회/10분으로 제한한다. 각 subject의 첫 허용 요청이
-구간을 시작한다. 15개 agent 도구·owner `gate_approve`·다섯 REST 경로에 인증/소유 범위/공통
-접근·owner 플랜 판정 뒤 한 번 적용한다. 등록은 계정만 센다. SDK schema 거부·초기화·목록·
+구간을 시작한다. 15개 agent 도구·승인 서버 `gate_approve`·다섯 REST 경로에 인증/소유 범위/공통
+접근·승인 허용·플랜 판정 뒤 한 번 적용한다. 등록과 실행기 위임 자격 발급은 계정만 센다. SDK schema 거부·초기화·목록·
 접근 거부는 제외하고 이후 도메인 실패는 센다. selected-out의 허용된 `project_get`도 센다.
 DB의 account → project 잠금 아래 함께 증가하며 거부 시 생성/reset/증가를 모두 rollback한다.
 REST 429는 `{error, code:"RATE_LIMITED", retryAfterSec}`와 `Retry-After`를 반환하고 MCP는 같은
@@ -149,10 +164,11 @@ Free 20회·Pro 100회·Max 무제한이며 Max도 저장 counter를 유지한�
 0%로 해석하고 다음 신규 run에서 다시 시작한다. `/billing`은 plan과 퍼센트를 같은 snapshot으로 읽는다.
 `USAGE_LIMIT_REACHED`에는 `resetAt`을 전달하며 30일 History 조회 정책은 그대로 유지한다.
 
-hs_/ho_/hu_는 선택적 `expiresAt`이 null이면 무기한이고 `at >= expiresAt`이면 인증 거부한다.
+hu_는 선택적 `expiresAt`이 null이면 무기한이고 `at >= expiresAt`이면 인증 거부한다. 실행기 위임 자격은 24시간 뒤 만료되고,
+부모 토큰의 폐기·만료도 거부 사유다.
 credential 조회 뒤 한 번 캡처한 `at`을 유효성 판정과 awaited lastUsed recorder에 함께 쓴다.
 MCP `AuthInfo.expiresAt`의 초 단위 재검사는 사용하지 않는다. 다음 HTTP 요청은 다시 인증한다.
-이름 변경은 label만 수정하며 프로젝트 토큰은 User 잠금 뒤 최신 가용성을 확인한다.
+이름 변경은 label만 수정한다.
 
 | 도구 | 입력 | 효과 | 누가 | Phase |
 | --- | --- | --- | --- | --- |
@@ -176,14 +192,14 @@ MCP `AuthInfo.expiresAt`의 초 단위 재검사는 사용하지 않는다. 다�
 
 검증자가 결과를 반환하면 메인 루프는 같은 키로 `pipeline_next`를 다시 읽는다. 검토 중인 계획의 응답에는 `planVerification.planCommit`과 상태가 있다. `review`에서 독립 검토를 시작하고, `resume`에서는 기존 검증자의 `verifierRunId`와 현재 단계를 확인해 같은 세션에서 남은 `agent_next` 영수증을 끝낸다. `recorded`에서는 독립 검증자의 최종 보고가 깨끗하고 계획 커밋과 실행 ID가 일치할 때만 그 ID로 `validation_record`를 호출한다. 서버는 쓰기 트랜잭션에서 해당 실행의 종료와 현재 제출에 대한 증거를 다시 확인한다. 기존 `key`·`text` 호출에는 마지막 계획 제출 뒤의 `verify/ok` 조건이 적용된다.
 
-**에이전트 서버에 등록되지 않은 것:** 게이트 승인(그래프의 어느 게이트든 — 소유자 서버 `harness_owner`의 `gate_approve`에만 있다), 그래프 편집(웹 전용), 되돌리기, 보류(사람), 폐기, 재개, 재열기(`done→…`), 백로그 편집·삭제, 명령 생성, 토큰 발급. 게이트 승인을 뺀 나머지는 소유자 서버에도 없다 — 웹 전용이다.
+**에이전트 서버에 등록되지 않은 것:** 게이트 승인(그래프의 어느 게이트든 — 승인 서버 `harness_owner`의 `gate_approve`에만 있다), 그래프 편집(웹 전용), 되돌리기, 보류(사람), 폐기, 재개, 재열기(`done→…`), 백로그 편집·삭제, 명령 생성, 토큰 발급. 게이트 승인을 뺀 나머지는 승인 서버에도 없다 — 웹 전용이다.
 
 ## 로컬 세션 감시 — `/harness:watch`
 
 실행 주체는 사용자가 연 Claude Code 메인 대화다. 플러그인 CLI는 시작할 때 `project_get`으로
 owner/repo(대소문자 정규화)·설정 slug·available:true를 확인하고, 이후 key 없는
-`pipeline_next`만 폴링한다. 총 46자 hs_/hu_만 허용하며 ho_는 거부한다. hu_의 project.slug는
-모든 요청에 전달하고, slug 없는 hs_만 legacy 생략을 허용한다. 서버 기본값·dotenv fallback·
+`pipeline_next`만 폴링한다. 총 46자 hu_만 허용하며 퇴역한 hs_·ho_는 `invalid-token`으로 거부한다. project.slug가
+없으면 `missing-project`로 시작하지 않고, slug를 모든 요청에 전달한다. 서버 기본값·dotenv fallback·
 redirect 추적은 없다. 서버 도구 집합·인증·사용 기록은 감시 구현에서 바꾸지 않는다. 관리형 감시는
 plugin 0.5.13부터 아래 "실행기 lease" 절의 REST 경로로 lease·생존·정지를 보고하며, 그 경로만
 `Runner` 행과 `Project.runnerPausedAt`을 쓴다.
@@ -239,7 +255,7 @@ null). 클린 사이클의 원장은 정확히 9건이다(제안 · 게이트①
 서버는 프로젝트마다 lease 하나를 `Runner` 행으로 둔다. MCP 도구가 아니라서 에이전트 모델의 도구 목록에 없다.
 결정과 근거는 `docs/proposals/completed/2026-10-21-runner-status-and-background-runner.md`.
 
-- 인증·범위: 다른 REST 경로와 같다(hs_, 또는 hu_ + 본문 `project`; ho_ 거부). 선택되지 않았거나 연결이
+- 인증·범위: 다른 REST 경로와 같다(hu_ + 본문 `project`). 실행기 위임 자격도 받으며 lease의 `tokenId`는 부모 토큰 id다. 선택되지 않았거나 연결이
   끊긴 프로젝트는 403과 사유다. 프로젝트 300회/10분 구간에 함께 센다.
 - 본문: `{op, session, project?, client?}`와 op별 필드. `session`은 로컬 잠금의 UUID다.
   client 생략만 claude이며 null·빈 값·unknown은 거부한다.
@@ -347,7 +363,7 @@ Codex 자동 watch/sign-in과 검증되지 않은 OS의 공개 지원은 활성�
     `pushurl`을 따로 둔 원격이 없는지 보고, 로컬 잠금이 없는지(죽은 Claude resident의 잠금은 지우고, 지울 수 없는 잠금은
     `held`로 거부한다) 본다.
   - `project_get`을 확인하고 `claude.exe`가 있는지 본다. `claude -p`를 한 번 띄워 init 메시지의 `permissionMode`를
-    읽고 모델 요청 전에 끝낸다.
+    읽고 모델 요청 전에 끝낸다. 이 탐색 실행도 위임 자격으로 띄우며, 자격을 받지 못하면 `runner-credential`로 시작을 거부한다.
   - auto면 `permission:auto`다. 아니면 `allowlist`이고, 실행은 `--permission-mode acceptEdits` + 허용 목록이다.
     dontAsk는 파일 쓰기까지 거부하므로 쓰지 않는다(실측).
   - 그다음 정책(commit 고정 true)과 잠금(`mode:"resident"`)을 쓰고 lease start(mode resident, branch, permission,
@@ -359,10 +375,17 @@ Codex 자동 watch/sign-in과 검증되지 않은 OS의 공개 지원은 활성�
     대기가 새로 생기거나 풀리면 다음 사이클을 1초 뒤에 돌아, 배너가 60초를 기다리지 않고 바뀐 상태를 받는다.
     받은 간격이 interval보다 길면 그사이 checkout을 interval마다 로컬로 다시 보고, 대기가 풀리면 바로 다음 사이클로 간다.
   - 검사를 통과하면 `claude -p "/harness:watch --once --session <id>"`를 띄운다. `--settings <common>/harness/background-settings.json`,
-    `--disallowedTools "Bash(git push:*)" "PowerShell(git push*)" ScheduleWakeup CronCreate`, stream-json을 붙인다.
+    `--disallowedTools "Bash(git push:*)" "PowerShell(git push*)" mcp__harness_owner ScheduleWakeup CronCreate`, stream-json을 붙인다.
     예약 도구를 빼는 이유(plugin 0.6.17): 메인 루프가 역할을 기다리며 `ScheduleWakeup`으로 깨우기를 예약하면, 일을 마친
     뒤에도 `claude -p`가 그 시각까지 끝나지 않는다. 실행기는 실행이 끝나야 멈추므로 stop과 다음 실행이 그만큼 늦어진다
     (#387: 작업 종료 00:19, 예약 00:36). 역할 완료 알림이 이 세션을 깨우므로 예약 없이 턴을 끝내면 된다.
+  - 승인 차단과 자식 자격: `background-settings.json`의 `deny`와 `--disallowedTools` 양쪽에 승인 서버 규칙
+    `mcp__harness_owner`(`APPROVAL_SERVER_RULE`)를 넣는다. deny는 권한 모드보다 우선하므로 `auto`에서도 부를 수 없다.
+    실행 직전에 위임 자격을 확인해 자식 환경의 `HARNESS_TOKEN`을 그 값으로 바꾸고 `HARNESS_OWNER_TOKEN`을 지운다.
+    실제 토큰의 해시는 `HARNESS_BINDING_TOKEN_HASH`로 넘겨, 자식의 watch가 로컬 결합을 그 해시로 확인한다.
+    첫 자격을 받지 못하거나 갱신 규칙(아래 실행기 위임 자격 절)이 실패로 끝나면 실제 토큰으로 띄우지 않고 멈춘다.
+    로컬 정지 이유는 `runner-credential`이고 서버 stop과 알림은 error다.
+    모델 대상 실행(`modelTarget`)은 이 자식을 띄우지 않으므로 자격을 받지 않는다.
   - 도는 동안 beat(working)를 보내고, 다음 working beat는 그 응답의 `nextBeatIn`(서버는 60초)을 따른다. 브랜치 감시와 2시간 상한은 2초마다 본다. 브랜치가 바뀌면 실행을 끝내고
     branch 대기로 바꾸고 알림을 띄우며, 이 중단은 실패로 세지 않는다. 브랜치 확인이 한 번 실패하면 로그만 남기고 다음
     확인에 맡긴다.
@@ -426,7 +449,7 @@ Codex 자동 watch/sign-in과 검증되지 않은 OS의 공개 지원은 활성�
     `--release`로 푼다.
 - 로컬 파일(공통 Git 디렉터리의 `harness/`):
   - `background.json`: 상태(`--status`가 읽음)
-  - `background-settings.json`: 허용 목록
+  - `background-settings.json`: 허용·거부 목록
   - `background.log`
   - `runs/<UTC시각>.jsonl`·`.meta.json`(·`.stderr.txt`): 최근 50개
   - `autostart.json`: 로그온 작업 등록 기록
@@ -442,20 +465,55 @@ Codex 자동 watch/sign-in과 검증되지 않은 OS의 공개 지원은 활성�
 - 한계: 실행 중에 사람이 같은 작업 트리를 만지는 경우(같은 파일 편집, 커밋·stash·pull, 같은 checkout의 대화
   세션)는 막지 못한다. 안내(`pause before you edit …`)와 인수 검사에 맡긴다.
 
-## MCP 도구 계약 — 소유자 토큰 스코프
+## 실행기 위임 자격 — `POST /api/runner/credential`
 
-서버 이름 `harness_owner`, 엔드포인트 `/api/mcp/owner` — 에이전트 서버(`/api/mcp`)와 **다른 엔드포인트, 다른
-검증기**다. Claude Code에서 보이는 이름은 `mcp__harness_owner__<tool>`. 소유자 토큰(`ho_`)은 프로젝트가 아니라
-**사용자**에 묶이고(`OwnerToken.userId`) 이 엔드포인트에서만 받는다 — 에이전트 토큰은 여기서 401, 소유자 토큰은
-에이전트 서버에서 401. 에이전트 서버의 등록 집합은 그대로다(`src/server/mcp/tools.test.mjs`의 WEB_ONLY 가드).
+Claude 상주 실행기가 자식 `claude -p`에 실제 `hu_` 대신 넘기는, 승인할 수 없는 자격이다. 결정과 근거는
+`docs/proposals/active/single-token-device-connect.md`(결정 14)다. MCP 도구가 아니라서 에이전트 모델의 도구 목록에 없다.
+
+- 요청: `Authorization: Bearer <루트 hu_>`, 본문 없음. 처리 순서는 인증 → 계정 단기 요청 한도 → 발급이다.
+- 응답: 200 `{ token, expiresAt }`(ISO 8601). 401은 토큰 누락·형식 오류·미등록·폐기·만료다. 403은 위임 자격으로
+  요청한 경우로 `A runner credential cannot issue another credential.`이다. 429는 계정 10분 한도이며 다른 REST 경로와
+  같은 제한 metadata와 `Retry-After`를 싣는다.
+- 발급(`tokens/runner-credential.ts`의 `issueRunnerCredential`): 같은 부모의 만료된 위임 행을 지운 뒤 새 `UserToken`
+  행을 만든다. 값은 `parentTokenId` = 부모 id, `label: "background runner"`, `sessionApprovals: false`,
+  `expiresAt` = 발급 시각 + 24시간(`RUNNER_CREDENTIAL_TTL_MS`), `usageTrackingStartedAt` = 발급 시각이다. 평문은 응답에만 싣는다.
+- 인증: 위임 행은 자기와 부모가 모두 미폐기·미만료일 때만 통한다. 부모를 폐기하면 다음 요청부터 위임 자격도 401이다.
+  부모 행이 지워지면 FK(`ON DELETE CASCADE`)로 함께 지워진다. 승인 허용은 행 값과 관계없이 꺼진 것으로 본다.
+- 쓸 수 없는 곳: 승인 서버 `gate_approve`(승인 허용 꺼짐 문장), `POST /api/projects`(403
+  `A runner credential cannot register a project.`), 위임 자격 재발급(403).
+- 웹: `/settings/tokens`의 목록과 승인 허용 스위치는 루트 토큰(`parentTokenId: null`)만 다룬다. 보드 첫 안내의 "토큰"
+  단계도 프로젝트 소유자의 활성 루트 토큰만 센다.
+- 플러그인(`plugin/runtime/runner-credential.mjs`): `requestRunnerCredential`은 20초 제한과 redirect 거부로 요청하고,
+  200이 아니거나 응답 토큰이 `hu_` 형식이 아니거나 부모와 같은 값이거나 이미 만료됐으면 실패한다. `credentialKeeper`는
+  남은 수명이 실행 상한(기본 2시간)의 두 배와 1시간 중 큰 값보다 짧으면 실행 직전마다 새로 받는다. 첫 발급은 어떤
+  실패든 실패다. 갱신이 401·403이면 부모 토큰이 폐기됐거나 허용되지 않은 것이므로 현재 자격을 버리고 실패한다.
+  429·5xx·네트워크 오류·잘못된 응답이면 현재 자격의 남은 수명이 실행 상한보다 길 때만 그 실행에 현재 자격을 쓰고
+  로그 한 줄을 남긴 뒤 다음 실행 전에 다시 받는다. 아니면 실패한다. 어느 경우에도 실제 토큰으로 대신하지 않는다.
+  상주 프로세스 자신은 실제 토큰으로
+  lease·`pipeline_next`·발급을 부르고, 자식에게만 위임 자격을 준다(위 상주 실행기 절).
+- 마이그레이션 `20261205090000_single_user_token`: `UserToken.sessionApprovals`(기존 행은 false, 새 행 기본값은 true)와
+  자기 참조 `parentTokenId`(인덱스, `ON DELETE CASCADE`)를 더한다. `UserToken`에 없는 토큰 id가 쥔 `Runner` 행을 지워,
+  퇴역한 토큰으로 잡힌 lease가 `hu_` 실행기의 시작을 막지 않게 한다.
+
+## MCP 도구 계약 — 승인 서버
+
+서버 이름 `harness_owner`, 엔드포인트 `/api/mcp/owner` — 에이전트 서버(`/api/mcp`)와 **다른 엔드포인트**다.
+Claude Code에서 보이는 이름은 `mcp__harness_owner__<tool>`. 두 엔드포인트는 같은 검증기(`verifyUserToken`)로 같은 `hu_`를
+받는다. 서버를 나눠 두어 클라이언트의 `mcp__harness` 허용 규칙이 승인 도구까지 허용하지 않게 한다. 에이전트 서버의
+등록 집합은 그대로다(`src/server/mcp/tools.test.mjs`의 WEB_ONLY 가드).
 
 | 도구 | 입력 | 효과 | 누가 | Phase |
 | --- | --- | --- | --- | --- |
-| `gate_approve` | `{key, gate, planCommit?, gateEntry?: {runId, entryId}}` | 사람 게이트 전이(actor human, channel session). `→ implementing`은 validation 필수 + `planCommit` 일치. slots-v1은 현재 gateEntry가 필요하다. 정상 응답 `{item, next: PipelineNext}`에는 런북 단계 번호가 없다. 세션은 next를 같은 턴에 수행한다 | 소유자 토큰 | 5 |
+| `gate_approve` | `{project, key, gate, planCommit?, gateEntry?: {runId, entryId}}` | 사람 게이트 전이(actor human, channel session). `→ implementing`은 validation 필수 + `planCommit` 일치. slots-v1은 현재 gateEntry가 필요하다. 정상 응답 `{item, next: PipelineNext}`에는 런북 단계 번호가 없다. 세션은 next를 같은 턴에 수행한다 | 승인 허용이 켜진 루트 `hu_`(Pro·Max) | 5 |
 
-호출마다 도구 층에서 직접 소유권(ownerUserId) → 사용 가능 여부 → 플랜(`sessionApprovals` — Free는 웹 전용) 순으로 검사한다.
-거부 사유(`isError`; `product-copy.md` §12에 같은 문장):
+`project`는 스키마에서 선택이지만 없으면 `project required: …`로 거부한다. 호출마다 도구 층에서 `project` →
+프로젝트 소유(`projectFor(slug, userId)`) → 사용 가능 여부 → 토큰의 승인 허용 → 플랜(`allowsSessionApprovals` — Free는 웹 전용)
+→ 프로젝트 요청 한도 → 게이트 순으로 검사한다. 소유를 먼저 보므로 남의 slug는 스위치·플랜 상태와 관계없이
+`not the owner of this project`로 떨어지고 접근·게이트를 조회하지 않는다.
+거부 사유(`isError`; `product-copy.md`에 같은 문장 — 승인 허용 꺼짐은 §9, 나머지는 §12):
+`project required: …` ·
 `not the owner of this project` ·
+`Session approvals are off for this token. Turn them on for it in Settings → Tokens on the Stagekeeper web, or approve in the Inbox.` ·
 `session approvals are not on the free plan — approve in the Inbox, or upgrade the plan` ·
 `not a gate: <id>` · `not waiting at <id> — the item is at <cursor>` ·
 `no validation record — a session approves implementation only after plan-verifier's pass is recorded; approve in the Inbox to override` ·
@@ -473,6 +531,40 @@ Codex 자동 watch/sign-in과 검증되지 않은 OS의 공개 지원은 활성�
 이때 `pipeline_next`를 항목 key로 읽고 `gate_approve`를 재시도하지 않는다. 정확한 reason은
 product-copy §12를 따른다. mutation 예외·commit 확인 실패는 원래 예외를 전파하며 저장 완료나
 rollback을 단정하지 않는다. 웹은 advice를 조회하지 않고 성공 저장 뒤 경로를 재검증한다.
+
+**승인 허용**(`UserToken.sessionApprovals`)은 토큰마다 있는 스위치다. 새 루트 토큰은 켜진 채 만들어지고, 마이그레이션
+`20261205090000_single_user_token` 전부터 있던 토큰은 꺼진 채 옮겨진다. 웹 세션의 소유자만 `/settings/tokens`에서
+바꾸며(`setUserTokenSessionApprovals`), 다음 요청부터 적용된다. 위임 자격·폐기된 토큰·남의 토큰은 바꿀 수 없다
+(`Token not found.`). 로컬 설정이나 MCP로는 바꿀 수 없다. Free에서는 화면이 스위치를 숨기지만 저장된 값은 유지되고,
+서버는 승인할 때마다 플랜을 다시 본다.
+
+클라이언트 등록과 호출 규칙:
+
+- Claude Code: init 스킬이 `harness`와 함께 `harness_owner`(`<base>/api/mcp/owner`, `Authorization: Bearer ${HARNESS_TOKEN}`)를
+  매번 사용자 범위로 등록한다. 이미 있으면 지우고 다시 등록해 예전 `${HARNESS_OWNER_TOKEN}` 등록을 바꾼다. 권한 허용
+  목록에 승인 도구를 넣지 않으므로 승인마다 Claude Code의 권한 확인을 거친다.
+- Codex: `harness-codex complete-init`이 `harness_owner`를 `bearer_token_env_var = "HARNESS_TOKEN"`으로 등록하고,
+  App Server로 `default_tools_approval_mode = "prompt"`를 쓴 뒤 url·변수·`prompt`(도구별 `approval_mode`도 `prompt`)를
+  다시 읽어 확인하고, `mcp get`으로 url·변수를 확인한다. 등록 뒤 어느 단계든 실패하면 등록을 지우고, `mcp get`이
+  그 이름이 없다고 답하는지 확인한 뒤 원래 오류로 실패한다. 지우기나 그 확인이 실패하면 두 오류와 직접 지울 명령
+  `codex mcp remove harness_owner`를 담은 `codex-approval-server-left`로 실패한다.
+- 두 클라이언트의 지침과 도구 설명은 같은 규칙을 둔다: 사용자가 이 대화에서 승인하라고 말했을 때만 `gate_approve`를
+  부르고, `harness.json`의 slug를 `project`로 넣는다.
+- 사람이 없는 실행 경로는 승인 도구를 쓰지 못한다. Claude 상주 실행기는 설정 `deny`와 `--disallowedTools`에
+  `mcp__harness_owner`를 넣고 자식에게 위임 자격만 준다. Codex 관리형 프로세스(메인 루프·역할)는 `harness` 외 MCP 서버를
+  끄고(`inheritedPolicyOverrides`의 `enabled=false`) `HARNESS_TOKEN` 대신 `HARNESS_ROLE_CAPABILITY`를 쓴다. Claude 역할
+  정의에 `tools:` 줄이 없거나 `*` 또는 `mcp__harness_owner`로 시작하는 항목이 있으면 `renderClaudeRole`이 생성 전에 거부한다.
+
+남는 위험:
+
+- 사람이 앞에 있는 세션에서는 셸 명령과 하위 에이전트가 `HARNESS_TOKEN`을 읽어 승인 서버를 직접 부를 수 있다. 예전
+  소유자 토큰을 설정한 경우와 같은 수준이며, 명령 실행마다 클라이언트의 권한 확인을 거친다.
+- 1단계에서 저장된 `hu_`(Windows `HKCU\Environment`, macOS·Linux 셸 설정 파일)와, 그 값을 환경 변수로 받은 프로세스(상주
+  실행기 자신, 터미널에서 띄운 클라이언트)의 환경(macOS `ps -E`, Linux `/proc/<pid>/environ`)은 같은 사용자의 프로세스가
+  읽을 수 있다. 상주 실행기의 위임 자격은 자식 환경 변수로 실제 토큰이 새는 경로를 막을 뿐, 이 경로를 일부러 읽는
+  저장소 코드는 막지 못한다. 막으려면 OS 수준의 격리가 필요하다.
+- 위임 자격은 실행기가 멈춰도 폐기되지 않고 발급 후 24시간 동안 에이전트 서버 도구에 쓸 수 있다. 승인은 할 수 없다.
+- Codex 사용자가 `approvals_reviewer = "auto_review"`를 쓰면 승인 확인이 사람이 아니라 Codex의 검토 에이전트로 간다.
 
 ## 상태 기계
 
@@ -702,9 +794,9 @@ project_sync shares normalized workspace validation with the config parser. It r
 
 ## 토큰 인증 사용 기록
 
-`ProjectToken`, `OwnerToken`, `UserToken`의 nullable `lastUsedAt`은 작업 완료가 아니라 등록된 미폐기 credential을 받아들인 시각이다. MCP `/api/mcp`(hs_/hu_), `/api/mcp/owner`(ho_)와 REST `/api/templates`, `/api/project`, `/api/runbook`(hs_/hu_), `/api/projects`(hu_)의 인증 직후 내부 ID로 기록한다. downstream body·project·plan·tool 거부는 이미 받아들인 credential의 기록을 취소하지 않는다. 유효 hu_의 PROJECT_REQUIRED 401도 기록한다.
+`UserToken`의 nullable `lastUsedAt`은 작업 완료가 아니라 등록된 미폐기 credential을 받아들인 시각이다. MCP `/api/mcp`·`/api/mcp/owner`와 REST `/api/templates`, `/api/project`, `/api/runbook`, `/api/projects`, `/api/runner`, `/api/runner/models`, `/api/runner/credential`의 인증 직후 내부 ID로 기록한다. 위임 자격의 요청은 부모 토큰의 행에 기록한다. downstream body·project·plan·tool 거부는 이미 받아들인 credential의 기록을 취소하지 않는다. 유효 hu_의 PROJECT_REQUIRED 401도 기록한다. `ProjectToken`·`OwnerToken`의 기존 기록은 남아 있지만 더 이상 갱신하지 않는다.
 
-기록은 id·미폐기·(기존 시각 없음 또는 요청 시각보다 60초 이상 이전)의 원자적 updateMany다. 최초 기록은 즉시 저장하고 역순 요청·폐기 후 기록은 행을 바꾸지 않는다. 매 인증은 query를 await하므로 60초 조건은 행 변경만 줄이고 추가 DB 왕복·대기는 남는다. 부가 기록/진단 오류는 원래 인증 결과를 바꾸지 않으며 고정 메시지와 kind만 진단한다. 최초 인증 조회 실패는 기존대로 전파한다. 웹 목록·발급·복사·폐기는 사용 기록이 아니다.
+기록은 id·미폐기·(기존 시각 없음 또는 요청 시각보다 60초 이상 이전)의 원자적 updateMany다. 최초 기록은 즉시 저장하고 역순 요청·폐기 후 기록은 행을 바꾸지 않는다. 매 인증은 query를 await하므로 60초 조건은 행 변경만 줄이고 추가 DB 왕복·대기는 남는다. 부가 기록/진단 오류는 원래 인증 결과를 바꾸지 않으며 고정 메시지만 진단한다. 최초 인증 조회 실패는 기존대로 전파한다. 웹 목록·발급·복사·폐기는 사용 기록이 아니다.
 
 신규 writer는 발급 시 `usageTrackingStartedAt`만 설정한다. 기존 행은 backfill 없이 두 열 null이며 Unknown이다. 시작값만 있으면 Never used(추적 후 기록 없음), lastUsedAt이 있으면 UTC 분으로 표시한다. 기록은 완전한 감사나 실제 미사용 보증이 아니다. DB 확장 → 새 generated client/앱 → 구버전 worker drain 순서로 배포한다. 롤백은 nullable 열과 기록을 보존한다. 새 서버 렌더에서 목록을 갱신하며 polling·탭 간 자동 최신화는 없다.
 
@@ -737,7 +829,9 @@ MCP는 프로젝트 언어에 `CODEX.runbook.md` 행이 없을 때만 전체 영
 `pipeline_next`는 Codex bundle과 source hash를 확인한 뒤 lazy advance를 수행한다.
 
 Claude 생성기는 받은 스텁을 그대로 쓰되 `plugin/runtime/claude-agent.mjs`의 `renderClaudeRole`로
-plan-verifier의 `tools:`에만 `Write`를 더한다. Claude Code가 세션을 worktree에 격리하면 해석할 수 없는
+plan-verifier의 `tools:`에만 `Write`를 더한다. front matter에 `tools:` 줄이 없거나 목록에 `*` 또는 `mcp__harness_owner`로
+시작하는 항목이 있는 역할은 `Claude role <role> must list its tools without the approval server`로 거부한다.
+하위 에이전트가 승인 서버 도구를 상속하지 못하게 하는 검사다. Claude Code가 세션을 worktree에 격리하면 해석할 수 없는
 Bash 명령(코드를 담은 heredoc 등)을 거부하므로, 스크래치 하네스를 셸로 만들 수 없기 때문이다.
 저장소를 바꾸지 않는 계약은 스텁의 Never 규칙과 런북의 *Verifier tree check*가 그대로 지킨다.
 템플릿과 Codex 역할은 바뀌지 않으며 Codex plan-verifier는 계속 read-only sandbox다.

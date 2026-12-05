@@ -46,7 +46,7 @@ async function beatOnCheck(event, files, input) {
 async function stopOnRelease(event, before) {
   if (event.event !== "released" || !holdsLease(before, event.session)) return;
   const token = process.env.HARNESS_TOKEN;
-  if (!parseBearer(`Bearer ${token}`, "agent") && !parseBearer(`Bearer ${token}`, "user")) return;
+  if (!parseBearer(`Bearer ${token}`)) return;
   await runnerCallWithin({ server: before.binding.server, token, project: before.binding.project, client: before.client },
     { op: "stop", session: event.session, reason: "owner" }, RUNNER_TIMEOUT);
 }

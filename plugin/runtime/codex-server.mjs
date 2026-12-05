@@ -70,6 +70,18 @@ export function inheritedPolicyOverrides(config, url, tools, toolTimeoutSec = nu
   return overrides;
 }
 
+export const APPROVAL_SERVER = "harness_owner";
+
+export async function requirePromptedApprovals(server, url, cwd) {
+  await server.request("initialize", { clientInfo: { name: "stagekeeper-init", version: "1" } });
+  await server.request("config/value/write", { keyPath: `mcp_servers.${APPROVAL_SERVER}.default_tools_approval_mode`, value: "prompt", mergeStrategy: "replace" });
+  const { config } = await server.request("config/read", { includeLayers: false, cwd });
+  const registered = config?.mcp_servers?.[APPROVAL_SERVER];
+  const prompted = registered?.url === url && registered.bearer_token_env_var === "HARNESS_TOKEN" && registered.default_tools_approval_mode === "prompt"
+    && Object.values(registered.tools ?? {}).every(tool => (tool?.approval_mode ?? "prompt") === "prompt");
+  if (!prompted) throw new Error("Approval server registration does not ask before every approval");
+}
+
 export function assertRolePolicy(config, filesystem, url, agent, nativeFiles = false, nativeCommands = false, nativeGit = false, expectedTools = null, toolTimeoutSec = null) {
   const permission = config.permissions?.["harness-role"], actualFiles = permission?.filesystem ?? {};
   const paths = Object.fromEntries(Object.entries(actualFiles).filter(([name]) => name !== "glob_scan_max_depth"));

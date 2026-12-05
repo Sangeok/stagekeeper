@@ -1,5 +1,4 @@
 "use server";
-import { newToken } from "@/server/tokens/api";
 import { requireUser } from "@/server/auth/guard";
 import { registerWebProject } from "@/server/projects/api.server";
 import { validateRepositorySelection } from "@/server/github/api.server";
@@ -40,14 +39,13 @@ export async function createProject(_prev: CreateProjectState, form: FormData): 
       return { status: "error", error: "The repository list is unavailable. Reload it or paste a repository URL." };
     }
   }
-  const { plain, hash } = newToken();
   let result: Awaited<ReturnType<typeof registerWebProject>>;
-  try { result = await registerWebProject({ userId, slug, name, owner, repo, branch, initialTokenHash: hash }); }
+  try { result = await registerWebProject({ userId, slug, name, owner, repo, branch }); }
   catch (error) {
     if (source !== "authorized") throw error;
     console.error("project registration", { source, outcome: "unconfirmed", durationMs: Date.now() - startedAt });
     return { status: "error", error: "Couldn't confirm whether the project was created. Check Projects before trying again." };
   }
   console.info("project registration", { source, outcome: result.ok ? result.item.status : "rejected", durationMs: Date.now() - startedAt });
-  return result.ok ? toCreateProjectState(result.item, plain) : { status: "error", error: result.reason };
+  return result.ok ? toCreateProjectState(result.item) : { status: "error", error: result.reason };
 }

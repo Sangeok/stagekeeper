@@ -4,7 +4,6 @@ import { it } from "node:test";
 import { notFound, redirect } from "next/navigation";
 import ts from "typescript";
 import { defaultGraph } from "../../packages/app-core/pipeline/pipeline.mjs";
-import type * as TokenActions from "@/fsd/features/manage-token/index.server";
 import type * as BacklogActions from "@/fsd/features/edit-backlog/index.server";
 import type * as PipelineActions from "@/fsd/features/edit-pipeline/index.server";
 import type * as ReviewActions from "@/fsd/features/review-gate/index.server";
@@ -12,16 +11,15 @@ import type * as ProposeActions from "@/fsd/features/propose-item/index.server";
 import * as results from "@/fsd/shared/api/result";
 import * as routes from "@/fsd/shared/routes/project";
 import { loadModule } from "./fixtures/load-module";
-import { backlogPath, guardedActions, pipelinePath, proposePath, reviewPath, tokenPath, type GuardedActionName } from "./fixtures/guarded-actions";
+import { backlogPath, guardedActions, pipelinePath, proposePath, reviewPath, type GuardedActionName } from "./fixtures/guarded-actions";
 
 const guardPath = "src/server/auth/guard.ts";
 const malformedSlugs: unknown[] = [undefined, null, 3, [], {}, { not: "mine" }, "", " \n "];
 const timestamp = new Date(0).toISOString();
 
-type ActionName = keyof typeof TokenActions | keyof typeof BacklogActions | keyof typeof PipelineActions
+type ActionName = keyof typeof BacklogActions | keyof typeof PipelineActions
   | keyof typeof ReviewActions | keyof typeof ProposeActions;
 type ActionCase = { file: string; name: ActionName; args: () => unknown[]; paths: unknown[][]; result: unknown };
-const tokenPaths = [["/p/mine/tokens"]];
 const backlogPaths = [["/p/mine/backlog"]];
 const reviewPaths = [["/p/mine"], ["/p/mine/inbox"], ["/p/mine/items/KEY"]];
 
@@ -32,12 +30,6 @@ function backlogForm() {
 }
 
 const cases: Record<GuardedActionName, Pick<ActionCase, "args" | "paths" | "result">> = {
-  issueToken: { args: () => ["name"], paths: tokenPaths, result: results.success({ token: "fixture-token" }) },
-  issueOwnerToken: { args: () => ["name"], paths: tokenPaths, result: results.success({ token: "fixture-token" }) },
-  revokeToken: { args: () => ["token"], paths: tokenPaths, result: undefined },
-  revokeOwnerToken: { args: () => ["token"], paths: tokenPaths, result: undefined },
-  renameToken: { args: () => ["token", "name"], paths: tokenPaths, result: results.success(null) },
-  renameOwnerToken: { args: () => ["token", "name"], paths: tokenPaths, result: results.success(null) },
   addBacklogItem: { args: () => [{ status: "idle" }, backlogForm()], paths: backlogPaths, result: { status: "saved" } },
   updateBacklogItem: { args: () => ["KEY", { status: "idle" }, backlogForm()], paths: backlogPaths, result: { status: "saved" } },
   removeBacklogItem: { args: () => ["KEY"], paths: backlogPaths, result: { status: "saved" } },
@@ -75,8 +67,6 @@ function guardFixture(options: GuardOptions = {}) {
       step("project"); queries.push(query);
       return options.project === "foreign" || options.project === "missing" ? null : { id: "owned-project" };
     } },
-    projectToken: { updateMany: mutation("revokeToken", { count: 1 }) },
-    ownerToken: { updateMany: mutation("revokeOwnerToken", { count: 1 }) },
   };
   const entitlement = {
     projectAccess: async (projectId: string) => {
@@ -94,11 +84,6 @@ function guardFixture(options: GuardOptions = {}) {
     "next/cache": { revalidatePath: (...args: unknown[]) => revalidated.push(args) },
     "@/server/db": { prisma }, "@/server/projects/api.server": entitlement,
     "@/fsd/shared/api/result": results, "@/fsd/shared/routes/project": routes,
-    "@/server/tokens/api.server": {
-      issueProjectToken: mutation("issueToken", { ok: true, item: { token: "fixture-token" } }),
-      issueProjectOwnerToken: mutation("issueOwnerToken", { ok: true, item: { token: "fixture-token" } }),
-    },
-    "@/server/tokens/api": { renameProjectToken: mutation("rename") },
     "@/server/pipeline/api.server": Object.fromEntries(["addBacklog", "updateBacklog", "removeBacklog", "retryAcceptance", "transition", "gate", "discard", "propose"].map(name => [name, mutation(name)])),
     "@/server/pipeline/api": { savePipelineDefinition: mutation("savePipeline", { status: "success", pipelineId: "default", version: 1 }) },
 
@@ -204,15 +189,7 @@ for (const target of actions) {
     assert.deepEqual(fixture.revalidated, target.paths);
     assert.equal(fixture.mutations.length, 1);
     const args = fixture.mutations[0].args;
-    if (target.file === tokenPath) {
-      if (target.name.startsWith("revoke")) {
-        const expected = target.name === "revokeOwnerToken" ? { id: "token", projectId: "owned-project", userId: "viewer" } : { id: "token", projectId: "owned-project" };
-        assert.deepEqual(JSON.parse(JSON.stringify((args[0] as { where: unknown }).where)), expected);
-      } else {
-        const input = args[target.name.startsWith("rename") ? 1 : 0] as { projectId: string; userId: string };
-        assert.equal(input.projectId, "owned-project"); assert.equal(input.userId, "viewer");
-      }
-    } else if (target.file === pipelinePath) {
+    if (target.file === pipelinePath) {
       const input = args[1] as { projectId: string; userId: string };
       assert.equal(input.projectId, "owned-project"); assert.equal(input.userId, "viewer");
     } else assert.equal(args[0], "owned-project");
@@ -220,26 +197,19 @@ for (const target of actions) {
 
   it(`${target.name} preserves its unavailable-project policy`, async () => {
     for (const access of ["not-selected", "disconnected"] as const) {
-      const ownerMutation = target.file === tokenPath;
-      const revoke = target.name.startsWith("revoke");
-      const fixture = guardFixture({ access, service: ownerMutation && !revoke ? "refused" : "success" });
+      const fixture = guardFixture({ access });
       const response = await callAction(target, fixture, "mine");
-      if (revoke) {
-        assert.equal(response, undefined); assert.equal(fixture.mutations.length, 1);
-        assert.deepEqual(fixture.revalidated, tokenPaths);
-      } else {
-        const expected = target.file === backlogPath ? { status: "error", error: fixture.reason }
-          : target.file === pipelinePath ? { status: "error", reason: fixture.reason } : results.failure(fixture.reason);
-        assert.deepEqual(JSON.parse(JSON.stringify(response)), expected);
-        assert.equal(fixture.mutations.length, ownerMutation ? 1 : 0);
-        assert.deepEqual(fixture.revalidated, []);
-      }
-      assert.equal(fixture.events.includes("access"), !ownerMutation);
+      const expected = target.file === backlogPath ? { status: "error", error: fixture.reason }
+        : target.file === pipelinePath ? { status: "error", reason: fixture.reason } : results.failure(fixture.reason);
+      assert.deepEqual(JSON.parse(JSON.stringify(response)), expected);
+      assert.equal(fixture.mutations.length, 0);
+      assert.deepEqual(fixture.revalidated, []);
+      assert.ok(fixture.events.includes("access"));
     }
   });
 }
 
-const routeFiles = ["layout.tsx", "page.tsx", "backlog/page.tsx", "history/page.tsx", "inbox/page.tsx", "items/[key]/page.tsx", "pipeline/page.tsx", "tokens/page.tsx"];
+const routeFiles = ["layout.tsx", "page.tsx", "backlog/page.tsx", "history/page.tsx", "inbox/page.tsx", "items/[key]/page.tsx", "pipeline/page.tsx"];
 for (const leaf of routeFiles) {
   it(`${leaf} awaits the real owner guard before loading protected content`, async () => {
     const file = `src/app/(app)/p/[slug]/${leaf}`;

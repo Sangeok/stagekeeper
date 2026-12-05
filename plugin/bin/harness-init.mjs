@@ -28,7 +28,7 @@ const isRecord = (value) => value !== null && typeof value === "object" && !Arra
 const progress = { phase: "preflight", written: [] };
 const REST_DEADLINE_MS = 20_000;
 
-async function responseFailure(res, server, token) {
+async function responseFailure(res, server) {
   const body = await res.json().catch(() => null);
   const reason = typeof body?.error === "string" ? body.error : res.statusText;
   if (res.status === 429) {
@@ -39,7 +39,7 @@ async function responseFailure(res, server, token) {
   const reconnect = typeof body?.reconnectPath === "string" && /^\/p\/[^/?#]+$/.test(body.reconnectPath)
     ? ` Reconnect on the web: ${server}${body.reconnectPath}.` : "";
   const credential = res.status === 401
-    ? ` If this project was disconnected, reconnect on the web${token?.startsWith("hu_") ? "." : " and issue a new project token."}` : "";
+    ? " If this project was disconnected, reconnect on the web." : "";
   return `${reason}${reconnect}${credential}`;
 }
 
@@ -75,7 +75,7 @@ async function init() {
   const ADOPT = args.includes("--adopt");
   const DRY = args.includes("--dry-run");
   if (args.includes("--owner")) {
-    console.log("note: --owner no longer writes a server here — the skill registers harness_owner at user scope when HARNESS_OWNER_TOKEN is set");
+    console.log("note: --owner no longer writes a server here — the skill registers harness_owner at user scope with HARNESS_TOKEN");
   }
   const PRINT_PROJECT = args.includes("--print-project");
   const REGISTER = args.includes("--register");
@@ -107,7 +107,7 @@ async function init() {
     try { res = await fetch(url, { signal: AbortSignal.timeout(REST_DEADLINE_MS), headers: { Authorization: `Bearer ${token}` } }); }
     catch (e) { console.log(`Cannot reach ${url}: ${e.message}`); process.exit(1); }
     if (!res.ok) {
-      const reason = await responseFailure(res, SERVER, token);
+      const reason = await responseFailure(res, SERVER);
       console.log(res.status === 404
         ? `Project identity unavailable (404): this server has no /api/project — ask for owner/repo/branch instead.`
         : `Project identity unavailable (${res.status}): ${reason}`);
@@ -150,9 +150,9 @@ async function init() {
       });
     } catch (e) { console.log(`Registration result unknown: ${e.message}. The server may have saved the project; check it on the web before retrying. No automatic retry or rollback was performed.`); process.exit(1); }
     if (!res.ok) {
-      const reason = await responseFailure(res, SERVER, token);
+      const reason = await responseFailure(res, SERVER);
       console.log(res.status === 401
-        ? `Registration needs a user token (hu_): ${reason}. With a project token (hs_) use --print-project instead.`
+        ? `Registration needs a Stagekeeper user token (hu_…): ${reason}.`
         : res.status === 404
           ? "Registration unavailable (404): this server has no /api/projects — ask for owner/repo/branch instead."
           : `Registration failed (${res.status}): ${reason}`);
@@ -205,7 +205,7 @@ async function init() {
     try { res = await fetch(url, { signal: AbortSignal.timeout(REST_DEADLINE_MS), headers: { Authorization: `Bearer ${token}` } }); }
     catch (e) { console.log(`Cannot reach ${url}: ${e.message}`); process.exit(1); }
     if (!res.ok) {
-      const reason = await responseFailure(res, SERVER, token);
+      const reason = await responseFailure(res, SERVER);
       console.log(`Templates unavailable (${res.status}): ${reason}`);
       process.exit(1);
     }
@@ -376,7 +376,7 @@ async function init() {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ client: CLIENT, version: runbookVersionNow, installation, ...(projectScope ? { project: projectScope } : {}) }),
   });
-  if (!res.ok) throw new Error(`Installation report refused (${res.status}): ${await responseFailure(res, SERVER, token)}`);
+  if (!res.ok) throw new Error(`Installation report refused (${res.status}): ${await responseFailure(res, SERVER)}`);
   const report = await res.json();
   if (report?.ok !== true) throw new Error("Installation report response is invalid; installation remains pending");
   validateInstallationFiles(ROOT, CLIENT, nextLock, "pending");

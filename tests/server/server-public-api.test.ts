@@ -16,14 +16,14 @@ it("project and token runtime wrappers bind the injected database and preserve t
   const projects = loadModule<typeof import("../../src/server/projects/api.server")>("src/server/projects/api.server.ts", dependencies);
   assert.equal(await projects.projectForUser("mine", "u"), "p");
   assert.deepEqual(await projects.loadProjectRepository("p"), { owner: "owner", repo: "repo", branch: "main" });
-  assert.deepEqual(await projects.registerWebProject({ userId: "u", owner: "owner", repo: "repo", branch: "main", slug: "mine", initialTokenHash: "hash" }),
+  assert.deepEqual(await projects.registerWebProject({ userId: "u", owner: "owner", repo: "repo", branch: "main", slug: "mine" }),
     { ok: true, item: { status: "created", projectId: "p", slug: "mine" } });
   const tokens = loadModule<typeof import("../../src/server/tokens/api.server")>("src/server/tokens/api.server.ts", dependencies);
   assert.equal((await tokens.findUserTokenByHash("hash"))?.id, "t");
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     { where: { slug: "mine", ownerUserId: "u" }, select: { id: true } },
     { where: { id: "p" }, select: { repoOwner: true, repo: true, branch: true } },
-    { where: { hash: "hash" }, select: { id: true, userId: true, revokedAt: true, expiresAt: true } },
+    { where: { hash: "hash" }, select: { id: true, userId: true, revokedAt: true, expiresAt: true, sessionApprovals: true, parentTokenId: true, parent: { select: { revokedAt: true, expiresAt: true } } } },
   ]);
 });
 
@@ -31,8 +31,8 @@ it("runtime aggregate APIs forward exactly their intended bindings without creat
   const cases: { path: string; owners: Record<string, string[]> }[] = [
     { path: "pipeline", owners: { "./board": ["addBacklog", "updateBacklog", "removeBacklog", "backlogWithStatus", "latestBoard", "latestBoardWithEvents", "latestRowFor", "getWithHistory", "hasHistoryBefore", "projectHistory", "projectHistoryItems", "hasProjectHistoryBefore", "currentRoundIds", "propose", "changePipeline", "transition", "discard", "gate", "retryAcceptance"] } },
     { path: "usage", owners: { "./account-usage": ["accountUsage"], "./request-rate": ["limitAccountRequest", "limitProjectRequest"] } },
-    { path: "rest", owners: { "./project-identity": ["projectIdentityFor"], "./templates": ["templatesFor"], "./runbook": ["recordRunbook"], "./project-registration": ["registerProject"], "./runner": ["runnerRequest", "publishModelCatalog"] } },
-    { path: "mcp", owners: { "./deps": ["prismaToolDeps", "verifyProjectToken"], "./owner-deps": ["prismaOwnerToolDeps", "verifyOwnerToken"] } },
+    { path: "rest", owners: { "./project-identity": ["projectIdentityFor"], "./templates": ["templatesFor"], "./runbook": ["recordRunbook"], "./project-registration": ["registerProject"], "./runner": ["runnerRequest", "publishModelCatalog", "runnerCredentialRequest"] } },
+    { path: "mcp", owners: { "./deps": ["prismaToolDeps", "verifyUserToken"], "./owner-deps": ["prismaOwnerToolDeps"] } },
   ];
   for (const { path, owners } of cases) {
     const dependencies: Record<string, Record<string, unknown>> = {}, expected: Record<string, unknown> = {};

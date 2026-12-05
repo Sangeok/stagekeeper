@@ -4,8 +4,7 @@ import { DISCONNECTED_REASON, ProjectIntegrityError, repositoryOwner, type Trans
 import { AvailabilityConflict, withAvailabilityTransaction } from "./availability-service";
 import { registerProjectResultIn, type RegisterProjectInput, type RegisterProjectResult } from "./registration-command";
 
-type WebProjectInput = RegisterProjectInput & { slug: string; initialTokenHash: string };
-type RepositoryInput = Omit<RegisterProjectInput, "initialTokenHash">;
+type WebProjectInput = RegisterProjectInput & { slug: string };
 type RepositoryProject = { owner: string; repo: string; branch: string; name: string; slug: string };
 type RepositoryRegistrationResult =
   | { status: "created" | "existing"; project: RepositoryProject }
@@ -30,7 +29,7 @@ export async function registerWebProject(client: TransactionHost, input: WebProj
 
 export async function registerRepositoryProject(
   client: TransactionHost & Pick<PrismaClient, "project">,
-  input: RepositoryInput,
+  input: RegisterProjectInput,
 ): Promise<RepositoryRegistrationResult> {
   for (let attempt = 0; ; attempt += 1) {
     try {

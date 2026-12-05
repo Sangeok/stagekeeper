@@ -43,7 +43,7 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     if (mode === "pipeline" || mode.startsWith("pipeline-page")) await waitFor(() => document.querySelector('[role="group"][aria-label="Discover work"]'), "Pipeline nodes did not mount");
   };
   if (!new URLSearchParams(location.search).has("private-only") && !ackOnly) {
-  for (const kind of ["hs", "hu", "ho"] as const) for (const outcome of ["success", "error", "unknown"] as const) {
+  for (const kind of ["hu"] as const) for (const outcome of ["success", "error", "unknown"] as const) {
     await run(`rename ${kind} ${outcome}`, "the shared form preserves required input, one pending request, scope, reset/refresh and server label updates", async () => {
       await mount("token-rename");
       const scope = document.getElementById(`rename-${kind}`)!;
@@ -79,11 +79,11 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     check(rows().length === 3 && rows()[1] === first[1], "adding a report replaced a prior row");
     check(controls.duplicateKeyWarnings === 0, "duplicate React keys");
   });
-  for (const kind of ["hs", "hu", "ho"]) for (const outcome of ["error", "unknown"] as const) {
+  for (const kind of ["hu"]) for (const outcome of ["error", "unknown"] as const) {
     await run(`token ${kind} ${outcome}`, "previous successful value/expiry survive a later failure; refresh never issues; explicit retry replaces only on success", async () => {
       await mount("token-issuance");
       const scope = document.getElementById(`issue-${kind}`)!;
-      const label = kind === "ho" ? "Issue owner token" : "Issue token";
+      const label = "Issue token";
       const expiry = `#issue-${kind} input[name="expiry"]`;
       input(expiry, "2999-01-01 00:00"); await click(label, scope);
       check(find("Issuing…", scope).disabled && [...scope.querySelectorAll("input")].every(field => field.disabled), "issuance input not locked");
@@ -106,21 +106,20 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
       check(controls.payloads.length === 3 && scope.textContent?.includes(`${kind}_fixture-3`) && scope.textContent.includes("Previous token"), "invalid input invoked an action or erased a token");
     });
   }
-  for (const [firstKind, secondKind] of [["hs", "ho"], ["hu", "ho"]]) for (const outcome of ["error", "unknown"] as const) {
+  for (const [firstKind, secondKind] of [["hu", "hu-second"]]) for (const outcome of ["error", "unknown"] as const) {
     await run("token independent instances " + firstKind + "/" + secondKind + " " + outcome, "reverse responses keep token, expiry and alerts inside the requesting form without automatic requests", async () => {
       await mount("token-issuance");
       const first = document.getElementById("issue-" + firstKind)!;
       const second = document.getElementById("issue-" + secondKind)!;
-      const label = (kind: string) => kind === "ho" ? "Issue owner token" : "Issue token";
       input("#issue-" + firstKind + ' input[name="expiry"]', "2999-01-01 00:00");
-      await click(label(firstKind), first); controls.finishAction("success"); await tick();
+      await click("Issue token", first); controls.finishAction("success"); await tick();
       input("#issue-" + secondKind + ' input[name="expiry"]', "2999-02-01 00:00");
-      await click(label(secondKind), second); controls.finishAction("success"); await tick();
+      await click("Issue token", second); controls.finishAction("success"); await tick();
       check(first.textContent?.includes(firstKind + "_fixture-1") && second.textContent?.includes(secondKind + "_fixture-2"), "initial values crossed forms");
       input("#issue-" + firstKind + ' input[name="expiry"]', "3000-01-01 00:00");
-      await click(label(firstKind), first); const finishFirst = controls.finishAction;
+      await click("Issue token", first); const finishFirst = controls.finishAction;
       input("#issue-" + secondKind + ' input[name="expiry"]', "3000-02-01 00:00");
-      await click(label(secondKind), second); const finishSecond = controls.finishAction;
+      await click("Issue token", second); const finishSecond = controls.finishAction;
       check(controls.payloads.length === 4 && finishFirst !== finishSecond, "concurrent form requests were shared or duplicated");
       finishSecond(outcome); await tick();
       check(first.textContent?.includes(firstKind + "_fixture-1") && first.textContent.includes("2999-01-01 00:00 UTC"), "another form response replaced the first pending value");
@@ -213,9 +212,9 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     await click("Copy", scope); controls.finishCopy(false); await tick(); check(!find("Copy", scope).disabled, "retry locked");
     await click("Copy", scope); await click("Unmount copy"); controls.finishCopy(true); await tick(); check(!document.querySelector("#copy"), "copy root retained");
   });
-  await run("client copy matrix", "hs/hu and continue/handoff/null-note display equals clipboard for both clients; Codex has no watch", async () => {
+  await run("client copy matrix", "user token and continue/handoff/null-note display equals clipboard for both clients; Codex has no watch", async () => {
     await mount("copy");
-    for (const client of ["Claude Code", "Codex"]) for (const id of ["hs", "hu", "next"]) {
+    for (const client of ["Claude Code", "Codex"]) for (const id of ["hu", "next"]) {
       const scope = document.getElementById(id)!;
       const radio = [...scope.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(field => field.parentElement?.textContent?.trim() === client)!;
       radio.click(); await tick();
@@ -228,39 +227,6 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
       if (client === "Codex" && id !== "next") check(copiedInstall.join("\n") === "codex plugin marketplace add .\ncodex plugin add harness@stagekeeper-local", `${id}: native bundle installation commands differ`);
       if (client === "Codex") { check(!scope.textContent?.includes("harness:watch"), "Codex watch"); if (id === "next") check(scope.textContent?.includes("Commit docs/A.md"), "handoff prerequisite lost"); }
     }
-    check(document.querySelector("#ho")?.textContent?.includes("Claude Code"), "owner token changed");
-  });
-  await run("owner client selection", "Codex owner display equals copied token-free registration; Claude remains available; selection creates no mutations", async () => {
-    await mount("copy");
-    const scope = document.getElementById("ho")!;
-    const select = async (client: string) => {
-      const field = [...scope.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(field => field.parentElement?.textContent?.trim() === client)!;
-      field.click(); await tick();
-    };
-    check(scope.textContent?.includes("/harness:init"), "Claude owner default missing");
-    await select("Codex");
-    const code = [...scope.querySelectorAll("code")].find(code => code.textContent?.startsWith("codex mcp add"))!;
-    check(code?.textContent === "codex mcp add harness_owner --url 'https://fixture.test/api/mcp/owner' --bearer-token-env-var HARNESS_OWNER_TOKEN", "owner registration differs");
-    check(!scope.textContent?.includes("/harness:init"), "Codex incorrectly uses Claude init");
-    check(!code.textContent.includes("ho_fixture"), "registration contains token");
-    find("Copy", code.parentElement!).click(); await tick();
-    check(controls.writes.at(-1) === code.textContent, "owner copy differs");
-    controls.finishCopy(true); await tick();
-    await select("Claude Code");
-    check(scope.textContent?.includes("/harness:init") && !scope.textContent?.includes("codex mcp add"), "Claude owner recovery missing");
-    check(controls.payloads.length === 0 && controls.submissions.length === 0 && controls.refreshes === 0, "selection caused a mutation");
-  });
-  await run("owner identity reset", "changing only owner URL or token resets to Claude and subsequent Codex registration uses the new URL", async () => {
-    await mount("copy");
-    const scope = document.getElementById("ho")!;
-    const radios = () => [...scope.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    radios()[1].click(); await tick();
-    await click("Change owner URL");
-    check(radios()[0].checked, "owner URL did not reset client");
-    radios()[1].click(); await tick();
-    check(scope.textContent?.includes("--url 'https://second.fixture.test/api/mcp/owner'"), "owner URL is stale");
-    await click("Change text");
-    check(radios()[0].checked && scope.textContent?.includes("ho_fixture-B"), "new owner token did not reset client");
   });
   await run("banner client lifecycle", "setup and next share selection across view and tab changes; project change resets to Claude", async () => {
     await mount("turn");
@@ -750,10 +716,10 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     await mount("private-pagination"); await click("private-org/private-service · Private release"); await click("Load more"); await click("Start over");
     check(!find("Reload repository list").disabled && !document.body.textContent?.includes("Loading repositories…"), "Start over left loading stuck");
   });
-  await run("private late creation after session loss", "an old creation response cannot reveal its token after the account is invalidated", async () => {
+  await run("private late creation after session loss", "an old creation response cannot show its result after the account is invalidated", async () => {
     await mount("private-ready"); await click("private-org/private-service · Private release"); await click("Create project");
     githubControls.expire(); window.dispatchEvent(new Event("focus")); await tick(); controls.finishRegistration(); await tick();
-    check(!document.body.textContent?.includes("hs_fixture-created") && document.body.textContent?.includes("Sign in again"), "old-session token was revealed");
+    check(!document.body.textContent?.includes("Project created") && document.body.textContent?.includes("Sign in again"), "old-session creation result was revealed");
   });
   await run("private restoration focus and current failure", "focus follows the restoration event and later failures replace old success guidance", async () => {
     await mount("private-focus"); githubControls.releaseDraft(); await tick(); await tick();

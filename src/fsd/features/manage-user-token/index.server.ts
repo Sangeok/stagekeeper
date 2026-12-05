@@ -1,1 +1,1 @@
-export { issueUserToken, revokeUserToken, renameUserToken } from "./api/manage-user-token.server";
+export { issueUserToken, revokeUserToken, renameUserToken, setSessionApprovals } from "./api/manage-user-token.server";

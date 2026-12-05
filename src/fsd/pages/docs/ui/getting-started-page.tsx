@@ -19,17 +19,17 @@ export function DocsGettingStartedPage(): ReactElement {
       <section>
         <h2>1. Connect a repository</h2>
         <p><Link href={projectsPath()} prefetch={false}>Open Stagekeeper</Link> and sign in with GitHub. On Projects, choose <strong>New project</strong>, select or paste the GitHub repository, and check its branch and display name.</p>
-        <p>The connection instructions show a project token and the MCP server URL. Save the token in secure storage: its value is shown only once. Follow that screen&apos;s instructions for the terminal that will start Claude Code.</p>
+        <p>Then issue a token in Settings → Tokens. Its value is shown only once, so save it on this machine as that screen describes. One token connects every repository you own: if this machine already has one, use it.</p>
       </section>
       <section>
         <h2>2. Install the plugin</h2>
         <p>Run these commands in your terminal, in this order. Install the plugin before using its commands in Claude Code.</p>
         {INSTALL_COMMANDS.map((command) => <Command key={command} text={command} />)}
-        <p>Then follow the token screen to set the token for your shell. A repository <Code>.env</Code> file is not loaded for this connection. Keep the value out of chats and Git commits.</p>
+        <p>Then follow the token screen to save the token for your shell. A repository <Code>.env</Code> file is not loaded for this connection. Keep the value out of chats and Git commits.</p>
       </section>
       <section>
         <h2>3. Connect Claude Code</h2>
-        <p>From the same terminal, change to the repository directory and start Claude Code. Enter this in the <strong>Claude Code prompt</strong>, not the terminal:</p>
+        <p>Change to the repository directory and start Claude Code. Enter this in the <strong>Claude Code prompt</strong>, not the terminal:</p>
         <Command text={CLAUDE_COMMANDS.init} />
         <p>The setup reads the repository, prepares its configuration and agent instructions, and shows the changes before writing. Give it the MCP server URL from Stagekeeper when asked.</p>
         <p>Follow the setup&apos;s restart and connection checks before continuing. If the repository is already connected, rerun setup to preserve its settings and repair missing connection details.</p>
@@ -44,7 +44,7 @@ export function DocsGettingStartedPage(): ReactElement {
       <section>
         <h2>Return to the same connection</h2>
         <p>Restarting a terminal does not expire a token. If its environment variable is gone, set the same saved, active value again before starting Claude Code. If you lost the value, create a replacement in Stagekeeper and revoke the old token when you no longer use it.</p>
-        <p>A user token can connect repositories you own from one shell. It has the agent toolset and cannot approve gates. <Link href={docsPath("security")}>Compare project, user, and owner tokens</Link>.</p>
+        <p>The same token connects every repository you own. On Pro and Max, your session can also open gates with it while its session approvals are on. <Link href={docsPath("security")}>Read how tokens and session approvals work</Link>.</p>
       </section>
     </DocsFrame>
   );

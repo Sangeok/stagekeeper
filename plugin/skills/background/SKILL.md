@@ -61,8 +61,10 @@ Run these yourself; none starts a process.
   again.** If `held` is true, add the `held` sentence and offer release. If `newer` is true, add: **A newer
   Stagekeeper plugin holds this checkout. You can stop it from here, but update this plugin before you
   start or release here.** If `limitedUntil` is set, add: **Claude's usage limit was reached. The runner
-  continues after {time}.** with `{time}` as that moment in the owner's local time. Point to the run logs
-  (`logs`) instead of reading them aloud.
+  continues after {time}.** with `{time}` as that moment in the owner's local time. If `stopReason` is
+  `runner-credential`, add: **Stagekeeper could not issue the background runner credential. Check
+  HARNESS_TOKEN and the server, then start again.** Point to the run logs (`logs`) instead of reading
+  them aloud.
 - release: run `--release --root '<checkout>'`. On `release-check`, repeat its human lines, then ask once:
   **No runner process is left, but this checkout is still held. Release it so a runner can start here
   again?** Only an explicit yes runs `--release --session '<session from release-check>' --root
@@ -83,7 +85,8 @@ Sign-in start runs `start` when the owner signs in to Windows. It needs a user t
 
 The checkout is where the runner works. Before the owner edits files in it, tell them to pause the
 runner on the Stagekeeper Board and wait for the "Runner paused" notice. Never run `git push`, never open
-a gate, and never call the runner route yourself. The runner reports to the server on its own.
+a gate, and never call the runner route yourself. The runner reports to the server on its own. Each run
+gets a runner credential that cannot open gates, never the owner's token.
 
 ## Commands and quoting
 

@@ -225,7 +225,7 @@ await bootstrapSmokeTemplates({databaseUrl:process.env.DATABASE_URL,run,work:pro
       launch: (file, args, settings) => spawn(file, args.map(value => value.endsWith("node_modules/next/dist/bin/next") || value.endsWith("node_modules\\next\\dist\\bin\\next") ? oldNext : value), { ...settings, cwd: options.previous }),
     });
     const origin = activeServer.origin;
-    const token = newToken("user"), userId = await createFixtureUser(`smb-${randomUUID().slice(0, 8)}`, token.hash, database);
+    const token = newToken(), userId = await createFixtureUser(`smb-${randomUUID().slice(0, 8)}`, token.hash, database);
     users.push(userId);
     await db(client => changeUserPlan(client, { userId, plan: "max", note: "GitHub shared distribution acceptance" }));
     function helper(bundle, repo, environment, task, args, expected = 0) {

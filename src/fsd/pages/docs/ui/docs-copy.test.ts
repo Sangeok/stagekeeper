@@ -82,6 +82,14 @@ it("renders the actual default flows, allowances, commands and acceptance names"
 
 });
 
+it("describes one kind of token on every page", () => {
+  for (const page of DOCS_PAGES) {
+    const text = visibleText(render(page.id));
+    assert.doesNotMatch(text, /hs_|ho_|owner token|project token/i, page.id);
+  }
+  assert.match(visibleText(render("security")), /Session approvals/);
+});
+
 it("checks inflections in prose while allowing protocol identifiers inside code", () => {
   for (const word of ["stamp", "stamps", "stamped", "stamping", "reject", "rejects", "rejected", "rejecting", "rejection", "rejections", "ticket", "tickets", "Harness"]) {
     assert.match(prose(`<p>${word}</p>`), retired);

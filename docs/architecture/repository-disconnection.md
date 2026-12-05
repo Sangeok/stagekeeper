@@ -6,21 +6,21 @@
 
 `Project.disconnectedAt === null`이면 연결됨, 값이 있으면 해제됨이다. 해제된 프로젝트는 반드시 `available=false`다. 사용 가능 집합은 연결된 프로젝트의 부분집합이며 0개 연결·0개 선택도 정상이다. 등록과 재연결은 연결된 개수로 플랜 상한을 검사한다. 다운그레이드로 상한을 넘는 연결은 보존하지만 사용 가능 개수는 상한을 넘지 않는다.
 
-해제는 프로젝트 id/slug/소유자/repository/branch와 Workspace·Backlog·Board·이벤트·보고서·Command·AgentRun/Step·PipelineVersion/Run을 보존한다. 소유자의 상세 7개 GET과 History Items/펼침/Events/독립 cursor/기간 제한도 보존한다. GET은 상태·version·token·run을 쓰지 않는다. 다른 사용자와 무세션의 상세 접근은 기존 방식으로 거부한다.
+해제는 프로젝트 id/slug/소유자/repository/branch와 Workspace·Backlog·Board·이벤트·보고서·Command·AgentRun/Step·PipelineVersion/Run을 보존한다. 소유자의 상세 7개 GET과 History Items/펼침/Events/독립 cursor/기간 제한도 보존한다. GET은 상태·version·run을 쓰지 않는다. 다른 사용자와 무세션의 상세 접근은 기존 방식으로 거부한다.
 
-해제 시 해당 프로젝트의 미폐기 hs_/ho_만 같은 transaction에서 폐기한다. 기존 폐기 시각·다른 프로젝트 token·hu_는 유지한다. 모든 agent 도구와 owner 도구, identity/templates/runbook은 새 요청의 disconnected 접근을 거부한다. 폐기 hs_/ho_는 일반 401이며 저장소 정보를 주지 않는다. 유지된 hu_의 도구 응답은 정확한 사유만 준다:
+해제는 토큰을 폐기하지 않는다. 토큰은 사람에게 묶인 `hu_` 한 종류이고(`protocol.md`의 "토큰과 자격"), 예전에 해제가 폐기하던 프로젝트 토큰 `hs_`·소유자 토큰 `ho_`는 퇴역해 모든 경로에서 일반 401이다(`docs/proposals/active/single-token-device-connect.md`). 모든 agent 도구와 승인 서버 도구, identity/templates/runbook은 새 요청의 disconnected 접근을 거부한다. `hu_`의 도구 응답은 정확한 사유만 준다:
 
 `This repository is disconnected. Open Stagekeeper → Projects and choose Reconnect repository.`
 
 소유자의 동일 repository 등록은 409 `{ error, reconnectPath }`로 명시적 웹 재연결을 안내한다. 대소문자 중복 repository가 2개 이상이면 409 `{ error }`의 무결성 오류로 거부하고 임의로 하나를 선택하지 않는다. 등록·init·sync가 자동 재연결하지 않는다.
 
-재연결은 웹 세션의 소유자만 수행한다. 기존 프로젝트를 `available=true`로 복원하고 선택 시각을 갱신한다. 폐기된 credential은 복원하지 않으며 초기 token이나 새 프로젝트도 만들지 않는다. hu_는 그대로 사용할 수 있고 hs_/ho_는 웹 Tokens에서 다시 발급한다.
+재연결은 웹 세션의 소유자만 수행한다. 기존 프로젝트를 `available=true`로 복원하고 선택 시각을 갱신한다. 새 토큰이나 새 프로젝트를 만들지 않는다. hu_는 그대로 사용할 수 있다.
 
 이미 접근 검사를 통과한 요청은 해제 후에도 완료될 수 있다. 소유자 잠금 안에서 다시 검사하는 기존 writer는 새 상태를 보고 거부한다. 이 기능은 로컬 Claude Code를 종료하거나 파일을 지우지 않는다.
 
 ## 저장 경계와 웹 경계
 
-쓰기 순서는 입력 검사 → Serializable transaction → User 행 잠금 → 소유 snapshot/대상 → expectedVersion → repository 중복 → no-op → 상태/token → version CAS/event → commit이다. 등록·플랜 변경·사용 선택·token 발급도 같은 User 잠금을 먼저 얻는다. 읽기 전용 snapshot은 이 잠금을 얻지 않는다. P2034/AvailabilityConflict 및 raw lock의 P2010 SQLSTATE 40001/40P01은 최대 3회, 100/200ms 대기로 재시도한다. 다른 P2010과 event/CAS 뒤 오류를 transaction 안에서 성공 결과로 바꾸지 않는다.
+쓰기 순서는 입력 검사 → Serializable transaction → User 행 잠금 → 소유 snapshot/대상 → expectedVersion → repository 중복 → no-op → 상태 → version CAS/event → commit이다. 등록·플랜 변경·사용 선택도 같은 User 잠금을 먼저 얻는다. 토큰 발급은 이 잠금을 쓰지 않는다. 읽기 전용 snapshot은 이 잠금을 얻지 않는다. P2034/AvailabilityConflict 및 raw lock의 P2010 SQLSTATE 40001/40P01은 최대 3회, 100/200ms 대기로 재시도한다. 다른 P2010과 event/CAS 뒤 오류를 transaction 안에서 성공 결과로 바꾸지 않는다.
 
 해제·복원은 선택 집합 변경이 없어도 version과 event를 한 번 남긴다. event.reason은 `disconnect-project`/`reconnect-project`, actor는 user, targetProjectId는 대상 id다. targetProjectId는 감사 식별자이며 FK/cascade가 없다. 최신 version의 반복은 no-op, 이전 version의 반복은 먼저 stale이다.
 
@@ -47,11 +47,11 @@ cleanup checker는 새 열의 nullable/default/type, CHECK 표현식·검증 상
 3. 쓰기 요청을 재개하기 전에 additive migration을 적용하고 전체 호환 bundle을 배포한다. cleanup post 검사에서 complete capability, exact set/event, 기존 보존 데이터를 확인한다.
 4. 플러그인 0.3.6을 배포하고 설치된 버전을 확인한다. 기존 설치본은 자동 갱신되지 않는다. 본 작업은 private template 원문이나 marketplace의 `source: ./plugin`을 변경하지 않는다.
 5. 소유자·타인·무세션·bearer-only·stale·한도와 API/MCP 인증을 대상 환경에서 검증한다. 실제 등록 거부, CLI templates 무쓰기 및 runbook 거부 이후 파일 보존/후속 단계 중단도 확인한다.
-6. A 해제 → B 연결 → B 해제 → A 재연결을 인수한다. hs_/ho_ 폐기·hu_ 유지·History 보존을 다시 확인한다.
+6. A 해제 → B 연결 → B 해제 → A 재연결을 인수한다. hu_ 유지·History 보존을 다시 확인한다.
 
 ## 문제 발생 시
 
-배포 환경에서 쓰기 요청을 중단하고 진행 중인 요청을 drain한다. 해제된 데이터는 그대로 보존하고 접근 차단을 유지한다. state-aware 호환 bundle으로 전환한다. 단순히 예전 코드로 돌아가거나 disconnectedAt을 null로 만들고 credential을 살리는 방법은 사용하지 않는다. 새 열과 event/폐기 token을 보존한 복구 또는 검증한 전체 backup 복원은 운영 증거와 별도 승인이 필요하다.
+배포 환경에서 쓰기 요청을 중단하고 진행 중인 요청을 drain한다. 해제된 데이터는 그대로 보존하고 접근 차단을 유지한다. state-aware 호환 bundle으로 전환한다. 단순히 예전 코드로 돌아가거나 disconnectedAt을 null로 만들고 credential을 살리는 방법은 사용하지 않는다. 새 열과 event를 보존한 복구 또는 검증한 전체 backup 복원은 운영 증거와 별도 승인이 필요하다.
 
 과거 D3 cleanup의 고정 artifact용 D2 복구 CLI·SQL과 리허설은 2026-10-23 폐기했다.
 당시 실행 증거와 코드는 완료 기록 및 Git 이력에서 확인한다. 기존 migration과 현행 소유권

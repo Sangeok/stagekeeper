@@ -43,10 +43,6 @@ async function changeConnection(client: TransactionHost, input: ProjectConnectio
       await tx.project.update({ where: { id: target.id }, data: operation === "disconnect"
         ? { disconnectedAt: now, available: false }
         : { disconnectedAt: null, available: true, lastSelectedAt: now } });
-      if (operation === "disconnect") {
-        await tx.projectToken.updateMany({ where: { projectId: target.id, revokedAt: null }, data: { revokedAt: now } });
-        await tx.ownerToken.updateMany({ where: { projectId: target.id, revokedAt: null }, data: { revokedAt: now } });
-      }
       const version = await appendAvailabilityEventIn(tx, { owner, change: {
         actor: "user", reason: operation === "disconnect" ? "disconnect-project" : "reconnect-project",
         targetProjectId: target.id, toPlan: owner.plan, basis: "explicit-repository-connection",

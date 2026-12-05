@@ -178,8 +178,8 @@ confirmed failure의 기존 toast와 성공 후 refresh는 유지한다. `redire
 
 ### FSD-004 — 토큰 발급 결과 미확인 안내
 
-**근거:** [프로젝트 토큰 폼:44](../../../src/fsd/features/manage-token/ui/new-token-form.tsx#L44),
-[소유자 토큰 폼:43](../../../src/fsd/features/manage-token/ui/new-owner-token-form.tsx#L43),
+**근거:** [프로젝트 토큰 폼:44](https://github.com/Sangeok/stagekeeper/blob/ffd524af618944e2f2165465bc25e4ad3de83c6d/src/fsd/features/manage-token/ui/new-token-form.tsx#L44),
+[소유자 토큰 폼:43](https://github.com/Sangeok/stagekeeper/blob/ffd524af618944e2f2165465bc25e4ad3de83c6d/src/fsd/features/manage-token/ui/new-owner-token-form.tsx#L43),
 [사용자 토큰 폼:48](https://github.com/Sangeok/stagekeeper/blob/df3de8543ed96352201a3e2f8583c26c578c94c8/src/fsd/features/manage-user-token/ui/new-user-token-form.tsx#L48)은 모든 예외를
 `Couldn't issue the token. Try again.`으로 표시한다.
 [프로젝트 발급:34](https://github.com/Sangeok/stagekeeper/blob/df3de8543ed96352201a3e2f8583c26c578c94c8/src/server/project-token-service.ts#L34)와

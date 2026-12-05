@@ -8,13 +8,13 @@ it("invalid explicit slugs never change a real database, including an already re
   const pool = connections(1); const db = pool.all[0]; let f: Fixture | undefined;
   try {
     f = await fixture(db, { plan: "pro" });
-    const token = newToken("user");
+    const token = newToken();
     await db.userToken.create({ data: { userId: f.userId, hash: token.hash, label: "registration test" } });
     const snapshot = () => Promise.all([
       db.user.findUniqueOrThrow({ where: { id: f!.userId } }),
       db.project.findMany({ where: { ownerUserId: f!.userId }, orderBy: { id: "asc" } }),
       db.projectAvailabilityEvent.findMany({ where: { ownerUserId: f!.userId }, orderBy: { id: "asc" } }),
-      db.projectToken.findMany({ where: { project: { ownerUserId: f!.userId } }, orderBy: { id: "asc" } }),
+      db.userToken.findMany({ where: { userId: f!.userId }, select: { id: true, label: true, revokedAt: true, expiresAt: true, sessionApprovals: true, parentTokenId: true }, orderBy: { id: "asc" } }),
     ]);
     const before = await snapshot();
     const post = (repo: string, slug: unknown) => POST(new Request("https://example.test/api/projects", {

@@ -5,8 +5,7 @@ import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks
 import { NewProjectForm } from "../../../src/fsd/features/create-project";
 import { CopyButton } from "../../../src/fsd/shared/ui/copy-button";
 import { TokenReveal } from "../../../src/fsd/entities/project-token/ui/token-reveal";
-import { OwnerTokenReveal } from "../../../src/fsd/entities/project-token/ui/owner-token-reveal";
-import { NewTokenForm, NewUserTokenForm, NewOwnerTokenForm, RenameTokenForm } from "@/fsd/features/manage-token";
+import { NewTokenForm, RenameTokenForm } from "@/fsd/features/manage-user-token";
 import { NextStepContent } from "../../../src/fsd/widgets/turn-banner/ui/next-step";
 import { TurnBanner } from "../../../src/fsd/widgets/turn-banner/ui/turn-banner";
 import { deriveTurn, type Turn } from "../../../src/fsd/widgets/turn-banner/model/turn";
@@ -132,7 +131,7 @@ function FormFixture() {
       controls.submissions.push(Object.fromEntries(data.entries()));
       await new Promise<void>(resolve => { pending.add(resolve); controls.finishRegistration = () => { pending.delete(resolve); resolve(); }; });
       return controls.registration === "created"
-        ? { status: "created", slug: "actual-slug", token: "hs_fixture-created" }
+        ? { status: "created", slug: "actual-slug" }
         : { status: controls.registration, slug: "actual-slug" };
     }} /></>;
 }
@@ -156,43 +155,36 @@ function NextStepFixture({ steps }: Pick<Parameters<typeof NextStepContent>[0], 
 
 function CopyFixture() {
   const [text, setText] = useState("A"); const [mounted, setMounted] = useState(true);
-  const [ownerUrl, setOwnerUrl] = useState("https://fixture.test/api/mcp/owner");
   return <>
     <button onClick={() => setText("B")}>Change text</button>
-    <button onClick={() => setOwnerUrl("https://second.fixture.test/api/mcp/owner")}>Change owner URL</button>
     <button onClick={() => setMounted(false)}>Unmount copy</button>
     {mounted ? <section id="copy"><CopyButton text={text} /></section> : null}
-    <section id="hs"><TokenReveal token={`hs_fixture-${text}`} mcpUrl="https://fixture.test/api/mcp" /></section>
     <section id="hu"><TokenReveal token={`hu_fixture-${text}`} mcpUrl="https://fixture.test/api/mcp" /></section>
-    <section id="ho"><OwnerTokenReveal token={`ho_fixture-${text}`} ownerMcpUrl={ownerUrl} /></section>
     <section id="next"><NextStepFixture steps={[
       { kind: "handoff", key: "same", line: `Commit docs/${text}.md, then continue the pipeline for same.`, note: `docs/${text}.md` },
       { kind: "continue", key: "ready", line: "Continue the pipeline for ready." },
       { kind: "handoff", key: "null-note", line: "Commit the prepared file, then continue the pipeline for null-note.", note: null },
     ]} /></section>
-    <section id="new-hs"><NewTokenForm issue={async () => ({ success: true, data: { token: "hs_fixture-issued" } })} mcpUrl="https://fixture.test/api/mcp" /></section>
-    <section id="new-hu"><NewUserTokenForm issue={async () => ({ success: true, data: { token: "hu_fixture-issued" } })} mcpUrl="https://fixture.test/api/mcp" /></section>
-    <section id="new-ho"><NewOwnerTokenForm issue={async () => ({ success: true, data: { token: "ho_fixture-issued" } })} ownerMcpUrl="https://fixture.test/api/mcp/owner" /></section>
+    <section id="new-hu"><NewTokenForm issue={async () => ({ success: true, data: { token: "hu_fixture-issued" } })} mcpUrl="https://fixture.test/api/mcp" /></section>
   </>;
 }
 
 function TokenIssuanceFixture() {
-  const issue = (kind: "hs" | "hu" | "ho") => (label: string, expiresAt: string | null) => action<ActionResult<{ token: string }>>({ kind, label, expiresAt }, {
+  const issue = (kind: "hu" | "hu-second") => (label: string, expiresAt: string | null) => action<ActionResult<{ token: string }>>({ kind, label, expiresAt }, {
     success: { success: true, data: { token: `${kind}_fixture-${controls.payloads.length + 1}` } },
     error: { success: false, error: "Refused" }, stale: { success: false, error: "stale" },
   });
   return <>
-    <section id="issue-hs"><NewTokenForm issue={issue("hs")} mcpUrl="https://fixture.test/api/mcp" /></section>
-    <section id="issue-hu"><NewUserTokenForm issue={issue("hu")} mcpUrl="https://fixture.test/api/mcp" /></section>
-    <section id="issue-ho"><NewOwnerTokenForm issue={issue("ho")} ownerMcpUrl="https://fixture.test/api/mcp/owner" /></section>
+    <section id="issue-hu"><NewTokenForm issue={issue("hu")} mcpUrl="https://fixture.test/api/mcp" /></section>
+    <section id="issue-hu-second"><NewTokenForm issue={issue("hu-second")} mcpUrl="https://fixture.test/api/mcp" /></section>
   </>;
 }
 
 function TokenRenameFixture() {
-  const [labels, setLabels] = useState({ hs: "agent", hu: "user", ho: "owner" });
+  const [labels, setLabels] = useState({ hu: "user" });
   return <>
-    <button onClick={() => setLabels({ hs: "server-agent", hu: "server-user", ho: "server-owner" })}>Receive token labels</button>
-    {(["hs", "hu", "ho"] as const).map(kind => <section id={`rename-${kind}`} key={kind}>
+    <button onClick={() => setLabels({ hu: "server-user" })}>Receive token labels</button>
+    {(["hu"] as const).map(kind => <section id={`rename-${kind}`} key={kind}>
       <RenameTokenForm label={labels[kind]} rename={async label => {
         const result = await action<ActionResult<null>>({ kind, label }, { success: { success: true, data: null }, error: { success: false, error: "Refused" }, stale: { success: false, error: "stale" } });
         if (result.success) setLabels(previous => ({ ...previous, [kind]: label }));
