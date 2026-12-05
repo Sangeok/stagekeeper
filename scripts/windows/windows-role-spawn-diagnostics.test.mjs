@@ -50,7 +50,7 @@ const assert = require('node:assert/strict'), cp = require('node:child_process')
     if (!acknowledged) return;
     assert.equal(path.dirname(base), temporaryRoot);
     assert.ok(path.basename(base).startsWith("stagekeeper-spawn-test-"));
-    await rm(base, { recursive: true });
+    await rm(base, { recursive: true, maxRetries: 10, retryDelay: 100 });
   });
   const result = await runNativeCommand({ root: directory, ...prepared,
     command: 'set "STAGEKEEPER_BUILD_DIAGNOSTICS=1" && set "NODE_OPTIONS=--require %CD%\\compat.cjs" && node probe.cjs', cwd: "", timeoutMs: 10000 });
