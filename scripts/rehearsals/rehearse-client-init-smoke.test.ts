@@ -46,9 +46,11 @@ it("prints usage with --help and exits 2 on an unknown argument", async () => {
   assert.equal(await main(["--unknown"], {}), 2);
 });
 
-it("refuses to change the machine outside CI unless asked to", async () => {
+it("refuses to change the machine outside CI unless asked to", async t => {
+  const errors = t.mock.method(console, "error", () => {});
   assert.equal(await main(VALID, {}), 2);
   assert.equal(await main(VALID, { CI: "false" }), 2);
+  assert.deepEqual(errors.mock.calls.map(call => /^refused:/.test(String(call.arguments[0]))), [true, true]);
 });
 
 it("refuses a database that is not a stagekeeper_test_* database before any work", async () => {
