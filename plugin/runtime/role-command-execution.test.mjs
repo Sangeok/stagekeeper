@@ -11,6 +11,9 @@ import { syncBuiltinESMExports } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { gitRoot, stateFiles, startSession, checkSession, requestStop, releaseSession, registerChild, settleChild } from "./local-session.mjs";
 import { createRoleFiles } from "./role-files.mjs";
+import { managedVerifyInstructions } from "./managed-main-loop.mjs";
+import { createRoleCommandBackend } from "./role-command-backend.mjs";
+import { installedMacosRuntime } from "./macos-runtime.mjs";
 import { snapshotRepository, runNativeCommand, prepareNativeRoot, createRoleCommands, installedWindowsRuntime, verifyNativeRuntime } from "./role-commands.mjs";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
@@ -255,6 +258,42 @@ it("rejects malformed command arguments before preparing or executing a snapshot
 });
 
 const runtimePath = process.env.STAGEKEEPER_TEST_WINDOWS_RUNTIME;
+const hasReviewRuntime = process.platform === "win32" && runtimePath ||
+  process.platform === "darwin" && (process.env.STAGEKEEPER_MACOS_RUNTIME_REQUIRED === "1" || existsSync(new URL("./macos/node/provenance.json", import.meta.url)));
+
+it("runs the review guide's saved script in fresh command snapshots without losing the original scratch input", {
+  skip: !hasReviewRuntime || process.env.STAGEKEEPER_ROLE_SNAPSHOT === "1", timeout: 180000,
+}, async t => {
+  const { base, root } = fixture(t);
+  const scratch = path.join(base, "review scratch");
+  mkdirSync(scratch);
+  const runtime = process.platform === "win32" ? installedWindowsRuntime(runtimePath) : installedMacosRuntime();
+  const fileBroker = createRoleFiles({ ":root": "deny", [root]: "read", [scratch]: "write" }, "main-loop");
+  const backend = await createRoleCommandBackend({ root, scratch, agent: "main-loop", fileBroker, runtime });
+  t.after(() => backend.close());
+
+  const source = path.join(scratch, "check.cjs");
+  const script = [
+    'const fs = require("node:fs"), assert = require("node:assert/strict");',
+    'const result = require("node:path").join(process.env.STAGEKEEPER_ROLE_SCRATCH, "result.txt");',
+    'fs.writeFileSync(result, "verified", { flag: "wx" });',
+    'assert.equal(fs.readFileSync(result, "utf8"), "verified");',
+    'console.log("review check passed");',
+  ].join("\n");
+  await backend.call("role_file_write", { path: source, content: script, expectedHash: null });
+  for (const client of ["codex", "claude"]) {
+    const guide = managedVerifyInstructions(client, "ITEM-01");
+    const example = guide.match(/`(node -e [^`]+)`/);
+    assert.ok(example, `Missing runnable scratch example for ${client}`);
+    const result = await backend.call("role_command_exec", { command: example[1], cwd: "." });
+    assert.equal(result.status, "exited");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.match(result.stdout, /review check passed/);
+    assert.equal(existsSync(path.join(scratch, "result.txt")), false);
+  }
+  assert.equal(readFileSync(source, "utf8"), script);
+});
+
 it("passes real pipe/network/path preflight and runs npm test/build on a fresh source snapshot", { skip: process.platform !== "win32" || !runtimePath, timeout: 180000 }, async t => {
   const runtime = installedWindowsRuntime(runtimePath); assert.equal((await verifyNativeRuntime(runtime)).event, "native-command-ready");
   const f = fixture(t);
