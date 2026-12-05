@@ -40,6 +40,11 @@ const boardRow = (overrides: object) => ({
 });
 
 describe("toInboxItems", () => {
+  it("lists a held item whose run stopped at a work node, as the inbox count does", () => {
+    const [held] = toInboxItems([boardRow({ status: "on_hold", run: { node: "verify", closedAt: null } })], repo);
+    assert.equal(held?.key, "FEAT-01");
+  });
+
   it("statusSince reads the real transition, not a newer same-status event", () => {
     const [item] = toInboxItems([boardRow({
       events: [
