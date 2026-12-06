@@ -1568,12 +1568,13 @@ never existed look the same from here.
 - Version line (the selected definition version): "Version 3 · saved 2 days ago · changes apply to future runs."
 - A virtual default without a persisted version reads `Initial configuration · changes apply to future runs.` A new draft has the status line `Not saved yet` below its separate title, starts empty, and needs a step before saving. First save opens the new pipeline. Reading the page never creates Pipeline, definition or execution rows.
 - A selected-out project shows the selection recovery reason; editing controls are absent even on Pro/Max. A retained draft may still be discarded locally, and stale/unknown recovery may still reload the route; neither operation submits a definition.
-- The rail is one row of node cards in graph order. Node names: **Plan** ·
+- The rail is one column of node cards in graph order, top to bottom, so every step shows at
+  any width without scrolling sideways. Node names: **Plan** ·
   **Verify** · **Implement** · **Accept**; the optional item nodes read **Implementation check** and
   **QA**. Repeatable project-agent slots read **Doc audit** and
   **Discover work**, and a repeat keeps its suffix — **Doc audit #2**, **Discover work #3**.
-- A gate sits on an edge, drawn as its own card: "Gate · you" with the gate's label. Where a
-  node has no gate, small text between the cards says “auto → planning” · “auto → implementing” · “auto → verify” · “auto → implementation check” · “auto → qa” · “auto → accept” · “auto → doc audit” · “auto → discover work”, including “auto → doc audit #2” for repeated slots.
+- A gate sits on the line between two cards, drawn as its own card: "Gate · you" with the gate's
+  label. Where a node has no gate, small text on that line says “auto → planning” · “auto → implementing” · “auto → verify” · “auto → implementation check” · “auto → qa” · “auto → accept” · “auto → doc audit” · “auto → discover work”, including “auto → doc audit #2” for repeated slots.
 - Hovering anywhere on a gate card shows what that gate means, as the browser tooltip:
   "The item waits here until you press `<button>` in the Inbox. `<hint>`" — the gate's own Inbox
   button and its next-step hint (§3, §7), so the two screens use the same words. A repeated slot
@@ -1581,8 +1582,8 @@ never existed look the same from here.
   item waits here until you press Request plan in the Inbox. Requesting lets dev write a plan. Then
   continue in your coding client. Nothing changes in the code yet." A disabled **Remove** on the card keeps its own tooltip, the reason it can't be
   removed. Edge text, the **+** panel, and **Read as text** carry no gate tooltip.
-- Each edge carries a **+**. It opens one panel **below the rail** — never inside the edge, which
-  would widen it and shove the rest of the row sideways. The panel is titled with the edge
+- Each edge carries a **+**. It opens one panel **right under that edge**, above the card it
+  leads into, and pushes the cards below it down. The panel is titled with the edge
   ("before Plan"), only one is open at a time, and the **+** it belongs to is shown pressed. It
   offers **Add gate**, **Add Doc audit here** / **Add Discover work here**, **Move `<id>` here**
   for each project-agent slot already on the rail, and **Add `<Node>`** for an optional node the

@@ -103,7 +103,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
     const reference = move.reference;
     if (edgeMenu.kind !== "open" || !reference?.conflicts) return;
     setEdgeMenu({ ...edgeMenu, inspectedPipelineId: reference.id });
-    stepElements.current.get(reference.conflicts.stepIds[0])?.scrollIntoView({ block: "nearest", inline: "center" });
+    stepElements.current.get(reference.conflicts.stepIds[0])?.scrollIntoView({ block: "nearest" });
   };
   const applyIfValid = (step: Step): void => {
     if (!editable || saving.current || !step.ok) return;
@@ -143,30 +143,46 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
     const block = expand(target, draftDefinitions);
     return block.ok ? gateTooltip(gateId(block.graph.nodes[0])) : block.reason;
   };
+  const insertPanel = edgeMenu.kind === "open" && !expanded ? <div className="flex w-72 max-w-full flex-col gap-1 rounded-md border border-edge bg-paper p-2">
+    <p className="px-1.5 pb-1 text-xs text-quiet">{edgeMenu.before === null ? "At end" : labelForGate(gateId(edgeMenu.before))}</p>
+    {([false, true] as const).map(references => <section key={String(references)} className="flex flex-col gap-1" aria-label={references ? "Insert pipeline" : "Add step"}>
+    <h3 className="mt-2 px-1.5 text-xs font-medium">{references ? "Insert pipeline" : "Add step"}</h3>
+    {moves.filter(move => !!move.reference === references).map(move => <div key={move.label} className="flex flex-col">
+      <button type="button" disabled={!canEdit || !move.step.ok} className="rounded px-1.5 py-1 text-left text-xs hover:bg-field disabled:opacity-50" onClick={() => applyIfValid(move.step)}>{move.label}</button>
+      {move.step.ok ? null : <p className="px-1.5 text-xs text-quiet">{move.reference?.conflicts
+        ? `Cannot add here. Already used: ${move.reference.conflicts.nodes.map(nodeLabel).join(", ")}. The same step cannot appear twice in one pipeline.`
+        : move.step.reason}</p>}
+      {move.reference?.conflicts ? <button type="button" disabled={!canEdit} aria-pressed={move.reference.id === inspectedPipelineId}
+        aria-label={`Show conflicting steps for ${move.reference.name}`}
+        className="self-start px-1.5 py-1 text-xs underline underline-offset-2 disabled:opacity-50"
+        onClick={() => showConflicts(move)}>Show conflicting steps</button> : null}
+    </div>)}</section>)}
+  </div> : null;
   return <div className="flex flex-col gap-4">
     {modelSettings && <WorkflowModels id={id} definition={draftDefinition} definitions={draftDefinitions} settings={modelSettings} disabled={!canEdit}
       onEdit={value => applyIfValid(check(value, plan, context))} />}
     <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={expanded} onChange={event => setExpanded(event.target.checked)} />Show expanded</label>
-    <div className="flex items-stretch gap-2 overflow-x-auto p-1">
+    <ol aria-label="Pipeline steps" className={cn("flex flex-col", expanded && "gap-2")}>
       {draftDefinition.steps.map(kind => {
         const target = refId(kind);
         const block = target === null ? null : expand(target, draftDefinitions);
         const hasConflict = conflictingSteps.has(kind);
         if (expanded) {
           const nodes = block?.ok ? block.graph.nodes : target === null ? [kind] : [];
-          return <div key={kind} ref={element => registerStep(kind, element)}
-            className={cn("flex shrink-0 gap-2 rounded-lg border border-edge p-3", hasConflict && "border-risk bg-risk-soft")}
+          return <li key={kind}><div ref={element => registerStep(kind, element)}
+            className={cn("flex flex-col gap-2 rounded-lg border border-edge p-3", hasConflict && "border-risk bg-risk-soft")}
             role="group" aria-label={target === null ? nodeLabel(kind) : names(target)} aria-describedby={hasConflict ? conflictDescriptionId : undefined}>
             {target !== null ? <span className="text-xs text-quiet">{names(target)}</span> : null}
-            {nodes.map(node => <div key={node} className={cn("flex gap-2 text-sm", conflictingNodes.has(node) && "text-risk")}>{expandedDraft.ok && expandedDraft.graph.gates.includes(gateId(node)) ? <Chip tone="mine">{gateLabel(gateId(node))}</Chip> : null}<span>{nodeLabel(node)}</span>{conflictingNodes.has(node) ? <span className="text-xs">Already used</span> : null}</div>)}
+            {nodes.map(node => <div key={node} className={cn("flex flex-wrap items-center gap-2 text-sm", conflictingNodes.has(node) && "text-risk")}>{expandedDraft.ok && expandedDraft.graph.gates.includes(gateId(node)) ? <Chip tone="mine">{gateLabel(gateId(node))}</Chip> : null}<span>{nodeLabel(node)}</span>{conflictingNodes.has(node) ? <span className="text-xs">Already used</span> : null}</div>)}
             {block && !block.ok ? <span className="text-xs text-risk">{block.reason}</span> : null}
-          </div>;
+          </div></li>;
         }
-        return <div key={kind} className="flex shrink-0 items-stretch gap-2">
+        return <li key={kind} className="flex flex-col">
           <EdgeSlot gate={draftDefinition.gates.includes(gateId(kind)) ? gateId(kind) : null} autoLabel={target === null ? autoEdgeLabel(kind) : null}
             label={labelForGate(gateId(kind))} tooltip={tooltipForGate(kind)} editable={canEdit} open={edgeMenu.kind === "open" && edgeMenu.before === kind}
             onToggle={() => { if (canEdit && !saving.current) setEdgeMenu(edgeMenu.kind === "open" && edgeMenu.before === kind ? { kind: "closed" } : { kind: "open", before: kind }); }}
             removeGateStep={removeGate(draftDefinition, gateId(kind), plan, context)} onApply={applyIfValid} />
+          {edgeMenu.kind === "open" && edgeMenu.before === kind ? <div className="ml-4 border-l border-rule pb-2 pl-4">{insertPanel}</div> : null}
           <div ref={element => registerStep(kind, element)} role="group" aria-label={target === null ? nodeLabel(kind) : names(target)}
             aria-describedby={hasConflict ? conflictDescriptionId : undefined}
             className={cn("flex flex-col gap-1 rounded-lg", hasConflict && "outline-2 outline-offset-2 outline-risk")}>
@@ -176,30 +192,16 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
             removeStep={removeNode(draftDefinition, kind, plan, context)} swapStep={swapTail(draftDefinition, plan, context)} onApply={applyIfValid} />
             : <ReferencedPipelineCard name={names(target)} block={block} editable={canEdit} busy={busy || pending}
               removeStep={removeNode(draftDefinition, kind, plan, context)} onOpen={() => onSelect?.(target)} onApply={applyIfValid} />}
-          {hasConflict ? <span className="max-w-48 px-1 text-xs text-risk">Already used{target !== null && block?.ok ? `: ${block.graph.nodes.filter(node => conflictingNodes.has(node)).map(nodeLabel).join(", ")}` : ""}</span> : null}
+          {hasConflict ? <span className="px-1 text-xs text-risk">Already used{target !== null && block?.ok ? `: ${block.graph.nodes.filter(node => conflictingNodes.has(node)).map(nodeLabel).join(", ")}` : ""}</span> : null}
           </div>
-        </div>;
+        </li>;
       })}
-    </div>
+    </ol>
     {inspectedReference?.conflicts ? <p id={conflictDescriptionId} role="status" className="rounded-lg border border-risk bg-risk-soft px-3 py-2 text-sm text-risk">
       Cannot add {inspectedReference.name} here. Already used: {inspectedReference.conflicts.nodes.map(nodeLabel).join(", ")}. The same step cannot appear twice in one pipeline.
     </p> : null}
     {editable && !expanded ? <button type="button" className="self-start text-xs underline" disabled={!canEdit} onClick={() => setEdgeMenu(edgeMenu.kind === "open" && edgeMenu.before === null ? { kind: "closed" } : { kind: "open", before: null })}>{draftDefinition.steps.length ? "Add at end" : "Add first step"}</button> : null}
-    {edgeMenu.kind === "open" && !expanded ? <div className="flex w-72 max-w-full flex-col gap-1 rounded-md border border-edge bg-paper p-2">
-      <p className="px-1.5 pb-1 text-xs text-quiet">{edgeMenu.before === null ? "At end" : labelForGate(gateId(edgeMenu.before))}</p>
-      {([false, true] as const).map(references => <section key={String(references)} className="flex flex-col gap-1" aria-label={references ? "Insert pipeline" : "Add step"}>
-      <h3 className="mt-2 px-1.5 text-xs font-medium">{references ? "Insert pipeline" : "Add step"}</h3>
-      {moves.filter(move => !!move.reference === references).map(move => <div key={move.label} className="flex flex-col">
-        <button type="button" disabled={!canEdit || !move.step.ok} className="rounded px-1.5 py-1 text-left text-xs hover:bg-field disabled:opacity-50" onClick={() => applyIfValid(move.step)}>{move.label}</button>
-        {move.step.ok ? null : <p className="px-1.5 text-xs text-quiet">{move.reference?.conflicts
-          ? `Cannot add here. Already used: ${move.reference.conflicts.nodes.map(nodeLabel).join(", ")}. The same step cannot appear twice in one pipeline.`
-          : move.step.reason}</p>}
-        {move.reference?.conflicts ? <button type="button" disabled={!canEdit} aria-pressed={move.reference.id === inspectedPipelineId}
-          aria-label={`Show conflicting steps for ${move.reference.name}`}
-          className="self-start px-1.5 py-1 text-xs underline underline-offset-2 disabled:opacity-50"
-          onClick={() => showConflicts(move)}>Show conflicting steps</button> : null}
-      </div>)}</section>)}
-    </div> : null}
+    {edgeMenu.kind === "open" && edgeMenu.before === null ? insertPanel : null}
     {draftDefinition.steps.includes("assign-work") ? <label className="flex flex-col gap-2 text-sm">Assign work: selection policy
       <textarea aria-label="Selection policy" rows={4} maxLength={3000} disabled={!canEdit} value={draftDefinition.selectionPolicy ?? DEFAULT_SELECTION_POLICY}
         onChange={event => applyIfValid({ ok: true, definition: { ...draftDefinition, selectionPolicy: event.target.value } })}
@@ -235,13 +237,17 @@ function ReferencedPipelineCard({ name, block, editable, busy, removeStep, onOpe
   onOpen: () => void;
   onApply: (step: Step) => void;
 }) {
-  return <div className="flex min-w-40 flex-col gap-3 rounded-lg border border-edge bg-field p-3">
-    <span className="text-sm font-medium">{name}</span>
+  return <div className="flex flex-col gap-2 rounded-lg border border-edge bg-field px-3 py-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <span className="text-sm font-medium">{name}</span>
+      <div className="flex items-center gap-3">
+        <button type="button" className="text-xs underline" disabled={busy} onClick={onOpen}>Open pipeline</button>
+        {editable ? <button type="button" className="text-xs underline" disabled={!removeStep.ok} onClick={() => onApply(removeStep)}>Remove</button> : null}
+      </div>
+    </div>
     <details><summary className="cursor-pointer text-xs text-quiet">{block?.ok ? block.graph.nodes.length : "?"} steps</summary>
       {block?.ok ? <ol className="mt-2 flex flex-col gap-2 text-xs">{block.graph.nodes.map(node => <li key={node}>{block.graph.gates.includes(gateId(node)) ? `${gateLabel(gateId(node))} · ` : ""}{nodeLabel(node)}</li>)}</ol> : <p className="mt-2 text-xs text-risk">{block && !block.ok ? block.reason : "Pipeline not found"}</p>}
     </details>
-    <button type="button" className="text-left text-xs underline" disabled={busy} onClick={onOpen}>Open pipeline</button>
-    {editable ? <button type="button" className="text-left text-xs underline" disabled={!removeStep.ok} onClick={() => onApply(removeStep)}>Remove</button> : null}
   </div>;
 }
 
@@ -266,42 +272,43 @@ function EdgeSlot({
   removeGateStep: Step;
   onApply: (step: Step) => void;
 }) {
+  const insert = editable ? <button
+    type="button"
+    aria-label={label === undefined ? "Insert step" : `Insert ${label}`}
+    aria-expanded={open}
+    onClick={onToggle}
+    className={cn(
+      "rounded-md border px-2 py-0.5 text-center text-xs",
+      open ? "border-mine bg-mine-soft text-mine" : "border-rule text-quiet",
+    )}
+  >
+    +
+  </button> : null;
   if (gate !== null) {
     return (
-      <div title={tooltip ?? gateTooltip(gate)} className="flex min-w-[132px] flex-col justify-between gap-2 rounded-lg border border-edge bg-mine-soft px-3 py-2.5">
-        <div className="flex flex-col items-start gap-1">
-          <Chip tone="mine">Gate · you</Chip>
-          <span className="text-sm font-medium">{label ?? gateLabel(gate)}</span>
+      <div className="ml-4 border-l border-rule py-2 pl-4">
+        <div title={tooltip ?? gateTooltip(gate)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-edge bg-mine-soft px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip tone="mine">Gate · you</Chip>
+            <span className="text-sm font-medium">{label ?? gateLabel(gate)}</span>
+          </div>
+          {editable ? <div className="flex items-center gap-3"><button
+            type="button"
+            disabled={!removeGateStep.ok}
+            title={removeGateStep.ok ? undefined : removeGateStep.reason}
+            className="text-xs text-quiet underline underline-offset-2 disabled:opacity-50"
+            onClick={() => onApply(removeGateStep)}
+          >
+            Remove
+          </button>{insert}</div> : null}
         </div>
-        {editable ? <div className="flex items-center justify-between gap-3"><button
-          type="button"
-          disabled={!removeGateStep.ok}
-          title={removeGateStep.ok ? undefined : removeGateStep.reason}
-          className="self-start text-xs text-quiet underline underline-offset-2 disabled:opacity-50"
-          onClick={() => onApply(removeGateStep)}
-        >
-          Remove
-        </button><button type="button" aria-label={`Insert ${label ?? gateLabel(gate)}`} aria-expanded={open}
-          className={cn("rounded-md border px-2 py-1 text-xs", open ? "border-mine bg-mine-soft text-mine" : "border-rule text-quiet")}
-          onClick={onToggle}>+</button></div> : null}
       </div>
     );
   }
   return (
-    <div className="flex flex-col items-center justify-center gap-1">
+    <div className="ml-4 flex min-h-9 items-center gap-3 border-l border-rule py-1.5 pl-4">
       {autoLabel ? <span className="text-xs text-quiet">{autoLabel}</span> : null}
-      {editable ? <button
-        type="button"
-        aria-label={label === undefined ? "Insert step" : `Insert ${label}`}
-        aria-expanded={open}
-        onClick={onToggle}
-        className={cn(
-          "rounded-md border px-2 py-1 text-center text-xs",
-          open ? "border-mine bg-mine-soft text-mine" : "border-rule text-quiet",
-        )}
-      >
-        +
-      </button> : null}
+      {insert}
     </div>
   );
 }
@@ -328,13 +335,13 @@ function NodeCard({
   const agent = nodeAgentLabel(kind, roster);
   const description = kind === "assign-work" ? "Select backlog items, assign agents, and add them to the board." : ["work-discoverer", "feature-scout"].includes(agent) ? "Find new work and add it to the backlog with supporting evidence." : null;
   return (
-    <div className="flex min-w-[132px] flex-col justify-between gap-2 rounded-lg border border-rule bg-paper px-3 py-2.5">
-      <div className="flex flex-col gap-1">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-rule bg-paper px-3 py-2.5">
+      <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-sm font-medium">{nodeLabel(kind)}</span>
         <span className="text-xs text-quiet">{description ?? (kind === "accept" ? "the main loop" : agent === "" ? "nobody yet" : agent)}</span>
       </div>
       {editable && (removable || swappable) ? (
-        <div className="flex gap-2">
+        <div className="flex gap-3">
           {removable ? (
             <button
               type="button"
