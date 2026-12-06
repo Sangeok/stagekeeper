@@ -1,16 +1,19 @@
 import { installReadyFixture } from "../../tests/plugin/template-fixture.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { createServer } from "node:http";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { gitRoot, stateFiles, readState, startSession, checkSession, requestStop, releaseSession, registerChild, settleChild, lifecycleOf, NewerState,
-  writeStopRequest } from "../runtime/local-session.mjs";
+  writeStopRequest, atomicWrite } from "../runtime/local-session.mjs";
+import { storeConnection } from "../runtime/device-store.mjs";
 import { parseArguments } from "./harness-session.mjs";
 import { dispatchBinding, codexFailure, qaWorkflowFile } from "./harness-codex.mjs";
 import { AppServer, childEnvironment, rolePermissions, roleCommandPath, stageVerifierPackage, boundArguments, inheritedPolicyOverrides, assertRolePolicy, roleBridge, dispatchFreshRole, verifyRoleExecution, RoleExecutionUnavailable } from "../runtime/codex-thread.mjs";
@@ -20,6 +23,8 @@ import { ROLE_TOOLS, readCodexRole, renderCodexRole, verifierPackage } from "../
 import { RUNTIME_MARKER } from "../lib/execution/client-runtime.mjs";
 import { QA_BROWSER_TOOLS } from "../runtime/qa/config.mjs";
 import { createRoleFiles } from "../runtime/role-files.mjs";
+
+const HOME = isolatedHome();
 
 it("carries safe server refusals through real callTool and HTTP bridge without changing receipts", async t => {
   const f = fixture(), started = await startSession(f.files, f.binding, { client: "codex", commit: false, propose: false });
@@ -242,7 +247,7 @@ it("holds stopping ownership until the actual owned child settles, then fences l
 
 it("stops/releases using no config or token and refuses ambiguous CLI arguments", async () => {
   const f = fixture(), start = await startSession(f.files, f.binding, { client: "codex", commit: false, propose: false });
-  const environment = childEnvironment();
+  const environment = { ...childEnvironment(), ...HOME };
   for (const operation of ["stop", "release"]) {
     const output = execFileSync(process.execPath, ["plugin/bin/harness-session.mjs", "--root", f.root, `--${operation}`, "--session", start.session], { env: environment, encoding: "utf8", windowsHide: true });
     assert.equal(JSON.parse(output).event, operation === "stop" ? "stopping" : "released");
@@ -250,14 +255,36 @@ it("stops/releases using no config or token and refuses ambiguous CLI arguments"
   for (const args of [[], ["--start", "--check"], ["--start", "--commit", "yes"], ["--stop", "--session", "x", "--client", "codex"], ["--release", "--session", "x", "--force"], ["--start", "--commit", "yes", "--commit", "no", "--propose", "no"]]) assert.throws(() => parseArguments(args));
 });
 
+it("reports a released runner lease to the session's server with that server's token, not a token stored for another server", { skip: process.platform === "win32" ? "Windows keeps the store in the registry" : false }, async t => {
+  const home = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-session-home-")), token = "hu_" + "e".repeat(43), requests = [];
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  storeConnection({ token: "hu_" + "s".repeat(43), server: "https://stagekeeper.dev" }, { home, shell: "" });
+  const upstream = createServer((request, response) => {
+    requests.push([request.url, request.headers.authorization]);
+    request.resume().on("end", () => response.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}'));
+  });
+  await new Promise(resolve => upstream.listen(0, "127.0.0.1", resolve));
+  t.after(() => { upstream.closeAllConnections(); return new Promise(resolve => upstream.close(resolve)); });
+  const f = fixture(), binding = { ...f.binding, server: `http://127.0.0.1:${upstream.address().port}` };
+  const started = await startSession(f.files, binding, { client: "claude", commit: false, propose: false });
+  atomicWrite(f.files.lock, { ...readState(f.files).lock, mode: "watch", runnerLease: true });
+  await requestStop(f.files, started.session);
+
+  const { stdout } = await promisify(execFile)(process.execPath, ["plugin/bin/harness-session.mjs", "--root", f.root, "--release", "--session", started.session],
+    { env: { ...childEnvironment(), HOME: home, HARNESS_TOKEN: token }, encoding: "utf8", windowsHide: true });
+
+  assert.equal(JSON.parse(stdout).event, "released");
+  assert.deepEqual(requests, [["/api/runner", `Bearer ${token}`]]);
+});
+
 it("refuses a project or owner token before reading the session or the server", () => {
   const f = fixture();
   writeFileSync(path.join(f.root, "harness.json"), JSON.stringify({ version: 1, project: { owner: "o", repo: "r", branch: "main", slug: "p" }, workspaces: [{ id: "app", path: ".", agent: "dev", verify: ["npm test"] }] }));
   for (const token of ["hs_" + "a".repeat(43), "ho_" + "a".repeat(43)]) {
     const result = spawnSync(process.execPath, ["plugin/bin/harness-session.mjs", "--root", f.root, "--start", "--commit", "no", "--propose", "no", "--client", "claude"],
-      { env: { ...childEnvironment(), HARNESS_TOKEN: token, HARNESS_SERVER: "http://127.0.0.1:1" }, encoding: "utf8", windowsHide: true });
+      { env: { ...childEnvironment(), ...HOME, HARNESS_TOKEN: token, HARNESS_SERVER: "http://127.0.0.1:1" }, encoding: "utf8", windowsHide: true });
     assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { event: "error", session: null, code: "invalid-token", reason: "HARNESS_TOKEN must be a Stagekeeper user token (hu_…)." });
+    assert.deepEqual(JSON.parse(result.stdout), { event: "error", session: null, code: "invalid-token", reason: "This device is not connected to Stagekeeper. Run /harness:init or $harness-init to connect it." });
   }
   assert.equal(existsSync(f.files.lock), false);
 });

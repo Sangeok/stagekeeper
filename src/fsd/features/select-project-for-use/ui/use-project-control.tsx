@@ -55,7 +55,7 @@ export function UseProjectControl({ targetId, model, action }: Props) {
               {availableProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label> : null}
-          {replacement ? <p>{`${replacementSummary(replacement)} Data, tokens, and run cursors are kept. Requests already approved may finish; new agent requests and web changes will stop.`}</p> : null}
+          {replacement ? <p>{`${replacementSummary(replacement)} Data and run cursors are kept. Requests already approved may finish; new agent requests and web changes will stop.`}</p> : null}
           <div className="flex gap-2">
             <Button size="sm" variant="mine" disabled={isPending || !replacement} onClick={send}>{isPending ? "Updating…" : `Use ${target.name} instead`}</Button>
             <Button size="sm" disabled={isPending} onClick={reset}>Cancel</Button>

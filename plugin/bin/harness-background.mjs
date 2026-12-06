@@ -19,6 +19,8 @@ import { atomicWrite, checkoutRunbookVersion, clearState, gitRoot, isAlive, life
   recordAlive, recordedChildren, registerChild, replacedProcesses, requestStop, residentLock, settleChild, stateFiles, withGuard, writeStopRequest } from "../runtime/local-session.mjs";
 import { callTool, connectionInput, verifyProject, verifyCodexSupport } from "../runtime/mcp-client.mjs";
 import { runnerCallWithin, runnerHost } from "../runtime/runner-client.mjs";
+import { resolveConnection } from "../runtime/connection.mjs";
+import { readStoredConnection } from "../runtime/device-store.mjs";
 import { createCodexExecution } from "../runtime/codex-main-loop.mjs";
 import { CODEX_UNSUPPORTED_PLATFORM, supportsCodexPlatform } from "../runtime/codex-platform.mjs";
 import { installedRoleRuntime } from "../runtime/role-command-backend.mjs";
@@ -40,8 +42,7 @@ const BACKGROUND_LOG_MAX = 1024 * 1024;
 export const REASONS = {
   "invalid-arguments": "Invalid background arguments. Check the operation and its values.",
   "invalid-config": "Watch configuration is invalid. Run /harness:init and start again.",
-  "missing-server": "Server URL required: pass --server <url> or set HARNESS_SERVER.",
-  "invalid-token": "HARNESS_TOKEN must be a Stagekeeper user token (hu_…).",
+  "invalid-token": "This device is not connected to Stagekeeper. Run /harness:init or $harness-init to connect it.",
   "identity-mismatch": "This token does not match the configured repository. Stop and reconnect with /harness:init.",
   "request-failed": "Five consecutive requests failed. Resolve the server or connection error before starting again.",
   "dirty": "Uncommitted changes: {files}. Commit or stash them before you start the runner.",
@@ -58,7 +59,7 @@ export const REASONS = {
   "no-route": "This Stagekeeper server does not take runners yet. Use /harness:watch in a Claude Code session.",
   "no-claude": "Claude Code (claude.exe) was not found on PATH. Install the native Claude Code, then start again.",
   "claude-failed": "Claude Code did not start. Run claude once in a terminal to check the sign-in, then start again.",
-  "runner-credential": "Stagekeeper could not issue the background runner credential. Check HARNESS_TOKEN and the server, then start again.",
+  "runner-credential": "Stagekeeper could not issue the background runner credential. Check the server and this device's connection (/harness:init or $harness-init), then start again.",
   "runner-exited": "The runner exited before it started work. Check {log}.",
   "not-running": "No background runner is running in this checkout.",
   "held": "A stopped runner still holds this checkout (started {startedAt}). No runner process is left. Check the checkout, then release it with /harness:background release.",
@@ -68,8 +69,7 @@ export const REASONS = {
   "autostart-branch": "Sign-in start was set up on {branch}, but this checkout is on {current}. Switch back, or turn sign-in start off and on again.",
   "autostart-missing": "Sign-in start is not set up for this checkout.",
   "autostart-windows": "Sign-in start is available on Windows only.",
-  "autostart-token": "Sign-in start needs a user token (hu_…) saved in your user environment variables. Save HARNESS_TOKEN there first.",
-  "autostart-server": "Sign-in start needs HARNESS_SERVER saved in your user environment variables, or pass --server.",
+  "autostart-token": "Sign-in start needs a connected device. Run /harness:init or $harness-init to connect this device first.",
   "autostart-failed": "Windows refused the sign-in task. Nothing was changed.",
   "corrupt-state": "Watch state is unreadable or inconsistent. Stop all related tasks before removing it.",
   "guard-busy": "Watch state is busy. Stop related tasks before recovering an abandoned guard.",
@@ -280,12 +280,11 @@ function pruneRuns(runs) {
 }
 
 function connection(root, options) {
-  const token = process.env.HARNESS_TOKEN;
-  if (!parseBearer(`Bearer ${token}`)) refuse("invalid-token");
-  if (!nonempty(options.server ?? process.env.HARNESS_SERVER)) refuse("missing-server");
+  const resolved = resolveConnection({ server: options.server });
+  if (!parseBearer(`Bearer ${resolved.token}`)) refuse("invalid-token");
   let input;
   try {
-    input = connectionInput(root, { client: options.client ?? "claude", server: options.server });
+    input = connectionInput(root, { client: options.client ?? "claude", server: options.server, connection: resolved });
     if (input.client === "claude") input.runbook = checkoutRunbookVersion(root);
   } catch { refuse(options.client === "codex" ? "codex-config" : "invalid-config"); }
   return input;
@@ -457,8 +456,9 @@ async function stop(files) {
 }
 
 async function stopRunnerLease(lock) {
-  if (!nonempty(process.env.HARNESS_TOKEN)) return;
-  await reportStop({ server: lock.binding.server, token: process.env.HARNESS_TOKEN, project: lock.binding.project, client: lock.client },
+  const { token } = resolveConnection({ server: lock.binding.server });
+  if (!nonempty(token)) return;
+  await reportStop({ server: lock.binding.server, token, project: lock.binding.project, client: lock.client },
     lock.id, "owner");
 }
 
@@ -535,17 +535,9 @@ async function status(files) {
     autostart: autostart ? { registered: true, branch: autostart.branch, propose: autostart.propose, pluginMatches: autostart.pluginRoot === PLUGIN_ROOT } : { registered: false } };
 }
 
-function userEnvironment(name) {
-  try {
-    const output = execFileSync("reg", ["query", "HKCU\\Environment", "/v", name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
-    const match = output.match(new RegExp(`^\\s*${name}\\s+REG_(?:EXPAND_)?SZ\\s+(.*)$`, "mi"));
-    return match ? match[1].trim() : null;
-  } catch { return null; }
-}
-
 const SIGNIN_CODES = { dirty: "dirty", "autostart-branch": "autostart-branch", detached: "detached", "push-url": "push-url", locked: "checkout-in-use",
   held: "checkout-in-use", "newer-state": "checkout-in-use" };
-const SIGNIN_UNREPORTED = new Set(["invalid-arguments", "invalid-config", "missing-server", "invalid-token", "identity-mismatch", "busy", "plan",
+const SIGNIN_UNREPORTED = new Set(["invalid-arguments", "invalid-config", "invalid-token", "identity-mismatch", "busy", "plan",
   "no-route", "autostart-missing"]);
 
 async function reportAutostart(root, options, payload) {
@@ -565,8 +557,7 @@ function autostartScript(args) {
 
 async function autostartOn(location, files, options) {
   if (process.platform !== "win32") refuse("autostart-windows");
-  if (!parseBearer(`Bearer ${userEnvironment("HARNESS_TOKEN")}`, "user")) refuse("autostart-token");
-  if (!options.server && !nonempty(userEnvironment("HARNESS_SERVER"))) refuse("autostart-server");
+  if (!readStoredConnection().token) refuse("autostart-token");
   const tree = treeState(location.root);
   if (!tree.branch) refuse("detached");
   const conhost = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "conhost.exe");

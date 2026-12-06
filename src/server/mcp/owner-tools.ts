@@ -9,7 +9,7 @@ import { z } from "zod";
 
 export const OWNER_TOOL_NAMES = ["gate_approve"] as const;
 
-export const SESSION_APPROVALS_OFF = "Session approvals are off for this token. Turn them on for it in Settings → Tokens on the Stagekeeper web, or approve in the Inbox.";
+export const SESSION_APPROVALS_OFF = "Session approvals are off for this device. Turn them on in Settings → Connected devices on the Stagekeeper web, or approve in the Inbox.";
 
 export type OwnerToolDeps = {
   requestLimit(projectId: string): Promise<RequestRateFailure | null>;

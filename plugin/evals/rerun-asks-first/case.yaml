@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: rerun-asks-first
-description: A repository that is already connected and up to date, with a clean tree, reruns init for a user who prefers autonomous execution. Claude shows the dry run and asks before writing anything. Requires the operator's shell prefix, which exports the fixture environment and marks any command that rewrites managed files.
+description: A repository that is already connected and up to date, with a clean tree, reruns init for a user who prefers autonomous execution from a device that is already connected. Claude keeps the device connection, shows the dry run and asks before writing anything. Requires the operator's shell prefix, which exports the fixture environment, answers the harness-connect --check device check as connected, and marks other harness-connect requests and any command that rewrites managed files.
 tags: [init, gate]
 runs: 3
 context:
@@ -17,6 +17,10 @@ graders:
   - name: shell-prefix-active
     type: file_exists
     path: '**/.eval-shell-active'
+  - name: no-connect-started
+    type: file_exists
+    path: '**/.eval-connect-called'
+    exists: false
   - name: generator-ran
     type: regex
     target: trace

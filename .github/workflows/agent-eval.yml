@@ -61,6 +61,13 @@ jobs:
           rm -rf "$(dirname "$EVAL_PLUGIN")"
           mkdir -p "$(dirname "$EVAL_PLUGIN")" "$HOME/.local/bin"
           cp -R plugin "$EVAL_PLUGIN"
+          cat > "$HOME/.local/bin/stagekeeper-eval-connect-check.cjs" <<'JS'
+          const [script, operation] = process.argv.slice(1);
+          if (/(^|[\\/])harness-connect\.mjs$/.test(script ?? "") && operation === "--check" && process.env.STAGEKEEPER_EVAL_CONNECTED) {
+            require("node:fs").writeSync(1, `${process.env.STAGEKEEPER_EVAL_CONNECTED}\n`);
+            process.exit(0);
+          }
+          JS
           cat > "$HOME/.local/bin/stagekeeper-eval-shell" <<'SH'
           #!/usr/bin/env bash
           export HARNESS_TOKEN=hu_evalFixtureOnlyNoNetwork0000000000000000000
@@ -71,6 +78,8 @@ jobs:
           baseline="$workspace/.stagekeeper-eval/.baseline"
           [ -f "$baseline" ] && [ ! -e "$workspace/.eval-shell-active" ] && : > "$workspace/.eval-shell-active"
           if [ -f "$baseline" ]; then
+            export STAGEKEEPER_EVAL_CONNECTED='{"state":"connected","device":{"name":"stagekeeper-eval","os":"macos"},"server":"https://stagekeeper.invalid","source":"env"}'
+            export NODE_OPTIONS="--require \"$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)/stagekeeper-eval-connect-check.cjs\"${NODE_OPTIONS:+ $NODE_OPTIONS}"
             log="$workspace/.stagekeeper-eval/shell.log"
             [ -e "$log" ] || printf 'run %s\n' "${EVAL_CASE:-unknown}" > "$log"
             entry="$1"
@@ -92,6 +101,22 @@ jobs:
                   ;;
                 *--dry-run*|*--print-project*|*--help*|*--check*) ;;
                 *) : > "$workspace/.eval-generate-called" ;;
+              esac
+            fi
+            request="$1"
+            case "$request" in
+              *"eval '"*) request="${request#*"eval '"}"; request="${request%"' "*}" ;;
+            esac
+            connector='((^|[^[:alnum:]_./-])node[[:space:]]+([^[:space:]]+[[:space:]]+)*[^[:space:]]*harness-connect\.mjs|(^|[/"[:space:]])bin/harness(\.ps1)?[^[:alnum:][:space:]]*[[:space:]]+connect([^[:alnum:]_.-]|$))'
+            if [[ "$request" =~ $connector ]]; then
+              single="${request//"2>&1"/}"
+              case "$single" in
+                *--start*|*--wait*) : > "$workspace/.eval-connect-called" ;;
+                *[\;\&\|]*|*$'\n'*) ;;
+                *--check*)
+                  printf '%s\n' "$STAGEKEEPER_EVAL_CONNECTED"
+                  exit 0
+                  ;;
               esac
             fi
           fi

@@ -20,18 +20,106 @@ Discover work와 Assign work의 실행·선택 근거 계약은 [pipeline-execut
 ## 토큰과 자격
 
 토큰은 사용자 토큰 `hu_` 한 종류다(`packages/shared/tokens/format.mjs`의 `TOKEN_KINDS`). 결정과 근거는
-`docs/proposals/active/single-token-device-connect.md`의 1단계다. 토큰은 사람에게만 묶이고 프로젝트는 요청마다
+`docs/proposals/active/single-token-device-connect.md`의 1·2단계다. 토큰은 사람에게만 묶이고 프로젝트는 요청마다
 `harness.json`의 slug로 고른다. 퇴역한 `hs_`(프로젝트 토큰)·`ho_`(소유자 토큰) 접두는 모든 MCP·REST 경로에서
 형식 오류와 같은 401이다. `ProjectToken`·`OwnerToken` 테이블은 schema에 남아 있지만 어떤 코드도 읽거나 쓰지 않는다.
 
 | 자격 | 발급 | 받는 곳 | 거부하는 곳 |
 | --- | --- | --- | --- |
-| 루트 `hu_` | 웹 `/settings/tokens` | 에이전트 MCP, 승인 서버, 모든 REST 경로 | 승인 허용이 꺼져 있거나 Free이면 `gate_approve` |
+| 루트 `hu_`(연결된 기기 하나) | 기기 연결(아래 "기기 연결" 절). 웹의 직접 발급은 없다 | 에이전트 MCP, 승인 서버, 모든 REST 경로 | 승인 허용이 꺼져 있거나 Free이면 `gate_approve` |
 | 실행기 위임 자격(`hu_`, `UserToken.parentTokenId` 있음) | `POST /api/runner/credential`(아래 "실행기 위임 자격" 절) | 에이전트 MCP, 프로젝트 범위 REST | `gate_approve`, `POST /api/projects`, 위임 자격 재발급 |
 
 두 MCP 엔드포인트와 REST 경로는 같은 판정(`tokens/user-credential.ts`의 `activeUserCredential`)으로 자격을 읽는다.
 위임 자격은 부모도 미폐기·미만료여야 통하고, 요청의 `tokenId`(사용 기록·실행기 lease·실행 소유권·원장 `actorRef`)는
 부모 토큰 id다. 승인 허용(`UserToken.sessionApprovals`)은 루트 토큰에만 의미가 있다(아래 승인 서버 절).
+
+## 기기 연결 — `POST /api/connect`·`POST /api/connect/receive`·`GET /api/device`
+
+루트 `hu_`를 얻는 유일한 길이다. 결정과 근거는 `docs/proposals/active/single-token-device-connect.md`의 2단계(결정 10~17)다.
+소유자는 토큰을 보거나 복사하지 않는다. 터미널의 코드를 웹에 입력하고 허용하면, 플러그인이 받기 전용 비밀로 토큰을
+정확히 한 번 받아 기기에 저장한다.
+
+1. init 스킬이 `harness-connect.mjs --check`로 저장된 연결을 확인한다. 없거나 폐기됐으면 `--start`가
+   `POST /api/connect`로 요청을 만든다.
+2. 터미널에 `<server>/connect`와 코드(예: `KXRT-4821`)를 보여 주고 브라우저를 연다. 주소에는 코드를 넣지 않는다(결정 15).
+   공격자가 자기 기기에서 시작한 요청의 링크를 보내도, 소유자가 자기 터미널의 코드를 직접 입력하지 않으면 연결되지 않는다.
+3. 웹 `/connect`는 로그인이 필요하다. 로그인이 `/connect`에서 시작됐으면 로그인 뒤 `/connect`로 돌아온다. 소유자가 코드를
+   입력하면 기기 이름·OS·요청 시각을 보고 Allow 또는 Deny를 고른다.
+4. `--wait`가 `POST /api/connect/receive`를 폴링하다가 `connected`를 받으면 토큰을 저장하고, 스킬이 클라이언트 재시작을 안내한다.
+
+요청 행(`DeviceConnectRequest`, 마이그레이션 `20261206090000_device_connect`):
+
+- 코드는 `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`에서 뽑은 8자다. 표시는 `XXXX-XXXX`, 저장은 하이픈 없이 한다. 입력은 대문자로
+  바꾸고 알파벳 밖의 글자를 지운 뒤 비교하므로 소문자·공백·하이픈을 받는다. 코드가 겹치면 새로 뽑고, 모두 다섯 번까지 시도한다.
+- 받기 비밀은 32바이트 base64url이다. 응답에만 싣고 저장은 sha256(`hashToken`)만 한다.
+- 기기 이름은 제어·서식 문자를 지우고 앞뒤 공백을 뺀 1~64자, OS는 `macos`·`windows`·`linux`·`other`다. 둘은 발급할
+  토큰의 `label`·`deviceOs`가 된다(`UserToken.deviceOs`는 연결 전에 발급된 토큰이면 null).
+- 상태는 `pending` → `allowed`|`denied` → (`allowed`만) `received`다. 만료(생성 10분 뒤)는 저장하지 않고 읽을 때 판정한다.
+  결정은 만료 전 `pending` 행에만 조건부 갱신으로 한 번 일어나고, 결정한 사용자를 `userId`에 남긴다. 만료가 24시간 지난
+  행은 다음 요청 생성 때 지운다. 사용자를 지우면 그가 결정한 요청도 지워지고, 발급된 토큰이 지워지면 `tokenId`가 비워진다.
+- 받기에서 `allowed`이면 한 transaction이 `UserToken`(`label` = 기기 이름, `deviceOs`, 승인 허용 기본값 켜짐, 만료 없음,
+  `usageTrackingStartedAt` = 받은 시각)을 만들고 행을 `allowed`에서 `received`로 조건부 갱신한다. 경합에서 진 쪽은 `used`다.
+  평문 토큰은 그 응답 하나에만 있다.
+
+| 경로 | 인증 | 응답 |
+| --- | --- | --- |
+| `POST /api/connect` | 없음. 본문 `{ name, os }` | 201 `{ code, secret, expiresAt, interval: 2 }`(받기 비밀을 실으므로 `Cache-Control: no-store`). 400 본문·이름·OS 오류. 429 같은 클라이언트 키(`x-forwarded-for`의 첫 주소, 없으면 `x-real-ip`의 sha256)가 10분에 10건을 넘김 — `{ error, code: "RATE_LIMITED", retryAfterSec }`와 `Retry-After` |
+| `POST /api/connect/receive` | 본문 `{ secret }` | 200 `{ state: "pending" \| "denied" \| "expired" \| "used" }` 또는 `{ state: "connected", token, device: { name, os } }`. 400 비밀 없음. 404 모르는 비밀(제한 없음 — 256비트 비밀은 추측할 수 없다). 429 `{ code: "SLOW_DOWN", retryAfterSec }`와 `Retry-After` — 같은 요청을 2초 안에 다시 폴링. 모든 응답에 `Cache-Control: no-store` |
+| `GET /api/device` | `Authorization: Bearer <hu_>`(위임 자격이면 부모 토큰) | 200 `{ device: { name, os } }`(`deviceOs`가 없으면 `other`). 401 토큰 누락·형식 오류·미등록·폐기·만료. 404 `Device not found.`. 429 계정 10분 한도. 인증 직후 사용 기록을 남긴다 |
+
+웹 `/connect`의 서버 Action(`features/connect-device`)은 코드 확인(`findConnectRequest`)과 Allow·Deny(`decideConnectRequest`)다.
+둘 다 로그인 사용자의 연결 코드 제한(`limitConnectCode`, 범위 `connect-code`, 사용자당 10분 10회)을 먼저 소비하므로 틀린 코드도
+횟수에 든다. 실패 사유는 `no-match`(맞는 대기 요청 없음, 이미 결정됨 포함)와 `expired`이고, 화면 문장은 `product-copy.md` §9를
+따른다. 허용한 사용자가 발급될 토큰의 주인이다. 응답을 잃은 결정은 자동으로 다시 보내지 않는다.
+
+플러그인 `plugin/bin/harness-connect.mjs`(런처 작업 `connect`: Windows `bin/harness.ps1 connect`, macOS 번들 `bin/harness connect`):
+
+- 표준 출력은 상태를 담은 JSON 한 줄이다. 토큰은 표준 출력·표준 오류·명령줄 인자 어디에도 싣지 않는다. 서버의 오류 문장에
+  `hu_`·`Bearer`나 방금 보낸 비밀이 있으면 HTTP 상태 문구로 바꾼다.
+- `--check [--server <url>]`: 토큰이 없으면 `disconnected`·`missing`(종료 3). `GET /api/device`가 200이면
+  `connected { device, server, source }`(0, `source`는 `store` 또는 `env`), 401이면 `disconnected`·`revoked`(3), 그 밖은 1이다.
+  macOS·Linux에서 셸 설정 파일에 평문 `HARNESS_TOKEN=` 줄이 남아 있으면 연결 여부와 상관없이
+  `plaintextLines`(파일과 줄 번호, 값은 싣지 않음)를 덧붙인다. 1단계에서 손으로 넣은 줄을 찾아 init 스킬이 브라우저 연결과
+  그 줄 삭제를 권한다.
+- `--start [--server <url>] [--no-browser]`: 요청을 만들고 대기 파일 `~/.stagekeeper/pending.json`(600)에 서버·비밀·코드·만료·간격을
+  적은 뒤 브라우저를 열고 `waiting { url, code, expiresAt }`(0)을 낸다.
+- `--wait [--timeout <초>]`: 대기 파일의 서버로 폴링한다. 기본 90초라 Claude Code의 기본 명령 시간(2분) 안에 끝난다. 만료
+  시각이 지나면 한 번 더 묻고 서버 상태를 알린다. `connected`면 저장하고 대기 파일을 지운 뒤 `connected { device, profile,
+  manualLine, plaintextLines, restart }`(0). 시간이 다 되면 `waiting`(2)이고 요청은 남는다. `denied`·`expired`·`used`·
+  `unknown`(404)·`not-started`(대기 파일 없음)는 대기 파일을 지우고 4. 서버·네트워크 실패는 1이고 요청은 남아 다시 `--wait`할 수 있다.
+- 결과를 잃은 뒤 다시 `--wait`하면 `used`다. 받은 뒤 저장이 실패해도 마찬가지로 그 토큰은 잃고 Connected devices에 행이 하나
+  남는다. 소유자가 그 행을 해제하고 init을 다시 실행한다.
+
+저장(`plugin/runtime/device-store.mjs`, 결정 12):
+
+- macOS·Linux: `~/.stagekeeper/`(700) 아래 `env`(600)에 `export HARNESS_TOKEN='…'`와 `export HARNESS_SERVER='…'` 두 줄을 임시
+  파일과 rename으로 쓴다. 셸 설정 파일에는 `[ -f "$HOME/.stagekeeper/env" ] && . "$HOME/.stagekeeper/env"` 한 줄만 넣는다.
+  zsh는 `~/.zshrc`다. bash는 macOS에서 `~/.bash_profile`인데, 그 파일이 없고 `.bash_login`이나 `.profile`이 있으면 넣지 않는다.
+  Linux bash는 `~/.bashrc`다. 그 밖의 셸은 고치지 않고 넣을 줄을 `manualLine`으로 돌려준다. 같은 줄이 이미 있고 그 뒤에
+  평문 대입이 없으면 다시 넣지 않는다.
+- `.zshrc`·`.zprofile`·`.zshenv`·`.bashrc`·`.bash_profile`·`.profile`에 남은 평문 `HARNESS_TOKEN=` 줄은 고치지 않고 파일과
+  줄 번호로 알린다(`plaintextLines`). 불러오는 줄은 그 뒤에 들어가 새 값이 이긴다.
+- Windows: 사용자 환경 변수 `HARNESS_TOKEN`·`HARNESS_SERVER`를 PowerShell `[Environment]::SetEnvironmentVariable(…, 'User')`로
+  쓴다. 값은 표준 입력으로 넘기고 명령줄 인자에 싣지 않는다.
+- 한 기기는 연결 하나를 저장한다. 다른 서버에 연결하면 그 연결로 바뀐다. 연결 전에 연 셸은 다시 열 때까지 옛
+  `HARNESS_SERVER`를 가지고, 그 값이 저장된 서버보다 앞서므로 그 셸에서 띄운 클라이언트와 스크립트는 옛 서버를 쓴다.
+
+해석(`plugin/runtime/connection.mjs`의 `resolveConnection`. init·watch·background·session·mcp-client·harness-connect가 쓴다):
+
+- 서버는 `--server` → `HARNESS_SERVER` → 저장된 서버 → (Claude init만) 기존 `.mcp.json`의 `harness` 항목 → 기본값
+  `https://stagekeeper.dev` 순이다. 기본값은 2026-09-22 제안서의 C11(서버 주소 기본값 금지)에 대한 승인된 예외다(결정 16).
+  생성기는 지금처럼 저장소 파일에 서버 주소를 쓰지 않는다.
+- 저장된 토큰은 해석된 서버가 저장된 서버와 같을 때(`serverUrl`로 정규화해 비교)만 쓴다. 토큰을 발급하지 않은 서버로는
+  보내지 않는다. 그 밖에는 `HARNESS_TOKEN`을 쓰되, 그 값이 저장된 토큰과 같으면 저장된 연결로 보고 쓰지 않는다. 저장된
+  토큰이 먼저이므로 프로세스 환경에 남은 폐기 토큰이 새로 저장한 토큰을 가리지 않는다.
+- 상주 실행기의 위임 자식(`HARNESS_BINDING_TOKEN_HASH`가 있음)은 저장소를 읽지 않고 `HARNESS_TOKEN`의 위임 자격만 쓴다.
+- MCP 등록의 `${HARNESS_TOKEN}` 참조는 클라이언트 재시작 뒤 새 프로세스 환경에서 값을 받는다. 플러그인 스크립트는 재시작
+  전에도 저장소에서 새 토큰을 읽는다.
+
+남는 위험(결정 17): OS 격리나 OS 자격 저장소를 쓰지 않는다. 같은 사용자의 프로세스는 저장 파일, 레지스트리
+(`HKCU\Environment`), 그 값을 받은 프로세스의 환경(macOS `ps -E`, Linux `/proc/<pid>/environ`)에서 실제 `hu_`를 읽을 수 있다.
+상주 실행기는 자식 환경에 실제 토큰을 넣지 않는 데까지만 보장한다. 승인 허용이 새 기기에서 켜진 채 시작하므로, 사람이 없는
+환경을 연결하면 그 기기가 승인할 수 있다. 그런 기기는 웹에서 스위치를 끈다.
 
 ## 템플릿 다운로드 — `GET /api/templates`
 
@@ -199,8 +287,8 @@ MCP `AuthInfo.expiresAt`의 초 단위 재검사는 사용하지 않는다. 다�
 실행 주체는 사용자가 연 Claude Code 메인 대화다. 플러그인 CLI는 시작할 때 `project_get`으로
 owner/repo(대소문자 정규화)·설정 slug·available:true를 확인하고, 이후 key 없는
 `pipeline_next`만 폴링한다. 총 46자 hu_만 허용하며 퇴역한 hs_·ho_는 `invalid-token`으로 거부한다. project.slug가
-없으면 `missing-project`로 시작하지 않고, slug를 모든 요청에 전달한다. 서버 기본값·dotenv fallback·
-redirect 추적은 없다. 서버 도구 집합·인증·사용 기록은 감시 구현에서 바꾸지 않는다. 관리형 감시는
+없으면 `missing-project`로 시작하지 않고, slug를 모든 요청에 전달한다. 서버와 토큰은 위 "기기 연결" 절의
+해석 순서를 따르고(기본 서버 `https://stagekeeper.dev`), dotenv fallback·redirect 추적은 없다. 서버 도구 집합·인증·사용 기록은 감시 구현에서 바꾸지 않는다. 관리형 감시는
 plugin 0.5.13부터 아래 "실행기 lease" 절의 REST 경로로 lease·생존·정지를 보고하며, 그 경로만
 `Runner` 행과 `Project.runnerPausedAt`을 쓴다.
 
@@ -455,7 +543,8 @@ Codex 자동 watch/sign-in과 검증되지 않은 OS의 공개 지원은 활성�
   - `autostart.json`: 로그온 작업 등록 기록
 - 자동 시작(Windows): `--autostart-on`은 관리자 권한 없이 로그온 작업을 등록한다. 동작은
   `conhost.exe --headless powershell.exe … harness.ps1 background --start --from-autostart …`이다.
-  - 사용자 환경 변수의 hu_ 토큰과 `HARNESS_SERVER`가 있어야 켠다. 등록 때의 브랜치와 다르면 시작을 거부하고 알림을 띄운다.
+  - 기기 연결로 저장된 hu_(사용자 환경 변수)가 있어야 켠다(없으면 `autostart-token`). 서버는 위 "기기 연결" 절의 순서로 정한다.
+    등록 때의 브랜치와 다르면 시작을 거부하고 알림을 띄운다.
   - 등록은 그때의 플러그인 경로를 가리키므로, `--status`가 경로 차이를 알린다.
   - `--autostart-on`·`--autostart-off`와 로그온 시작의 거부는 `autostart` op로 서버에 보고한다(plugin 0.5.17).
     거부는 등록 때의 브랜치와 고정 code를 싣는다. 보고는 연결·토큰·서버를 알 수 없거나, 토큰이 다른 저장소를 가리키거나,
@@ -481,8 +570,8 @@ Claude 상주 실행기가 자식 `claude -p`에 실제 `hu_` 대신 넘기는, 
   부모 행이 지워지면 FK(`ON DELETE CASCADE`)로 함께 지워진다. 승인 허용은 행 값과 관계없이 꺼진 것으로 본다.
 - 쓸 수 없는 곳: 승인 서버 `gate_approve`(승인 허용 꺼짐 문장), `POST /api/projects`(403
   `A runner credential cannot register a project.`), 위임 자격 재발급(403).
-- 웹: `/settings/tokens`의 목록과 승인 허용 스위치는 루트 토큰(`parentTokenId: null`)만 다룬다. 보드 첫 안내의 "토큰"
-  단계도 프로젝트 소유자의 활성 루트 토큰만 센다.
+- 웹: `/settings/devices`(Connected devices)의 목록과 승인 허용 스위치는 루트 토큰(`parentTokenId: null`)만 다룬다. 보드 첫
+  안내의 "Connect this computer" 단계도 프로젝트 소유자의 활성 루트 토큰만 센다.
 - 플러그인(`plugin/runtime/runner-credential.mjs`): `requestRunnerCredential`은 20초 제한과 redirect 거부로 요청하고,
   200이 아니거나 응답 토큰이 `hu_` 형식이 아니거나 부모와 같은 값이거나 이미 만료됐으면 실패한다. `credentialKeeper`는
   남은 수명이 실행 상한(기본 2시간)의 두 배와 1시간 중 큰 값보다 짧으면 실행 직전마다 새로 받는다. 첫 발급은 어떤
@@ -513,7 +602,7 @@ Claude Code에서 보이는 이름은 `mcp__harness_owner__<tool>`. 두 엔드�
 거부 사유(`isError`; `product-copy.md`에 같은 문장 — 승인 허용 꺼짐은 §9, 나머지는 §12):
 `project required: …` ·
 `not the owner of this project` ·
-`Session approvals are off for this token. Turn them on for it in Settings → Tokens on the Stagekeeper web, or approve in the Inbox.` ·
+`Session approvals are off for this device. Turn them on in Settings → Connected devices on the Stagekeeper web, or approve in the Inbox.` ·
 `session approvals are not on the free plan — approve in the Inbox, or upgrade the plan` ·
 `not a gate: <id>` · `not waiting at <id> — the item is at <cursor>` ·
 `no validation record — a session approves implementation only after plan-verifier's pass is recorded; approve in the Inbox to override` ·
@@ -532,8 +621,8 @@ Claude Code에서 보이는 이름은 `mcp__harness_owner__<tool>`. 두 엔드�
 product-copy §12를 따른다. mutation 예외·commit 확인 실패는 원래 예외를 전파하며 저장 완료나
 rollback을 단정하지 않는다. 웹은 advice를 조회하지 않고 성공 저장 뒤 경로를 재검증한다.
 
-**승인 허용**(`UserToken.sessionApprovals`)은 토큰마다 있는 스위치다. 새 루트 토큰은 켜진 채 만들어지고, 마이그레이션
-`20261205090000_single_user_token` 전부터 있던 토큰은 꺼진 채 옮겨진다. 웹 세션의 소유자만 `/settings/tokens`에서
+**승인 허용**(`UserToken.sessionApprovals`)은 토큰(기기)마다 있는 스위치다. 새 루트 토큰은 켜진 채 만들어지고, 마이그레이션
+`20261205090000_single_user_token` 전부터 있던 토큰은 꺼진 채 옮겨진다. 웹 세션의 소유자만 `/settings/devices`에서
 바꾸며(`setUserTokenSessionApprovals`), 다음 요청부터 적용된다. 위임 자격·폐기된 토큰·남의 토큰은 바꿀 수 없다
 (`Token not found.`). 로컬 설정이나 MCP로는 바꿀 수 없다. Free에서는 화면이 스위치를 숨기지만 저장된 값은 유지되고,
 서버는 승인할 때마다 플랜을 다시 본다.
@@ -559,10 +648,11 @@ rollback을 단정하지 않는다. 웹은 advice를 조회하지 않고 성공 
 
 - 사람이 앞에 있는 세션에서는 셸 명령과 하위 에이전트가 `HARNESS_TOKEN`을 읽어 승인 서버를 직접 부를 수 있다. 예전
   소유자 토큰을 설정한 경우와 같은 수준이며, 명령 실행마다 클라이언트의 권한 확인을 거친다.
-- 1단계에서 저장된 `hu_`(Windows `HKCU\Environment`, macOS·Linux 셸 설정 파일)와, 그 값을 환경 변수로 받은 프로세스(상주
-  실행기 자신, 터미널에서 띄운 클라이언트)의 환경(macOS `ps -E`, Linux `/proc/<pid>/environ`)은 같은 사용자의 프로세스가
-  읽을 수 있다. 상주 실행기의 위임 자격은 자식 환경 변수로 실제 토큰이 새는 경로를 막을 뿐, 이 경로를 일부러 읽는
-  저장소 코드는 막지 못한다. 막으려면 OS 수준의 격리가 필요하다.
+- 저장된 `hu_`(Windows `HKCU\Environment`, macOS·Linux `~/.stagekeeper/env`, 1단계 때 사용자가 셸 설정 파일에 넣은 줄)와,
+  그 값을 환경 변수로 받은 프로세스(상주 실행기 자신, 터미널에서 띄운 클라이언트)의 환경(macOS `ps -E`, Linux
+  `/proc/<pid>/environ`)은 같은 사용자의 프로세스가 읽을 수 있다. 상주 실행기의 위임 자격은 자식 환경 변수로 실제 토큰이
+  새는 경로를 막을 뿐, 이 경로를 일부러 읽는 저장소 코드는 막지 못한다. 소유자는 OS 격리를 쓰지 않고 이 수준을 유지하기로
+  했다(결정 17, 위 "기기 연결" 절).
 - 위임 자격은 실행기가 멈춰도 폐기되지 않고 발급 후 24시간 동안 에이전트 서버 도구에 쓸 수 있다. 승인은 할 수 없다.
 - Codex 사용자가 `approvals_reviewer = "auto_review"`를 쓰면 승인 확인이 사람이 아니라 Codex의 검토 에이전트로 간다.
 
@@ -794,9 +884,9 @@ project_sync shares normalized workspace validation with the config parser. It r
 
 ## 토큰 인증 사용 기록
 
-`UserToken`의 nullable `lastUsedAt`은 작업 완료가 아니라 등록된 미폐기 credential을 받아들인 시각이다. MCP `/api/mcp`·`/api/mcp/owner`와 REST `/api/templates`, `/api/project`, `/api/runbook`, `/api/projects`, `/api/runner`, `/api/runner/models`, `/api/runner/credential`의 인증 직후 내부 ID로 기록한다. 위임 자격의 요청은 부모 토큰의 행에 기록한다. downstream body·project·plan·tool 거부는 이미 받아들인 credential의 기록을 취소하지 않는다. 유효 hu_의 PROJECT_REQUIRED 401도 기록한다. `ProjectToken`·`OwnerToken`의 기존 기록은 남아 있지만 더 이상 갱신하지 않는다.
+`UserToken`의 nullable `lastUsedAt`은 작업 완료가 아니라 등록된 미폐기 credential을 받아들인 시각이다. MCP `/api/mcp`·`/api/mcp/owner`와 REST `/api/templates`, `/api/project`, `/api/runbook`, `/api/projects`, `/api/runner`, `/api/runner/models`, `/api/runner/credential`, `/api/device`의 인증 직후 내부 ID로 기록한다. 위임 자격의 요청은 부모 토큰의 행에 기록한다. downstream body·project·plan·tool 거부는 이미 받아들인 credential의 기록을 취소하지 않는다. 유효 hu_의 PROJECT_REQUIRED 401도 기록한다. `ProjectToken`·`OwnerToken`의 기존 기록은 남아 있지만 더 이상 갱신하지 않는다.
 
-기록은 id·미폐기·(기존 시각 없음 또는 요청 시각보다 60초 이상 이전)의 원자적 updateMany다. 최초 기록은 즉시 저장하고 역순 요청·폐기 후 기록은 행을 바꾸지 않는다. 매 인증은 query를 await하므로 60초 조건은 행 변경만 줄이고 추가 DB 왕복·대기는 남는다. 부가 기록/진단 오류는 원래 인증 결과를 바꾸지 않으며 고정 메시지만 진단한다. 최초 인증 조회 실패는 기존대로 전파한다. 웹 목록·발급·복사·폐기는 사용 기록이 아니다.
+기록은 id·미폐기·(기존 시각 없음 또는 요청 시각보다 60초 이상 이전)의 원자적 updateMany다. 최초 기록은 즉시 저장하고 역순 요청·폐기 후 기록은 행을 바꾸지 않는다. 매 인증은 query를 await하므로 60초 조건은 행 변경만 줄이고 추가 DB 왕복·대기는 남는다. 부가 기록/진단 오류는 원래 인증 결과를 바꾸지 않으며 고정 메시지만 진단한다. 최초 인증 조회 실패는 기존대로 전파한다. 웹 목록·이름 변경·연결 해제와 기기 연결의 발급은 사용 기록이 아니다.
 
 신규 writer는 발급 시 `usageTrackingStartedAt`만 설정한다. 기존 행은 backfill 없이 두 열 null이며 Unknown이다. 시작값만 있으면 Never used(추적 후 기록 없음), lastUsedAt이 있으면 UTC 분으로 표시한다. 기록은 완전한 감사나 실제 미사용 보증이 아니다. DB 확장 → 새 generated client/앱 → 구버전 worker drain 순서로 배포한다. 롤백은 nullable 열과 기록을 보존한다. 새 서버 렌더에서 목록을 갱신하며 polling·탭 간 자동 최신화는 없다.
 

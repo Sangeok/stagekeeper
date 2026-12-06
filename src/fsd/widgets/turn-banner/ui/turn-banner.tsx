@@ -9,7 +9,7 @@ import type { PauseRunnerAction } from "@/fsd/features/pause-runner";
 
 import { cn } from "@/fsd/shared/lib/class-name";
 import { activeProjectTab, itemPath, type ProjectTabId, projectPath } from "@/fsd/shared/routes/project";
-import { userTokensPath } from "@/fsd/shared/routes/user-tokens";
+import { devicesInstallPath, devicesPath } from "@/fsd/shared/routes/devices";
 import { ButtonLink } from "@/fsd/shared/ui/button";
 import { Chip } from "@/fsd/shared/ui/chip";
 import { Code } from "@/fsd/shared/ui/code";
@@ -213,8 +213,11 @@ function DetailText({ text }: { text: string }) {
 }
 
 function SetupAside({ step }: { step: SetupStep }) {
-  if (step.key === "token") return <StepLink href={userTokensPath()}>Tokens</StepLink>;
-  if (step.key === "connect" && !step.done) return <Chip tone="done">Not connected yet</Chip>;
+  if (step.key === "connect") return <StepLink href={devicesPath()}>Devices</StepLink>;
+  if (step.key === "init" && !step.done) return <span className="flex flex-col items-end gap-1">
+    <Chip tone="done">Not connected yet</Chip>
+    <StepLink href={devicesInstallPath()}>Install the plugin</StepLink>
+  </span>;
   return <span />;
 }
 

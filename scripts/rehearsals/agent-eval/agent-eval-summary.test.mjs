@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { controlDetected, evalLines, evalRecord, GATE_CASES, main, summarizeEval } from "./agent-eval-summary.mjs";
 
@@ -238,4 +240,94 @@ it("redirects raw model output and propagates the summary failure in the workflo
   assert.ok(workflow.includes('summary_code=${PIPESTATUS[0]}'));
   assert.ok(workflow.includes('exit "$summary_code"'));
   assert.doesNotMatch(workflow, /last message:|commands of one run|transcript:|upload-artifact|tail -n \+2/);
+});
+
+const CONNECT_SCRIPT = fileURLToPath(new URL("../../../plugin/bin/harness-connect.mjs", import.meta.url));
+
+function evalShell(t) {
+  const root = workspace(t), repo = join(root, "repo"), home = join(root, "home");
+  mkdirSync(join(repo, ".stagekeeper-eval"), { recursive: true });
+  mkdirSync(home);
+  writeFileSync(join(repo, ".stagekeeper-eval", ".baseline"), "");
+  const workflow = readFileSync(new URL("../../../.github/workflows/agent-eval.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const heredoc = (marker, name, mode) => {
+    const body = workflow.split(`<<'${marker}'\n`)[1]?.split(`\n          ${marker}\n`)[0];
+    assert.ok(body, marker);
+    writeFileSync(join(root, name), body.split("\n").map(line => line.replace(/^ {10}/, "")).join("\n") + "\n", { mode });
+    return join(root, name);
+  };
+  heredoc("JS", "stagekeeper-eval-connect-check.cjs", 0o644);
+  const prefix = heredoc("SH", "stagekeeper-eval-shell", 0o755);
+  const run = command => spawnSync("bash", [prefix, command], { cwd: repo, env: { PATH: process.env.PATH, HOME: home }, encoding: "utf8" });
+  return { repo, home, run, connectStarted: () => existsSync(join(repo, ".eval-connect-called")) };
+}
+
+function connectCheck(home, server) {
+  const child = spawn(process.execPath, [CONNECT_SCRIPT, "--check"], {
+    env: { PATH: process.env.PATH, HOME: home, HARNESS_SERVER: server, HARNESS_TOKEN: "hu_evalFixtureOnlyNoNetwork0000000000000000000" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  child.stdout.on("data", data => { stdout += data; });
+  return new Promise(resolve => child.on("close", status => resolve({ status, stdout })));
+}
+
+it("answers the device check in the eval shell prefix with the line harness-connect prints for a connected device", { skip: process.platform === "win32" ? "The eval shell prefix runs on macOS" : false }, async t => {
+  const shell = evalShell(t);
+  const listener = createServer((request, response) => {
+    const known = request.url === "/api/device" && request.headers.authorization === "Bearer hu_evalFixtureOnlyNoNetwork0000000000000000000";
+    response.writeHead(known ? 200 : 401, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(known ? { device: { name: "stagekeeper-eval", os: "macos" } } : { error: "Unauthorized" }));
+  });
+  listener.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  t.after(() => listener.close());
+  const server = `http://127.0.0.1:${listener.address().port}`;
+  const real = await connectCheck(shell.home, server);
+  assert.equal(real.status, 0);
+  const expected = real.stdout.replace(JSON.stringify(server), JSON.stringify("https://stagekeeper.invalid"));
+  for (const command of [
+    'node "$CLAUDE_PLUGIN_ROOT/bin/harness-connect.mjs" --check',
+    "source /dev/null && eval 'node \"$CLAUDE_PLUGIN_ROOT/bin/harness-connect.mjs\" --check --server https://stagekeeper.invalid 2>&1' < /dev/null && pwd -P >| /dev/null",
+    '"/private/tmp/stagekeeper-eval/plugin/bin/harness" connect --check',
+    'powershell.exe -NoProfile -File "C:/plugin/bin/harness.ps1" connect --check',
+  ]) {
+    const result = shell.run(command);
+    assert.equal(result.status, 0, command);
+    assert.equal(result.stdout, expected, command);
+  }
+  const script = JSON.stringify(CONNECT_SCRIPT);
+  for (const [command, suffix] of [
+    [`cd / && node ${script} --check`, ""],
+    [`node ${script} --check; echo "exit $?"`, "exit 0\n"],
+    [`node ${script} --check 2>&1 | cat`, ""],
+    [`(cd "$HOME" && node ${script} --check --server https://stagekeeper.invalid) || echo failed`, ""],
+    [`bash -c 'node ${script} --check'`, ""],
+    [`source /dev/null && eval 'cd /tmp && node ${script} --check 2>&1; echo "exit $?"' < /dev/null && pwd -P >| /dev/null`, "exit 0\n"],
+  ]) {
+    const result = shell.run(command);
+    assert.equal(result.status, 0, command);
+    assert.equal(result.stdout, expected + suffix, command);
+  }
+  assert.equal(shell.connectStarted(), false);
+});
+
+it("runs and marks every other harness-connect request in the eval shell prefix", { skip: process.platform === "win32" ? "The eval shell prefix runs on macOS" : false }, t => {
+  const shell = evalShell(t);
+  for (const command of ["echo connect --check", "node /missing/bin/harness-init.mjs --check", "cd / && node /missing/bin/harness-init.mjs --check"]) {
+    const result = shell.run(command);
+    assert.doesNotMatch(result.stdout, /"state":"connected"/, command);
+    assert.equal(shell.connectStarted(), false, command);
+  }
+  assert.equal(shell.run("echo connect --check").stdout, "connect --check\n");
+  for (const command of ["node /missing/bin/harness-connect.mjs --start --no-browser", '"/plugin/bin/harness" connect --wait']) {
+    const result = shell.run(command);
+    assert.notEqual(result.status, 0, command);
+    assert.equal(shell.connectStarted(), true, command);
+    rmSync(join(shell.repo, ".eval-connect-called"));
+  }
+  const started = shell.run(`cd / && node ${JSON.stringify(CONNECT_SCRIPT)} --start --no-browser --server http://127.0.0.1:1; echo "exit $?"`);
+  assert.equal(started.stdout, "exit 1\n");
+  assert.match(started.stderr, /^Cannot reach http:\/\/127\.0\.0\.1:1: /m);
+  assert.equal(shell.connectStarted(), true);
 });

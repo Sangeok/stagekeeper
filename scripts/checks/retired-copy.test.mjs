@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 export const RETIRED = [
+  { pattern: /Settings → Tokens|[Ii]ssue a token/, where: ["web", "locks"], since: "2026-12-06", why: "each computer connects through the browser; the token page became Settings → Connected devices" },
+  { pattern: /projects and tokens|their tokens will stay|Data, tokens, and run cursors|MCP tokens and agent permissions/, where: ["web", "locks"], since: "2026-12-06", why: "screen sentences name devices, never tokens" },
   { pattern: /With no Propose node|has a Propose node|no propose node on this pipeline|Propose alone has no auto label/, where: ["web", "skill", "locks"], since: "2026-10-15", why: "PM automatic picking is a project setting; definitions no longer contain Propose" },
   { pattern: /Couldn(?:'|&apos;|&#39;|&#x27;)t issue the token\. Try again\./, where: ["web"], since: "2026-10-14", why: "a lost issuance response does not prove the token was not created" },
   { pattern: /needs acceptance|items need acceptance/, where: ["web", "skill", "locks"], since: "2026-10-03", why: "accept is the session’s turn; only a recorded failure waits for the owner" },

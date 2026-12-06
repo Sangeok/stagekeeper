@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { it } from "node:test";
-import { assertGeneratedAgents, containsSecret, helperCommand, summarize, usesTemplateReleases } from "./client-init-smoke-steps.mjs";
+import { assertGeneratedAgents, connectedDevice, containsSecret, helperCommand, summarize, usesTemplateReleases } from "./client-init-smoke-steps.mjs";
 
 const currentPlugin = fileURLToPath(new URL("../../../plugin/", import.meta.url));
 const freeAgents = ["app-dev", "pm", "feature-scout", "work-assigner", "work-discoverer"];
@@ -46,6 +46,19 @@ it("runs the helper through the launcher on Windows and through node elsewhere, 
     args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", join("C:/p", "bin", "harness.ps1"), "init", "--dry-run"],
   });
   assert.deepEqual(helperCommand("darwin", "/p", "init", ["--dry-run"]), { file: "node", args: [join("/p", "bin", "harness-init.mjs"), "--dry-run"] });
+});
+
+it("accepts a device check only when it reports a connection to the smoke server made with the smoke's own HARNESS_TOKEN", () => {
+  const server = "http://127.0.0.1:45000";
+  const line = (fields) => JSON.stringify({ state: "connected", device: { name: "e2e smoke", os: "other" }, server, source: "env", ...fields });
+
+  assert.deepEqual(connectedDevice(`${line({})}\n`, server), { name: "e2e smoke", os: "other" });
+  assert.deepEqual(connectedDevice(`launcher note\r\n${line({})}\r\n`, `${server}/`), { name: "e2e smoke", os: "other" });
+  assert.throws(() => connectedDevice(line({ state: "disconnected", reason: "revoked" }), server), /did not report a connected device/);
+  assert.throws(() => connectedDevice(line({ server: "https://stagekeeper.dev" }), server), /another server/);
+  assert.throws(() => connectedDevice(line({ source: "store" }), server), /saved connection/);
+  assert.throws(() => connectedDevice(line({ device: { name: "", os: "other" } }), server), /no device/);
+  assert.throws(() => connectedDevice("", server), /did not report a connected device/);
 });
 
 it("keeps only allowed summary fields and never a token", () => {

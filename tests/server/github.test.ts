@@ -86,7 +86,6 @@ it("passes a failed public list through the real loader and route into the exist
       "@/fsd/widgets/app-header": { AppHeader: () => null },
       "@/fsd/widgets/app-header/index.server": { loadHeaderUser: async () => ({ login: "login", plan: "free" }) },
       "@/server/auth/guard": { requireUser: async () => ({ userId: "user" }) },
-      "@/server/public-url": { mcpUrl: () => "https://example.test/api/mcp" },
     });
     const html = renderToStaticMarkup(await page.default());
     assert.ok(rendered);

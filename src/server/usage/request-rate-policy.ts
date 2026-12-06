@@ -1,6 +1,6 @@
 export const REQUEST_WINDOW_MS = 10 * 60_000;
 
-export const REQUEST_LIMITS = { account: 1200, project: 300 };
+export const REQUEST_LIMITS = { account: 1200, project: 300, "connect-code": 10 };
 
 /** @param {Date} startedAt @param {number} count @param {Date} at */
 export function requestWindow(startedAt: Date, count: number, at: Date): { startedAt: Date; count: number; endsAt: Date } {

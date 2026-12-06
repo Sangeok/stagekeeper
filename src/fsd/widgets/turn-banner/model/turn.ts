@@ -26,7 +26,7 @@ export type TurnItem = {
 export type SetupState = { tokenIssued: boolean; rosterSynced: boolean };
 
 export type SetupStep = {
-  key: "token" | "connect" | "run";
+  key: "init" | "connect" | "run";
   title: string;
   detail: string;
   done: boolean;
@@ -76,16 +76,16 @@ const BLOCKED_WHY = "Assign work waits until you clear one.";
 function setupSteps(setup: SetupState): SetupStep[] {
   return [
     {
-      key: "token",
-      title: "Token issued",
-      detail: "Issue a token in Settings → Tokens and save it on this machine. One token connects every repository you own.",
-      done: setup.tokenIssued || setup.rosterSynced,
+      key: "init",
+      title: "Connect the repository",
+      detail: `Open the repository in Claude Code or Codex and run ${clientRuntime("claude").init_command} or ${clientRuntime("codex").init_command}.`,
+      done: setup.rosterSynced,
     },
     {
       key: "connect",
-      title: "Connect the repository",
-      detail: `Open the repository in your coding client with the token set. Use ${clientRuntime("claude").init_command} in Claude Code or ${clientRuntime("codex").init_command} in Codex; it connects the repository and tells you the next steps.`,
-      done: setup.rosterSynced,
+      title: "Connect this computer",
+      detail: "Connect this computer when your browser opens.",
+      done: setup.tokenIssued,
     },
     {
       key: "run",

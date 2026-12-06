@@ -10,6 +10,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runnerHost } from "../runtime/runner-client.mjs";
+import { readStoredConnection, storeConnection } from "../runtime/device-store.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import { REASONS, RELEASE_LINES, START_LINES } from "./harness-background.mjs";
 import { atomicWrite, clearState, LEGACY_RECLAIM_GUARD, readState, recordedChildren, residentLock, startSession, stateFiles, withGuard,
   writeStopRequest } from "../runtime/local-session.mjs";
@@ -27,6 +29,7 @@ const EMPTY = { templateProtocol: "template-release-v1", head: { action: "none",
 const READY = { ...EMPTY, items: [{ key: "ITEM-01", node: "plan", version: 1, action: "dispatch", agent: "dev", hint: "Plan.", format: null }] };
 const BASE_ENV = { ...process.env };
 for (const key of Object.keys(BASE_ENV)) if (key.startsWith("HARNESS_") || key.startsWith("GIT_CONFIG") || key === "NODE_OPTIONS" || key.startsWith("STAGEKEEPER_TEST_")) delete BASE_ENV[key];
+Object.assign(BASE_ENV, isolatedHome());
 
 const FAKE_CLAUDE = `
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
@@ -106,6 +109,7 @@ const stopEvidence = (f, session) => {
 async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, controlledCrash = false } = {}) {
   const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-background-test-"));
   const runnerCalls = [];
+  const runnerAuthorizations = [];
   const credentialCalls = [];
   let overview = READY;
   let credential = (_request, res) => { res.setHeader("Content-Type", "application/json");
@@ -121,7 +125,7 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
     if (req.url === "/test/advance") { overview = EMPTY; res.end("{}"); return; }
     if (req.url === "/api/runner/credential") { credentialCalls.push({ method: req.method, authorization: req.headers.authorization, body: raw }); await credential(req, res); return; }
     const body = JSON.parse(raw);
-    if (req.url === "/api/runner") { runnerCalls.push(body); await runner(body, res); return; }
+    if (req.url === "/api/runner") { runnerCalls.push(body); runnerAuthorizations.push(req.headers.authorization); await runner(body, res); return; }
     const value = body.params.name === "project_get" ? IDENTITY : overview;
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: JSON.stringify(value) }] } }));
@@ -207,7 +211,7 @@ syncBuiltinESMExports();
       status: status(), notices: lines(notices).map(notice => notice.kind), runs: lines(record).map(entry => (entry.args[1] === "Reply with OK." ? "probe" : "run")),
       log: existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/).filter(Boolean).slice(-20) : [] });
   };
-  return { root, tools, url, git, run, runnerCalls, credentialCalls, directory, lockPath, crashCheckpoint, status, record: () => lines(record), notices: () => lines(notices),
+  return { root, tools, url, git, run, runnerCalls, runnerAuthorizations, credentialCalls, directory, lockPath, crashCheckpoint, status, record: () => lines(record), notices: () => lines(notices),
     checks: () => lines(checks),
     setRunner: handler => { runner = handler; }, setOverview: value => { overview = value; }, setCredential: handler => { credential = handler; },
     waitFor: (predicate, limit, what) => waitFor(predicate, limit, what, evidence) };
@@ -403,11 +407,57 @@ it("gives every Claude child a delegated credential instead of the runner's own 
   assert.equal(check.mode, "resident");
 });
 
+it("starts with the stored connection although the shell holds an older token and no server, and its Claude children still get only the delegated credential", { skip: process.platform === "win32" ? "Windows keeps the store in the registry" : false }, async t => {
+  const home = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-background-home-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const f = await fixture(t, { plan: [{ kind: "success", check: true }], env: { HOME: home, HARNESS_TOKEN: "hu_" + "o".repeat(43), HARNESS_SERVER: "" } });
+  storeConnection({ token: TOKEN, server: f.url }, { home, shell: "" });
+
+  const started = await f.run(START);
+  const run = await f.waitFor(() => f.record().find(entry => entry.args[1] !== "Reply with OK."), 30000, "a run");
+  const check = await f.waitFor(() => f.checks()[0], 30000, "the child's session check");
+
+  assert.equal(started.event.event, "started", started.text.join("\n"));
+  assert.deepEqual([run.token, run.server], [DELEGATED, f.url]);
+  assert.equal(check.event, "owned", JSON.stringify(check));
+  assert.ok(f.credentialCalls.length > 0 && f.credentialCalls.every(call => call.authorization === `Bearer ${TOKEN}`));
+  assert.ok(f.runnerAuthorizations.includes(`Bearer ${TOKEN}`) && f.runnerAuthorizations.includes(`Bearer ${DELEGATED}`), f.runnerAuthorizations.join(", "));
+  assert.ok(f.runnerAuthorizations.every(value => [`Bearer ${TOKEN}`, `Bearer ${DELEGATED}`].includes(value)), f.runnerAuthorizations.join(", "));
+});
+
+it("reports a released runner's stop to the server it ran on with that server's token, not a token stored for another server", { skip: process.platform === "win32" ? "Windows keeps the store in the registry" : false }, async t => {
+  const home = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-background-home-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  storeConnection({ token: "hu_" + "p".repeat(43), server: "https://stagekeeper.dev" }, { home, shell: "" });
+  const f = await fixture(t, { env: { HOME: home, HARNESS_SERVER: "" } }), files = stateFiles(f.directory);
+  const binding = { root: f.root, server: f.url, project: "owner-repo", configHash: "a".repeat(64), tokenHash: "b".repeat(64) };
+  const crashed = residentLock({ session: randomUUID(), binding, client: "codex", host: "test", at: new Date(Date.now() - 3_600_000).toISOString() });
+  crashed.poller = { pid: 2147483644, nonce: randomUUID() };
+  mkdirSync(f.directory, { recursive: true });
+  atomicWrite(files.policy, { schemaVersion: 1, session: crashed.id, commit: true, propose: false });
+  atomicWrite(files.lock, crashed);
+
+  const released = await f.run(["--release", "--session", crashed.id]);
+
+  assert.equal(released.event.event, "released", released.text.join("\n"));
+  assert.deepEqual(f.runnerCalls.map(call => [call.op, call.session]), [["stop", crashed.id]]);
+  assert.deepEqual(f.runnerAuthorizations, [`Bearer ${TOKEN}`]);
+});
+
+it("refuses sign-in start without a stored token and registers nothing", {
+  skip: process.platform !== "win32" ? "Sign-in start is Windows only" : readStoredConnection().token ? "This machine holds a stored connection" : false,
+}, async t => {
+  const f = await fixture(t);
+  const refused = await f.run(["--autostart-on", "--propose", "no", "--server", f.url]);
+  assert.deepEqual([refused.code, refused.event.code, refused.event.reason], [1, "autostart-token", REASONS["autostart-token"]]);
+  assert.equal(existsSync(path.join(f.directory, "autostart.json")), false);
+});
+
 it("refuses a project or owner token before contacting the server or starting Claude", async t => {
   const f = await fixture(t);
   for (const token of ["hs_" + "b".repeat(43), "ho_" + "b".repeat(43)]) {
     const result = await f.run(START, { HARNESS_TOKEN: token });
-    assert.deepEqual([result.code, result.event.code, result.event.reason], [1, "invalid-token", "HARNESS_TOKEN must be a Stagekeeper user token (hu_…)."]);
+    assert.deepEqual([result.code, result.event.code, result.event.reason], [1, "invalid-token", "This device is not connected to Stagekeeper. Run /harness:init or $harness-init to connect it."]);
   }
   assert.equal(f.record().length, 0); assert.equal(f.runnerCalls.length, 0); assert.equal(f.credentialCalls.length, 0); assert.equal(existsSync(f.lockPath), false);
 });

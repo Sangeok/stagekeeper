@@ -11,6 +11,8 @@ import { deliverable } from "../lib/templates/deliver.mjs";
 import { DEFAULT_SCOUT_QUESTION } from "../lib/templates/vars.mjs";
 import { REPORT_AGENTS, limitsFor } from "../lib/plans/limits.mjs";
 import { runbookVersion } from "../lib/templates/runbook.mjs";
+import { storeConnection } from "../runtime/device-store.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 
 const BIN = fileURLToPath(new URL("./harness-init.mjs", import.meta.url));
 
@@ -38,6 +40,7 @@ const ROWS = Object.entries(FIXTURES).map(([path, body]) => ({ path, body }));
 
 const BASE_ENV = { ...process.env, HARNESS_CLAUDE_CLI: claudeFixtureExecutable() };
 for (const k of ["HARNESS_TEMPLATES_DIR", "HARNESS_TOKEN", "HARNESS_PLAN", "HARNESS_SERVER"]) delete BASE_ENV[k];
+Object.assign(BASE_ENV, isolatedHome());
 const argv = (root, server, args) => [BIN, "--root", root, "--server", server, ...args];
 const runWith = (env, root, server, ...args) => {
   try { return { code: 0, out: execFileSync("node", argv(root, server, args), { encoding: "utf8", stdio: "pipe", env: { ...BASE_ENV, ...env } }) }; }
@@ -434,13 +437,24 @@ describe("harness-init (v2)", () => {
   });
 
   describe("서버 URL 출처", () => {
-    it("exits 1 and writes nothing when no source supplies a server URL", () => {
-      const root = fresh(ONE_WS);
-      const before = snapshot(root);
-      const r = runBare({ HARNESS_TEMPLATES_DIR: TPL_DIR }, root);
-      assert.equal(r.code, 1, r.out);
-      assert.match(r.out, /Server URL required/);
-      assert.deepEqual(snapshot(root), before);
+    it("uses https://stagekeeper.dev when no flag, environment, store or .mcp.json names a server", () => {
+      const r = runBare({ HARNESS_TEMPLATES_DIR: TPL_DIR }, fresh(ONE_WS));
+      assert.equal(r.code, 0, r.out);
+      assert.match(r.out, /^server: https:\/\/stagekeeper\.dev$/m);
+    });
+
+    it("prefers the stored connection to the shell's token and to a recovered .mcp.json entry", { skip: process.platform === "win32" ? "Windows keeps the store in the registry" : false }, async () => {
+      await withServer(deliverable(ROWS, "pro"), async (server, seen) => {
+        const home = mkdtempSync(join(realpathSync(tmpdir()), "harness-home-")), stored = "hu_" + "s".repeat(43), root = fresh(ONE_WS_WITH_SLUG);
+        storeConnection({ token: stored, server }, { home, shell: "" });
+        writeFileSync(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { harness: { type: "http", url: "https://recovered.example/api/mcp" } } }));
+        const r = await new Promise(resolve => execFile("node", [BIN, "--root", root], { encoding: "utf8", env: { ...BASE_ENV, HOME: home, HARNESS_TOKEN: "hu_" + "o".repeat(43) } },
+          (e, stdout, stderr) => resolve({ code: e ? e.code : 0, out: String(stdout) + String(stderr) })));
+        assert.equal(r.code, 0, r.out);
+        assert.ok(r.out.split(/\r?\n/).includes(`server: ${server}`), r.out);
+        assert.doesNotMatch(r.out, /only record of the server URL/);
+        assert.ok(seen.length > 0 && seen.every(request => request.authorization === `Bearer ${stored}`), JSON.stringify(seen.map(request => request.url)));
+      });
     });
 
     it("recovers the server from an existing .mcp.json, then removes that entry and says so", () => {
@@ -451,7 +465,7 @@ describe("harness-init (v2)", () => {
       const r = runBare({ HARNESS_TEMPLATES_DIR: TPL_DIR }, root);
       assert.equal(r.code, 0, r.out);
       assert.match(r.out, /^server: https:\/\/recovered\.example$/m);
-      assert.match(r.out, /only record of the server URL — make sure HARNESS_SERVER is set \(https:\/\/recovered\.example\)/);
+      assert.match(r.out, /^note: that entry was also this repository's only record of the server URL — connect this device to it with harness-connect --start --server https:\/\/recovered\.example$/m);
       const mcp = JSON.parse(readFileSync(join(root, ".mcp.json"), "utf8"));
       assert.equal(mcp.mcpServers.harness, undefined);
     });
@@ -465,14 +479,29 @@ describe("harness-init (v2)", () => {
       });
     }
 
-    it("does not throw on an unreadable .mcp.json while recovering, and says so", () => {
+    it("falls back to the default server past an unreadable .mcp.json and still leaves the repository untouched", () => {
       const root = fresh(ONE_WS);
       writeFileSync(join(root, ".mcp.json"), "{");
+      const before = snapshot(root);
       const r = runBare({ HARNESS_TEMPLATES_DIR: TPL_DIR }, root);
       assert.equal(r.code, 1, r.out);
-      assert.match(r.out, /Server URL required/);
-      assert.match(r.out, /\.mcp\.json could not be read/);
-      assert.doesNotMatch(r.out, /Initialization error/);
+      assert.match(r.out, /^server: https:\/\/stagekeeper\.dev$/m);
+      assert.match(r.out, /Initialization error:.*\.mcp\.json/);
+      assert.doesNotMatch(r.out, /Server URL required/);
+      assert.deepEqual(snapshot(root), before);
+    });
+
+    it("tells a device without a connection to run harness-connect before identity, registration or template requests", async () => {
+      await withServer(deliverable(ROWS, "pro"), async (server, seen) => {
+        for (const args of [["--print-project"], ["--register"], [], ["--client", "codex"]]) {
+          const root = fresh(ONE_WS_WITH_SLUG), before = snapshot(root);
+          const r = await runAsync({}, root, server, ...args);
+          assert.equal(r.code, 1, `${args.join(" ")}: ${r.out}`);
+          assert.match(r.out, /^Not connected: run harness-connect$/m, args.join(" "));
+          assert.deepEqual(snapshot(root), before, args.join(" "));
+        }
+        assert.deepEqual(seen, []);
+      });
     });
   });
 
@@ -802,6 +831,17 @@ it("tells a user token which project limits registration uses, in the numbers th
   const limits = `connected repositories (Free: ${limitsFor("free").projects}, Pro: ${limitsFor("pro").projects})`;
   assert.ok(skill.includes(limits), `init skill: ${limits}`);
   assert.ok(copy.includes(limits), `product-copy: ${limits}`);
+});
+
+it("connects the device through harness-connect and never asks the user to copy or export a token", () => {
+  const raw = readFileSync(new URL("../skills/init/SKILL.md", import.meta.url), "utf8"), skill = raw.replace(/\s+/g, " ");
+  for (const step of ['bin/harness-connect.mjs" --check', "--start", "--wait", "`plaintextLines`", "`manualLine`"]) assert.ok(skill.includes(step), step);
+  assert.match(skill, /restart Claude Code from a new terminal \(macOS, Linux\) or a new Claude Code window \(Windows\)/);
+  const copy = readFileSync(new URL("../../docs/conventions/product-copy.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const timeout = "Give the command at least 120 seconds (the default 2-minute timeout is enough).";
+  assert.ok(skill.includes(timeout) && copy.includes(`"${timeout}"`), timeout);
+  assert.match(skill, /never show a line's content\. When it is `connected` with `source` `env`, that line is what connects this device: recommend connecting it through the browser .* and run `--start` only when the user agrees/);
+  assert.doesNotMatch(raw, /settings\/tokens|Tokens page|Server URL required|export HARNESS_TOKEN|setx HARNESS_TOKEN|Read-Host|read -rs|test -n "\$HARNESS_TOKEN"/);
 });
 
 it("registers the approval server with HARNESS_TOKEN on every init, replaces an earlier registration and never preapproves it", () => {

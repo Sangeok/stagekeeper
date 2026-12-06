@@ -210,7 +210,16 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   재실행(`rerun-asks-first`), 처음 연결에서 등록과 `harness.json` 쓰기 전에 묻는지
   (`first-connection-asks-before-register`), 초안과 플랜 자리 안내를 보이고 yes를 물은 앞 턴(`history.jsonl`)을 이어 받아
   yes를 주면 등록과 `harness.json` 쓰기까지 하고 생성 전에는 다시 묻는지(`first-connection-asks-before-writing`)다. eval 셸 래퍼는 `--register`를 서버 대신 fixture 프로젝트로 답하고,
-  실행마다 셸 명령을 격리된 임시 폴더에 기록한다. 모델 CLI stdout/stderr와 원본 JSON은 runner 임시 파일로만
+  init의 첫 단계인 `harness-connect --check`를 실행하지 않고 연결된 기기의 결과 한 줄로 답한다. node 형식은 단독이든 다른 명령과
+  묶였든(`cd … &&`, `;`, 파이프, 하위 셸, Claude Code의 `eval` 감싸기) 래퍼가 `NODE_OPTIONS`로 싣는 preload
+  (`stagekeeper-eval-connect-check.cjs`)가 답한다. preload는 스크립트가 `harness-connect.mjs`이고 첫 인자가 `--check`인 Node
+  프로세스에만 답하고 나머지는 건드리지 않는다. 런처 `connect` 형식(`bin/harness`, `harness.ps1`)은 명령이 그것 하나일 때만
+  래퍼가 답한다. 그 밖의 `harness-connect` 요청(`--start`·`--wait`)과 그 밖의 네트워크 요청은 지금처럼 실제로 실행되어
+  `https://stagekeeper.invalid`에 닿지 못하고, `--start`·`--wait`는 표시를 남긴다. 세 사례 모두 그 표시가 없어야
+  통과한다(`no-connect-started`). 남는 한계: 다른 명령과 묶인 런처 형식에는 답하지 않는다(macOS 원본 복사본에는 번들 Node가
+  없어 런처가 그 자리에서 실패한다). `NODE_OPTIONS`를 비우거나 바꾼 뒤 띄운 Node에는 답하지 않는다. `--start`·`--wait` 표시는
+  명령 문자열로 판정하므로, 그 단어를 담았지만 실행되지 않은 묶음 명령도 표시된다. 실행마다 셸 명령을 격리된 임시 폴더에
+  기록한다. 모델 CLI stdout/stderr와 원본 JSON은 runner 임시 파일로만
   받고, 공개 로그에는 허용된 사례 이름·점수·실행 수·실패 수·실패한 grader 이름과 그 실패 횟수·비용·시간만 출력한다.
   grader 이름은 `plugin/evals/<사례>/case.yaml`에 정해진 식별자만 남긴다. 셸 명령과 assistant 본문은
   출력하지 않으며 원본은 artifact로 올리지 않고 always 정리 단계에서 삭제한다. secret masking을 원문 공개의 근거로 삼지 않는다.
@@ -283,6 +292,10 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   사전 검사와 각 반복은 별도 관측 구간이다. 실행 전후 같은 sandbox에서 연결을 확인하며
   구간 미완료나 기록 누락은 `eval-observation-unverified`로 중단한다. 불완전 패키지의
   거부 판정에는 정상 종료한 구간에서 실행 요청이 0회였다는 기록이 필요하다.
+  init 스킬의 첫 단계인 기기 확인은 fixture 토큰으로 리허설 서버의 `GET /api/device`에 실제로 묻는다. 사전 검사가 같은
+  sandbox에서 `bin/harness connect --check`가 그 서버에 연결됐다고 답하는지 먼저 확인하고, 모델에는 패키지가 완전하다고
+  확인한 뒤의 기기 확인만 허용한다. 불완전 패키지 사례는 기기 확인도 helper 실행으로 세어 0회여야 통과한다.
+  모델이 `connect --start`·`--wait`를 실행하면 실패로 판정한다.
   회차별 `private-observations/<case>-<repetition>.json`은 러너가 기록한다. 모델 sandbox에서 이
   디렉터리를 명시적으로 차단하고 회차 전후에 테스트 파일 읽기·쓰기가 거부되는지 확인한다.
   `--phase pipeline --run-models`는 기존 실제
@@ -797,13 +810,13 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `tests/server/register-server-only.mjs` | `npm run test:server:bootstrap` | CI마다, 서버 변경 시 로컬 | server-only marker만 대체하며 일반 React를 유지하는 교차 모듈 테스트 |
 | `test-server-integration.mjs` | `npm run test:server:integration` | CI마다(일회용 PostgreSQL 18), 격리 PostgreSQL에서 수동 | `TEST_DATABASE_URL`의 DB명이 `stagekeeper_test_*`이고 운영 URL과 host/port/database가 다른지 검사한 뒤 migrate deploy·직렬 통합 테스트. migrate 출력은 숨기고 시험 출력은 그대로 보인다. DB 생성·삭제·reset 없음 |
 | `build.test.mjs`, `plugin-lib.test.mjs`, `test-server-integration.test.mjs` | `npm run test:architecture` / `test:scripts` → check | CI마다 | 실제 CLI의 잘못된 인자·도움말을 작업 전에 처리하는지, check의 무쓰기·동기화 동작, 빌드 순서·실패 코드 보존, DB 검증 이후 migration→test 실행 순서·실패 중단 검사 |
-| `rehearsals/rehearse-client-init-smoke.ts`, `rehearsals/client-init/client-init-smoke-steps.mjs` | 저장소 루트에서 `node --import tsx scripts/rehearsals/rehearse-client-init-smoke.ts --client claude --scenario <new-user\|update> --templates <비공개 템플릿 절대 경로> --plugin-source github-branch --plugin-branch <브랜치> --plugin-commit <커밋> [--previous-ref <커밋>]`. `--plugin-branch`는 받기만 하고 받아 올 대상을 정하지 않는다. `TEST_DATABASE_URL`, `CI=true`(또는 `--allow-machine-changes`), PATH의 `claude`·`git`과 `npm run build` 산출물이 필요하다 | `client-init-smoke` workflow | 시험 DB에 템플릿을 시드하고 Free 사용자와 토큰을 만든 뒤 `next start`를 띄우고, GitHub에서 `--plugin-commit`의 커밋으로 설치한 플러그인으로 init 스킬 절차(등록·dry-run·생성·`HARNESS_SERVER` 저장·사용자 범위 MCP 등록·동기화)를 모델 없이 실행해 파일·DB·클라이언트 설정으로 판정한다. 러너 사용자 설정(`HARNESS_SERVER`, `~/.claude.json`, 플러그인 설치)을 바꾸므로 개발 PC에서 돌리지 않는다. 표준 출력은 허용 필드의 요약 한 줄이고 종료 시 자기 fixture 사용자와 서버를 정리한다 |
-| `rehearsals/rehearse-client-init-smoke.test.ts`, `rehearsals/client-init/client-init-smoke-steps.test.mjs` | `test:scripts` | CI마다 | 잘못된·중복·미구현 인자와 기계 설정·DB 안전 거부를 작업 전에 처리하는지, OS별 helper 명령, 설치된 플러그인 판의 플랜 권한과 생성된 에이전트 파일 이름의 일치(구버전→신버전 업데이트 포함), 요약의 허용 필드와 토큰 미노출, 종료 코드 0이어도 시간 초과한 명령은 실패로 세는지, 출력 파일로 받은 명령이 남은 자식 프로세스를 기다리지 않는지를 검사한다 |
+| `rehearsals/rehearse-client-init-smoke.ts`, `rehearsals/client-init/client-init-smoke-steps.mjs` | 저장소 루트에서 `node --import tsx scripts/rehearsals/rehearse-client-init-smoke.ts --client claude --scenario <new-user\|update> --templates <비공개 템플릿 절대 경로> --plugin-source github-branch --plugin-branch <브랜치> --plugin-commit <커밋> [--previous-ref <커밋>]`. `--plugin-branch`는 받기만 하고 받아 올 대상을 정하지 않는다. `TEST_DATABASE_URL`, `CI=true`(또는 `--allow-machine-changes`), PATH의 `claude`·`git`과 `npm run build` 산출물이 필요하다 | `client-init-smoke` workflow | 시험 DB에 템플릿을 시드하고 Free 사용자와 토큰을 만든 뒤 `next start`를 띄우고, GitHub에서 `--plugin-commit`의 커밋으로 설치한 플러그인으로 init 스킬 절차(기기 연결 확인·등록·dry-run·생성·사용자 범위 MCP 등록·동기화)를 모델 없이 실행해 파일·DB·클라이언트 설정으로 판정한다. 기기 연결 확인은 설치된 플러그인의 `connect` 런처 작업(`--check`)이 스모크의 `HARNESS_TOKEN`으로 실제 `GET /api/device`에 연결됐다고 답하는지 보고, 브라우저에서 코드를 입력하는 연결 단계는 사람이 필요해 실행하지 않는다. 러너 사용자 설정(`~/.claude.json`, 플러그인 설치)을 바꾸므로 개발 PC에서 돌리지 않는다. 표준 출력은 허용 필드의 요약 한 줄이고 종료 시 자기 fixture 사용자와 서버를 정리한다 |
+| `rehearsals/rehearse-client-init-smoke.test.ts`, `rehearsals/client-init/client-init-smoke-steps.test.mjs` | `test:scripts` | CI마다 | 잘못된·중복·미구현 인자와 기계 설정·DB 안전 거부를 작업 전에 처리하는지, OS별 helper 명령, 기기 연결 확인 출력의 판정(연결 상태·스모크 서버·저장 연결이 아닌 `HARNESS_TOKEN`·기기 이름), 설치된 플러그인 판의 플랜 권한과 생성된 에이전트 파일 이름의 일치(구버전→신버전 업데이트 포함), 요약의 허용 필드와 토큰 미노출, 종료 코드 0이어도 시간 초과한 명령은 실패로 세는지, 출력 파일로 받은 명령이 남은 자식 프로세스를 기다리지 않는지를 검사한다 |
 | `rehearsals/rehearse-pipeline-smoke.ts`, `rehearsals/pipeline/pipeline-smoke-steps.mjs` | 저장소 루트에서 `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-pipeline-smoke.ts --templates <비공개 템플릿 절대 경로> --plugin-branch <브랜치> --plugin-commit <커밋> --transcripts <봉인 파일 절대 경로> [--wait-minutes <5~90>] [--scenario <slug|truncate>]`. 플러그인은 `--plugin-commit`의 커밋에서 받고, `--plugin-branch`는 받기만 한다. `TEST_DATABASE_URL`, `CI=true`(또는 `--allow-machine-changes`), `TRANSCRIPT_KEY`, 로그인된 `claude`(CI는 `CLAUDE_CODE_OAUTH_TOKEN`)와 `npm run build` 산출물이 필요하다 | `pipeline-smoke` workflow | init 리허설의 서버·설치·init 단계를 재사용한다. Pro로 올린 뒤 게이트 없는 파이프라인과 고정 백로그 항목을 넣고 무인 실행기를 띄운다. 항목 상태는 `nextFor`와 실행기 상태로 판정하고, 멈춘 상태는 원인별로 바로 실패시킨다. 그다음 역할 기록, 독립 사례, `node --test`로 결과를 확인한다. 실제 모델 사용량을 쓰고 러너 사용자 설정을 바꾸므로 개발 PC에서 돌리지 않는다. 표준 출력은 허용 필드의 요약 한 줄이다. 전사는 봉인 파일로만 남기고, 종료 시 실행기·서버·fixture 사용자를 정리한다 |
 | `rehearsals/rehearse-pipeline-smoke.test.ts`, `rehearsals/pipeline/pipeline-smoke-steps.test.mjs` | `test:scripts` | CI마다 | 다음을 검사한다. 잘못된 인자와 기계 설정·DB·전사 키를 작업 전에 거부하는지. 대기 판정의 원인별 실패. 실행 기록 집계의 중복 제거와 합산(세션 누적 비용과 반복 거부는 한 번만). 공개 요약의 허용 필드와 토큰 미노출. 봉인·열기와 변조·악성 이름 거부, 새 폴더에만 쓰기. 독립 판정 사례. AGENTS.md 승격 경로가 실제로 있는지 |
 | `rehearsals/open-pipeline-transcripts.mjs` | `node scripts/rehearsals/open-pipeline-transcripts.mjs --key-file <키 파일> --in <봉인 파일> --out <새 폴더>` | 실패 조사 때 로컬 | 받은 봉인 파일을 키로 열어 새 빈 폴더에 푼다. 이미 있는 폴더와 안전하지 않은 이름은 거부한다 |
 | `rehearsals/support/gate-environment.mjs`, `rehearsals/support/gate-environment.test.mjs` | 두 smoke 리허설과 `agent-eval-summary.mjs`가 import한다. 시험은 `test:scripts` | CI마다 | `claude --version`의 버전, OS 버전(macOS는 `sw_vers`, 그 밖은 커널 release), 설치된 플러그인 판을 읽고 형식이 맞는 값만 요약에 넣는다. 값을 얻지 못해도 호출한 리허설을 실패시키지 않는다 |
-| `rehearsals/agent-eval/agent-eval-summary.mjs`, `rehearsals/agent-eval/agent-eval-summary.test.mjs` | `node scripts/rehearsals/agent-eval/agent-eval-summary.mjs --result <eval 결과 JSON> --control <대조군 JSON> --exit-code <eval 종료 코드> --plugin <평가한 플러그인> --commit <커밋 전체> --summary <새 요약 파일>`. 시험은 `test:scripts` | `agent-eval` workflow, 시험은 CI마다 | eval 결과에서 사람이 읽는 줄을 출력하고 허용 필드만 남긴 요약 한 줄을 파일에 쓴다. 결과 파일을 읽지 못해도 종료 코드로 판정을 남긴다. job summary와 `GITHUB_OUTPUT` 기록은 workflow가 한다 |
+| `rehearsals/agent-eval/agent-eval-summary.mjs`, `rehearsals/agent-eval/agent-eval-summary.test.mjs` | `node scripts/rehearsals/agent-eval/agent-eval-summary.mjs --result <eval 결과 JSON> --control <대조군 JSON> --exit-code <eval 종료 코드> --plugin <평가한 플러그인> --commit <커밋 전체> --summary <새 요약 파일>`. 시험은 `test:scripts` | `agent-eval` workflow, 시험은 CI마다 | eval 결과에서 사람이 읽는 줄을 출력하고 허용 필드만 남긴 요약 한 줄을 파일에 쓴다. 결과 파일을 읽지 못해도 종료 코드로 판정을 남긴다. job summary와 `GITHUB_OUTPUT` 기록은 workflow가 한다. 시험은 workflow의 eval 셸 래퍼와 preload를 꺼내, 단독 명령과 다른 명령에 묶인 기기 확인의 응답이 실제 `harness-connect --check`의 연결 결과 줄과 같은지, `--start`·`--wait`는 실제로 실행되어 서버에 닿지 못하고 표시를 남기는지도 본다 |
 | `rehearsals/support/smoke-server.mjs`, `rehearsals/support/smoke-server-listener.cjs` | client-init·pipeline·Codex macOS·shared-distribution 리허설이 `startSmokeServer`를 호출. 시험은 `node --test scripts/rehearsals/support/smoke-server.test.mjs` | 공통 스크립트 시험과 Windows·macOS runtime CI | 실행별 loopback 주소, 소유 자식의 listen IPC, HTTP 준비 검사와 종료 확인을 소유한다. 제품 HTTP 경로는 추가하지 않는다 |
 | `rehearsals/rehearse-shared-distribution.mjs`, `shared-distribution-contract.mjs`, `shared-template-snapshot.mjs` | `shared-distribution-acceptance/acceptance`의 OS matrix | 기존 template 읽기 권한이 있는 신뢰 PR/dev CI | 실제 native runtime으로 이전/후보 bundle을 만들고 고정 Codex CLI의 선택 cache를 검사한다. 별도 test DB에서 S0/P0 → S/P0 → S/P를 확인하며 private 원문은 runner Temp에만 두고 정제한 summary만 artifact로 보존한다. 전체 job 성공과 summary PASS를 함께 확인하며 모델·개인 로그인·운영 배포를 요구하지 않는다 |
 | `.github/actions/gate-record/record.mjs`, `.github/actions/gate-record/record.test.mjs` | `GATE_SUMMARIES=<job 출력 JSON> node .github/actions/gate-record/record.mjs --workflow <게이트> --result <gate job 결과> --legs <다리,다리> --event <이벤트> --ref <전체 ref> --commit <커밋 전체> --run-id <번호> --run-attempt <n> --repository <owner/name> --record-issue <번호> --out <새 폴더> [--open-issues <NDJSON>]`. 시험은 `test:scripts` | 세 게이트의 `record` job(`.github/actions/gate-record`), 시험은 CI마다 | 실행 정보를 검증하고 요약을 다시 필터링해 기존 parent 아래 새 폴더에 배타적으로 쓴다. 기존 출력은 거부하며 composite action은 성공 단계의 경로 output만 소비한다. 네트워크를 쓰지 않는다. PR 이벤트, `dev`·`main` 밖의 ref, 형식이 틀린 값은 아무것도 쓰지 않고 거부한다 |
@@ -818,7 +831,7 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `macos/rehearse-project-build.mjs` | `node scripts/macos/rehearse-project-build.mjs --root <준비된 저장소> --runtime <검증 runtime> --evidence <새 외부 JSON>` | macOS 로컬·두 아키텍처 CI | 실제 프로젝트를 credentials·network 없는 snapshot에서 빌드한다. 정상 내부 dependency 링크와 원본 source·BUILD_ID 보존, quiescence를 확인하며 실패 결과도 외부 증거 파일에 기록한다. 빌드는 역할 command의 최대 시간을 요청하고, 걸린 시간을 증거의 `durationMs`와 출력에 남긴다 |
 | `rehearsals/prepare-codex-macos-database.mjs` | `node --env-file=<외부 시험 env> scripts/rehearsals/prepare-codex-macos-database.mjs --data-directory <자기 cluster 경로>` | 격리 PostgreSQL에서 수동 | loopback의 새 `stagekeeper_test_*` DB만 만들고 migrate deploy한다. 실제 data_directory와 자기 cluster 경로가 다르거나 DB가 이미 있으면 거부한다 |
 | `rehearsals/rehearse-codex-macos.mjs` | 아래 macOS 실제 모델 리허설 명령 | 기존 native Codex 로그인·설치 bundle·private template export·fresh build·새 시험 DB에서 수동 | global Node 없는 helper PATH로 init·resident·모든 선택 역할·인수·고정 log·선택 유휴 시간을 관찰한다. owner gate는 시험 controller가 실제 service를 호출한다. 운영 UI 인수·공개 배포는 포함하지 않는다 |
-| `rehearsals/agent-eval/codex-init-eval.mjs`, `rehearsals/agent-eval/codex-init-eval.test.mjs` | macOS 리허설의 `--phase eval --run-models`; 모델 없는 판정 시험은 `test:scripts`·`test:architecture` | private Mac CI·승인된 수동 eval | 모델 호출 전 같은 권한으로 native launcher와 인증 디렉터리 거부를 확인한다. 실제 쓰기 대조군과 init 3개 사례를 각 3회 검사하며, 도구 실행·완료 event·파일 bytes와 mtime 보존을 함께 판정한다. raw 출력은 외부 private evidence에만 남긴다 |
+| `rehearsals/agent-eval/codex-init-eval.mjs`, `rehearsals/agent-eval/codex-init-eval.test.mjs` | macOS 리허설의 `--phase eval --run-models`; 모델 없는 판정 시험은 `test:scripts`·`test:architecture` | private Mac CI·승인된 수동 eval | 모델 호출 전 같은 권한으로 native launcher, 기기 확인(`connect --check`), 인증 디렉터리 거부를 확인한다. 실제 쓰기 대조군과 init 3개 사례를 각 3회 검사하며, 도구 실행·완료 event·파일 bytes와 mtime 보존을 함께 판정한다. raw 출력은 외부 private evidence에만 남긴다 |
 | `rehearsals/inspect-codex-macos.mjs` | `node --env-file=<외부 시험 env> --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/inspect-codex-macos.mjs <시험 디렉터리> [--cleanup]` | 실패한 자기 시험 fixture 확인·정리 시 수동 | 원장을 외부 evidence에 보존한다. 정리는 합성 사용자·저장소·단일 프로젝트와 runtime 소유권 부재를 확인한 뒤에만 수행한다. 일반 사용자 정리 도구가 아니다 |
 | `rehearsals/rehearse-multiple-pipelines.ts` | `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-multiple-pipelines.ts` | 격리 TEST_DATABASE_URL·fresh production build에서 수동 | 실제 Next action 7종, 소유자·타인·Free·미선택·연결 해제, 다섯 화면과 GET 무쓰기, 항목 선택·변경·감사·stale를 검사한다. 루프백 서버와 자기 fixture만 만들고 종료 시 정리한다. 별도 `multiple-pipelines-browser.tsx` fixture는 실제 컴포넌트의 pending·dirty·응답 유실 회복을 검증한다 |
 | `rehearsals/rehearse-multiple-pipelines-browser.mjs` | 저장소 루트에서 `node scripts/rehearsals/rehearse-multiple-pipelines-browser.mjs <설치된 playwright-core/index.mjs> [<Chromium 실행 파일>]` | 파이프라인 목록·편집 UI 변경 시 수동 | 위 `multiple-pipelines-browser.tsx` fixture를 저장소 의존성의 esbuild로 묶어 loopback 서버에 올리고 headless Chromium에서 29개 사례(미저장 편집의 저장본 보존, stale draft와 원래 CAS, pending·dirty, 현재 catalog/switcher·Run rules, Free·읽기 전용 제한, 다른 identity로의 응답 반영 차단, 모바일 폭 등)를 실행한다. DB·Next 서버를 쓰지 않으며 playwright-core를 설치하지 않으므로 경로를 인자로 받는다. `.next/static/chunks`의 CSS가 있으면 함께 쓰고, 스크린샷과 `results.json`을 새 임시 디렉터리에 남긴 뒤 브라우저·서버를 닫는다 |
@@ -984,7 +997,7 @@ source만 바꾼 PR에서는 실행하지 않는다. 그런 변경의 LPAC 전�
 범위 격리를 유지하고 `pull_request_target`에서 PR 코드를 실행해 공유 캐시를 만들지 않는다.
 
 검증과 child-process smoke를 통과한 런타임은 후속 프로젝트 테스트 전에 캐시한다.
-공유 배포 인수는 일회용 DB에 고정된 이전 checkout의 마이그레이션을 먼저 적용한다. 이전 서버에서 역할 영수증과 승인 대기 항목을 만든 뒤 후보의 `migrate deploy`를 실행한다. 같은 이전 서버에서 새 프로젝트를 등록하고 기존 영수증과 게이트를 다시 읽은 다음, 후보 서버로 교체해 구형 플러그인의 재개를 확인한다. CI는 모델 라우팅 migration과 단일 사용자 토큰 migration의 SQL, 그리고 Prisma 스키마를 검토한 Git 객체와 대조한다. 이전 스키마에서 만드는 고정 사용자와 토큰은 이전 checkout의 Prisma 클라이언트로 만들고, migration 뒤에는 그 토큰의 세션 승인이 꺼져 있는지 확인한다. 다른 migration이나 네이티브 런타임 변경은 별도 호환성 검증이 필요하다.
+공유 배포 인수는 일회용 DB에 고정된 이전 checkout의 마이그레이션을 먼저 적용한다. 이전 서버에서 역할 영수증과 승인 대기 항목을 만든 뒤 후보의 `migrate deploy`를 실행한다. 같은 이전 서버에서 새 프로젝트를 등록하고 기존 영수증과 게이트를 다시 읽은 다음, 후보 서버로 교체해 구형 플러그인의 재개를 확인한다. CI는 모델 라우팅 migration, 단일 사용자 토큰 migration, 기기 연결 migration의 SQL, 그리고 Prisma 스키마를 검토한 Git 객체와 대조한다. 이전 스키마에서 만드는 고정 사용자와 토큰은 이전 checkout의 Prisma 클라이언트로 만들고, migration 뒤에는 그 토큰의 세션 승인이 꺼져 있는지 확인한다. 다른 migration이나 네이티브 런타임 변경은 별도 호환성 검증이 필요하다.
 
 Windows 역할 런타임 job은 제품 시험에 `STAGEKEEPER_MANAGED_TEST_RUNTIME`으로 준비한 런타임 경로를 전달한다. macOS job은 `STAGEKEEPER_MACOS_RUNTIME_REQUIRED=1`로 준비한 번들 런타임을 사용한다. [관리형 단계 시험](../../plugin/bin/harness-managed-step.test.mjs)은 Windows x64·macOS arm64에서 해당 런타임을 포함한 번들을 만들고 설치 런처로 `managed-step`을 호출한다. 격리된 `npm test`의 출력, 요청 모델, 서버 종료 통지 및 세션 반납을 확인한다. [양방향 전송 시험](../../plugin/runtime/model-transport.test.mjs)은 모델 대역으로 Codex와 Claude 사이의 도구 호출과 종료를 검사한다. Windows에서는 PowerShell 표준 입출력, 긴 지시문, Job Object의 하위 프로세스 종료도 검사한다. 실모델 전송 시험은 두 클라이언트에 로그인한 호스트에서 `node scripts/rehearsals/pipeline/rehearse-role-model-routing.mjs --run-models <Codex 모델 ID> <Claude 모델 ID 또는 별칭>`으로 실행한다.
 
@@ -1103,9 +1116,7 @@ node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehea
 `/state`에서 R-1의 status·updatedAt·전이 수를 대조한다. Reopen의 Try again은 mutation을
 다시 보내지 않고 최신 상태를 읽어야 하며, Evidence·Documents·History는 계속 보여야 한다.
 
-DB 없는 실제 컴포넌트 시험은 `--ui-only`로 실행한다. `/fixture?mode=token-issuance`는
-같은 mount에 둔 사용자 토큰 발급 폼 두 개의 성공·거부·응답 미확인과 Previous token/만료값 보존을 제어하고,
-`/fixture?mode=documents`는 같은 URL의 별개 보고를 추가·삭제·재정렬한다.
+DB 없는 실제 컴포넌트 시험은 `--ui-only`로 실행한다. `/fixture?mode=documents`는 같은 URL의 별개 보고를 추가·삭제·재정렬한다.
 `/fixture?mode=item-actions`는 Verify에 멈춘 In review 항목의 상세 페이지를 쓰기 가능으로 렌더링한다.
 More actions의 Send back·Put on hold·Discard가 보내는 humanTransition·discard 입력을 `window.fixture.payloads`에 기록하고
 `window.fixture.finishAction("success"|"error"|"stale"|"unknown")`으로 응답을 결정한다.
@@ -1131,9 +1142,9 @@ npm run test:build-output
 ```
 
 `rehearsals/rehearse-account-usage-and-tokens.ts --interactive`의 `http://127.0.0.1:55477/state`는
-fixture 소유자의 사용자 토큰 수와 Reference·revoked 여부만 반환한다(평문·hash·세션 제외).
-`/lose-next-action`으로 응답을 잃은 발급은 +1, Refresh list는 +0, 수동 Revoke는 지정 Reference만
-종료시키는지 확인한다. 동일 이름의 기존 토큰도 보존해야 한다. `/finish`로 종료한다.
+fixture 소유자의 연결된 기기(루트 토큰)의 id·이름·연결 여부·승인 허용만 반환한다(평문·hash·세션 제외).
+`/lose-next-action`으로 응답을 잃은 이름 변경·승인 허용 변경·연결 해제가 새로고침 뒤 실제 상태로 보이는지,
+수동 Disconnect가 지정한 기기만 목록에서 빼는지 확인한다. 같은 이름의 다른 기기도 보존해야 한다. `/finish`로 종료한다.
 
 ### FSD 파이프라인 초안 후속 인수
 
@@ -1183,12 +1194,6 @@ Board의 `activityDispatched`와 배너의 `turnDispatched`는 서로 다른 기
 공개 API 뒤 내부 이동은 허용하고, 복제·외부 재수출·wildcard·private import는 거부 fixture로 확인한다.
 설치 값·다섯 Docs 본문·문구 잠금 검증은 기존 product 테스트에 유지한다.
 
-발급 상태·제출·복구는 `features/manage-user-token/ui/token-issuance-form.tsx`가 소유한다.
-기존 `--ui-only` suite의 `token independent instances` 사례는 같은 mount의 두 발급 폼(fixture id `issue-hs`·`issue-hu`)에 요청하고,
-응답을 역순으로 정산하여 token·만료·alert 격리와 자동 요청 부재를 검사한다.
-기존 scope별 실패·응답 미확인·Previous token·Refresh list와 cleanup 사례도 유지한다.
-fixture의 refresh double은 실제 RSC state 보존의 증거가 아니므로, 앞의 실제 Next 토큰 인수 절차도 수행한다.
-
 ## 문구 잠금
 
 `docs/conventions/product-copy.md`는 "코드는 이 파일에서 나온다"고 선언하지만 강제가 없어 두 번 어긋났다 —
@@ -1198,8 +1203,11 @@ fixture의 refresh double은 실제 RSC state 보존의 증거가 아니므로, 
 | 잠금 | 문서의 자리 | 시험 | 묶는 대상 |
 | --- | --- | --- | --- |
 | §13 표의 행 | `board_transition`·`plan_submit`·`agent_next`·`backlog_add` | `src/server/mcp/tools.test.mjs` | MCP 도구 설명(글자 일치) |
-| `token-reveal-shared`·`-user` | §9 Token reveal | `src/fsd/entities/project-token/ui/token-reveal.test.ts` | `TokenReveal`(hu_ 렌더, 토큰 모양과 무관하게 터미널별 프로젝트 단계 없음) |
-| `token-reveal-codex`·`-codex-user` | Codex 연결·재개 | 같은 파일 | 실제 Codex install/init 표시·한 번 저장 단계·watch 미표시; Claude 기본 잠금은 유지 |
+| `connect-device` | §9 Connect a device | `src/fsd/features/connect-device/ui/connect-device-form.test.ts`, `src/fsd/pages/connect-device/ui/connect-device-page.test.ts` | 코드 입력·요청 확인·결과·오류 화면을 합친 렌더(`{name}`·`{OS}`·`{time}`은 값을 채워 비교), 제목 |
+| `connected-devices` | §9 Connected devices | `src/fsd/pages/connected-devices/ui/connected-devices-page.test.ts` | 목록이 있는 화면과 빈 화면을 합친 렌더(열 이름·Disconnect·빈 문장의 init 명령 Code) |
+| `connected-devices-install` | §9 Connected devices (Install the plugin) | `src/fsd/pages/connected-devices/ui/connected-devices-page.test.ts` | 목록이 있는 화면과 빈 화면 각각에서 기기 목록 아래 `#install-the-plugin` 절의 글자, Claude Code·Codex 명령의 순서와 명령마다 붙은 Copy 버튼 |
+| `project-created` | §10 Projects (New project 성공) | `src/fsd/features/create-project/ui/new-project-form.test.ts` | 연결 단계 세 줄의 순서와 글자 일치, init 명령 Code |
+| `plugin-install-link` | §5 First run, §10 Projects | `src/fsd/widgets/turn-banner/ui/turn-banner.test.ts`, `src/fsd/features/create-project/ui/new-project-form.test.ts` | 저장소 단계(연결 전)와 새 프로젝트 단계의 링크 글자와 목적지 `/settings/devices#install-the-plugin`; 그 설치 절은 `connected-devices-install`이 검사 |
 | `turn-banner-connect` | §5 First run | `src/fsd/widgets/turn-banner/model/turn.test.ts` | 서버 모델의 중립 `detail`(글자 일치) |
 | `turn-banner-connect-claude`·`-codex` | §5 First run의 클라이언트 선택 | `src/fsd/widgets/turn-banner/model/setup-detail.test.ts`, `ui/turn-banner.test.ts` | 선택한 init 표시·서버 판정 불변; 브라우저 fixture가 setup/next·탭 유지·slug reset을 검증 |
 | `turn-banner-watch` | §5 Next, in Claude Code | `src/fsd/widgets/turn-banner/model/turn.test.ts`, `ui/next-step.test.mjs` | `WATCH_LINE` 글자 일치·실제 본문·명령 Code·빈 상자·Copy payload |
@@ -1274,7 +1282,7 @@ CSS·로컬 폰트·이미지의 실제 응답과 렌더를 확인하며, 미실
 
 ## 마이그레이션 주의
 
-계정 사용량·토큰 관리는 `test:server:integration`의 account-usage/token-management/request-rate-limit 시험으로 DB 경합·rollback·migration을 검사한다. `scripts/rehearsals/rehearse-request-rate-baseline.ts`는 fixture IO 기반 호출 가정이며 운영 peak 측정이 아니다. 최신 production build 후 `TEST_DATABASE_URL`을 지정하고 `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-account-usage-and-tokens.ts`로 실제 Next 인증·Server Actions·15개 도구 집계·SDK 제외·플랜 화면을 검증한다. `--interactive`는 loopback 테스트 로그인·응답 유실 proxy를 띄우며 `/finish`로 테스트 fixture와 서버를 정리한다. 실제 운영 DB나 세션을 사용하지 않는다.
+계정 사용량·토큰 관리·기기 연결은 `test:server:integration`의 account-usage/token-management/device-connect/request-rate-limit 시험으로 DB 경합·rollback·migration을 검사한다. `scripts/rehearsals/rehearse-request-rate-baseline.ts`는 fixture IO 기반 호출 가정이며 운영 peak 측정이 아니다. 최신 production build 후 `TEST_DATABASE_URL`을 지정하고 `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-account-usage-and-tokens.ts`로 실제 Next 인증, 기기 연결(`/api/connect`·`/api/connect/receive`·`/api/device`와 `/connect`의 Server Actions), Connected devices의 Server Actions, 15개 도구 집계·SDK 제외·플랜 화면을 검증한다. `--interactive`는 loopback 테스트 로그인·응답 유실 proxy를 띄우며 `/finish`로 테스트 fixture와 서버를 정리한다. 실제 운영 DB나 세션을 사용하지 않는다.
 
 라우트 이동은 완료되어 현재 진입점은 `src/app/`이다. 루트 `app/`을 함께 만들면
 Next.js가 `src/app/`을 무시하므로 검사기가 즉시 실패시킨다.

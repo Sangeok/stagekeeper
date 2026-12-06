@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useActionState, useCallback, useRef, useState, type ReactElement } from "react";
 import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 
+import { devicesInstallPath } from "@/fsd/shared/routes/devices";
 import { projectPath } from "@/fsd/shared/routes/project";
-import { userTokensPath } from "@/fsd/shared/routes/user-tokens";
 import { Button } from "@/fsd/shared/ui/button";
 import { Code } from "@/fsd/shared/ui/code";
 import { Field, Input } from "@/fsd/shared/ui/field";
@@ -19,7 +19,6 @@ import { RepositoryConnectionPanel } from "./repository-connection-panel";
 
 type Props = {
   action: (prev: CreateProjectState, form: FormData) => Promise<CreateProjectState>;
-  mcpUrl: string;
   defaultOwner: string;
   repoLoadFailed: boolean;
   repos: RepoOption[];
@@ -36,25 +35,26 @@ export function formMode(isManualEntry: boolean, isRepoChosen: boolean): FormMod
 
 type CompletedRegistration = Extract<CreateProjectState, { status: "created" | "existing" | "disconnected" }>;
 
-export function ProjectRegistrationResult({ state, mcpUrl }: { state: CompletedRegistration; mcpUrl: string }): ReactElement {
+export function ProjectRegistrationResult({ state }: { state: CompletedRegistration }): ReactElement {
   const heading = state.status === "created" ? "Project created" : state.status === "existing" ? "Project already connected" : "Repository disconnected";
   return <section className="flex flex-col gap-4">
     <h2 className="text-title font-semibold">{heading}</h2>
-    {state.status === "created" ? <ConnectionSteps mcpUrl={mcpUrl} /> : <p className="text-sm text-quiet">{state.status === "disconnected"
+    {state.status === "created" ? <ConnectionSteps /> : <p className="text-sm text-quiet">{state.status === "disconnected"
       ? "Your data is preserved. Open the project and choose Reconnect repository."
       : "Use the existing project."}</p>}
     <Link className="self-start text-sm underline underline-offset-2" href={projectPath(state.slug)}>Open /p/{state.slug}</Link>
   </section>;
 }
 
-function ConnectionSteps({ mcpUrl }: { mcpUrl: string }): ReactElement {
+function ConnectionSteps(): ReactElement {
   return <div className="flex flex-col gap-2 text-sm text-quiet">
     <p>Connect the repository from your coding client:</p>
     <ol className="flex list-decimal flex-col gap-1 pl-5">
-      <li>Issue a token in <Link className="underline underline-offset-2" href={userTokensPath()}>Settings → Tokens</Link> and save it on this machine. One token connects every repository you own, so skip this step if this machine already has one.</li>
-      <li>Open the repository in your coding client with the token set. Use <Code>{clientRuntime("claude").init_command}</Code> in Claude Code or <Code>{clientRuntime("codex").init_command}</Code> in Codex; it connects the repository and tells you the next steps.</li>
-      <li>If it asks for the server address, give it this: <Code>{mcpUrl}</Code></li>
+      <li>Open the repository in Claude Code or Codex and run <Code>{clientRuntime("claude").init_command}</Code> or <Code>{clientRuntime("codex").init_command}</Code>.</li>
+      <li>Connect this computer when your browser opens.</li>
+      <li>Run the pipeline.</li>
     </ol>
+    <Link className="self-start underline underline-offset-2" href={devicesInstallPath()}>Install the plugin</Link>
   </div>;
 }
 
@@ -68,7 +68,7 @@ export function NewProjectForm(props: Props): ReactElement {
   return <NewProjectFormContents {...props} expireSession={expireSession} />;
 }
 
-function NewProjectFormContents({ action, mcpUrl, defaultOwner, repos, repoLoadFailed, picker = OFF_PICKER, expireSession }: Props & { expireSession: () => void }): ReactElement {
+function NewProjectFormContents({ action, defaultOwner, repos, repoLoadFailed, picker = OFF_PICKER, expireSession }: Props & { expireSession: () => void }): ReactElement {
   const [state, formAction, pending] = useActionState(action, IDLE);
   const [entry, setEntry] = useState(() => initialRepositoryEntry(repos.length === 0 && !(picker.connection.available && picker.connection.status === "connected")));
   const { selection, manual: isManualEntry, editing: isEditing, query, urlDraft: urlText } = entry;
@@ -142,7 +142,7 @@ function NewProjectFormContents({ action, mcpUrl, defaultOwner, repos, repoLoadF
     </div>
   );
 
-  if (state.status === "created" || state.status === "existing" || state.status === "disconnected") return <ProjectRegistrationResult state={state} mcpUrl={mcpUrl} />;
+  if (state.status === "created" || state.status === "existing" || state.status === "disconnected") return <ProjectRegistrationResult state={state} />;
 
   return (
     <form action={formAction} className="flex flex-col gap-4">

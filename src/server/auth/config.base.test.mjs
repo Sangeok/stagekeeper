@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AFTER_SIGN_IN, authConfigBase } from "./config.base";
+import { AFTER_SIGN_IN, authConfigBase, signInDestination } from "./config.base";
 
 const call = (pathname, user) =>
   authConfigBase.callbacks.authorized({ auth: user ? { user } : null, request: { nextUrl: new URL(`http://h.local${pathname}`) } });
@@ -29,10 +29,34 @@ describe("authorized", () => {
     assert.equal(call("/projects", { id: "u1" }), true);
     assert.equal(call("/", { id: "u1" }), true);
   });
+  it("unauthenticated: the connect page is protected", () => {
+    assert.equal(call("/connect", null), false);
+    assert.equal(call("/settings/devices", null), false);
+  });
   it("authenticated: /login redirects to the project list", () => {
     const r = call("/login", { id: "u1" });
     assert.ok(r instanceof Response);
     assert.equal(new URL(r.headers.get("location")).pathname, AFTER_SIGN_IN);
     assert.equal(AFTER_SIGN_IN, "/projects");
+  });
+});
+
+describe("signInDestination", () => {
+  const origin = "https://stagekeeper.test";
+
+  it("returns to the connect page when sign-in started there on this origin", () => {
+    for (const callbackUrl of ["https://stagekeeper.test/connect", "/connect", "https://stagekeeper.test/connect?from=terminal"]) {
+      assert.equal(signInDestination(callbackUrl, origin), "/connect", callbackUrl);
+    }
+  });
+
+  it("sends every other callback to the project list", () => {
+    for (const callbackUrl of [
+      undefined, ["/connect", "/connect"], "", "not a url ::", "/projects", "https://stagekeeper.test/projects",
+      "https://evil.test/connect", "//evil.test/connect", "http://stagekeeper.test/connect", "https://stagekeeper.test:8443/connect",
+      "/connect/extra", "/connectx", "/Connect", "javascript:alert(1)//connect",
+    ]) {
+      assert.equal(signInDestination(callbackUrl, origin), AFTER_SIGN_IN, String(callbackUrl));
+    }
   });
 });

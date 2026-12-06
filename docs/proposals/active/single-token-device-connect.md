@@ -110,6 +110,7 @@ related:
 14. 사람이 없는 백그라운드 실행기는 토큰 단계까지 막는다. 실행기가 띄우는 자식 프로세스(모델 세션과 그 안에서 실행되는 저장소 코드)는 승인할 수 없는 자격만 받는다. 사람이 보는 대화 세션은 도구 단계 보호와 권한 확인을 유지한다(설계 검토 후 결정).
 15. 연결 코드는 사용자가 웹에 직접 입력한다. 링크에는 코드를 넣지 않는다(설계 검토 후 결정).
 16. 플러그인은 서버 주소 기본값 `https://stagekeeper.dev`를 갖는다. 2026-09-22 제안서의 C11(서버 주소 기본값 금지)에 대한 예외로 승인되었다. `HARNESS_SERVER`와 `--server`는 계속 우선한다(설계 검토 후 결정).
+17. 2단계의 토큰 저장 보호는 지금 수준을 유지한다(2026-12-06, 1단계 구현 검토 후 결정). OS 격리나 OS 자격 저장소를 쓰지 않는다. 같은 사용자의 프로세스가 저장 파일, 레지스트리, 프로세스 환경에서 실제 `hu_`를 읽는 경로는 남는 위험으로 둔다. 백그라운드 실행기는 자식 프로세스 환경에 실제 토큰을 넣지 않는 데까지 보장한다.
 
 설계자가 정한 것(소유자 확인 대상):
 
@@ -182,7 +183,7 @@ related:
 
 - init 지침은 `HARNESS_OWNER_TOKEN` 분기를 지우고, `harness`와 함께 `harness_owner`(`<base>/api/mcp/owner`, `Authorization: Bearer ${HARNESS_TOKEN}`)를 항상 사용자 범위로 등록한다. 권한 허용 목록에 승인 도구를 넣지 않는다. 승인할 때마다 Claude Code의 권한 확인을 거친다.
 - 백그라운드 실행기는 설정의 `deny`와 `--disallowedTools` 양쪽에 승인 서버 도구를 넣는다. `auto` 모드에서도 호출할 수 없어야 한다.
-- 백그라운드 실행기는 자식 프로세스에 실제 `hu_`를 넘기지 않는다. 지금은 `process.env`를 통째로 넘기고(`plugin/bin/harness-background.mjs:610`), 허용 명령에 저장소의 검증 명령이 들어 있어(`plugin/runtime/background.mjs:87`) 저장소 코드가 토큰으로 승인 서버를 직접 부를 수 있다. 자식은 승인할 수 없는 자격만 받는다. 방식은 서버가 발급하는 승인 불가 보조 토큰과, Codex 실행기처럼 부모가 실제 토큰을 쥐고 `harness` 도구만 중계하는 로컬 중계 중에서 구현자가 고른다. 2단계 이후 자식이 `~/.stagekeeper/` 파일이나 레지스트리를 읽어 실제 토큰을 얻을 수 없는 것도 같은 요구에 포함된다.
+- 백그라운드 실행기는 자식 프로세스에 실제 `hu_`를 넘기지 않는다. 지금은 `process.env`를 통째로 넘기고(`plugin/bin/harness-background.mjs:610`), 허용 명령에 저장소의 검증 명령이 들어 있어(`plugin/runtime/background.mjs:87`) 저장소 코드가 토큰으로 승인 서버를 직접 부를 수 있다. 자식은 승인할 수 없는 자격만 받는다. 방식은 서버가 발급하는 승인 불가 보조 토큰과, Codex 실행기처럼 부모가 실제 토큰을 쥐고 `harness` 도구만 중계하는 로컬 중계 중에서 구현자가 고른다. 같은 사용자의 프로세스로서 자식이 `~/.stagekeeper/` 파일, 레지스트리, 다른 프로세스의 환경을 직접 읽는 경로는 이 요구에 포함하지 않는다(결정 17).
 - Claude 역할을 만들 때 `tools:` 줄이 없거나 승인 도구를 포함한 역할은 거부한다(fail closed). 검사 위치(템플릿 배포 서버 또는 플러그인 렌더링)는 구현자가 정하되, 두 위치 중 하나에는 반드시 있어야 하고 테스트로 고정한다.
 
 플러그인(Codex)
@@ -304,6 +305,7 @@ related:
 승인 메모:
 
 - 2026-12-05 설계 대화와 설계 검토 질문(A·B·C)에 대한 소유자 답변을 반영한 문서로 구현을 지시받았다. 추가 조건 없음.
+- 2026-12-06 1단계 PR #558이 `dev`에 병합되었다(`f05669d2`). 템플릿 저장소 PR(`Sangeok/harness-templates#21`)은 승격 때 함께 병합한다. 소유자가 2단계의 토큰 저장 보호 수준을 정했다(결정 17).
 
 ## Execution Plan
 
@@ -332,7 +334,7 @@ npm run build
 - `hs_`·`ho_` Bearer는 MCP 두 곳과 REST 전 경로에서 401이다. 서버는 예외 없이 응답한다.
 - `hu_` + 승인 허용 켜짐 + Pro는 `gate_approve`가 성공하고, 원장에 `channel: "session"`이 남는다. 꺼짐, Free, 남의 프로젝트, 연결 해제된 프로젝트는 각각의 사유로 거부된다. 스위치를 바꾸면 다음 요청부터 바로 적용된다.
 - 백그라운드 실행기 설정에 승인 도구 deny와 `--disallowedTools`가 있다. `auto` 모드 인자에서도 그렇다.
-- 백그라운드 실행기의 자식 환경에는 실제 `hu_`가 없다. 자식이 받은 자격으로 `/api/mcp/owner`를 부르면 거부된다. 2단계 이후 자식은 저장 파일과 레지스트리에서 실제 토큰을 얻지 못한다.
+- 백그라운드 실행기의 자식 환경에는 실제 `hu_`가 없다. 자식이 받은 자격으로 `/api/mcp/owner`를 부르면 거부된다. 2단계 이후에도 실행기가 저장 파일이나 레지스트리에서 읽은 실제 토큰은 자식 환경에 들어가지 않는다.
 - Codex 관리형 프로세스 설정에서 `harness_owner`가 꺼져 있다. 사용자 범위 등록은 승인 도구를 자동 승인하지 않는다.
 - `tools:` 줄이 없거나 승인 도구를 포함한 Claude 역할은 거부된다.
 - 옛 토큰 id로 잡힌 `Runner`가 있는 상태에서 `hu_` 세션이 작업을 이어받는다.
@@ -354,6 +356,20 @@ npm run build
 | `npm run build`, `npm run test:build-output` | 통과, 15/15 | `/api/runner/credential` 생성, 프로젝트 Tokens 라우트 없음 |
 | `npm run test:server:integration` | 로컬 미실행 | PostgreSQL이 없어 CI에서 확인. 퇴역 토큰 401, 마이그레이션, 승인 스위치, 위임 자격 사례 포함 |
 | 템플릿 저장소 `templates.test.mjs` | 65/65 | 부모 저장소 미러에서 실행 |
+| 2단계 `npm run check` (plugin-lib·lint·verify:fsd·verify:server·verify:shared·docs·ci-coverage·tsc·test:scripts) | 통과, 715 중 707 통과·8 건너뜀·0 실패 | 최종 리뷰 수정 뒤 `dev` 19e5c80e 위로 rebase한 커밋, 2026-12-06, macOS에서 `TMPDIR`을 realpath로 두고 실행 |
+| 2단계 `npm run lint` | 통과(ESLint 경고 0, FSD·server·shared 경계와 design 토큰 검사 통과) | `check`와 별도로 한 번 더 실행 |
+| 2단계 `npm run docs:check` | 통과, Markdown 271개·상대 링크 1586개·시험 보고서 70개 | `check` 안에서 실행. 지운 토큰 화면을 가리키던 완료 제안서 링크 2개는 커밋 고정 주소로 바꿨다 |
+| 2단계 `npm run verify:ci-coverage` | 통과, job 27개·표 19행 | `check` 안에서 실행 |
+| 2단계 `npm test` | 818 중 769 통과·49 건너뜀·0 실패 | 플러그인. 건너뜀은 Windows 전용이거나 이 호스트에서 돌 수 없는 사례 |
+| 2단계 `npm run test:fsd` | 397/397 | |
+| 2단계 `npm run test:server` | 525/525, 157/157 | colocated, bootstrap |
+| 2단계 `npm run test:architecture` | 597 중 590 통과·7 건너뜀·0 실패 | |
+| 2단계 agent-eval 스크립트 시험(`agent-eval-summary.test.mjs`, `codex-init-eval.test.mjs`) | 25/25 | eval 셸 래퍼의 단독·묶음 기기 확인 응답과 `--start`·`--wait` 표시 포함 |
+| 2단계 `npm run build`, `npm run test:build-output` | 통과, 15/15 | `/connect`·`/settings/devices`·`/api/connect`·`/api/device` 생성 |
+| 2단계 플러그인 판 | 두 매니페스트 0.6.29 | `verify:plugin-version`은 커밋된 ref만 비교하므로 작업 트리는 같은 `inspectPluginVersion`으로 확인(0.6.27→0.6.29, 문제 없음) |
+| 2단계 템플릿 저장소 `templates.test.mjs` | 65/65 | 런북 승인 거절 안내를 Settings → Connected devices와 기기 단위로 바꿈. 부모 저장소 미러에서 실행 |
+| 2단계 리허설(`rehearse-account-usage-and-tokens.ts`, `rehearse-web-http-contracts.ts`, client-init·pipeline 스모크) | 로컬 미실행 | DB·production build·CI 러너가 필요하다. 형식 검사(`tsc`)·lint와 스모크 단계 단위 시험만 통과 |
+| CI·승격 때만 도는 검증 | 로컬 미실행 | PostgreSQL 통합 시험(`test:server:integration`: 연결 요청 상태 전이·마이그레이션)과 DB 리허설은 CI의 PostgreSQL에서, Windows 경로(레지스트리 저장, `harness.ps1 connect`, Windows 전용 건너뜀 사례)는 Windows CI에서, 실제 모델의 `agent-eval`(Claude init 3사례)과 Codex init eval은 승격 전 `agent-eval` workflow와 private Mac 리허설에서 돈다 |
 
 ## Risks and Rollback
 
@@ -361,7 +377,7 @@ npm run build
 
 - 템플릿 저장소의 Claude 역할 중 `tools:` 줄이 없는 역할이 있으면, 1단계 배포 순간부터 그 역할의 배포가 거부된다. 1단계 구현 전에 현재 템플릿 릴리스를 확인하고, 필요하면 템플릿을 먼저 고친다.
 - 2단계 스크립트는 사용자 셸 설정 파일을 고친다. 셸 종류와 파일 위치의 경우의 수가 많다. 지원하지 않는 경우에는 고치지 않고 안내만 한다.
-- 1단계 구현 검토(2026-12-05)에서 확인: 같은 사용자의 프로세스는 저장된 `hu_`(레지스트리, 셸 설정 파일)와 그 값을 받은 프로세스의 환경(macOS `ps -E`, Linux `/proc/<pid>/environ`)을 읽을 수 있다. 그래서 백그라운드 실행기의 위임 자격은 자식 환경 변수 경로만 막고, 저장소 코드가 일부러 읽는 경로는 막지 못한다. 2단계의 "자식이 저장 파일이나 레지스트리에서 실제 토큰을 얻지 못한다"는 요구는 파일 권한만으로는 충족할 수 없다. OS 격리(실행기 자식의 파일·프로세스 읽기 제한)나 OS 자격 저장소를 쓸지는 2단계 설계 전에 소유자가 정한다.
+- 1단계 구현 검토(2026-12-05)에서 확인: 같은 사용자의 프로세스는 저장된 `hu_`(레지스트리, 셸 설정 파일)와 그 값을 받은 프로세스의 환경(macOS `ps -E`, Linux `/proc/<pid>/environ`)을 읽을 수 있다. 그래서 백그라운드 실행기의 위임 자격은 자식 환경 변수 경로만 막고, 저장소 코드가 일부러 읽는 경로는 막지 못한다. 2단계의 "자식이 저장 파일이나 레지스트리에서 실제 토큰을 얻지 못한다"는 요구는 파일 권한만으로는 충족할 수 없다. 소유자는 2026-12-06에 OS 격리(실행기 자식의 파일·프로세스 읽기 제한)와 OS 자격 저장소를 쓰지 않고 지금 수준을 유지하기로 했다(결정 17).
 - 사람이 보는 대화 세션에서는 하위 에이전트의 셸이 `HARNESS_TOKEN`으로 승인 서버를 직접 부를 수 있다. 지금 `ho_` 사용자와 같은 수준이고, 명령마다 권한 확인을 거친다. 이 경로까지 막으려면 Claude 세션 전체를 중계 방식으로 바꿔야 하며, 이번 범위 밖이다.
 - 마이그레이션은 퇴역 토큰이 연 work-assigner 실행을 닫는다. 백그라운드 실행기가 `pipeline_next`로 이어 가면 그 작업 실행은 "배정 없음"으로 끝나므로, 소유자가 웹 Run에서 Start를 한 번 눌러야 한다. 이력을 지우지 않으려고 이 방식을 골랐다.
 - 승인 허용이 기본 켜짐이라, 사용자가 CI 같은 무인 환경에 연결하면 그 기기가 승인할 수 있다. 무인 환경용 연결 경로가 없는 동안은 실제 위험이 작지만, 그 경로를 만들 때는 기본값을 다시 정한다.

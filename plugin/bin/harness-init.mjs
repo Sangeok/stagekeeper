@@ -16,7 +16,7 @@ import { MODEL_ROUTING_PROTOCOL } from "../lib/execution/model-selection.mjs";
 import { renderClaudeRole } from "../runtime/claude-agent.mjs";
 import { renderCodexRole, verifierPackage } from "../runtime/codex-agent.mjs";
 import { acquireInitGuard, atomicWrite, safeTarget, writeGenerated } from "../runtime/file-ownership.mjs";
-import { serverUrl } from "../runtime/mcp-client.mjs";
+import { resolveConnection, serverUrl } from "../runtime/connection.mjs";
 import { buildReportTable, templateDescription } from "../runtime/templates/metadata.mjs";
 import { buildVars, buildWorkspaceVars } from "../lib/templates/vars.mjs";
 
@@ -27,6 +27,7 @@ import { assertClaudeTemplateSupport, assertInitSessionQuiescent, installationCo
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const progress = { phase: "preflight", written: [] };
 const REST_DEADLINE_MS = 20_000;
+const NOT_CONNECTED = "Not connected: run harness-connect";
 
 async function responseFailure(res, server) {
   const body = await res.json().catch(() => null);
@@ -58,12 +59,10 @@ const normalizeServer = (value) => (value ?? "")
   .replace(/\/$/, "");
 
 function recoverServerFromMcp(path) {
-  if (!existsSync(path)) return { url: null, unreadable: false };
   try {
-    const value = JSON.parse(readFileSync(path, "utf8"));
-    const url = value?.mcpServers?.harness?.url;
-    return { url: typeof url === "string" ? url : null, unreadable: false };
-  } catch { return { url: null, unreadable: true }; }
+    const url = JSON.parse(readFileSync(path, "utf8"))?.mcpServers?.harness?.url;
+    return typeof url === "string" ? url : null;
+  } catch { return null; }
 }
 
 async function init() {
@@ -90,18 +89,13 @@ async function init() {
   const RUNBOOK_START = "<!-- harness:runbook:start -->", RUNBOOK_END = "<!-- harness:runbook:end -->";
 
   const mcpPath = join(ROOT, ".mcp.json");
-  const recovered = CLIENT === "claude" ? recoverServerFromMcp(mcpPath) : { url: null, unreadable: false };
-  const SERVER = normalizeServer(opt("--server", process.env.HARNESS_SERVER) ?? recovered.url ?? "");
-  if (CLIENT === "codex" && SERVER) serverUrl(SERVER);
-  if (!SERVER) {
-    const note = recovered.unreadable ? " (.mcp.json could not be read)" : "";
-    console.log(`Server URL required: pass --server <url> or set HARNESS_SERVER (shown on the web Tokens page)${note}`);
-    process.exit(1);
-  }
+  const connection = resolveConnection({ server: opt("--server"), mcpServer: CLIENT === "claude" ? recoverServerFromMcp(mcpPath) : null });
+  const SERVER = normalizeServer(connection.server);
+  if (CLIENT === "codex") serverUrl(SERVER);
 
   if (PRINT_PROJECT) {
-    const token = process.env.HARNESS_TOKEN;
-    if (!token) { console.log("HARNESS_TOKEN required: issue one on the web Tokens page and export it in this shell"); process.exit(1); }
+    const { token } = connection;
+    if (!token) { console.log(NOT_CONNECTED); process.exit(1); }
     const url = `${SERVER}/api/project`;
     let res;
     try { res = await fetch(url, { signal: AbortSignal.timeout(REST_DEADLINE_MS), headers: { Authorization: `Bearer ${token}` } }); }
@@ -123,8 +117,8 @@ async function init() {
   }
 
   if (REGISTER) {
-    const token = process.env.HARNESS_TOKEN;
-    if (!token) { console.log("HARNESS_TOKEN required: issue one on the web Tokens page and export it in this shell"); process.exit(1); }
+    const { token } = connection;
+    if (!token) { console.log(NOT_CONNECTED); process.exit(1); }
     const git = (gitArgs, opts = {}) => {
       try { return execFileSync("git", gitArgs, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], ...opts }).trim(); }
       catch { return ""; }
@@ -178,7 +172,7 @@ async function init() {
   let lang = config.language;
   if (opt("--config", "harness.json") !== "harness.json") throw new Error("Template installation requires the runtime configuration harness.json");
   const configText = readFileSync(CONFIG, "utf8");
-  const token = process.env.HARNESS_TOKEN;
+  const { token } = connection;
   const projectScope = token?.startsWith("hu_") ? config.project.slug : null;
   if (!TPL_DIR && token?.startsWith("hu_") && !projectScope?.trim()) {
     console.log("Config error: a user token (hu_) requires harness.json project.slug. Run /harness:init with the updated plugin to recover the registered slug while preserving the existing configuration.");
@@ -194,7 +188,7 @@ async function init() {
       .map((d) => { const full = join(d.parentPath ?? d.path, d.name); return { path: relative(dir, full).split("\\").join("/"), body: readFileSync(full, "utf8") }; });
     ({ templates, entitlement } = deliverable(rows, LOCAL_PLAN, CLIENT));
   } else {
-    if (!token) { console.log("HARNESS_TOKEN required: issue one on the web Tokens page and export it in this shell"); process.exit(1); }
+    if (!token) { console.log(NOT_CONNECTED); process.exit(1); }
     const url = new URL(`${SERVER}/api/templates`);
     url.searchParams.set("lang", lang);
     url.searchParams.set("templateProtocol", TEMPLATE_PROTOCOL);
@@ -361,8 +355,8 @@ async function init() {
   if (mcpContent !== null) {
     console.log(qaMcp ? `write: .mcp.json (configured QA browser; removed legacy entries: ${stale.join(", ") || "none"})` : `write: .mcp.json (removed ${stale.join(", ")} — the server is registered once per machine at user scope)`);
     write(".mcp.json", mcpContent);
-    if (stale.includes("harness") && !opt("--server", process.env.HARNESS_SERVER)) {
-      console.log(`note: that entry was also this repository's only record of the server URL — make sure HARNESS_SERVER is set (${SERVER}) or pass --server on the next run`);
+    if (stale.includes("harness") && connection.serverSource === "mcp") {
+      console.log(`note: that entry was also this repository's only record of the server URL — connect this device to it with harness-connect --start --server ${SERVER}`);
     }
   }
   if (DRY) { console.log("planned: no installation changes"); return; }
