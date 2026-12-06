@@ -21,7 +21,7 @@ function fixture(projects = [project("a")], plan = "free") {
       user: { findUniqueOrThrow: async () => { order.push("snapshot"); return { login: "u", projectAvailabilityVersion: state.version, subscription: { plan } }; },
         updateMany: async () => { if (casFailure) return { count: 0 }; state.version++; return { count: 1 }; } },
       project: { findMany: async () => structuredClone(state.projects), update: async ({ where, data }: { where: { id: string }; data: Partial<ReturnType<typeof project>> }) => { Object.assign(state.projects.find((p) => p.id === where.id)!, data); } },
-      projectToken: untouched("projectToken"), ownerToken: untouched("ownerToken"), userToken: untouched("userToken"),
+      userToken: untouched("userToken"),
       projectAvailabilityEvent: { create: async ({ data }: { data: Prisma.ProjectAvailabilityEventCreateInput }) => { if (eventFailure) throw new Error("event storage failed"); state.events.push(data); } },
     };
     try { return await run(tx as unknown as Prisma.TransactionClient); } catch (error) { state = before; throw error; }

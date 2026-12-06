@@ -20,9 +20,9 @@ Discover work와 Assign work의 실행·선택 근거 계약은 [pipeline-execut
 ## 토큰과 자격
 
 토큰은 사용자 토큰 `hu_` 한 종류다(`packages/shared/tokens/format.mjs`의 `TOKEN_KINDS`). 결정과 근거는
-`docs/proposals/active/single-token-device-connect.md`의 1·2단계다. 토큰은 사람에게만 묶이고 프로젝트는 요청마다
+`docs/proposals/active/single-token-device-connect.md`의 1~3단계다. 토큰은 사람에게만 묶이고 프로젝트는 요청마다
 `harness.json`의 slug로 고른다. 퇴역한 `hs_`(프로젝트 토큰)·`ho_`(소유자 토큰) 접두는 모든 MCP·REST 경로에서
-형식 오류와 같은 401이다. `ProjectToken`·`OwnerToken` 테이블은 schema에 남아 있지만 어떤 코드도 읽거나 쓰지 않는다.
+형식 오류와 같은 401이다. `ProjectToken`·`OwnerToken` 테이블은 3단계 마이그레이션 `20261206150000_drop_legacy_tokens`에서 지웠다.
 
 | 자격 | 발급 | 받는 곳 | 거부하는 곳 |
 | --- | --- | --- | --- |
@@ -884,7 +884,7 @@ project_sync shares normalized workspace validation with the config parser. It r
 
 ## 토큰 인증 사용 기록
 
-`UserToken`의 nullable `lastUsedAt`은 작업 완료가 아니라 등록된 미폐기 credential을 받아들인 시각이다. MCP `/api/mcp`·`/api/mcp/owner`와 REST `/api/templates`, `/api/project`, `/api/runbook`, `/api/projects`, `/api/runner`, `/api/runner/models`, `/api/runner/credential`, `/api/device`의 인증 직후 내부 ID로 기록한다. 위임 자격의 요청은 부모 토큰의 행에 기록한다. downstream body·project·plan·tool 거부는 이미 받아들인 credential의 기록을 취소하지 않는다. 유효 hu_의 PROJECT_REQUIRED 401도 기록한다. `ProjectToken`·`OwnerToken`의 기존 기록은 남아 있지만 더 이상 갱신하지 않는다.
+`UserToken`의 nullable `lastUsedAt`은 작업 완료가 아니라 등록된 미폐기 credential을 받아들인 시각이다. MCP `/api/mcp`·`/api/mcp/owner`와 REST `/api/templates`, `/api/project`, `/api/runbook`, `/api/projects`, `/api/runner`, `/api/runner/models`, `/api/runner/credential`, `/api/device`의 인증 직후 내부 ID로 기록한다. 위임 자격의 요청은 부모 토큰의 행에 기록한다. downstream body·project·plan·tool 거부는 이미 받아들인 credential의 기록을 취소하지 않는다. 유효 hu_의 PROJECT_REQUIRED 401도 기록한다.
 
 기록은 id·미폐기·(기존 시각 없음 또는 요청 시각보다 60초 이상 이전)의 원자적 updateMany다. 최초 기록은 즉시 저장하고 역순 요청·폐기 후 기록은 행을 바꾸지 않는다. 매 인증은 query를 await하므로 60초 조건은 행 변경만 줄이고 추가 DB 왕복·대기는 남는다. 부가 기록/진단 오류는 원래 인증 결과를 바꾸지 않으며 고정 메시지만 진단한다. 최초 인증 조회 실패는 기존대로 전파한다. 웹 목록·이름 변경·연결 해제와 기기 연결의 발급은 사용 기록이 아니다.
 

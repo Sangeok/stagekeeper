@@ -5,7 +5,7 @@ proposal-size: "standard"
 created-at: "2026-12-05"
 approved-by: "user"
 approved-at: "2026-12-05"
-approval-scope: "1·2단계 구현과 검증. 3단계(옛 토큰 테이블 삭제)는 1·2단계 승격 후 운영 확인을 거쳐 별도로 진행한다. 커밋·푸시·PR·병합은 별도 지시."
+approval-scope: "1·2·3단계 구현과 검증. 3단계(옛 토큰 테이블 삭제)는 1·2단계 승격 후 운영 확인을 거쳐 진행한다. 커밋·푸시·PR·병합은 별도 지시."
 completed-at: null
 verification-summary: null
 closed-at: null
@@ -244,6 +244,7 @@ related:
 ### 3단계 (PR 3): 옛 테이블 삭제
 
 - 1·2단계가 `main`에 승격되고 운영에서 문제가 없음을 확인한 뒤, `ProjectToken`·`OwnerToken` 테이블과 `Project`·`User`의 관계 필드를 지우는 마이그레이션을 만든다. AGENTS.md의 비호환 마이그레이션 절차(운영 `migrate deploy`와 `main` push를 연달아)를 따른다.
+- 마이그레이션은 `20261206150000_drop_legacy_tokens`이다. 두 테이블을 가리키는 다른 테이블의 외래 키는 없어서 `DROP TABLE` 두 줄로 끝난다. 배포된 `main`(`310b56e7`)은 두 테이블을 읽지 않는다. 공유 배포 인수의 이전 서버(`85c66fb1`)는 `hu_` 요청에서 두 테이블을 조회하지 않고, 프로젝트 연결 해제에서만 쓴다. 인수는 연결 해제를 하지 않는다.
 
 ## Affected Files
 
@@ -306,6 +307,7 @@ related:
 
 - 2026-12-05 설계 대화와 설계 검토 질문(A·B·C)에 대한 소유자 답변을 반영한 문서로 구현을 지시받았다. 추가 조건 없음.
 - 2026-12-06 1단계 PR #558이 `dev`에 병합되었다(`f05669d2`). 템플릿 저장소 PR(`Sangeok/harness-templates#21`)은 승격 때 함께 병합한다. 소유자가 2단계의 토큰 저장 보호 수준을 정했다(결정 17).
+- 2026-12-06 1·2단계가 `main`(`310b56e7`)으로 승격되었다. 운영에서 기기 연결 한 건이 끝까지 성공했다(연결 요청 `received`, macOS 기기의 `hu_` 발급, 플러그인 `--check` 연결됨). 이 확인 뒤 소유자의 지시로 3단계를 진행했다.
 
 ## Execution Plan
 
@@ -370,6 +372,14 @@ npm run build
 | 2단계 템플릿 저장소 `templates.test.mjs` | 65/65 | 런북 승인 거절 안내를 Settings → Connected devices와 기기 단위로 바꿈. 부모 저장소 미러에서 실행 |
 | 2단계 리허설(`rehearse-account-usage-and-tokens.ts`, `rehearse-web-http-contracts.ts`, client-init·pipeline 스모크) | 로컬 미실행 | DB·production build·CI 러너가 필요하다. 형식 검사(`tsc`)·lint와 스모크 단계 단위 시험만 통과 |
 | CI·승격 때만 도는 검증 | 로컬 미실행 | PostgreSQL 통합 시험(`test:server:integration`: 연결 요청 상태 전이·마이그레이션)과 DB 리허설은 CI의 PostgreSQL에서, Windows 경로(레지스트리 저장, `harness.ps1 connect`, Windows 전용 건너뜀 사례)는 Windows CI에서, 실제 모델의 `agent-eval`(Claude init 3사례)과 Codex init eval은 승격 전 `agent-eval` workflow와 private Mac 리허설에서 돈다 |
+| 3단계 운영 확인(읽기 전용) | 기기 연결 1건 `received`, macOS 기기 `hu_` 활성 | 2026-12-06. 두 테이블을 가리키는 외래 키와 뷰 없음, `ProjectToken` 15행·`OwnerToken` 0행, 마지막 적용 마이그레이션 `20261206090000_device_connect` |
+| 3단계 `npm run check` | 통과, 715 중 707 통과·8 건너뜀·0 실패 | macOS, `TMPDIR` realpath. Prisma 클라이언트를 다시 생성한 뒤 실행 |
+| 3단계 `npm run lint` | 통과 | |
+| 3단계 `npm run test:server` | 157/157 | bootstrap. colocated 시험은 `check`와 `test:architecture` 범위에서 통과 |
+| 3단계 `npm run test:architecture` | 597 중 590 통과·7 건너뜀·0 실패 | |
+| 3단계 `npm run test:fsd` | 418/418 | |
+| 3단계 `npm run build`, `npm run test:build-output` | 통과, 15/15 | |
+| 3단계 `test:server:integration`, 공유 배포 인수 | 로컬 미실행 | PostgreSQL이 없어 CI에서 확인. 삭제 마이그레이션 시험과 이전 서버(`85c66fb1`)의 삭제 후 스키마 실행 포함 |
 
 ## Risks and Rollback
 
@@ -385,7 +395,7 @@ npm run build
 롤백 방법:
 
 - 1·2단계: PR revert. 옛 테이블과 행이 남아 있으므로 revert하면 옛 토큰이 다시 동작한다. 추가된 열과 연결 요청 테이블은 비어 있어도 해가 없다. 플러그인은 이전 버전으로 다시 올린다.
-- 3단계: 테이블 삭제는 되돌릴 수 없다. 운영 확인 전에는 진행하지 않는다.
+- 3단계: 테이블 삭제는 되돌릴 수 없다. 운영 확인 전에는 진행하지 않는다. 3단계 배포 뒤에는 1·2단계를 revert해도 옛 토큰이 돌아오지 않는다.
 
 ## Left to the Builder
 
