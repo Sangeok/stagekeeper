@@ -107,7 +107,7 @@ it("opens with the status line and this item's span of its pinned pipeline, with
   assert.ok(!html.includes("The implementation span is complete"));
   const [, , next, evidence, documents, other, history] = order(html, ["<header", 'aria-label="Progress"', "Next, in Claude Code", ">Evidence<", ">Documents<", ">Other actions<", ">History<"]);
   assert.ok(next < evidence && evidence < documents && documents < other && other < history);
-  assert.ok(html.includes("Continue the pipeline for K-1: accept — accept."));
+  assert.ok(html.includes("Continue the pipeline for K-1: accept — check the result against the plan."));
 });
 
 it("puts a failed acceptance where the next command would be", () => {

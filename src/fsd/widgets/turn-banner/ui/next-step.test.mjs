@@ -6,7 +6,7 @@ import { copyLock, missingUnits } from "@/fsd/shared/lib/copy-lock";
 import { NextStepContent } from "./next-step.tsx";
 
 const steps = [
-  { kind: "continue", key: "ITEM-02", line: "Continue the pipeline for ITEM-02: accept — accept." },
+  { kind: "continue", key: "ITEM-02", line: "Continue the pipeline for ITEM-02: accept — check the result against the plan." },
   { kind: "handoff", note: "docs/plans/ITEM with spaces.md", key: "ITEM with spaces and a long key", line: "Commit docs/plans/ITEM with spaces.md, then continue the pipeline for ITEM with spaces and a long key." },
 ];
 it("renders every terminal line and one inline watch command with the locked sentence", () => {

@@ -43,7 +43,7 @@ it("reports acceptance by age and stays quiet for held or finished work", () => 
 });
 
 it("offers the item's own next command only when the banner would", () => {
-  assert.deepEqual(itemNextStep(item({ status: "done", node: "accept" })), { kind: "continue", key: "K-1", line: "Continue the pipeline for K-1: accept — accept." });
+  assert.deepEqual(itemNextStep(item({ status: "done", node: "accept" })), { kind: "continue", key: "K-1", line: "Continue the pipeline for K-1: accept — check the result against the plan." });
   assert.equal(itemNextStep(item({ status: "proposed", gate: "before-plan", node: null })), null);
   assert.equal(itemNextStep(item({ status: "on_hold" })), null);
   assert.equal(itemNextStep(item({ status: "done", node: "accept", acceptanceFailed: true })), null);
