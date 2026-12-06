@@ -528,13 +528,19 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
 **Connect a device** — `/connect`, sign-in required (§4). init이 터미널에 이 주소와 짧은 코드를 보여 주고
 브라우저를 연다. 주소에는 코드를 넣지 않는다 — 공격자가 자기 기기에서 시작한 요청의 링크를 보내도, 소유자가
 자기 터미널의 코드를 직접 입력하지 않으면 연결되지 않는다(결정 15). 순서는 코드 입력 → 요청 확인 →
-**Allow** / **Deny**다.
+**Allow** / **Deny**다. 화면은 셸 머리 없이 가운데 열 하나다: 서비스 아이콘 ↔ 계정(왼쪽 S 모노그램은 접근 이름
+"Stagekeeper"로 `/projects`에 가고, 오른쪽은 로그인한 사람의 GitHub 아바타 원), 제목, 안내 문장, 코드 8칸, 확인 단계의 기기 카드,
+버튼, ⓘ 경고. 경고는 남이 보낸 링크와 코드를 입력하거나 허용하지 말라는 뜻이다. **Code from your terminal**은
+코드 칸의 접근 이름이고, 기기 카드의 **Device · OS · Requested**는 아이콘 옆에 붙는 화면 읽기용 이름이다.
 
 <!-- copy-lock:connect-device -->
 > Connect a device
 > Code from your terminal · Continue
-> {name} ({OS}) asked to connect to your Stagekeeper account at {time}.
+> Enter the code from your terminal to connect your computer to your Stagekeeper account.
+> Only enter a code shown in your own terminal.
+> Device · OS · Requested
 > Allow · Deny
+> Do not click Allow unless you started this request in your own terminal.
 > Device connected. Return to your terminal.
 > Request denied. Nothing was connected.
 > That code doesn't match a waiting request. Check the code in your terminal.
@@ -542,9 +548,9 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
 > Couldn't confirm the result. Check your terminal before trying again.
 <!-- /copy-lock -->
 
-- `{name}` is the computer name the request carries, `{OS}` is macOS · Windows · Linux · Other, and
-  `{time}` is the request time as `YYYY-MM-DD HH:mm UTC`. The code is accepted with or without its hyphen,
-  in any case.
+- The device card shows the computer name the request carries, its OS (macOS · Windows · Linux · Other) and
+  the request time as `YYYY-MM-DD HH:mm UTC`. The code boxes keep letters and digits only, uppercased, at most
+  eight; the server accepts the code with or without its hyphen, in any case.
 - Too many tries show the §12 request-limit sentence ("Request limit reached. Retry after <seconds> seconds.").
   On the details step it keeps the details so the owner can answer again. A code that stopped matching or
   expired returns to the code entry with its sentence.

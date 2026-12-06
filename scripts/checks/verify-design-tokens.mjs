@@ -149,7 +149,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const problems = inspectDesignTokens();
     for (const problem of problems) console.error(problem);
     if (problems.length) {
-      console.error(`Use the tokens in ${DESIGN} (text-caption … text-display-hero, max-w-app/marketing/docs) and keep it in step with ${STYLESHEET}.`);
+      console.error(`Use the tokens in ${DESIGN} (text-caption … text-display-hero, max-w-app/marketing/docs/connect) and keep it in step with ${STYLESHEET}.`);
       process.exitCode = 1;
     } else console.log("Design token check passed.");
   } catch (error) {

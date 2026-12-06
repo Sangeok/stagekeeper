@@ -86,6 +86,7 @@
   --container-app: 800px;
   --container-marketing: 1040px;
   --container-docs: 1160px;
+  --container-connect: 560px;
 }
 @keyframes breathe {
   0%, 100% { opacity: 0.3; }
