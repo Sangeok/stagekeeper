@@ -84,3 +84,26 @@ it("renders the automatic-run warning for an ungated runnable graph", () => {
   assert.match(html, /No approval gates: these steps continue automatically once the run starts\./);
   assert.doesNotMatch(html, /No gate: plan and implementation start/);
 });
+
+it("lists the steps top to bottom in graph order, each after the edge that leads into it", () => {
+  const definition = { steps: ["plan", "verify", "implement", "accept"], gates: ["before-implement"] };
+  const expected = [
+    ["auto → planning", "Plan"],
+    ["auto → verify", "Verify"],
+    ["Gate · you", "before Implement", "Implement"],
+    ["auto → accept", "Accept"],
+  ];
+  for (const editable of [true, false]) {
+    const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, definition, editable }));
+
+    const list = html.match(/<ol aria-label="Pipeline steps"[^>]*>([\s\S]*?)<\/ol>/)?.[1];
+    assert.ok(list, "the rail is one ordered list");
+    const items = [...list.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((match) => match[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    assert.equal(items.length, expected.length);
+    expected.forEach((parts, index) => {
+      const positions = parts.map((part) => items[index].indexOf(part));
+      assert.ok(positions.every((position) => position >= 0), `step ${index + 1} reads "${items[index]}"`);
+      assert.deepEqual([...positions].sort((a, b) => a - b), positions, `step ${index + 1} reads "${items[index]}"`);
+    });
+  }
+});
