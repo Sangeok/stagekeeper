@@ -13,7 +13,6 @@ model User {
   login     String
   createdAt DateTime        @default(now())
   subscription Subscription?
-  ownerTokens  OwnerToken[]
   userTokens   UserToken[]
   projectAvailabilityVersion Int @default(0)
   usageWindowStartedAt DateTime?
@@ -60,13 +59,11 @@ model Project {
   runnerPausedAt DateTime?
   runner       Runner?
   createdAt    DateTime        @default(now())
-  tokens       ProjectToken[]
   workspaces   Workspace[]
   backlog      BacklogItem[]
   board        BoardItem[]
   commands     Command[]
   runs         AgentRun[]
-  ownerTokens  OwnerToken[]
   pipelineVersions PipelineVersion[]
   pipelines    Pipeline[]      @relation("ProjectPipelines")
   defaultPipeline Pipeline?    @relation("ProjectDefaultPipeline", fields: [defaultPipelineId], references: [id], onDelete: SetNull)
@@ -139,35 +136,6 @@ model ProjectAvailabilityEvent {
 
   @@unique([ownerUserId, version])
   @@index([ownerUserId, at])
-}
-
-model ProjectToken {
-  id        String    @id @default(cuid())
-  projectId String
-  hash      String    @unique
-  label     String
-  createdAt DateTime  @default(now())
-  revokedAt DateTime?
-  expiresAt DateTime?
-  lastUsedAt DateTime?
-  usageTrackingStartedAt DateTime?
-  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-}
-
-model OwnerToken {
-  id        String    @id @default(cuid())
-  projectId String
-  userId    String
-  hash      String    @unique
-  label     String
-  createdAt DateTime  @default(now())
-  revokedAt DateTime?
-  expiresAt DateTime?
-  lastUsedAt DateTime?
-  usageTrackingStartedAt DateTime?
-  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  @@index([projectId, userId])
 }
 
 model UserToken {

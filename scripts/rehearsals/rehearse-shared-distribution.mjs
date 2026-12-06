@@ -18,6 +18,7 @@ const reviewedMigrations = [
   ["20261130090000_pipeline_role_models", "84687fea2ef21dc34176b64c12f8ab9d4ead272f"],
   ["20261205090000_single_user_token", "d5116e4ec5144a8e93b607c4d36d61e2323b5626"],
   ["20261206090000_device_connect", "90a3b9d369115b2987b1fae037e8b3ce10f3aaa8"],
+  ["20261206150000_drop_legacy_tokens", "f6a1f6865bcfdf5e17ae1e00423c41d6f6939f75"],
 ];
 const migrationFile = name => `prisma/migrations/${name}/migration.sql`;
 const templateCommit = "7b3370fa27df1a5702b80eb0cb8962cbde70a154";
@@ -120,7 +121,7 @@ async function main() {
   assert.deepEqual(git(repository, ["diff", "--name-status", "--no-renames", previousCommit, sourceCommit, "--", "prisma/migrations"]).split("\n"),
     reviewedMigrations.map(([name]) => "A\t" + migrationFile(name)), "Only reviewed migrations may follow the previous server");
   for (const [name, blob] of reviewedMigrations) assert.equal(git(repository, ["rev-parse", sourceCommit + ":" + migrationFile(name)]), blob, "The reviewed migration changed");
-  assert.equal(git(repository, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "ae27b54dfa4456ad93dd4963735d8a9f6332d88c", "The candidate schema needs a matching upgrade rehearsal");
+  assert.equal(git(repository, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "b4ba0537ce3d91f84d16771cf687b97a44ef44b5", "The candidate schema needs a matching upgrade rehearsal");
   mkdirSync(options.evidence, { mode: 0o700 });
   const work = realpathSync.native(options.evidence), privateRoot = path.join(work, "private");
   mkdirSync(privateRoot, { mode: 0o700 });

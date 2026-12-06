@@ -39,18 +39,15 @@ const sessionApprovalsOff = (result: ToolResult | undefined) => {
   assert.match(JSON.parse(result?.content[0]?.text ?? "{}").error, /^Session approvals are off for this device\./);
 };
 
-it("refuses stored legacy agent and owner tokens on every MCP and REST route before any domain work", async () => {
+it("refuses legacy agent and owner tokens on every MCP and REST route before any domain work", async () => {
   const pool = connections(1); const [db] = pool.all; let f: Fixture | undefined;
   try {
     f = await fixture(db, { plan: "pro" });
     const agent = `hs_${randomBytes(32).toString("base64url")}`, owner = `ho_${randomBytes(32).toString("base64url")}`;
-    await db.projectToken.create({ data: { projectId: f.projectId, hash: hashToken(agent), label: "retired agent" } });
-    await db.ownerToken.create({ data: { projectId: f.projectId, userId: f.userId, hash: hashToken(owner), label: "retired owner" } });
     const before = JSON.stringify(await Promise.all([
       db.project.findUniqueOrThrow({ where: { id: f.projectId } }), db.runner.findMany({ where: { projectId: f.projectId } }),
       db.userToken.findMany({ where: { userId: f.userId } }), db.requestRateWindow.findMany({ where: { ownerUserId: f.userId } }),
-      db.transitionEvent.findMany({ where: { boardItemId: f.boardItemId } }), db.projectToken.findMany({ where: { projectId: f.projectId } }),
-      db.ownerToken.findMany({ where: { projectId: f.projectId } }),
+      db.transitionEvent.findMany({ where: { boardItemId: f.boardItemId } }),
     ]));
     for (const token of [agent, owner]) {
       const transports = [
@@ -68,8 +65,7 @@ it("refuses stored legacy agent and owner tokens on every MCP and REST route bef
     assert.equal(JSON.stringify(await Promise.all([
       db.project.findUniqueOrThrow({ where: { id: f.projectId } }), db.runner.findMany({ where: { projectId: f.projectId } }),
       db.userToken.findMany({ where: { userId: f.userId } }), db.requestRateWindow.findMany({ where: { ownerUserId: f.userId } }),
-      db.transitionEvent.findMany({ where: { boardItemId: f.boardItemId } }), db.projectToken.findMany({ where: { projectId: f.projectId } }),
-      db.ownerToken.findMany({ where: { projectId: f.projectId } }),
+      db.transitionEvent.findMany({ where: { boardItemId: f.boardItemId } }),
     ])), before);
   } finally { try { await cleanup(db, f?.userId); } finally { await pool.disconnect(); } }
 });
