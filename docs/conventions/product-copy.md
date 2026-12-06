@@ -166,7 +166,7 @@ Until it is in, the main loop waits for acceptance. Only a recorded failure make
 | meta description | Agent development pipeline with records linked to your repository. |
 | `<html lang>` | `en` |
 | App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the other projects · All projects · New project. Right: **Devices** (links to `/settings/devices`), GitHub login, mono |
-| Project tabs | Board · Inbox · Backlog · Pipeline · History |
+| Project tabs | Board · Inbox · Backlog · Pipeline · History — on a narrow screen the row scrolls sideways without a scrollbar |
 | Sign-in page | Sign in with GitHub to continue. — button **Continue with GitHub**. After sign-in: `/projects`, or `/connect` when sign-in started there (the `callbackUrl` is this site's origin and exactly `/connect`; any other value is ignored) |
 | Landing `/` header | **Stagekeeper** · right: **Sign in** (signed in: **Open projects**) |
 
@@ -174,8 +174,8 @@ Until it is in, the main loop waits for acceptance. Only a recorded failure make
 
 A 2px bar at the very top of the viewport carries the turn as a color: you = `--mine`, agents
 working = ink, waiting for your session, nothing or setting up = hairline. Under the header,
-**Board and Inbox show the full banner**; Backlog, Pipeline, History and item pages show a
-**one-line strip** with the same words.
+**Board shows the full banner, and so does Inbox while it has cards**; an empty Inbox, Backlog,
+Pipeline, History and item pages show a **one-line strip** with the same words.
 Selected-out projects keep their selection recovery banner and show no turn strip.
 
 | Owner | Headline | Detail |
@@ -212,8 +212,8 @@ Actions: **Open inbox** on
 Board and in the strip when it's your turn and the Inbox has cards; on Inbox the banner drops the
 detail line — the cards say it. When your turn is only failed acceptance or a handoff (nothing on the
 Inbox), the button is **Open FEAT-02** (quiet) and goes to that item's page — several such items →
-the first one; on that item's own page the strip shows no action. On the Inbox tab such a turn keeps its
-detail line and the **Open FEAT-02** button — no card says it there ("Nothing to decide.").
+the first one; on that item's own page the strip shows no action. On an empty Inbox such a turn is
+the strip with **Open FEAT-02 →**.
 
 **Next, in Claude Code** — a box under the banner with the exact line to give your session, with
 **Copy**. One line per item that waits on the terminal:
@@ -470,7 +470,8 @@ rendered in the Team row; the row shows only the agent handle and its state.
 
 - No title of its own — the turn banner is the headline. The Inbox tab carries a count badge
   while decisions are open.
-- Empty: "Nothing to decide."
+- Empty: the turn banner is the one-line strip (§5), and the page body says "Nothing to decide." in
+  body text with **Open board** (quiet) under it.
 - Order: `before-implement` (in_review) first, then `before-plan` (proposed), then on_hold.
 - Cards are the decision card above (§6). A card appears when the item's pipeline run waits at a
   gate — not because of its status. A graph with that gate removed shows no card there.

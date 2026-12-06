@@ -11,6 +11,7 @@ export default async function Page({ params }: PageProps<"/p/[slug]/inbox">) {
 
   return (
     <ProjectInboxPage
+      slug={slug}
       items={items}
       now={new Date().toISOString()}
       transition={humanTransition.bind(null, slug)}

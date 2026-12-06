@@ -24,19 +24,19 @@ import { RunnerRow, RunnerShort, useRunnerNow } from "./runner-line";
 type Tab = ProjectTabId | null;
 const OPTIONS = CLIENTS.map(parseClient).map(value => ({ value, label: value === "claude" ? "Claude Code" : "Codex" }));
 
-type TurnBannerProps = { turn: Turn; slug: string; runner?: RunnerFacts; pause?: PauseRunnerAction; plan?: Plan };
+type TurnBannerProps = { turn: Turn; slug: string; inboxCount: number; runner?: RunnerFacts; pause?: PauseRunnerAction; plan?: Plan };
 
 export function TurnBanner(props: TurnBannerProps): ReactElement {
   return <TurnBannerContent key={props.slug} {...props} />;
 }
 
-function TurnBannerContent({ turn, slug, runner, pause, plan }: TurnBannerProps): ReactElement {
+function TurnBannerContent({ turn, slug, inboxCount, runner, pause, plan }: TurnBannerProps): ReactElement {
   const pathname = usePathname();
   const [selectedClient, setClient] = useState<RuntimeClient | null>(null);
   const client = selectedClient ?? runner?.runner?.client ?? "claude";
   const now = useRunnerNow(runner?.renderedAt);
   const tab = activeProjectTab(pathname, slug);
-  const isFullBanner = tab === "board" || tab === "inbox";
+  const isFullBanner = tab === "board" || (tab === "inbox" && inboxCount > 0);
   const view = turnView(turn, runner, now);
   if (!isFullBanner) return <CompactBanner turn={turn} view={view} tab={tab} slug={slug} pathname={pathname} runner={runner} now={now} />;
   const runnerRow = runner === undefined ? null : <RunnerRow facts={runner} now={now} pause={pause} />;

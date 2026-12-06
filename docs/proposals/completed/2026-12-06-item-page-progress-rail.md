@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-06"
 approved-by: "user"
 approved-at: "2026-12-06"
 approval-scope: "이 제안서 전체(합의에서 다듬은 세 가지 포함)의 구현과 검증. 커밋·푸시·PR은 진행하고, dev 병합은 별도 지시."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-06"
+verification-summary: "PR #568(head 8bf57d05)의 check CI가 통과했고(check (required) 성공), dev에 병합됐다(merge 46364d59). 로컬에서 #565를 받은 뒤 check·test:fsd·test:server·test:architecture·npm test·build가 실패 0으로 통과했다. 일회용 DB와 next start로 1280px·375px 전후 화면 6상태를 비교했고 가로 넘침은 없었다. 통합 시험의 고정 버전 단정은 CI의 server tests 작업(Postgres 통합 시험 포함)에서 통과했다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -322,11 +322,11 @@ npm run build
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-06
+- verification-summary: front matter와 같다. 세부 결과는 Verification Results에 있다.
+- implementation PR/commit: PR #568, 구현 커밋은 `dev`의 merge 46364d59에 들어 있다.
+- changed files summary: Affected Files 표와 같다. 화면 확인에서 8단계 가로 레일의 "Implementation check"가 옆 칸과 겹쳐, 칸이 가장 긴 낱말만큼 넓어지게 고쳤다(§4).
+- remaining follow-up: 없음. 빈 Inbox 화면과 탭 스크롤바는 같은 계획의 D 묶음에서 따로 다룬다.
 
 닫힘 기록(`status: "closed"`일 때 작성):
 

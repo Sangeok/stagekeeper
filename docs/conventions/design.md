@@ -161,7 +161,7 @@ containers:
 - **라벨**(`section-label.tsx`)·**표 머리**(`table.tsx`): `text-caption uppercase text-quiet`.
 - **코드**(`code.tsx`): `font-mono text-code`. 복사 버튼(`copy-button.tsx`)과 실행 클라이언트 선택(`runtime-client-choice.tsx`)도 같은 폴더에 있다.
 - **모노그램**(`monogram.tsx`): 아이콘·OG 이미지의 S다. `light-palette.ts` 값을 쓴다.
-- **턴 배너**(`src/fsd/widgets/turn-banner/`): Board·Inbox에서는 `text-display` 헤드라인으로 크게, 나머지 탭에서는 한 줄 스트립으로 보인다.
+- **턴 배너**(`src/fsd/widgets/turn-banner/`): Board와 카드가 있는 Inbox에서는 `text-display` 헤드라인으로 크게, 빈 Inbox와 나머지 탭에서는 한 줄 스트립으로 보인다.
   뷰포트 맨 위 2px turn bar가 같은 차례를 색으로 말한다. turn bar는 디테일이고, 시그니처는 헤드라인 문장과 색 규율이다.
 - **셸 머리·탭**(`src/fsd/widgets/app-header/`): 활성 탭은 `ink` 밑줄로 표시하고, 배지만 `mine`(mono `text-xs`)이다. Team 줄은 mono 핸들과 상태만 보이고, 아바타는 없다.
 - **파이프라인 레일**(`src/fsd/features/edit-pipeline/ui/pipeline-rail.tsx`): 단계 카드를 위에서 아래로 한 열에 놓는다. 카드 사이의 `rule` 세로선 위에 게이트 카드(`mine-soft`, "Gate · you") 또는 `auto → …` 글씨와 **+**가 있고, **+**를 누르면 그 자리 바로 아래에 삽입 패널이 열린다.
@@ -216,7 +216,7 @@ containers:
 
 - breakpoint는 Tailwind 기본값(`sm` 640px, `md` 768px, `lg` 1024px)이다.
 - `display`·`display-hero`는 `clamp()`로 폭에 따라 커지므로 breakpoint가 필요 없다.
-- 프로젝트 탭과 랜딩 데모 탭은 좁은 화면에서 가로로 스크롤한다.
+- 프로젝트 탭과 랜딩 데모 탭은 좁은 화면에서 가로로 스크롤한다. 프로젝트 탭 줄은 스크롤바를 숨긴다(`scrollbar-none`).
 - 길이가 정해지지 않은 순서는 가로로 늘이지 않고 세로로 쌓는다. 파이프라인 편집기는 항상 세로이고, 읽기 전용 진행 레일은 8단계 이하일 때만 `md` 이상에서 가로로 놓는다. 앱 폭은 `app`(800px) 하나다.
 - docs 목차는 `lg` 이상에서만 왼쪽 열(11rem)에 붙고, 그보다 좁으면 본문 위에 줄지어 놓인다.
 - 화면 변경은 375px와 1280px에서 확인한다.

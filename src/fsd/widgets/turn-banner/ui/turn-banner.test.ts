@@ -10,8 +10,8 @@ import type { RunnerFacts, TurnRunner } from "../model/runner";
 import { deriveTurn, type Turn } from "../model/turn";
 import { TurnBanner } from "./turn-banner";
 
-function render(turn: Turn, pathname: string): string {
-  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, createElement(TurnBanner, { turn, slug: "alpha" })));
+function render(turn: Turn, pathname: string, inboxCount = 1): string {
+  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, createElement(TurnBanner, { turn, slug: "alpha", inboxCount })));
 }
 
 it("starts setup in Claude with selected, inline init guidance and the Devices link on the device step", () => {
@@ -54,7 +54,7 @@ const working: Turn = { kind: "theirs", detail: "dev is implementing ITEM-01", a
 const stalled: Turn = { kind: "theirs", detail: "ITEM-01 is waiting for dev", activeAt: null, lastActivity: minutesAgo(3 * 24 * 60), next: [{ kind: "continue", key: "ITEM-01", line: "Continue the pipeline for ITEM-01: plan — dev writes the plan." }] };
 
 function renderWith(turn: Turn, pathname: string, runner: RunnerFacts | undefined, pause = true, plan?: Plan): string {
-  const banner = createElement(TurnBanner, { turn, slug: "alpha", runner, plan, pause: pause ? async (paused: boolean) => ({ success: true as const, data: paused }) : undefined });
+  const banner = createElement(TurnBanner, { turn, slug: "alpha", inboxCount: 1, runner, plan, pause: pause ? async (paused: boolean) => ({ success: true as const, data: paused }) : undefined });
   return renderToStaticMarkup(withAppRouterTestContext(createElement(PathnameContext.Provider, { value: pathname }, banner)));
 }
 
@@ -137,4 +137,18 @@ it("keeps Agents are working with the breathing dot and no last-activity line wh
   assert.match(html, /animate-breathe/);
   assert.doesNotMatch(visibleText(html), /Last activity/);
   assert.doesNotMatch(visibleText(renderWith(stalled, "/p/alpha/backlog", facts(live))), /last activity/);
+});
+
+it("shows an empty Inbox the one-line strip and keeps the full banner while it has cards", () => {
+  const failed: Turn = { kind: "mine", count: 1, detail: "K-2 failed acceptance", why: null, next: [], open: { kind: "item", key: "K-2" } };
+  const empty = render(failed, "/p/alpha/inbox", 0);
+  assert.doesNotMatch(empty, /<h1/);
+  assert.match(empty, /<b[^>]*>Waiting on you<\/b><span[^>]*>K-2 failed acceptance<\/span><a[^>]*href="\/p\/alpha\/items\/K-2"[^>]*>Open K-2 →<\/a>/);
+  const quiet = render({ kind: "theirs", detail: "dev is implementing K-1", activeAt: null, lastActivity: null, next: [{ kind: "continue", key: "K-1", line: "Continue the pipeline for K-1." }] }, "/p/alpha/inbox", 0);
+  assert.doesNotMatch(quiet, /<h1|Continue the pipeline for K-1/);
+  const gate: Turn = { kind: "mine", count: 1, detail: "K-1 is ready for your approval", why: null, next: [], open: { kind: "inbox" } };
+  const cards = render(gate, "/p/alpha/inbox", 1);
+  assert.match(cards, /<h1[^>]*>Waiting on you<\/h1>/);
+  assert.doesNotMatch(cards, /K-1 is ready for your approval|Open inbox/);
+  assert.match(render(failed, "/p/alpha", 0), /<h1/);
 });
