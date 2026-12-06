@@ -187,7 +187,7 @@ function DocumentsFixture() {
   const [reports, setReports] = useState(() => [report("plan"), report("second")]);
   const item: BoardItemView = {
     id: "documents", pipeline: { pipelineId: null, name: "Default", canChange: false, runState: null, version: null, graph: null, cursor: null },
-    turn: turnItemOf({ key: "DOC-1", status: "done", agent: "dev", acceptedAt: null, updatedAt: at }, undefined, false), origin: null, client: "claude", now: at.toISOString(),
+    turn: turnItemOf({ key: "DOC-1", status: "done", agent: "dev", acceptedAt: null, updatedAt: at }, undefined, false, at.getTime()), origin: null, client: "claude", now: at.toISOString(),
     key: "DOC-1", title: "Distinct reports with identical URLs", agent: "dev", area: "web", status: "done",
     reason: "Retain every submission", results: [], validation: null, proposedOn: at, acceptedAt: null,
     acceptanceFailure: null, updatedAt: at.toISOString(), repo, reports, events: [],
@@ -206,7 +206,7 @@ function ItemActionsFixture() {
   const at = new Date("2026-11-05T00:00:00Z");
   const item: BoardItemView = {
     id: "stall", pipeline: { pipelineId: null, name: "Default", canChange: false, runState: "running", version: null, graph: null, cursor: null },
-    turn: turnItemOf({ key: "STALL-1", status: "in_review", agent: "dev", acceptedAt: null, updatedAt: at }, undefined, false), origin: null, client: "claude", now: at.toISOString(),
+    turn: turnItemOf({ key: "STALL-1", status: "in_review", agent: "dev", acceptedAt: null, updatedAt: at }, undefined, false, at.getTime()), origin: null, client: "claude", now: at.toISOString(),
     key: "STALL-1", title: "Plan verification that does not converge", agent: "dev", area: "src/text.mjs", status: "in_review",
     reason: "Stuck at verify", results: [], validation: null, proposedOn: at, acceptedAt: null,
     acceptanceFailure: null, updatedAt: at.toISOString(), repo: { owner: "fixture", repo: "stall", branch: "main" }, reports: [], events: [], docs: [],

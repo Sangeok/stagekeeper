@@ -34,12 +34,13 @@ export async function loadExecutionFacts(db: PrismaClient, projectId: string, it
     const node = at !== null && !isGateId(at) ? at : null;
     const who = node === null ? null : dispatcherFor(node, item.agent);
     const keyedRuns = who === null ? [] : openRuns.filter(run => run.key === item.key && run.agent === who);
-    const keyedMatch = keyedRuns.length > 0;
     const agent = node === null ? null : slotAgent(node);
     const isSlotRun = pipeline?.version.format === SLOT_FORMAT;
     const boundRun = isSlotRun ? openRuns.find(run => run.pipelineRunId === pipeline.id && run.pipelineEntryId === pipeline.entryId && run.agent === dispatcherFor(at, item.agent)) : undefined;
-    const nullKeyBoundMatch = agent !== null && PROJECT_AGENTS.includes(agent) && isSlotRun && pipeline.entryId !== null
-      && openRuns.some(run => run.key === null && run.agent === who && run.pipelineRunId === pipeline.id && run.pipelineEntryId === pipeline.entryId);
+    const nullKeyBoundRuns = agent !== null && PROJECT_AGENTS.includes(agent) && isSlotRun && pipeline.entryId !== null
+      ? openRuns.filter(run => run.key === null && run.agent === who && run.pipelineRunId === pipeline.id && run.pipelineEntryId === pipeline.entryId)
+      : [];
+    const activityRuns = [...keyedRuns, ...nullKeyBoundRuns];
     const last = boundRun?.steps[0];
     const slotHandoff = boundRun && last?.outcome === "handoff" && handoffIsLive(last.at, item.updatedAt)
       ? { step: boundRun.stepId, note: last.note } : null;
@@ -47,9 +48,10 @@ export async function loadExecutionFacts(db: PrismaClient, projectId: string, it
     return {
       boardItemId: item.id,
       cursorNode: at,
-      activityDispatched: keyedMatch || nullKeyBoundMatch,
+      activityDispatched: activityRuns.length > 0,
       turnDispatched: turnRuns.length > 0,
       activeAt: latestActivity(turnRuns),
+      activityActiveAt: latestActivity(activityRuns),
       handoff: isSlotRun ? slotHandoff : handoffs.get(item.key) ?? null,
     };
   });

@@ -182,7 +182,7 @@ Selected-out projects keep their selection recovery banner and show no turn stri
 | --- | --- | --- |
 | you | **Waiting on you** | ITEM-01 is ready for your approval / ITEM-01 needs a plan request / FEAT-06 is waiting before Verify / FEAT-02 failed acceptance / ITEM-01 is waiting for your commit. Several: "2 plans are ready for your approval" · "2 items need a plan request" · "2 items are waiting at a gate" · "2 items failed acceptance" · "2 items are waiting for your commit", joined with " · " |
 | you, pm blocked | (same) | second line "Assign work waits until you clear one." — strip: "… · Assign work waits until you clear one" |
-| agents | **Agents are working** (with a breathing dot — the only motion in the product) | dev is writing the plan for ITEM-01 / the plan for ITEM-01 is being verified / dev is implementing ITEM-01 / ITEM-02 is waiting for acceptance. **Nobody dispatched yet:** "ITEM-01 is waiting for dev" · "FEAT-04 is waiting for verification" — opening a gate moves the item, it does not start an agent |
+| agents | **Agents are working** (with a breathing dot — the only motion in the product) | dev is writing the plan for ITEM-01 / the plan for ITEM-01 is being verified / dev is implementing ITEM-01 / ITEM-02 is waiting for acceptance. **Nobody dispatched yet, or its run had no activity in the last 60 minutes:** "ITEM-01 is waiting for dev" · "FEAT-04 is waiting for verification" — opening a gate moves the item, it does not start an agent |
 | agents, nothing moving | **Waiting for your session** (no dot) | the same lines as the agents' row, then a quiet second line "Last activity 3 days ago" — strip: "ITEM-01 is waiting for dev · last activity 3 days ago" |
 | nobody | **Nothing open** | Add work to the backlog or run a pipeline. Discover work finds candidates when included; Assign work selects and assigns eligible backlog items. — button **Open backlog** |
 | first run | **Set up in three steps** | the checklist below |
@@ -192,7 +192,9 @@ the next step, or a run of a named item had activity in the last 60 minutes (its
 step). A paused runner counts only while a step it started still runs; a runner waiting for a commit, a
 stash or its branch does not count; one waiting for Claude's usage limit does. Otherwise the same turn
 reads **Waiting for your session**: no dot, a hairline bar, the same detail line and the same **Next,
-in Claude Code** box — the box is the only blue. "Last activity" is the latest change of the named
+in Claude Code** box — the box is the only blue. A named item whose open run had no activity in the
+last 60 minutes is described as not dispatched ("ITEM-01 is waiting for dev"), here, in the Board's
+Activity line and Team row (§6) and in its page's status line (§11). "Last activity" is the latest change of the named
 items or their runs, in days ("today", "1 day ago", "3 days ago"). An acceptance the owner runs in a
 session without a runner reads as waiting until the item moves.
 
@@ -451,7 +453,8 @@ row (§3). Discard confirm: "This can't be undone. Discard ITEM-01?" — **Cance
 **Journey stepper** — removed with the design v4 board (`deriveJourney` deleted; the 7-stage
 model is in git history).
 
-"Before dispatch" means the item's node has no open run for the agent that turns it. Opening a gate
+"Before dispatch" means the item's node has no open run for the agent that turns it, or that run had
+no activity in the last 60 minutes (its opening or its latest step) — the same rule as the banner (§5). Opening a gate
 moves the item; it does not start an agent. Until someone runs the session, nothing is happening —
 the banner, the Activity line and the Team row all say so rather than claiming work in progress.
 
@@ -459,7 +462,7 @@ the banner, the Activity line and the Team row all say so rather than claiming w
 
 One dense line, mono handle + state, no avatars: pm "2 awaiting your approval" /
 "No new proposals" · verifier "Verifying FEAT-04" / "Idle" · dev "Awaiting review" / "Working on
-FEAT-06" (only once its run is open; before that "Ready for FEAT-06") / "On hold" / "Recently
+FEAT-06" (only while its run is open and had activity in the last 60 minutes; otherwise "Ready for FEAT-06") / "On hold" / "Recently
 done" / "Idle". Roles: pm "Selection" · dev "Development"
 · plan-verifier "Plan verification" · impl-verifier "Implementation check" · qa-verifier "QA"
 · doc-auditor "Doc audit" · feature-scout "Feature

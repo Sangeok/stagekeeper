@@ -26,7 +26,7 @@ export async function loadProjectBoard(projectId: string, now: Date): Promise<Br
       const execution = executionByItem.get(r.id);
       const at = execution?.cursorNode ?? null;
       const node = at !== null && !isGateId(at) ? at : null;
-      return { ...r, pipelineName: pipelineNames.get(r.id) ?? "Default", gate: at !== null && isGateId(at) ? at : null, node, dispatched: execution?.activityDispatched ?? false };
+      return { ...r, pipelineName: pipelineNames.get(r.id) ?? "Default", gate: at !== null && isGateId(at) ? at : null, node, dispatched: execution?.activityDispatched ?? false, activeAt: execution?.activityActiveAt ?? null };
     }),
     now, roster, view.pipelines.flatMap(pipeline => pipeline.runnable?.nodes ?? []),
   );

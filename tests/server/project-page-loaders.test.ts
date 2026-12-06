@@ -12,7 +12,7 @@ const boardPath = "src/fsd/pages/project-board/api/project-board.server.ts";
 it("Board loader queries all open project runs and binds only null-key project slots to the current entry", async () => {
   const at = new Date("2026-10-04T00:00:00Z");
   const row = { id: "item", agent: "dev", status: "implementing", reason: "Evidence", results: [], proposedOn: at, updatedAt: at, backlogItem: { key: "KEY" } };
-  const base = { stepId: "work", steps: [], key: null as string | null, agent: "doc-auditor", pipelineRunId: "run", pipelineEntryId: "entry", projectId: "owned", closedAt: null as Date | null };
+  const base = { stepId: "work", steps: [], openedAt: at, key: null as string | null, agent: "doc-auditor", pipelineRunId: "run", pipelineEntryId: "entry", projectId: "owned", closedAt: null as Date | null };
   const cases = [
     { label: "bound", agent: base, expected: true },
     { label: "other pipeline", agent: { ...base, pipelineRunId: "other" }, expected: false },
@@ -56,13 +56,13 @@ it("actual Board loader keeps loose key/agent dispatch and maps a gate separatel
     { id: "two", agent: "dev", status: "proposed", reason: "Evidence", results: [], proposedOn: at, updatedAt: at, backlogItem: { key: "K-2" } }];
   const deps = {
     "../model/briefing": { buildBriefing }, "@/server/pipeline/api.server": { latestBoard: async (id: string) => { assert.equal(id, "owned"); return rows; } },
-    "@/server/db": { prisma: { pipelineRun: { findMany: async () => [{ boardItemId: "one", node: "implement", version: { pipeline: null } }, { boardItemId: "two", node: "before-plan", version: { pipeline: null } }] }, agentRun: { findMany: async () => [{ key: "K-1", agent: "dev", stepId: "work", steps: [] }] } } },
+    "@/server/db": { prisma: { pipelineRun: { findMany: async () => [{ boardItemId: "one", node: "implement", version: { pipeline: null } }, { boardItemId: "two", node: "before-plan", version: { pipeline: null } }] }, agentRun: { findMany: async () => [{ key: "K-1", agent: "dev", stepId: "work", openedAt: at, steps: [] }] } } },
     "@/server/projects/api": { loadProjectRoster: async () => ["dev"] },
 "@/server/projects/api.server": { loadProjectRoster: async () => ["dev"] }, "@/server/pipeline/api": { loadExecutionFacts, loadPipelinesView: async () => ({ pipelines: [{ runnable: { nodes: ["propose", "plan", "implement", "accept"] } }], autoProposeEnabled: true }) },
   };
   const loader = loadModule<typeof import("../../src/fsd/pages/project-board/api/project-board.server")>(boardPath, deps);
   const output = await loader.loadProjectBoard("owned", at);
-  const expected = buildBriefing(rows.map((r, i) => ({ ...r, gate: i ? "before-plan" : null, node: i ? null : "implement", dispatched: !i })), at, ["dev"], ["propose", "plan", "implement", "accept"]);
+  const expected = buildBriefing(rows.map((r, i) => ({ ...r, gate: i ? "before-plan" : null, node: i ? null : "implement", dispatched: !i, activeAt: i ? null : at })), at, ["dev"], ["propose", "plan", "implement", "accept"]);
   assert.deepEqual(JSON.parse(JSON.stringify(output)), expected);
 });
 

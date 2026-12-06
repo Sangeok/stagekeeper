@@ -1,4 +1,5 @@
 import { isOverBudget } from "@/fsd/entities/board-item";
+import { ranRecently } from "@/fsd/entities/pipeline";
 import { slotAgent, dispatcherFor, PROJECT_AGENTS } from "@harness/app-core/pipeline/pipeline.mjs";
 import { daysBetween } from "@/fsd/shared/lib/relative-time";
 
@@ -13,6 +14,7 @@ type BoardRow = {
   gate: string | null;
   node: string | null;
   dispatched: boolean;
+  activeAt: Date | null;
 };
 type Tone = "pending" | "active" | "done" | "hold" | "muted";
 
@@ -136,9 +138,10 @@ export function buildBriefing(
   roster: readonly string[],
   nodes: readonly string[],
 ): Briefing {
+  const moving = rows.map((row) => ({ ...row, dispatched: row.dispatched && ranRecently(row.activeAt, today.getTime()) }));
   const gateItems: ActivityItem[] = [];
   const otherItems: ActivityItem[] = [];
-  for (const row of rows) {
+  for (const row of moving) {
     const item = activityItem(row, today);
     if (row.gate !== null) gateItems.push(item);
     else otherItems.push(item);
@@ -148,6 +151,6 @@ export function buildBriefing(
     const agent = slotAgent(kind);
     return agent !== null ? [agent] : [];
   };
-  const team = [...new Set(nodes.filter(kind => kind !== "propose").flatMap(agentsOf))].map((agent) => ({ agent, state: teamState(agent, rows) }));
+  const team = [...new Set(nodes.filter(kind => kind !== "propose").flatMap(agentsOf))].map((agent) => ({ agent, state: teamState(agent, moving) }));
   return { activity: [...gateItems, ...otherItems], team };
 }

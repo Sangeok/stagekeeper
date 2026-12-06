@@ -116,7 +116,7 @@ it("keeps legacy handoff iteration order and slot first-match order", async () =
 it("retains legacy keyed handoff when there is no cursor", async () => {
   const db = database([], [{ ...run, steps: [{ outcome: "handoff", note: null, at: new Date(at.getTime() + 1), accepted: true }] }]);
   assert.deepEqual((await loadExecutionFacts(db.client, "owned", [item]))[0], {
-    boardItemId: "item", cursorNode: null, activityDispatched: false, turnDispatched: false, activeAt: null, handoff: { step: "work", note: null },
+    boardItemId: "item", cursorNode: null, activityDispatched: false, turnDispatched: false, activeAt: null, activityActiveAt: null, handoff: { step: "work", note: null },
   });
 });
 
@@ -135,5 +135,18 @@ it("dates turn dispatch by the later of the dispatching run's opening and its la
     const db = database([{ ...cursor, version: { format } }], [{ ...run, ...patch }]);
     const [facts] = await loadExecutionFacts(db.client, "owned", [item]);
     assert.deepEqual(facts.activeAt, expected, name);
+  }
+});
+
+it("dates activity dispatch by the runs the Activity line counts, which can differ from the turn's", async () => {
+  const opened = new Date(at.getTime() + 10);
+  for (const [name, node, patch, expected] of [
+    ["keyed slot at another entry", undefined, { openedAt: opened, pipelineEntryId: "other" }, [opened, null]],
+    ["bound slot with another key", undefined, { openedAt: opened, key: "other" }, [null, opened]],
+    ["bound null-key project slot", "doc-auditor#2", { openedAt: opened, key: null, agent: "doc-auditor" }, [opened, opened]],
+  ] as [string, string | undefined, Partial<OpenRun>, [Date | null, Date | null]][]) {
+    const db = database([{ ...cursor, node: node ?? cursor.node }], [{ ...run, ...patch }]);
+    const [facts] = await loadExecutionFacts(db.client, "owned", [item]);
+    assert.deepEqual([facts.activityActiveAt, facts.activeAt], expected, name);
   }
 });

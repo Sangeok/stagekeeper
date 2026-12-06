@@ -349,4 +349,12 @@ describe("workspace work belongs to the current dispatcher", () => {
       assert.equal(briefing.team.find(member => member.agent === "web-dev").state, "Idle");
     }
   });
+
+  it("says an open run with no activity in the last 60 minutes is waiting, in Activity and Team", () => {
+    const since = (minutes) => new Date(TODAY.getTime() - minutes * 60_000);
+    const at = (minutes) => buildBriefing([row({ key: "W-1", status: "implementing", activeAt: since(minutes) })], TODAY, ROSTER, NODE_KINDS);
+    const view = (briefing) => [briefing.activity[0].line, briefing.activity[0].tone, briefing.team.find((member) => member.agent === "web-dev").state];
+    assert.deepEqual(view(at(60)), ["implementing", "active", "Working on W-1"]);
+    assert.deepEqual(view(at(61)), ["waiting for web-dev", "pending", "Ready for W-1"]);
+  });
 });

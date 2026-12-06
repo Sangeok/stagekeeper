@@ -15,7 +15,7 @@ const reports = [{ id: "r1", at, actor: "main-loop", path: "docs/acceptance.md",
 const graph = { nodes: ["discover-work", "assign-work", "plan", "verify", "implement", "accept"], gates: ["before-plan", "before-implement"] };
 const later = new Date(at.getTime() + 3 * 86_400_000).toISOString();
 const turn = (status: string, cursorNode: string | null, failed = false, acceptedAt: Date | null = null) =>
-  turnItemOf({ key: "K-1", status, agent: "dev", acceptedAt, updatedAt: at }, { cursorNode, turnDispatched: false, activeAt: null, handoff: null }, failed);
+  turnItemOf({ key: "K-1", status, agent: "dev", acceptedAt, updatedAt: at }, { cursorNode, turnDispatched: false, activeAt: null, handoff: null }, failed, Date.parse(later));
 const waiting = { status: "done", acceptedAt: null, pipeline: { pipelineId: "default", name: "Default", canChange: false, runState: "running" as const, version: 11, graph, cursor: "accept" }, turn: turn("done", "accept") };
 const item: BoardItemView = {
   id: "board", pipeline: { pipelineId: "default", name: "Default", canChange: false, runState: "completed", version: 11, graph, cursor: "accept" },

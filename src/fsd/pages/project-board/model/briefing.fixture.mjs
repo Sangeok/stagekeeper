@@ -11,6 +11,7 @@ export const row = ({ key = "X-0", ...fields } = {}) => ({
   gate: { proposed: "before-plan", in_review: "before-implement" }[fields.status ?? "proposed"] ?? null,
   node: { planning: "plan", implementing: "implement" }[fields.status ?? "proposed"] ?? null,
   dispatched: true,
+  activeAt: TODAY,
   ...fields,
 });
 
