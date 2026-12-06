@@ -1,10 +1,11 @@
 import type { GateAction, DiscardAction, InboxItem, InboxReadOnlyLabel, TransitionAction } from "@/fsd/features/review-gate";
 import { InboxCard } from "@/fsd/features/review-gate/index.server";
+import { InboxEmpty } from "./inbox-empty";
 
-type Props = { items: InboxItem[]; now: string; transition: TransitionAction; approve: GateAction; discard: DiscardAction; canWrite: boolean; readOnlyLabel?: InboxReadOnlyLabel };
+type Props = { slug: string; items: InboxItem[]; now: string; transition: TransitionAction; approve: GateAction; discard: DiscardAction; canWrite: boolean; readOnlyLabel?: InboxReadOnlyLabel };
 
-export function ProjectInboxPage({ items, now, transition, approve, discard, canWrite, readOnlyLabel }: Props) {
-  if (items.length === 0) return <p className="text-sm text-quiet">Nothing to decide.</p>;
+export function ProjectInboxPage({ slug, items, now, transition, approve, discard, canWrite, readOnlyLabel }: Props) {
+  if (items.length === 0) return <InboxEmpty slug={slug} />;
   return (
     <div className="flex flex-col gap-3">
       {items.map((item) => (

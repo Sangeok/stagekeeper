@@ -234,7 +234,7 @@ function TurnFixture() {
     <button onClick={() => setTab("/inbox")}>Show inbox tab</button>
     <button onClick={() => setSlug("beta")}>Change banner project</button>
     <PathnameContext.Provider value={projectPath(slug, tab)}>
-      <section id="turn"><TurnBanner turn={turn} slug={slug} /></section>
+      <section id="turn"><TurnBanner turn={turn} slug={slug} inboxCount={1} /></section>
     </PathnameContext.Provider>
   </>;
 }
