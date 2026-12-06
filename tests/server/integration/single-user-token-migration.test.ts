@@ -76,7 +76,7 @@ it("keeps existing user tokens off for session approvals, defaults new ones on a
   assert.deepEqual([existing.sessionApprovals, existing.parentTokenId], [false, null]);
   await db.query(`INSERT INTO "UserToken" (id,"userId",hash,label) VALUES ('fresh','u','fresh-hash','new device')`);
   assert.equal((await db.query(`SELECT "sessionApprovals" FROM "UserToken" WHERE id = 'fresh'`)).rows[0].sessionApprovals, true);
-  assert.equal((await scoped.userToken.create({ data: { userId: "u", hash: "prisma-hash", label: "prisma default" } })).sessionApprovals, true);
+  assert.equal((await scoped.userToken.create({ data: { userId: "u", hash: "prisma-hash", label: "prisma default" }, select: { sessionApprovals: true } })).sessionApprovals, true);
   assert.deepEqual((await db.query(`SELECT "projectId" FROM "Runner" ORDER BY "projectId"`)).rows.map((row) => row.projectId), ["p2"]);
   assert.deepEqual((await db.query(`SELECT to_jsonb(r) AS row FROM "Runner" r WHERE "projectId" = 'p2'`)).rows, keptRunner);
   assert.equal((await db.query(`SELECT count(*)::int AS count FROM "ProjectToken" WHERE id = 'hs'`)).rows[0].count, 1);

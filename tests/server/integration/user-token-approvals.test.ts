@@ -36,7 +36,7 @@ async function callMcp(route: typeof agentMcp, token: string, name: string, args
 const refusal = (reason: string) => [{ type: "text", text: JSON.stringify({ error: reason }) }];
 const sessionApprovalsOff = (result: ToolResult | undefined) => {
   assert.equal(result?.isError, true);
-  assert.match(JSON.parse(result?.content[0]?.text ?? "{}").error, /^Session approvals are off for this token\./);
+  assert.match(JSON.parse(result?.content[0]?.text ?? "{}").error, /^Session approvals are off for this device\./);
 };
 
 it("refuses stored legacy agent and owner tokens on every MCP and REST route before any domain work", async () => {

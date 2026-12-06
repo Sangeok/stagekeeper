@@ -40,7 +40,7 @@ export function RepositoryConnectionPanel({ connection, query, operation, messag
       {connection.available && connection.status === "connected" ? <button type="button" className={actionClass} disabled={busy} onClick={manage}>Manage repository access</button> : null}
       <button type="button" className={actionClass} disabled={busy || connection.revision === null} onClick={() => setDisconnectRevision(connection.revision)}>Disconnect repository list</button>
     </div> : null}
-    {disconnectRevision !== null ? <div className="text-sm"><p>Disconnect this repository list? Existing projects and their tokens will stay as they are.</p>
+    {disconnectRevision !== null ? <div className="text-sm"><p>Disconnect this repository list? Existing projects will stay as they are.</p>
       <div className="flex gap-3"><button type="button" className={actionClass} disabled={busy} onClick={() => { disconnect(disconnectRevision); setDisconnectRevision(null); }}>Confirm list disconnect</button>
         <button type="button" className={actionClass} disabled={busy} onClick={() => setDisconnectRevision(null)}>Cancel disconnect</button></div></div> : null}
     <p ref={status} tabIndex={-1} role="status" aria-live="polite" className="text-xs text-quiet">{connectionStatusText({ operation, query, message })}</p>

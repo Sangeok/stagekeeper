@@ -165,9 +165,9 @@ Until it is in, the main loop waits for acceptance. Only a recorded failure make
 | `<title>` | Stagekeeper |
 | meta description | Agent development pipeline with records linked to your repository. |
 | `<html lang>` | `en` |
-| App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the other projects · All projects · New project. Right: GitHub login, mono |
-| Project tabs | Board · Inbox · Backlog · Pipeline · History · Tokens |
-| Sign-in page | Sign in with GitHub to continue. — button **Continue with GitHub**. After sign-in: `/projects` |
+| App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the other projects · All projects · New project. Right: **Devices** (links to `/settings/devices`), GitHub login, mono |
+| Project tabs | Board · Inbox · Backlog · Pipeline · History |
+| Sign-in page | Sign in with GitHub to continue. — button **Continue with GitHub**. After sign-in: `/projects`, or `/connect` when sign-in started there (the `callbackUrl` is this site's origin and exactly `/connect`; any other value is ignored) |
 | Landing `/` header | **Stagekeeper** · right: **Sign in** (signed in: **Open projects**) |
 
 ## 5. Turn banner (top of every project tab)
@@ -349,18 +349,19 @@ The strip on other tabs and the project card (§10) end with the short form — 
 > Runner: stopped on {host}
 <!-- /copy-lock -->
 
-**First run** (no board rows yet) — **Set up in three steps**: 1 Token issued "Issue a token in
-Settings → Tokens and save it on this machine. One token connects every repository you own." (link
-**Tokens** to `/settings/tokens`; done once the owner has an active token or the repository is connected) · 2 Connect the
-repository — the detail line is the lock block below (chip **Not connected yet**) · 3 Run the
+**First run** (no board rows yet) — **Set up in three steps**: 1 Connect the repository — the detail
+line is the lock block below (chip **Not connected yet**; done once the repository is connected) ·
+2 Connect this computer "Connect this computer when your browser opens." (link **Devices** to
+`/settings/devices`; done while the owner has a connected device) · 3 Run the
 pipeline in Claude Code "Discover work finds candidates when included. Assign work follows the saved selection policy and records why a task and assignee were chosen. The runner follows the nodes and waits at approval gates." Strip: "Setting up · Step 3 of 3 — Run the pipeline in your coding client."
 
 
-Step 2's detail line. It stops at `/harness:init` on purpose — the restart and the connection
-check are the skill's to say (§15), so the web does not repeat them and cannot fall behind them.
+Step 1's detail line. It stops at the init command on purpose — the browser connection, the restart
+and the connection check are the skill's to say (§15), so the web does not repeat them and cannot
+fall behind them. Step 2 only tells the owner that the browser will open.
 
 <!-- copy-lock:turn-banner-connect -->
-> Open the repository in your coding client with the token set. Use `/harness:init` in Claude Code or `$harness-init` in Codex; it connects the repository and tells you the next steps.
+> Open the repository in Claude Code or Codex and run `/harness:init` or `$harness-init`.
 <!-- /copy-lock -->
 
 When Codex is selected, step 3 shows the example request “Start the Stagekeeper pipeline.” before the existing run detail.
@@ -371,11 +372,20 @@ commands, survives setup/work changes and tab navigation within a project, and r
 Claude when the project slug changes.
 
 <!-- copy-lock:turn-banner-connect-claude -->
-> Open the repository in Claude Code with the token set. Use `/harness:init`; it connects the repository and tells you the next steps.
+> Open the repository in Claude Code and run `/harness:init`.
 <!-- /copy-lock -->
 
 <!-- copy-lock:turn-banner-connect-codex -->
-> Open the repository in Codex with the token set. Use `$harness-init`; it connects the repository and tells you the next steps.
+> Open the repository in Codex and run `$harness-init`.
+<!-- /copy-lock -->
+
+Step 1 assumes the plugin is installed. Until the repository is connected, its aside shows the chip
+**Not connected yet** and under it one link to the install section of Connected devices
+(`/settings/devices#install-the-plugin`, §9), which lists the Claude Code and Codex commands. The
+locked detail sentences above stay as they are. The new-project steps (§10) carry the same link.
+
+<!-- copy-lock:plugin-install-link -->
+> Install the plugin
 <!-- /copy-lock -->
 
 ## 6. Board
@@ -504,124 +514,100 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
 
 Malformed backlog keys are refused with "Invalid backlog key."
 
-## 9. Tokens
+## 9. Connected devices
 
-One kind of token: the user token (`hu_`), managed at `/settings/tokens`. The project token (`hs_`),
-the owner token (`ho_`), the project **Tokens** tab and the owner token screens were removed on
-2026-12-05 (`docs/proposals/active/single-token-device-connect.md` 1단계). 옛 값은 형식이 틀린 토큰과
-같은 401로 거부된다.
+One kind of token: the user token (`hu_`). The owner never sees or copies it: `/harness:init`
+(Claude Code) or `$harness-init` (Codex) connects each computer through the browser, and
+`/settings/devices` lists the connected computers. The project token (`hs_`), the owner token (`ho_`)
+and the project **Tokens** tab were removed on 2026-12-05; the account token page, its issue form and
+`TokenReveal` on 2026-12-06 (`docs/proposals/active/single-token-device-connect.md` 1·2단계).
+옛 값은 형식이 틀린 토큰과 같은 401로 거부된다. 화면 문장에는 "token"을 쓰지 않는다 — 소유자가 다루는
+것은 기기이고, 값은 플러그인이 저장한다.
 
-Malformed token rename IDs return "Token not found."; malformed revoke IDs throw
-"Invalid token ID." on the server. Production exception text is not exposed as a UI contract.
+**Connect a device** — `/connect`, sign-in required (§4). init이 터미널에 이 주소와 짧은 코드를 보여 주고
+브라우저를 연다. 주소에는 코드를 넣지 않는다 — 공격자가 자기 기기에서 시작한 요청의 링크를 보내도, 소유자가
+자기 터미널의 코드를 직접 입력하지 않으면 연결되지 않는다(결정 15). 순서는 코드 입력 → 요청 확인 →
+**Allow** / **Deny**다.
 
-The issue form shows: "Name the device or purpose so you can recognize this token later."
-The stored `label` remains optional, allows duplicate names, and does not change permissions.
-Before issuing: "Create separate tokens for different devices or uses. You can revoke each one independently."
-The table includes **Last used**: `YYYY-MM-DD HH:mm UTC`, **Never used** ("No authentication use recorded since tracking began."), or **Unknown** ("Usage before tracking began is unavailable.").
-A recorded time takes precedence; both null fields mean Unknown, only tracking start means Never used.
-"Usage reflects recorded authentication, not task completion." Revoked rows retain their usage record.
+<!-- copy-lock:connect-device -->
+> Connect a device
+> Code from your terminal · Continue
+> {name} ({OS}) asked to connect to your Stagekeeper account at {time}.
+> Allow · Deny
+> Device connected. Return to your terminal.
+> Request denied. Nothing was connected.
+> That code doesn't match a waiting request. Check the code in your terminal.
+> That request expired. Run init again to get a new code.
+> Couldn't confirm the result. Check your terminal before trying again.
+<!-- /copy-lock -->
 
-The issuance form adds **Expires at (UTC)** with "YYYY-MM-DD HH:mm. Leave blank for no expiry."
-Use a plain text input with placeholder `YYYY-MM-DD HH:mm`; interpret it as UTC. Do not use a browser-localized calendar input. Invalid formats, nonexistent dates and non-future timestamps show "Choose a future expiry in UTC, or leave it blank for no expiry."
-After issuing, show **No expiry** or `Expires at YYYY-MM-DD HH:mm UTC`.
-The form distinguishes a confirmed server refusal from an unknown issuance result. An unknown result refreshes the list and offers **Refresh list**, which only reads the current list; it never issues or revokes a token. A prior successful value and its expiry remain visible as **Previous token** during a later request or after its refusal/unknown result. Only a new successful response replaces them. Names may repeat: identify the token by its individual Reference before choosing Revoke; never automatically revoke by name or issue again.
-Validation: "Choose a future expiry in UTC, or leave it blank for no expiry."
-The list has **Active tokens** and **Ended tokens** sections. Empty lists say
-"No active tokens." / "No ended tokens." Existing no-token issuance guidance remains.
-Expiry cells show UTC minutes or **No expiry**. Revocation takes precedence over expiry in Status.
-Name editing uses **Save name** / "Saving…", requires a nonempty name, and changes no credential fields.
-Unknown save outcome: "Could not save the name. The list will be refreshed."
+- `{name}` is the computer name the request carries, `{OS}` is macOS · Windows · Linux · Other, and
+  `{time}` is the request time as `YYYY-MM-DD HH:mm UTC`. The code is accepted with or without its hyphen,
+  in any case.
+- Too many tries show the §12 request-limit sentence ("Request limit reached. Retry after <seconds> seconds.").
+  On the details step it keeps the details so the owner can answer again. A code that stopped matching or
+  expired returns to the code entry with its sentence.
+- A lost response shows "Couldn't confirm the result. Check your terminal before trying again." and is never
+  retried automatically — the terminal already knows whether the device was connected.
 
-**Token reveal** (after issuing). One component, `TokenReveal`. The two blocks below are
-copy-locked (see "Copy-lock blocks" at the top of this file).
+**Connected devices** — `/settings/devices`. 계정 단위 화면이라 프로젝트 탭에 두지 않는다 — 탭에 두면
+프로젝트 수만큼 중복 표시된다. 진입점은 머리(`AppHeader`)의 **Devices** 링크다. `(app)` 셸에는 내비게이션이
+없어, 링크를 걸지 않으면 주소를 직접 치는 사람만 닿는다.
 
-<!-- copy-lock:token-reveal-shared -->
-> This is the only time the token is shown. Stagekeeper stores a hash, not the token.
-> This token stays valid until you revoke it or its chosen expiry is reached. Restarting a terminal or Claude Code does not expire it.
-> Save the token in a secure secret store if you want to reuse it. Do not paste it into a chat or commit it to your repository.
-> If you did not save the token, issue a new one and revoke the old token when you no longer use it.
->
-> **1. Install the Stagekeeper plugin in Claude Code**
+<!-- copy-lock:connected-devices -->
+> Connected devices
+> Each computer you connect with `/harness:init` (Claude Code) or `$harness-init` (Codex) appears here. Disconnect a device you no longer use.
+> Device · OS · Connected · Last used · Session approvals
+> Disconnect
+> No devices connected yet. Run `/harness:init` in Claude Code or `$harness-init` in Codex in your repository.
+<!-- /copy-lock -->
+
+- The list shows connected devices only, newest first: disconnected and expired entries and background
+  runner credentials never appear.
+- **Device** is the name, edited in place (accessible name `Device name: {name}`) with **Save name** /
+  "Saving…". A nonempty name is required and changes nothing else. Refusals: "Enter a device name." ·
+  "Device not found."; an unknown save outcome: "Could not save the name. The list will be refreshed."
+- **OS**: macOS · Windows · Linux · Other; a device connected before device connect shows "—".
+  **Connected**: `YYYY-MM-DD` (UTC). **Last used**: `YYYY-MM-DD HH:mm UTC`, **Never used** ("No
+  authentication use recorded since tracking began."), or **Unknown** ("Usage before tracking began is
+  unavailable."). A recorded time takes precedence; both null fields mean Unknown, only tracking start means
+  Never used. "Usage reflects recorded authentication, not task completion."
+- Session approvals, Pro and Max: "Session approvals let your own Claude Code or Codex session open a gate when you ask it to. New devices start with them on. Turn them off for a device that should not approve."
+  Each row has a switch **On** / **Off** (accessible name `Session approvals for {name}`); it submits the
+  opposite value and the list refreshes. Free: "Session approvals are available on Pro and Max." and no switch
+  column. The plan comes from the account's subscription (the same source as the header and `/billing`). A
+  stored value is kept across plan changes; the server rechecks the plan on every approval.
+- **Disconnect** revokes that device's token at once: its next request is refused, and the background runner's
+  credential ends with it. Running init on that computer again connects it as a new device. A malformed
+  disconnect ID throws "Invalid device ID." on the server; production exception text is not a UI contract.
+- A session approval with the switch off is refused with "Session approvals are off for this device. Turn them
+  on in Settings → Connected devices on the Stagekeeper web, or approve in the Inbox." (`owner-tools.ts`).
+
+**Install the plugin** — below the device list, on the listed and the empty page alike
+(`/settings/devices#install-the-plugin`). The setup banner's step 1 and the new-project steps link here
+(`plugin-install-link`, §5). Two short lists, no client switch: Claude Code, then Codex. The commands come
+from the shared plugin-install config (`installCommands`, `codexInstallCommands`) and each reuses
+**Copy** / **Copied**.
+
+<!-- copy-lock:connected-devices-install -->
+> Install the plugin
+> **Claude Code** · **Codex**
 > `/harness:init` comes from the plugin. Install it once — it stays available in every repository.
 > `claude plugin marketplace add Sangeok/stagekeeper` · `claude plugin install harness@stagekeeper-local` — **Copy** / "Copied"
-> Already installed? `claude plugin list` shows `harness`.
->
-> **4. Enter this in the Claude Code prompt**
-> `/harness:init`
-> This is a Claude Code slash command, not a terminal command. It connects the repository and tells you when to restart Claude Code.
-> If it asks for the server address, give it this: `http://…/api/mcp`
+> If you have a Stagekeeper bundle for Windows or macOS, unpack it. Run both commands from the folder containing `.claude-plugin/marketplace.json`.
+> `codex plugin marketplace add .` · `codex plugin add harness@stagekeeper-local` — **Copy** / "Copied"
+> Already installed? `claude plugin list` or `codex plugin list` shows `harness`.
 <!-- /copy-lock -->
 
-Steps 2 and 3. The PowerShell and Git Bash lines ask for the token and carry no value; only the
-macOS · Linux line shows it, because it goes into a file, not a prompt.
-
-<!-- copy-lock:token-reveal-user -->
-> **2. Save the token once for this machine**
-> Copy the command for your shell and run it. When it asks, copy the token above and paste it, then press Enter. The token stays hidden as you paste.
-> The token is saved to your user environment variables as plain text, so every new terminal has it. It stays out of your shell history. The MCP registration stores only a `${HARNESS_TOKEN}` reference, never the value. A repository `.env` file is not loaded for this connection.
-> It works until you revoke it — you don't need a new token when you restart Claude Code or your computer.
-> PowerShell `$t = Read-Host "HARNESS_TOKEN" -AsSecureString; $p = [Net.NetworkCredential]::new("", $t).Password; [Environment]::SetEnvironmentVariable("HARNESS_TOKEN", $p, "User"); $env:HARNESS_TOKEN = $p` — **Copy** / "Copied"
-> Git Bash `read -rsp "HARNESS_TOKEN: " t && setx HARNESS_TOKEN "$t" >/dev/null && export HARNESS_TOKEN="$t"; unset t` — **Copy** / "Copied"
-> macOS · Linux — add this line to `~/.zshrc` or `~/.bashrc` in an editor, then open a new terminal.
-> `export HARNESS_TOKEN="hu_…"` — **Copy** / "Copied"
->
-> **3. Start Claude Code in this repository**
-> Change to the repository directory and start Claude Code.
-> `claude`
-<!-- /copy-lock -->
-
-**5단계("Restart Claude Code and approve the server")를 없앤 이유**(2026-09-22). 웹이 필요한 것은
-`/harness:init`을 치기 **전까지**다. 그 뒤의 재시작·연결 확인은 스킬이 그 자리에서 말한다(§15).
-같은 사실을 두 곳에 적어 두었더니 사용자 범위 등록으로 바뀐 날(`6871680`) 스킬은 따라오고 이 화면은
-"approve the server"를 그대로 들고 있었다 — 사용자 범위 서버에는 승인 프롬프트가 없다. 고치는 대신
-지웠다: 적는 곳이 줄면 어긋날 곳도 준다. 재시작이 온다는 예고 한 문장만 4단계에 남긴다.
-
-**서버 줄이 2단계에서 빠진 이유**(C-3). `/harness:init`이 `HARNESS_SERVER`를 직접 설정한다 —
-비밀이 아니므로 에이전트가 대신해도 잃는 것이 없고, 복사 한 번이 사라진다. 그 값은 **base**이지
-화면이 보여 주는 `…/api/mcp`가 아니다(`public-url.ts`의 `mcpUrl()`과 같은 출처다). 주소 자체는
-4단계에 남긴다 — 출처가 하나도 없으면 생성기가 `Server URL required`로 멈추고 스킬이 이 화면의
-값을 물어 오기 때문이다(`/api/mcp` 꼬리는 생성기가 뗀다).
-
-**머신에 한 번 저장한다**(2026-09-22, 2026-12-05 갱신). 토큰은 저장소를 가로지르므로 머신 전역 저장이
-성립한다. 영구 저장은 어떤 방식이든 값을 평문으로 디스크에 둔다(Windows는 사용자 환경변수,
-macOS·Linux는 셸 프로필) — 이를 받아들이고 화면에 그대로 적는다. 대신 값이 **셸 히스토리와 채팅에는
-남지 않게** 한다: 명령은 값을 싣지 않고 입력을 받는다. 에이전트가 값을 받아 대신 저장하지 않는 것은
-그대로다 — 붙여넣은 값이 세션 transcript에 남기 때문이고, `SKILL.md`의 "Never print the token value"와
-같은 방향이다.
-
-**Token lifetime (2026-10-02).** Tokens have optional expiry. Existing tokens remain without expiry; newly issued tokens default to no expiry. Restarting a shell does not expire a token. Reuse a securely saved value while it is active.
+**토큰 값은 기기가 저장한다**(2026-12-06). 예전에는 소유자가 발급 화면의 값을 복사해 셸 명령으로 저장했다.
+이제 init의 연결 스크립트가 받기 전용 비밀로 값을 정확히 한 번 받아, 플러그인이 관리하는 저장소(macOS·Linux는
+`~/.stagekeeper/` 아래 권한 600 파일, Windows는 사용자 환경변수)에 둔다. 값은 화면, 표준 출력, 대화, 셸
+기록에 나타나지 않는다. 같은 사용자의 프로세스가 저장된 값을 읽을 수 있는 위험은 남긴다(결정 17).
 
 **slug가 없는 옛 연결** — 이미 연결된 저장소의 `harness.json`에는 `project.slug`가 없을 수 있다.
 **최신 플러그인으로 `/harness:init`을 실행해 기존 설정은 보존하고 누락된 slug를 복구한다.** 설정에 값이
 있어도 요청의 `project`로 보내지 않으면 같은 오류가 난다. 이때는 설정을 다시 만들지 말고 호출 인자
 또는 오래된 플러그인을 고친다.
-
-**Account tokens** — `/settings/tokens`. 프로젝트 밖의 계정 단위 경로이고 `/billing`이 그 선례다.
-계정 단위 자격이라 프로젝트 탭에 두지 않는다 — 탭에 두면 프로젝트 수만큼 중복 표시된다.
-
-- Title **Tokens**. Intro: "A user token connects every repository you own from one shell. It says
-  who you are, not which project — the project comes from `harness.json`'s `project.slug`. You save
-  it once on each machine, and it works until you revoke it or its chosen expiry is reached."
-- 전환 안내 한 줄: "Already connected a repository? Rerun `/harness:init` once there before you use
-  this token — an older `harness.json` has no slug, and without one there is nothing to name the
-  project with." · "MCP server URL: `http://…/api/mcp`"
-- Session approvals, Pro and Max: "Session approvals let your own Claude Code or Codex session open a gate when you ask it to. New tokens start with them on. Turn them off for a token on a machine that should not approve."
-  Free: "Session approvals are available on Pro and Max." and no switch column. The plan comes from the
-  account's subscription (the same source as the header and `/billing`). A stored value is kept across
-  plan changes; the server rechecks the plan on every approval.
-- New token: label **Token name** (placeholder `personal laptop, CI`), button **Issue token** / "Issuing…". Error:
-  "Couldn't confirm whether the token was issued. Refresh the list before trying again. If you identify a token whose value you did not receive, revoke it before issuing another."
-- Table: Token name · Issued · Last used · Expires · Status · **Session approvals** (Pro and Max) · Reference.
-  Status "Active" / "Expired" / "Revoked 2026-08-30". Each active row has a switch **On** / **Off**
-  (accessible name `Session approvals for {name}`); it submits the opposite value and the list refreshes.
-  Ended rows have none. Reference `user:cmte…`. Row action **Revoke**. Empty: "No tokens yet. Issue one above."
-  The list shows only tokens the owner issued, never a background runner's credential.
-- A session approval with the switch off is refused with "Session approvals are off for this token. Turn them
-  on for it in Settings → Tokens on the Stagekeeper web, or approve in the Inbox." (`owner-tools.ts`).
-- 발급 직후의 노출은 `TokenReveal`이다. 셸 변수 이름은 `HARNESS_TOKEN` 하나다 — MCP 등록에 들어가는
-  참조가 하나이기 때문이다.
-- 진입점은 머리(`AppHeader`)의 **Tokens** 링크다. `(app)` 셸에는 내비게이션이 없어, 링크를 걸지 않으면
-  주소를 직접 치는 사람만 닿는다.
 
 ## 10. Projects
 
@@ -650,7 +636,7 @@ macOS·Linux는 셸 프로필) — 이를 받아들이고 화면에 그대로 �
 - Spare slot: add immediately. Full Free: confirm the existing project. Full Pro: **Replace a project**,
   **Choose a project**, then **Use {target} instead** / **Cancel**. Pending: **Updating…**.
 - Replacement confirmation: `{name} will no longer be selected. {n} open board items · {n} open agent runs.`
-  (singular for one), then: data, tokens, and run cursors are kept; requests already approved may finish, but new
+  (singular for one), then: data and run cursors are kept; requests already approved may finish, but new
   agent requests and web changes will stop.
 - Stale: `Your project list changed. Review the latest selection and try again.` Refresh the list and clear
   confirmation; never automatically choose a replacement or fill slots after an upgrade.
@@ -690,7 +676,7 @@ macOS·Linux는 셸 프로필) — 이를 받아들이고 화면에 그대로 �
     repository matches." · when the optional list is unavailable, footnote "Private repositories aren't listed. **Paste a URL** instead."
   - Optional list: **Connect private repositories** → "Read repository names, owners and default branches. No code access. Choose which repositories to allow on GitHub."
     and "You can paste a repository URL without connecting." → **Continue to GitHub** / **Cancel**.
-    Existing authorization shows **Manage repository access** and **Disconnect repository list**. The latter preserves projects and Stagekeeper tokens.
+    Existing authorization shows **Manage repository access** and **Disconnect repository list**. The latter preserves projects. Its confirmation: "Disconnect this repository list? Existing projects will stay as they are."
     Pending authorization says "Opening repository connection…"; pending disconnection says "Disconnecting repository list…".
     Search says "Search 20 loaded repositories" and covers only loaded rows; **Load more** and **Reload repository list** are explicit actions.
     Authorized rows show `owner/name`, **Private** when applicable, and the known default branch. A missing default requires explicit branch input.
@@ -705,14 +691,16 @@ macOS·Linux는 셸 프로필) — 이를 받아들이고 화면에 그대로 �
     repository. It only uses the name and the default branch."
     When the optional list is available: "Stagekeeper reads repository metadata only. It does not read or write your code."
   - Success: **Project created** + the connection steps below + link "Open /p/mathgic". Creating a project
-    issues no token; one token from Settings → Tokens connects every repository. `/harness:init` and
-    `$harness-init` come from the client runtime and render as code; "Settings → Tokens" links to `/settings/tokens`.
+    issues no token; init connects the computer through the browser (§9). `/harness:init` and
+    `$harness-init` come from the client runtime and render as code. The steps name no server address:
+    the plugin uses its default server unless one is set. Under the steps, the link **Install the plugin**
+    (`plugin-install-link`, §5) goes to `/settings/devices#install-the-plugin` (§9).
 
 <!-- copy-lock:project-created -->
 > Connect the repository from your coding client:
-> Issue a token in Settings → Tokens and save it on this machine. One token connects every repository you own, so skip this step if this machine already has one.
-> Open the repository in your coding client with the token set. Use `/harness:init` in Claude Code or `$harness-init` in Codex; it connects the repository and tells you the next steps.
-> If it asks for the server address, give it this: `http://…/api/mcp`
+> Open the repository in Claude Code or Codex and run `/harness:init` or `$harness-init`.
+> Connect this computer when your browser opens.
+> Run the pipeline.
 <!-- /copy-lock -->
 
   - Existing: **Project already connected** + `Use the existing project.` + link using the stored slug, without connection steps.
@@ -827,7 +815,7 @@ are terse on purpose — agents parse them.
 | `Implementation verification report does not match the current run's outcome` | — |
 | `not the owner of this project` (owner server `gate_approve` · **agent server와 REST 3종**: `hu_` 토큰이 남의 슬러그를 가리킬 때. 없는 슬러그도 같은 문장이다 — 존재 여부를 흘리지 않는다) | — |
 | `project required: send harness.json project.slug as project on every request. If the slug is missing, recover it with /harness:init; if it is already set, update the harness plugin or include project in the MCP call.` (agent server · owner server `gate_approve` · REST 3종: `project`가 없을 때) | — |
-| `Session approvals are off for this token. Turn them on for it in Settings → Tokens on the Stagekeeper web, or approve in the Inbox.` (owner server: 토큰의 **Session approvals** 스위치가 꺼져 있을 때, 플랜 검사보다 먼저) | — |
+| `Session approvals are off for this device. Turn them on in Settings → Connected devices on the Stagekeeper web, or approve in the Inbox.` (owner server: 기기의 **Session approvals** 스위치가 꺼져 있을 때, 플랜 검사보다 먼저) | — |
 | `session approvals are not on the free plan — approve in the Inbox, or upgrade the plan` (owner server) | — |
 | `not a gate: <id>` (owner server · web gate) | — |
 | `not waiting at before-implement — the item is at before-plan` (owner server · web gate) | — |
@@ -1071,7 +1059,7 @@ both). Below: each file's title, its section headings, and the sentences that se
   `git status --short`, revert nothing, stop. The main loop's own uncommitted round log is why
   "is the tree clean" can't be the test. Paths in `.gitignore` are not covered.
 - Project scope: read this checkout's `harness.json`, use its `project.slug` in every call and briefing,
-  including after compaction. Only a confirmed legacy project-token connection without a slug may omit it.
+  including after compaction.
 - Where things stand: answer from `pipeline_next({ project, runbook: "{{runbook_version}}" })`,
   then `board_get({ project, key })` per open item. Name its status, last event/time, validation and
   whose turn it is: `wait` names a gate, handoff, cap, failed acceptance, or failed implementation
@@ -1102,7 +1090,7 @@ both). Below: each file's title, its section headings, and the sentences that se
   sketch'. Run the verify command yourself. Confirm the backlog entry is gone. Read the report
   records from `board_get`, check the `path` and `commit`, and open that file — `result` is a
   summary, not the report location."
-- Approving from this session (Free is web only — session approvals open on Pro and Max, per token):
+- Approving from this session (Free is web only — session approvals open on Pro and Max, per device):
   "`mcp__harness_owner__gate_approve` opens a gate with the same user token as the
   `mcp__harness__*` tools." · "Call it **only** when the owner asked in this conversation to approve
   that gate, in an explicit sentence that names the item and the gate: 'request the plan for
@@ -1113,10 +1101,10 @@ both). Below: each file's title, its section headings, and the sentences that se
   `before-verify`, …)." · "Before the call, say what will be approved — the key, the gate, and for
   implementation the `planCommit` from `board_get` — and pass that commit as `planCommit`. The
   server refuses a mismatch." · "If the tool is not listed, or the server refuses because Session
-  approvals is off for this token, the plan has no session approvals, or the project is not the
+  approvals is off for this device, the plan has no session approvals, or the project is not the
   owner's, tell the owner why — the server's reason, or that the tool is missing — and that they
-  can approve in the web Inbox, or turn on Session approvals for this token in Settings → Tokens on
-  the web (Pro and Max). Then stop; do not retry." · "The server refuses to approve implementation
+  can approve in the web Inbox, or turn on Session approvals for this device in Settings →
+  Connected devices on the web (Pro and Max). Then stop; do not retry." · "The server refuses to approve implementation
   without a validation record. Do not work around it. Once the item waits at `before-implement`,
   tell the owner they can approve it in the Inbox to override. An item still at `verify` has no
   gate to approve — follow the *Plan verification stop rule* instead." · "When the call succeeds,
@@ -1133,7 +1121,7 @@ both). Below: each file's title, its section headings, and the sentences that se
   "A recorded commit is evidence — don't rewrite it. Merge a feature branch through a pull
   request, or keep the branch." · "Only you open the gates.
   In the web inbox, or by telling your own session to approve one when Session approvals is on for
-  its token — no agent and no unprompted main loop does it for you. Role agents and unattended
+  its device — no agent and no unprompted main loop does it for you. Role agents and unattended
   runners don't have the tool — or no one does, where the Pipeline tab has no gate; the server then
   moves the item and the history says `pipeline`." · "Gate 2
   approves the commit on the card. If you edit the plan after the validation, commit it and have
@@ -1165,9 +1153,13 @@ both). Below: each file's title, its section headings, and the sentences that se
 ## 15. Generator, skill, plugin manifest
 
 - `harness-init.mjs`: "Config error: harness.json version: only version 1 is supported" ·
-  "Server URL required: pass --server <url> or set HARNESS_SERVER (shown on the web Tokens
-  page)" · "Conflicts with existing files. Rerun with --adopt to take them over, or move them
-  out of the way." · `write:` · `skip(modified):` · `refuse:` · `done: write 8 · skip 0`
+  "Not connected: run harness-connect" (exit 1 before any request when this device has no
+  connection; the server always resolves, ending at `https://stagekeeper.dev`) ·
+  "note: that entry was also this repository's only record of the server URL — connect this device
+  to it with harness-connect --start --server <server>" (the server came from a removed `.mcp.json`
+  `harness` entry, so this device has no saved connection to it) · "Conflicts with existing files.
+  Rerun with --adopt to take them over, or move them out of the way." · `write:` ·
+  `skip(modified):` · `refuse:` · `done: write 8 · skip 0`
 - `harness-init.mjs`, plan (Phase 4): `plan: free` (one line, before any write) ·
   `skip(plan): .claude/agents/plan-verifier.md (not on the free plan)` — the server did not send
   that agent; the file is not written and drops out of the lock · "workspace cap reached on the
@@ -1227,21 +1219,45 @@ both). Below: each file's title, its section headings, and the sentences that se
   availability without opening a gate." (2026-12-05: `HARNESS_OWNER_TOKEN` 분기를
   지웠다 — owner 토큰이 없어져 승인 서버도 `HARNESS_TOKEN` 하나로 매번 등록한다. 승인 여부는
   서버가 토큰의 Session approvals 스위치로 정한다.)
-  The token guidance has one kind (2026-12-05, §9): "The token is a **user token** (`hu_`), the
-  only kind `HARNESS_TOKEN` accepts. It carries only who the user is, so one token works in every
-  repository from one shell; the project comes from `harness.json`'s `project.slug`." · "Save it
-  once per machine." with a history-safe prompt · "The token stays valid until revoked or its
-  chosen expiry. On another machine, set the same token again from secure storage, or issue another
-  one there. Never ask for the token in chat or commit it to the repository."
-  The skill points at the page that issued the token for the exact commands rather than composing
-  its own, and: "**Never read the token out of a repository `.env` file**, even when one is sitting
-  there." — 2026-09-21 실사용에서 에이전트가 `.env`의 값으로 우회했다가, 재시작 뒤 MCP가 그 파일을
-  읽지 않아 끊기는 경로를 사용자에게 안내했다. 생성기와 MCP 등록은 프로세스 환경만 읽는다.
-  Step 4's restart line adds: "Restarting does not expire the token, and a saved user token works
-  from any terminal." — 웹의 5단계를 지우면서 "from the same terminal"은 `hs_`의 조건으로 스킬에
-  남았다가, 2026-12-05 `hs_`와 함께 사라졌다.
+  Device connect replaces the token guidance (2026-12-06, decisions 10-17): "This device connects to
+  Stagekeeper through the browser: the user never copies, pastes or exports a token, and you never
+  see one." The skill runs `harness-connect.mjs --check`; when it is `disconnected` it runs
+  `--start`, tells the user the `url` and `code` in a message, then repeats `--wait` while it
+  exits 2: "Give the command at least 120 seconds (the default 2-minute timeout is enough)." Codex
+  says "giving the command at least 120 seconds". (2026-12-06: `--wait`의 최악은 90초 대기, 요청 기한
+  20초, Windows 저장을 더한 시간이라 "90초 넘게"는 셸 시간 제한을 2분 아래로 잡게 할 수 있었다.)
+  After `expired`, `used`, `unknown` or `not-started` both skills start again from `--check` only
+  when the user wants to. When `--check` lists `plaintextLines` (a shell profile still holds an older
+  `HARNESS_TOKEN` line), both skills name each file and line, never its content. If that line is
+  what connects the device (`connected` with `source` `env`), they recommend connecting through the
+  browser and then deleting those lines, and run `--start` only when the user agrees; with `source`
+  `store` they ask the user to delete them. After a new connection: "restart Claude Code from a new
+  terminal (macOS, Linux) or a new Claude Code window (Windows): only a new process reads the saved
+  connection", and it names each `plaintextLines` file and line for the user to delete. Codex says "restart Codex from a new
+  terminal (macOS) or a new Codex window (Windows)". "Never ask for a token in chat, never read one
+  out of a repository `.env` file, and never print one." (2026-09-21 실사용에서 에이전트가 `.env`의
+  값으로 우회했다가, 재시작 뒤 MCP가 그 파일을 읽지 않아 끊겼다. 2026-12-06: 토큰 발급 화면과 복사·export
+  안내를 지우고 브라우저 기기 연결로 바꿨다.)
+  Step 4's restart line adds: "Restarting does not end the device connection; every new terminal or
+  window on this device reads it again."
   The closing "Not done here" line: "gate transitions (web, or the user's own session when they ask
   it to approve, or the server where the Pipeline tab has no gate — never this skill)".
+- `harness-connect.mjs` (device connect): stdout is one JSON line and never carries the token or the
+  receive secret. `--check` → `{"state":"connected","device","server","source"}` (exit 0) or
+  `{"state":"disconnected","reason":"missing"|"revoked"}` (exit 3), each adding
+  `"plaintextLines":[{"path","line"}]` when a shell profile still holds a plaintext `HARNESS_TOKEN`
+  line (file and line number, never the line's content). `--start` →
+  `{"state":"waiting","url":"<server>/connect","code","expiresAt"}` (exit 0); the URL never carries
+  the code. `--wait` (polls up to 90 seconds by default, and stops at the request's expiry) →
+  `connected` with `device`, `profile`, `manualLine`, `plaintextLines` and
+  `restart: true` (exit 0) · `{"state":"waiting","code","expiresAt"}` (exit 2) · `denied` ·
+  `expired` · `used` · `unknown` · `not-started` (exit 4). Failures print one line on stderr and
+  exit 1: "Cannot reach <server>: <cause>" · "Device check failed (HTTP <status>): <reason>" ·
+  "Connect request failed (HTTP <status>): <reason>" · "Connect result failed (HTTP <status>):
+  <reason>", each 429 ending "Wait <n> seconds before retrying." or, when the server names no wait,
+  "Wait a moment before retrying." · "Unexpected <route> response: plugin and server are out of
+  step — update the harness plugin." · "Usage: harness-connect --check
+  [--server <url>] | --start [--server <url>] [--no-browser] | --wait [--timeout <seconds>]"
 
 ### Local watch — `/harness:watch`
 
@@ -1264,8 +1280,7 @@ both). Below: each file's title, its section headings, and the sentences that se
 | --- | --- |
 | invalid-arguments | Invalid watch arguments. Check the mode, required values, and positive timing limits. |
 | invalid-config | Watch configuration is invalid. Run /harness:init and start again. |
-| missing-server | Server URL required: pass --server <url> or set HARNESS_SERVER. |
-| invalid-token | HARNESS_TOKEN must be a Stagekeeper user token (hu_…). |
+| invalid-token | This device is not connected to Stagekeeper. Run /harness:init or $harness-init to connect it. |
 | missing-project | A user token requires harness.json project.slug. Run /harness:init. |
 | identity-mismatch | This token does not match the configured repository. Stop and reconnect with /harness:init. |
 | binding-changed | The checkout, server, or configuration changed. Stop and start a new watch. |
@@ -1344,8 +1359,7 @@ Start and sign-in refusals (`harness-background.mjs`, `code` → sentence; print
 | --- | --- |
 | invalid-arguments | Invalid background arguments. Check the operation and its values. |
 | invalid-config | Watch configuration is invalid. Run /harness:init and start again. |
-| missing-server | Server URL required: pass --server <url> or set HARNESS_SERVER. |
-| invalid-token | HARNESS_TOKEN must be a Stagekeeper user token (hu_…). |
+| invalid-token | This device is not connected to Stagekeeper. Run /harness:init or $harness-init to connect it. |
 | identity-mismatch | This token does not match the configured repository. Stop and reconnect with /harness:init. |
 | request-failed | Five consecutive requests failed. Resolve the server or connection error before starting again. |
 | dirty | Uncommitted changes: {files}. Commit or stash them before you start the runner. |
@@ -1362,7 +1376,7 @@ Start and sign-in refusals (`harness-background.mjs`, `code` → sentence; print
 | no-route | This Stagekeeper server does not take runners yet. Use /harness:watch in a Claude Code session. |
 | no-claude | Claude Code (claude.exe) was not found on PATH. Install the native Claude Code, then start again. |
 | claude-failed | Claude Code did not start. Run claude once in a terminal to check the sign-in, then start again. |
-| runner-credential | Stagekeeper could not issue the background runner credential. Check HARNESS_TOKEN and the server, then start again. |
+| runner-credential | Stagekeeper could not issue the background runner credential. Check the server and this device's connection (/harness:init or $harness-init), then start again. |
 | runner-exited | The runner exited before it started work. Check {log}. |
 | not-running | No background runner is running in this checkout. |
 | held | A stopped runner still holds this checkout (started {startedAt}). No runner process is left. Check the checkout, then release it with /harness:background release. |
@@ -1372,8 +1386,7 @@ Start and sign-in refusals (`harness-background.mjs`, `code` → sentence; print
 | autostart-branch | Sign-in start was set up on {branch}, but this checkout is on {current}. Switch back, or turn sign-in start off and on again. |
 | autostart-missing | Sign-in start is not set up for this checkout. |
 | autostart-windows | Sign-in start is available on Windows only. |
-| autostart-token | Sign-in start needs a user token (hu_…) saved in your user environment variables. Save HARNESS_TOKEN there first. |
-| autostart-server | Sign-in start needs HARNESS_SERVER saved in your user environment variables, or pass --server. |
+| autostart-token | Sign-in start needs a connected device. Run /harness:init or $harness-init to connect this device first. |
 | autostart-failed | Windows refused the sign-in task. Nothing was changed. |
 | corrupt-state | Watch state is unreadable or inconsistent. Stop all related tasks before removing it. |
 | guard-busy | Watch state is busy. Stop related tasks before recovering an abandoned guard. |
@@ -1690,8 +1703,8 @@ metadata and common controls below stay locked to the rendered pages.
 > See what Claude Code runs automatically, where your pipeline waits, and how picking, scouting, and acceptance work.
 > Approval gates for Claude Code
 > Choose where Claude Code waits for approval, edit pipelines, and open gates in the Inbox or from your own session.
-> MCP tokens and agent permissions
-> Understand Stagekeeper tokens, session approvals, expiry, revocation, and where Stagekeeper stores records.
+> Device connections and agent permissions
+> How connected devices, session approvals and disconnecting a device work.
 <!-- /copy-lock -->
 
 <!-- copy-lock:docs-shell -->
@@ -1713,7 +1726,7 @@ metadata and common controls below stay locked to the rendered pages.
 - Installation and session commands use the shared values, render as code, and reuse **Copy** / **Copied**.
 - Claims we do not make: fully unattended execution, automatic gate approval or push,
   Codex or Windows support, prices, or purchase instructions. Verify is optional; Done and
-  Accepted are different records. Session approvals need Pro or Max and the token's switch on.
+  Accepted are different records. Session approvals need Pro or Max and the device's switch on.
 - Installation and acceptance names move without changing their existing values. Plan facts
   come from core policy; a repeated slot's display name comes from the pipeline entity.
 - Published prose follows §1–§2. Protocol identifiers stay in code. The documentation test
@@ -1723,32 +1736,10 @@ metadata and common controls below stay locked to the rendered pages.
 
 ## Codex 연결·재개 안내
 
-2026-10-03 구현: Token reveal·Next step의 로컬 selector는 Claude Code가 기본값이다.
-프로젝트나 발급 token identity가 바뀌면 선택을 초기화한다. server/token 종류·저장 계약에는 client 필드를 추가하지 않는다.
+2026-10-03 구현: Next step의 로컬 selector는 Claude Code가 기본값이다.
+프로젝트가 바뀌면 선택을 초기화한다. server/token 종류·저장 계약에는 client 필드를 추가하지 않는다.
 Codex는 `$harness-init`으로 연결한다. 빈 보드는 “Start the Stagekeeper pipeline.”을, 작업별 복사 버튼은 “Continue the Stagekeeper pipeline for ITEM-02.”처럼 실제 키를 넣은 문장을 표시한다. 커밋 인계 문장은 준비된 경로를 앞에 둔다. 전환판에서 옛 두 명령은 명시 호출용으로도 제공한다.
-아래 문구는 구현 후보의 표시 계약이며 실제 배포·권한 인수 완료를 뜻하지 않는다. 기존 Claude 잠금은 유지한다.
-
-<!-- copy-lock:token-reveal-codex -->
-> **Claude Code** · **Codex**
-> This is the only time the token is shown. Stagekeeper stores a hash, not the token.
-> This token stays valid until you revoke it or its chosen expiry is reached. Restarting a terminal or Codex does not expire it.
-> **1. Install the Stagekeeper plugin in Codex**
-> If you have a Stagekeeper bundle for Windows or macOS, unpack it. Run both commands from the folder containing `.claude-plugin/marketplace.json`.
-> `codex plugin marketplace add .`
-> `codex plugin add harness@stagekeeper-local`
-> Already installed? `codex plugin list` shows `harness`.
-> **3. Start Codex in this repository**
-> **4. Enter this in the Codex prompt**
-> `$harness-init`
-> This connects the repository and checks the runtime. Then ask Codex to start the Stagekeeper pipeline or continue an item by key.
-> If it asks for the server address, give it this: `http://…/api/mcp`
-<!-- /copy-lock -->
-
-<!-- copy-lock:token-reveal-codex-user -->
-> **2. Save the token once for this machine**
-> It works until you revoke it — you don't need a new token when you restart Codex or your computer.
-> Change to the repository directory and start Codex.
-<!-- /copy-lock -->
+2026-12-06: 토큰 발급 직후 화면(`TokenReveal`)과 그 Claude·Codex 설치·저장 단계 잠금(`token-reveal-shared`·`-user`·`-codex`·`-codex-user`)을 지웠다. 기기 연결은 §9가 정한다.
 
 ## Review notes
 

@@ -106,7 +106,7 @@ export async function main(args: string[], env: Record<string, string | undefine
     return 0;
   }
   if (env.CI !== "true" && !options.allowMachineChanges) {
-    console.error("refused: this rehearsal saves HARNESS_SERVER and registers a user-scope MCP server; run it in CI or pass --allow-machine-changes");
+    console.error("refused: this rehearsal registers a user-scope MCP server; run it in CI or pass --allow-machine-changes");
     return 2;
   }
   let databaseUrl: string;

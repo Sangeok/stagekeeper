@@ -23,16 +23,17 @@ const namedExports = (source: ts.SourceFile) => source.statements.filter(ts.isEx
 it("moved server compositions and schemas have exact public provenance and no bypass consumers across src", () => {
   const compositions = [
     ["ProjectInboxPage", "project-inbox", "src/app/(app)/p/[slug]/inbox/page.tsx"],
-    ["UserTokensPage", "user-tokens", "src/app/(app)/settings/tokens/page.tsx"],
+    ["ConnectedDevicesPage", "connected-devices", "src/app/(app)/settings/devices/page.tsx"],
+    ["ConnectDevicePage", "connect-device", "src/app/(app)/connect/page.tsx"],
   ];
   for (const [name, slice] of compositions) {
     assert.ok(namedExports(parse(`src/fsd/pages/${slice}/index.server.ts`)).some(entry => entry.name === name && !entry.typeOnly && entry.from === `./ui/${slice}-page`));
     assert.equal(existsSync(`src/fsd/pages/${slice}/index.ts`), false);
   }
-  assert.deepEqual(namedExports(parse("src/fsd/entities/project-token/index.server.ts")), [{ name: "TokenTable", from: "./ui/token-table", typeOnly: false }]);
-  assert.ok(namedExports(parse("src/fsd/entities/project-token/index.ts")).some(entry => entry.name === "TokenRow" && entry.typeOnly && entry.from === "./model/token-row"));
-  assert.ok(!namedExports(parse("src/fsd/entities/project-token/index.ts")).some(entry => entry.name === "TokenTable"));
-  const consumers: Record<string, string[]> = { TokenTable: [], ProjectInboxPage: [], UserTokensPage: [] };
+  assert.deepEqual(namedExports(parse("src/fsd/entities/device/index.server.ts")), [{ name: "DeviceTable", from: "./ui/device-table", typeOnly: false }]);
+  assert.ok(namedExports(parse("src/fsd/entities/device/index.ts")).some(entry => entry.name === "DeviceRow" && entry.typeOnly && entry.from === "./model/device-row"));
+  assert.ok(!namedExports(parse("src/fsd/entities/device/index.ts")).some(entry => entry.name === "DeviceTable"));
+  const consumers: Record<string, string[]> = { DeviceTable: [], ProjectInboxPage: [], ConnectedDevicesPage: [], ConnectDevicePage: [] };
   const schemaOwners = new Map([
     ["review-gate", "review-gate-input"], ["propose-item", "propose-input"],
     ["manage-project-connection", "project-connection-input"], ["select-project-for-use", "select-project-input"],
@@ -53,22 +54,22 @@ it("moved server compositions and schemas have exact public provenance and no by
         assert.ok(ts.isImportDeclaration(node), `${path}: schemas must not be re-exported`);
         assert.ok(!hasDirective(ast, "use client") && (path.startsWith(schemaApi) || /\.test\.(?:ts|tsx|mjs)$/.test(path)), `${path}: schema values belong to the feature's server adapter`);
       }
-      if (from.includes("project-token") && path.startsWith("src/fsd/entities/project-token/")) assert.doesNotMatch(from, /features|pages|@\/server/);
-      if (hasDirective(ast, "use client")) assert.doesNotMatch(from, /index\.server|token-table|project-tokens-page|user-tokens-page|project-inbox-page/);
+      if (path.startsWith("src/fsd/entities/device/")) assert.doesNotMatch(from, /features|pages|@\/server/);
+      if (hasDirective(ast, "use client")) assert.doesNotMatch(from, /index\.server|device-table|connected-devices-page|connect-device-page|project-inbox-page/);
       for (const element of elements) {
         const name = (element.propertyName ?? element.name).text;
         const typeOnly = element.isTypeOnly || (ts.isImportDeclaration(node) ? !!node.importClause?.isTypeOnly : node.isTypeOnly);
         if (ts.isImportDeclaration(node) && name in consumers && !typeOnly && !/\.test\.(?:ts|tsx|mjs)$/.test(path)) {
           consumers[name].push(path);
-          const slice = name === "TokenTable" ? "entities/project-token" : `pages/${compositions.find(entry => entry[0] === name)![1]}`;
+          const slice = name === "DeviceTable" ? "entities/device" : `pages/${compositions.find(entry => entry[0] === name)![1]}`;
           assert.equal(from, `@/fsd/${slice}/index.server`, `${path}: server API required`);
         }
       }
     }
   }
   for (const [name, , route] of compositions) assert.deepEqual(consumers[name], [route]);
-  assert.deepEqual(consumers.TokenTable, ["src/fsd/pages/user-tokens/ui/user-tokens-page.tsx"]);
-  const table = parse("src/fsd/entities/project-token/ui/token-table.tsx");
+  assert.deepEqual(consumers.DeviceTable, ["src/fsd/pages/connected-devices/ui/connected-devices-page.tsx"]);
+  const table = parse("src/fsd/entities/device/ui/device-table.tsx");
   assert.ok(!hasDirective(table, "use client") && !hasDirective(table, "use server"));
   for (const node of table.statements.filter(ts.isImportDeclaration)) if (ts.isStringLiteral(node.moduleSpecifier)) assert.doesNotMatch(node.moduleSpecifier.text, /features|pages|@\/server|server-only/);
 });

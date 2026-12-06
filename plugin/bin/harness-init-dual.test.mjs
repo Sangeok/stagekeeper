@@ -1,4 +1,5 @@
 import { versionedDelivery, claudeFixtureExecutable } from "../../tests/plugin/template-fixture.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
@@ -18,6 +19,7 @@ import { QA_BROWSER_TOOLS } from "../runtime/qa/config.mjs";
 import { readInstalledTemplate } from "../runtime/template-installation.mjs";
 
 const BIN = fileURLToPath(new URL("harness-init.mjs", import.meta.url));
+const HOME = isolatedHome();
 const roles = Object.entries(ROLE_TOOLS).map(([role, tools]) => ({ path: `agents/${role}.md`, body: `---\nname: ${role === "dev" ? "{{ws.agent}}" : role}\ndescription: Test ${role}\ntools: ${[...ROLE_FILE_TOOLS[role], ...tools.map(tool => `mcp__harness__${tool}`), ...(role === "qa-verifier" ? QA_BROWSER_TOOLS.map(tool => `mcp__harness_qa_browser__${tool}`) : [])].join(", ")}\n---\n${RUNTIME_MARKER}\nStub only.\n## step:start\nPRIVATE STEP\nnext: done\n` }));
 const rows = [...roles, ...COMMON_DOCS.map(path => ({ path, body: "shared {{project.name}}\n" })), { path: "CLAUDE.runbook.md", body: "Claude version {{runbook_version}}\n" }, { path: "CODEX.runbook.md", body: `${RUNTIME_MARKER}\nCodex source {{runbook_version}}\n` }];
 const config = { version: 1, project: { owner: "o", repo: "r", branch: "main", slug: "o-r" }, workspaces: [{ id: "web", path: "src", agent: "web-dev", verify: ["npm test"] }] };
@@ -81,7 +83,7 @@ async function fixture(t, respond = null) {
     else { response.writeHead(404); response.end("{}"); }
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve)); t.after(() => { server.closeAllConnections(); server.close(); });
-  const env = { ...process.env, HARNESS_CLAUDE_CLI: claudeFixtureExecutable(), HARNESS_TOKEN: "hu_" + "a".repeat(43), HARNESS_VERIFIER_SKILL_DIR: skill };
+  const env = { ...process.env, ...HOME, HARNESS_CLAUDE_CLI: claudeFixtureExecutable(), HARNESS_TOKEN: "hu_" + "a".repeat(43), HARNESS_VERIFIER_SKILL_DIR: skill };
   delete env.HARNESS_TEMPLATES_DIR; delete env.HARNESS_PLAN;
   const run = (client, ...args) => new Promise(resolve => execFile(process.execPath, [BIN, "--root", root, "--server", `http://127.0.0.1:${server.address().port}`, "--client", client, ...args], { env, windowsHide: true, timeout: 35000 }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, output: stdout + stderr })));
   return { root, run, requests, skill, env };

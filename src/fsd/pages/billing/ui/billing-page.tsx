@@ -26,7 +26,7 @@ export function BillingPage({ plan, usage }: { plan: Plan; usage: UsageView }): 
             New runs available at <time dateTime={usage.resetAt}>{usage.resetAt.slice(0, 16).replace("T", " ")} UTC</time>.
           </p> : null}
         </> : <p className="text-heading font-medium">{usage.kind === "unlimited" ? "Unlimited" : "Usage unavailable. Refresh to try again."}</p>}
-        <p className="text-sm text-quiet">Shared across your projects and tokens. A 5-hour window starts with the first new run. Usage is shown as of this page load.</p>
+        <p className="text-sm text-quiet">Shared across your projects and devices. A 5-hour window starts with the first new run. Usage is shown as of this page load.</p>
       </section>
 
       <section className="overflow-x-auto">

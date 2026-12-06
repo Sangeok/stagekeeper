@@ -13,7 +13,7 @@ const rootFiles = new Set(["db.ts", "database-clock.ts", "public-url.ts", "resul
 const authPublic = new Set(["auth/index.ts", "auth/guard.ts", "auth/config.base.ts"]);
 const authAssembly = new Set(["auth/guard.ts->auth/index.ts", "auth/config.ts->auth/config.base.ts"]);
 const runtimeAssembly = new Set([
-  "rest/api.server.ts", "rest/templates.ts", "rest/runbook.ts", "rest/project-identity.ts", "rest/project-registration.ts", "rest/runner.ts",
+  "rest/api.server.ts", "rest/templates.ts", "rest/runbook.ts", "rest/project-identity.ts", "rest/project-registration.ts", "rest/runner.ts", "rest/device-connect.ts",
   "mcp/api.server.ts", "mcp/deps.ts", "mcp/owner-deps.ts", "auth/index.ts", "auth/guard.ts", "auth/config.ts",
 ]);
 const normalize = value => value.split(sep).join("/");

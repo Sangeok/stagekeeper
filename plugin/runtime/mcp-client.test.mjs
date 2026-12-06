@@ -7,6 +7,10 @@ import { it } from "node:test";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { callTool, connectionInput, McpDomainError, McpInputError } from "./mcp-client.mjs";
+import { storeConnection } from "./device-store.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
+
+const HOME = isolatedHome();
 
 async function fixture(t) {
   const root = mkdtempSync(path.join(realpathSync(tmpdir()), "template-mcp-test-"));
@@ -59,13 +63,14 @@ it("rejects malformed lists and preserves object-only runtime and domain failure
 
 it("accepts only a Stagekeeper user token and binds a runner's child to the runner's own token", async t => {
   const f = await fixture(t);
-  const saved = Object.fromEntries(["HARNESS_TOKEN", "HARNESS_SERVER", "HARNESS_BINDING_TOKEN_HASH"].map(name => [name, process.env[name]]));
+  const saved = Object.fromEntries(["HOME", "HARNESS_TOKEN", "HARNESS_SERVER", "HARNESS_BINDING_TOKEN_HASH"].map(name => [name, process.env[name]]));
   t.after(() => { for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } });
+  Object.assign(process.env, HOME);
   process.env.HARNESS_SERVER = "http://127.0.0.1:9";
   delete process.env.HARNESS_BINDING_TOKEN_HASH;
   for (const token of ["hs_" + "a".repeat(43), "ho_" + "a".repeat(43), "hu_" + "a".repeat(42), ""]) {
     process.env.HARNESS_TOKEN = token;
-    assert.throws(() => connectionInput(f.input.binding.root, { client: "codex" }), { code: "invalid-token", message: "HARNESS_TOKEN must be a Stagekeeper user token (hu_…)." });
+    assert.throws(() => connectionInput(f.input.binding.root, { client: "codex" }), { code: "invalid-token", message: "This device is not connected to Stagekeeper. Run /harness:init or $harness-init to connect it." });
   }
   const token = "hu_" + "d".repeat(43);
   process.env.HARNESS_TOKEN = token;
@@ -76,4 +81,24 @@ it("accepts only a Stagekeeper user token and binds a runner's child to the runn
   assert.equal(bound.token, token);
   process.env.HARNESS_BINDING_TOKEN_HASH = "not-a-hash";
   assert.equal(connectionInput(f.input.binding.root, { client: "codex" }).binding.tokenHash, createHash("sha256").update(token).digest("hex"));
+});
+
+it("connects with the stored token and server ahead of the shell's, and a delegated runner child with its own token", { skip: process.platform === "win32" ? "Windows keeps the store in the registry" : false }, async t => {
+  const f = await fixture(t), home = mkdtempSync(path.join(realpathSync(tmpdir()), "template-mcp-home-"));
+  const stored = "hu_" + "s".repeat(43), older = "hu_" + "o".repeat(43), delegated = "hu_" + "d".repeat(43);
+  const saved = Object.fromEntries(["HOME", "HARNESS_TOKEN", "HARNESS_SERVER", "HARNESS_BINDING_TOKEN_HASH"].map(name => [name, process.env[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
+    rmSync(home, { recursive: true, force: true });
+  });
+  storeConnection({ token: stored, server: "http://127.0.0.1:7" }, { home, shell: "" });
+  Object.assign(process.env, { HOME: home, HARNESS_TOKEN: older });
+  delete process.env.HARNESS_SERVER; delete process.env.HARNESS_BINDING_TOKEN_HASH;
+
+  const input = connectionInput(f.input.binding.root, { client: "codex" });
+  Object.assign(process.env, { HARNESS_TOKEN: delegated, HARNESS_SERVER: "http://127.0.0.1:9", HARNESS_BINDING_TOKEN_HASH: "b".repeat(64) });
+  const child = connectionInput(f.input.binding.root, { client: "codex" });
+
+  assert.deepEqual([input.token, input.server, input.binding.tokenHash], [stored, "http://127.0.0.1:7", createHash("sha256").update(stored).digest("hex")]);
+  assert.deepEqual([child.token, child.server, child.binding.tokenHash], [delegated, "http://127.0.0.1:9", "b".repeat(64)]);
 });

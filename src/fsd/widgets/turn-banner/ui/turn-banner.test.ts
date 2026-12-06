@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { withAppRouterTestContext } from "@/fsd/shared/lib/testing";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
-import { copyLock, missingUnits, visibleText } from "@/fsd/shared/lib/copy-lock";
+import { copyLock, lockFailure, missingUnits, visibleText } from "@/fsd/shared/lib/copy-lock";
 import type { Plan } from "@harness/shared/plans/limits.mjs";
 import type { RunnerFacts, TurnRunner } from "../model/runner";
 import { deriveTurn, type Turn } from "../model/turn";
@@ -14,13 +14,24 @@ function render(turn: Turn, pathname: string): string {
   return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, createElement(TurnBanner, { turn, slug: "alpha" })));
 }
 
-it("starts setup in Claude with selected, inline init guidance", () => {
-  const html = render(deriveTurn([], { tokenIssued: true, rosterSynced: false }), "/p/alpha");
+it("starts setup in Claude with selected, inline init guidance and the Devices link on the device step", () => {
+  const html = render(deriveTurn([], { tokenIssued: false, rosterSynced: false }), "/p/alpha");
   assert.deepEqual(missingUnits(copyLock("turn-banner-connect-claude"), html), []);
   assert.match(html, /<code[^>]*>\/harness:init<\/code>/);
   assert.doesNotMatch(html, /\$harness-init/);
-  assert.match(html, /<a[^>]*href="\/settings\/tokens"[^>]*>Tokens<\/a>/);
-  assert.doesNotMatch(html, /\/p\/alpha\/tokens/);
+  assert.ok(visibleText(html).includes("Connect this computer when your browser opens."));
+  assert.match(html, /<a[^>]*href="\/settings\/devices"[^>]*>Devices<\/a>/);
+  assert.match(html, /Not connected yet/);
+  assert.doesNotMatch(html, /settings\/tokens|>Tokens</);
+});
+
+it("links the repository step to the plugin install section until the repository is connected", () => {
+  const fresh = render(deriveTurn([], { tokenIssued: false, rosterSynced: false }), "/p/alpha");
+  const missing = missingUnits(copyLock("plugin-install-link"), fresh);
+  assert.deepEqual(missing, [], lockFailure("plugin-install-link", missing));
+  assert.match(fresh, /<a[^>]*href="\/settings\/devices#install-the-plugin"[^>]*>Install the plugin<\/a>/);
+  const connected = render(deriveTurn([], { tokenIssued: false, rosterSynced: true }), "/p/alpha");
+  assert.doesNotMatch(connected, /Install the plugin|install-the-plugin/);
 });
 
 it("renders both ready entries with Claude defaults and leaves compact tabs compact", () => {

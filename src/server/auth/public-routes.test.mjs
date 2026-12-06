@@ -43,6 +43,14 @@ describe("public route list", () => {
     }
   });
 
+  it("keeps the device connect and Connected devices pages behind sign-in", () => {
+    for (const url of ["/connect", "/settings/devices"]) {
+      assert.ok(routes.some((route) => route.url === url && route.inAppGroup), `${url} must be a page inside (app)`);
+      assert.ok(!isPublic(url), url);
+    }
+    assert.ok(!routes.some((route) => route.url === "/settings/tokens"), "/settings/tokens was replaced by /settings/devices");
+  });
+
   it("has a real public page for every exact exception", () => {
     for (const url of PUBLIC_EXACT) {
       assert.ok(routes.some((route) => route.url === url && !route.inAppGroup), `${url} is a dead or protected exception in PUBLIC_EXACT`);

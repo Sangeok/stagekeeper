@@ -30,8 +30,8 @@ it("project and token runtime wrappers bind the injected database and preserve t
 it("runtime aggregate APIs forward exactly their intended bindings without creating Actions", () => {
   const cases: { path: string; owners: Record<string, string[]> }[] = [
     { path: "pipeline", owners: { "./board": ["addBacklog", "updateBacklog", "removeBacklog", "backlogWithStatus", "latestBoard", "latestBoardWithEvents", "latestRowFor", "getWithHistory", "hasHistoryBefore", "projectHistory", "projectHistoryItems", "hasProjectHistoryBefore", "currentRoundIds", "propose", "changePipeline", "transition", "discard", "gate", "retryAcceptance"] } },
-    { path: "usage", owners: { "./account-usage": ["accountUsage"], "./request-rate": ["limitAccountRequest", "limitProjectRequest"] } },
-    { path: "rest", owners: { "./project-identity": ["projectIdentityFor"], "./templates": ["templatesFor"], "./runbook": ["recordRunbook"], "./project-registration": ["registerProject"], "./runner": ["runnerRequest", "publishModelCatalog", "runnerCredentialRequest"] } },
+    { path: "usage", owners: { "./account-usage": ["accountUsage"], "./request-rate": ["limitAccountRequest", "limitProjectRequest", "limitConnectCode"] } },
+    { path: "rest", owners: { "./project-identity": ["projectIdentityFor"], "./templates": ["templatesFor"], "./runbook": ["recordRunbook"], "./project-registration": ["registerProject"], "./runner": ["runnerRequest", "publishModelCatalog", "runnerCredentialRequest"], "./device-connect": ["connectStartRequest", "connectReceiveRequest", "deviceRequest"] } },
     { path: "mcp", owners: { "./deps": ["prismaToolDeps", "verifyUserToken"], "./owner-deps": ["prismaOwnerToolDeps"] } },
   ];
   for (const { path, owners } of cases) {

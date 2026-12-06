@@ -5,6 +5,7 @@ import { runnerCallWithin } from "../runtime/runner-client.mjs";
 import { parseClient } from "../lib/execution/client-runtime.mjs";
 import { parseBearer } from "../lib/tokens/format.mjs";
 import { recoverMacosCommands } from "../runtime/macos-recovery.mjs";
+import { resolveConnection } from "../runtime/connection.mjs";
 
 const RUNNER_TIMEOUT = 10000;
 
@@ -45,7 +46,7 @@ async function beatOnCheck(event, files, input) {
 
 async function stopOnRelease(event, before) {
   if (event.event !== "released" || !holdsLease(before, event.session)) return;
-  const token = process.env.HARNESS_TOKEN;
+  const { token } = resolveConnection({ server: before.binding.server });
   if (!parseBearer(`Bearer ${token}`)) return;
   await runnerCallWithin({ server: before.binding.server, token, project: before.binding.project, client: before.client },
     { op: "stop", session: event.session, reason: "owner" }, RUNNER_TIMEOUT);

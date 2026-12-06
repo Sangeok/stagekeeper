@@ -73,7 +73,7 @@ DB 연결을 새로 요구하지 않는다.
 
 | 공개 server 값 | 현재 외부 생산 소비자 |
 | --- | --- |
-| `tokens/api.ts`: newToken | manage-user-token의 FSD 서버 Action, 기존 발급 리허설(파일별 목록 참조); macOS 리허설은 main 내부 동적 import |
+| `tokens/api.ts`: newToken | 생산 소비자 없음(기기 연결의 발급은 tokens 내부 `device-connect`); 토큰 fixture를 만드는 리허설(파일별 목록 참조), macOS 리허설은 main 내부 동적 import |
 | `tokens/api.ts`: hashToken | mcp/auth, rest/scope |
 | `templates/api.ts`: releaseDeliverable | rest/runbook-handler, rest/templates-handler |
 | `templates/api.ts`: selectTemplateLanguage | pipeline/template-selection |

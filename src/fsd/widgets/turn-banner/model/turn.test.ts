@@ -62,14 +62,14 @@ describe("deriveTurn — setup", () => {
     assert.equal(idle.kind, "none");
     if (idle.kind === "none") assert.match(idle.detail, /Add work to the backlog or run a pipeline/);
   });
-  it("shows the checklist while the board is empty, pointing at the first undone step", () => {
+  it("points at running init in the repository while only a device is connected", () => {
     const turn = deriveTurn([], { tokenIssued: true, rosterSynced: false });
     assert.equal(turn.kind, "setup");
     if (turn.kind !== "setup") return;
-    assert.equal(turn.current, 2);
+    assert.equal(turn.current, 1);
     assert.deepEqual(
-      turn.steps.map((s) => s.done),
-      [true, false, false],
+      turn.steps.map((s) => [s.key, s.done]),
+      [["init", false], ["connect", true], ["run", false]],
     );
   });
   it("stops at step 3 until the pipeline puts an item on the board", () => {
@@ -77,19 +77,19 @@ describe("deriveTurn — setup", () => {
     assert.equal(turn.kind, "setup");
     if (turn.kind === "setup") assert.equal(turn.current, 3);
   });
-  it("sends the token step to Settings → Tokens, where one token serves every repository", () => {
+  it("asks to connect this computer in the browser as the second step", () => {
     const turn = deriveTurn([], { tokenIssued: false, rosterSynced: false });
     if (turn.kind !== "setup") throw new Error("expected setup");
-    assert.equal(turn.steps[0].detail, "Issue a token in Settings → Tokens and save it on this machine. One token connects every repository you own.");
+    assert.equal(turn.current, 1);
+    assert.deepEqual(turn.steps[1], { key: "connect", title: "Connect this computer", detail: "Connect this computer when your browser opens.", done: false });
+    assert.doesNotMatch(JSON.stringify(turn.steps), /token/i);
   });
-  it("counts the token step done once the repository is connected without a project token", () => {
+  it("counts the device step done only while the owner has an active connection", () => {
     const connected = deriveTurn([], { tokenIssued: false, rosterSynced: true });
     assert.equal(connected.kind, "setup");
     if (connected.kind !== "setup") return;
-    assert.equal(connected.current, 3);
-    assert.deepEqual(connected.steps.map((s) => s.done), [true, true, false]);
-    const fresh = deriveTurn([], { tokenIssued: false, rosterSynced: false });
-    if (fresh.kind === "setup") assert.equal(fresh.current, 1);
+    assert.equal(connected.current, 2);
+    assert.deepEqual(connected.steps.map((s) => s.done), [true, false, false]);
   });
 });
 
@@ -306,8 +306,8 @@ describe("the first-run connect step", () => {
   it("reads exactly as product-copy.md §5 locks it", () => {
     const turn = deriveTurn([], { tokenIssued: true, rosterSynced: false });
     assert.equal(turn.kind, "setup");
-    const connect = turn.kind === "setup" ? turn.steps.find((step) => step.key === "connect") : undefined;
-    assert.deepEqual([connect?.detail], copyLock("turn-banner-connect"));
+    const init = turn.kind === "setup" ? turn.steps.find((step) => step.key === "init") : undefined;
+    assert.deepEqual([init?.detail], copyLock("turn-banner-connect"));
   });
 });
 

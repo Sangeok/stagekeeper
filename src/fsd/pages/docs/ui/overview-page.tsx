@@ -54,7 +54,7 @@ export function DocsOverviewPage(): ReactElement {
         <h2>Verified only with a record</h2>
         <p>A submitted plan is not automatically Verified. That label appears only after an independent pass has a validation record. Verify is optional in an editable pipeline; without that record the item remains Not verified.</p>
         <p>Done means the implementation span has finished. Accepted also needs the main session&apos;s acceptance record. Plans and reports are committed alongside your code; the board keeps their references.</p>
-        <p><Link href={docsPath("security")}>Read about tokens, permissions, and where records live</Link>.</p>
+        <p><Link href={docsPath("security")}>Read about device connections, permissions, and where records live</Link>.</p>
       </section>
     </DocsFrame>
   );

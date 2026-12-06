@@ -20,9 +20,9 @@ Client의 전이 그래프에는 shared node entry가 들어갈 수 없다. [공
 
 | Layer | 책임 | Stagekeeper 후보 | 아래로 import 가능 |
 | --- | --- | --- | --- |
-| `pages` | 라우터에 연결할 완전한 화면 | `project-list`, `project-board`, `project-inbox`, `project-backlog`, `user-tokens`, `board-item` | widgets, features, entities, shared |
+| `pages` | 라우터에 연결할 완전한 화면 | `project-list`, `project-board`, `project-inbox`, `project-backlog`, `connected-devices`, `board-item` | widgets, features, entities, shared |
 | `widgets` | 여러 화면에서 재사용하거나 화면 안에서 독립적인 큰 블록 | `app-header`, `turn-banner`(현재) · 후보 `inbox-list` | features, entities, shared |
-| `features` | 사용자가 가치 있다고 인식하는 동작 | `create-project`, `manage-user-token`, `edit-backlog`, `review-gate` | entities, shared |
+| `features` | 사용자가 가치 있다고 인식하는 동작 | `create-project`, `manage-device`, `edit-backlog`, `review-gate` | entities, shared |
 | `entities` | 도메인 명사, 표시와 안정적인 모델 | `project`, `backlog-item`, `board-item`, `workspace`, `report` | shared |
 | `shared` | 제품 도메인을 모르는 기반 | `ui`(button·chip·field·card·code·table·section-label·copy-button·monogram — unit별 파일), `api`, `lib`(class-name·relative-time), `config`(light-palette — next/og 이미지용 토큰 값, plugin-install — 외부 CLI 설치 구성), `routes` | shared 내부 |
 

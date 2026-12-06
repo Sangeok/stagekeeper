@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { ReactElement } from "react";
-import { hashToken, newToken } from "../../src/server/tokens/api";
+import { newToken } from "../../src/server/tokens/api";
 import * as result from "../../src/fsd/shared/api/result";
 import { registerWebProject } from "../../src/server/projects/registration-service";
 import * as management from "../../src/server/tokens/rename-token";
@@ -13,27 +13,29 @@ function loader(imports: Record<string, unknown>) {
   return <T>(path: string): T => loadModule<T>(path, imports);
 }
 
-it("actual user issuance and revocation preserve session scope, name defaults and hash-only storage", async () => {
-  const rows: Record<string, unknown>[] = []; const revoked: unknown[] = []; const refreshed: string[] = [];
+it("actual device rename and disconnect keep the signed-in user's scope and refresh the device list", async () => {
+  const writes: { where: unknown; data: Record<string, unknown> }[] = []; const refreshed: string[] = [];
   let guards = 0;
   const load = loader({
     "next/cache": { revalidatePath: (path: string) => refreshed.push(path) },
     "@/server/auth/guard": { requireUser: async () => { guards++; return { userId: "u" }; } },
-    "@/server/db": { prisma: { userToken: { create: async ({ data }: { data: Record<string, unknown> }) => rows.push(data), updateMany: async (args: unknown) => revoked.push(plainObject(args)) } } },
-    "@/fsd/shared/api/result": result, "@/fsd/shared/routes/user-tokens": { userTokensPath: () => "/settings/tokens" },
-    "@/server/tokens/api": { ...management, newToken },
+    "@/server/db": { prisma: { userToken: { updateMany: async (args: { where: unknown; data: Record<string, unknown> }) => { writes.push(args); return { count: 1 }; } } } },
+    "@/fsd/shared/api/result": result, "@/fsd/shared/routes/devices": { devicesPath: () => "/settings/devices" },
+    "@/server/tokens/api": { ...management },
   });
-  const action = load<typeof import("../../src/fsd/features/manage-user-token/api/manage-user-token.server")>("src/fsd/features/manage-user-token/api/manage-user-token.server.ts");
-  for (const label of [" laptop ", "laptop", "  "]) {
-    const response = await action.issueUserToken(label); assert.ok(response.success);
-    const row = rows.at(-1)!; assert.equal(row.userId, "u"); assert.equal(row.hash, hashToken(response.data.token));
-    assert.equal(row.label, label.trim() || "token"); assert.ok(row.usageTrackingStartedAt instanceof Date);
-    assert.equal(row.expiresAt, null); assert.equal("lastUsedAt" in row, false); assert.equal(JSON.stringify(row).includes(response.data.token), false);
-  }
-  assert.equal(rows.length, 3); assert.equal(revoked.length, 0);
-  await action.revokeUserToken("old");
-  assert.deepEqual((revoked[0] as { where: unknown }).where, { id: "old", userId: "u" });
-  assert.equal(guards, 4); assert.deepEqual(refreshed, Array(4).fill("/settings/tokens"));
+  const action = load<typeof import("../../src/fsd/features/manage-device/api/manage-device.server")>("src/fsd/features/manage-device/api/manage-device.server.ts");
+
+  const renamed = await action.renameDevice("desk", " studio mac ");
+  await action.disconnectDevice("old");
+  const blank = await action.renameDevice("desk", "  ");
+
+  assert.deepEqual(plainObject(renamed), { success: true, data: null });
+  assert.deepEqual(plainObject(blank), { success: false, error: "Enter a device name." });
+  assert.deepEqual(plainObject(writes[0]), { where: { id: "desk", userId: "u" }, data: { label: "studio mac" } });
+  assert.deepEqual(plainObject(writes[1]!.where), { id: "old", userId: "u", revokedAt: null });
+  assert.ok(writes[1]!.data.revokedAt instanceof Date);
+  assert.equal(writes.length, 2);
+  assert.equal(guards, 3); assert.deepEqual(refreshed, ["/settings/devices", "/settings/devices"]);
 });
 
 it("actual web project action creates only a new project and issues no token", async () => {
@@ -65,9 +67,9 @@ it("actual web project action creates only a new project and issues no token", a
   }
 });
 
-it("actual web list route enforces the user scope, passes usage fields without usage writes and offers the switch by plan", async () => {
+it("actual Connected devices route lists only the user's connected devices without usage writes and offers the switch by plan", async () => {
   const queries: { kind: string; args: unknown }[] = []; const guards: string[] = [];
-  const token = { id: "t", label: "laptop", createdAt: new Date(), revokedAt: null, expiresAt: null, lastUsedAt: new Date(), usageTrackingStartedAt: null, sessionApprovals: true };
+  const token = { id: "t", label: "laptop", deviceOs: "macos", createdAt: new Date(), lastUsedAt: new Date(), usageTrackingStartedAt: null, sessionApprovals: true };
   const delegate = (kind: string) => ({ findMany: async (args: unknown) => { queries.push({ kind, args: plainObject(args) }); return [token]; }, updateMany: async () => { assert.fail("web list must not write usage"); } });
   const PageComponent = () => null;
   const noop = async () => { assert.fail("list rendering must not invoke a mutation"); };
@@ -76,21 +78,25 @@ it("actual web list route enforces the user scope, passes usage fields without u
     const load = loader({
       "@/server/db": { prisma: { userToken: delegate("user") } },
       "@/server/auth/guard": { requireUser: async () => { guards.push("user"); return { userId: "u" }; } },
-      "@/server/public-url": { mcpUrl: () => "http://example.test/api/mcp" },
-      "@/fsd/pages/user-tokens/index.server": { UserTokensPage: PageComponent },
-      "@/fsd/features/manage-user-token/index.server": { issueUserToken: noop, revokeUserToken: noop, renameUserToken: noop, setSessionApprovals: noop },
+      "@/fsd/pages/connected-devices/index.server": { ConnectedDevicesPage: PageComponent },
+      "@/fsd/features/manage-device/index.server": { disconnectDevice: noop, renameDevice: noop, setSessionApprovals: noop },
       "@/fsd/widgets/app-header": { AppHeader: () => null }, "@/fsd/widgets/app-header/index.server": { loadHeaderUser: async () => ({ login: "owner", plan }) },
     });
-    const userPage = load<{ default: () => Promise<ReactElement> }>("src/app/(app)/settings/tokens/page.tsx");
-    const element = await userPage.default();
-    const props = (element.props as { children: ReactElement[] }).children[1].props as { tokens: unknown[]; approvals: string; setSessionApprovals: unknown };
-    assert.equal(props.tokens[0], token); assert.equal(props.setSessionApprovals, noop);
+    const devicesPage = load<{ default: () => Promise<ReactElement> }>("src/app/(app)/settings/devices/page.tsx");
+    const element = await devicesPage.default();
+    const props = (element.props as { children: ReactElement[] }).children[1].props as { devices: unknown[]; approvals: string; setSessionApprovals: unknown; disconnect: unknown };
+    assert.equal(props.devices[0], token); assert.equal(props.setSessionApprovals, noop); assert.equal(props.disconnect, noop);
     shown.push(props.approvals);
   }
   assert.deepEqual(shown, ["switch", "hidden"]);
   assert.deepEqual(guards, ["user", "user"]);
+  assert.equal(queries.length, 2);
   for (const query of queries) {
-    assert.deepEqual(query, { kind: "user", args: { where: { userId: "u", parentTokenId: null }, select: { id: true, label: true, createdAt: true, revokedAt: true, expiresAt: true, lastUsedAt: true, usageTrackingStartedAt: true, sessionApprovals: true }, orderBy: { createdAt: "desc" } } });
+    const { where: { OR: [noExpiry, notExpired], ...scope }, ...rest } = query.args as { where: { OR: [unknown, { expiresAt: { gt: string } }] } };
+    assert.deepEqual(scope, { userId: "u", parentTokenId: null, revokedAt: null });
+    assert.deepEqual(noExpiry, { expiresAt: null });
+    assert.ok(!Number.isNaN(Date.parse(notExpired.expiresAt.gt)));
+    assert.deepEqual(rest, { select: { id: true, label: true, deviceOs: true, createdAt: true, lastUsedAt: true, usageTrackingStartedAt: true, sessionApprovals: true }, orderBy: { createdAt: "desc" } });
   }
 });
 

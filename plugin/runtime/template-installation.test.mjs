@@ -6,9 +6,12 @@ import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import path from "node:path";
 import { installReadyFixture } from "../../tests/plugin/template-fixture.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import { readInstalledTemplate, assertInitSessionQuiescent } from "./template-installation.mjs";
 import { acquireInitGuard } from "./file-ownership.mjs";
 import { gitRoot, startSession, stateFiles, requestStop, releaseSession } from "./local-session.mjs";
+
+const HOME = isolatedHome();
 
 function fixture(t) {
   const root = mkdtempSync(path.join(realpathSync(tmpdir()), "template-installation-test-"));
@@ -43,7 +46,7 @@ it("the native MCP hook injects verified installation without granting permissio
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
   const invoke = async () => {
-    const child = execFile(process.execPath, ["plugin/bin/harness-template-guard.mjs"], { env: { ...process.env, HARNESS_TOKEN: "hu_" + "x".repeat(43), HARNESS_SERVER: `http://127.0.0.1:${server.address().port}` } });
+    const child = execFile(process.execPath, ["plugin/bin/harness-template-guard.mjs"], { env: { ...process.env, ...HOME, HARNESS_TOKEN: "hu_" + "x".repeat(43), HARNESS_SERVER: `http://127.0.0.1:${server.address().port}` } });
     child.stdin.end(JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "mcp__harness__agent_next", cwd: root, tool_input: args }));
     let output = ""; for await (const chunk of child.stdout) output += chunk;
     return JSON.parse(output);

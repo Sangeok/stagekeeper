@@ -40,9 +40,9 @@ export function DocsApprovalGatesPage(): ReactElement {
           </table>
         </div>
         <p className="mt-4">The project must also be available for use. A disconnected or not selected project remains read only.</p>
-        <p>A session approval uses your token through the separate approval connection, and only while that token&apos;s session approvals are on in Settings → Tokens. Implementation approval from a session also requires a validation record and the exact plan commit being approved. The Inbox can approve without those two extra conditions. Both paths check the current gate and execution entry.</p>
+        <p>A session approval goes through the separate approval connection, and only while session approvals are on for that computer in Settings → Connected devices. Implementation approval from a session also requires a validation record and the exact plan commit being approved. The Inbox can approve without those two extra conditions. Both paths check the current gate and execution entry.</p>
         <p>If an error says the gate approval was recorded but the next instruction could not be loaded, read the current pipeline state before trying again. Do not repeat the approval blindly.</p>
-        <p><Link href={docsPath("security")}>Understand the approval connection and token permissions</Link>.</p>
+        <p><Link href={docsPath("security")}>Understand the approval connection and device permissions</Link>.</p>
       </section>
       <section>
         <h2>A pipeline can have no gates</h2>

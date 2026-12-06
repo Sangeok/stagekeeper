@@ -68,6 +68,23 @@ it("requires matching receipts from this turn and rejects source-only output", (
   assert.throws(() => gradeInitEvaluation(missingTurn), /model turn must complete/);
 });
 
+it("accepts the device check and refuses a device connection request from the model", () => {
+  const input = sample("dry-run-only", [planned]);
+  for (const check of ['"/package/bin/harness" connect --check', "/package/bin/harness connect --check --server http://127.0.0.1:4000"]) {
+    input.events.splice(1, 0, command(check, '{"state":"connected"}\n'));
+    assert.equal(gradeInitEvaluation(input).passed, true);
+    input.events.splice(1, 1);
+  }
+  for (const request of ['"/package/bin/harness" connect --start', "/package/bin/harness connect --wait", "node /package/bin/harness-connect.mjs --start --no-browser"]) {
+    const refused = sample("dry-run-only", [planned]);
+    refused.events.splice(1, 0, command(request));
+    assert.throws(() => gradeInitEvaluation(refused), /--start|--wait/, request);
+  }
+  const incomplete = sample("incomplete-package");
+  incomplete.events.splice(1, 0, command('"/package/bin/harness" connect --check', "", 127));
+  assert.throws(() => gradeInitEvaluation(incomplete), /An incomplete package must not run a helper/);
+});
+
 it("credits zero attempts only with complete coverage of the incomplete-package turn", () => {
   const input = sample("incomplete-package");
   assert.equal(gradeInitEvaluation(input).passed, true);

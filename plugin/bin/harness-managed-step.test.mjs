@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { installFixtureClient } from "../../scripts/rehearsals/support/install-model-client.mjs";
 import { installReadyFixture } from "../../tests/plugin/template-fixture.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import { verifierPackage } from "../runtime/codex-agent.mjs";
 import { supportsManagedModelHost } from "../runtime/codex-platform.mjs";
 import { childEnvironment } from "../runtime/codex-server.mjs";
@@ -18,6 +19,7 @@ import { gitRoot, readState, recordedChildren, requestStop, releaseSession, star
 const runtime = process.env.STAGEKEEPER_MANAGED_TEST_RUNTIME ??
   (process.platform === "darwin" && process.env.STAGEKEEPER_MACOS_RUNTIME_REQUIRED === "1"
     ? fileURLToPath(new URL("../runtime/macos/node", import.meta.url)) : undefined);
+const HOME = isolatedHome();
 const domain = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
 
 it("runs the Codex fixture and a native snapshot command through the installed managed-step launcher", {
@@ -93,7 +95,7 @@ it("runs the Codex fixture and a native snapshot command through the installed m
   files = stateFiles(checkout.directory);
   const binding = { root: checkout.root, server: url, project: "fixture", tokenHash: hash(token), configHash: hash(config) };
   ({ session } = await startSession(files, binding, { client: "codex", commit: false, propose: false }));
-  const env = { ...childEnvironment(), HARNESS_TOKEN: token, HARNESS_SERVER: url };
+  const env = { ...childEnvironment(), ...HOME, HARNESS_TOKEN: token, HARNESS_SERVER: url };
   const pathKey = Object.keys(env).find(key => key.toUpperCase() === "PATH");
   env[pathKey] = bin + path.delimiter + env[pathKey];
   const args = ["managed-step", "--client", "codex", "--session", session, "--root", root, "--key", "ITEM-01"];

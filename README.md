@@ -64,7 +64,7 @@ Your repository ── harness.json · runbook · agent stubs · plans · report
 | 7 | **Accepted** — the result is reproduced and the acceptance record written | your session (the main loop) |
 
 By default the pipeline stops for you at 2 and 5. You open a gate in the web **Inbox**, or,
-on Pro and Max, by asking your own session to approve it while your token's session approvals
+on Pro and Max, by asking your own session to approve it while your device's session approvals
 are on. Everything else runs in your own Claude Code.
 
 ### Your pipeline, your gates
@@ -109,18 +109,19 @@ records validation, and performs acceptance. Agents don't dispatch each other.
   no tool to approve a gate, send back, hold, discard, resume, or reopen an item, edit or
   remove backlog items, edit the pipeline, or issue tokens. The approval server
   (`/api/mcp/owner`, server name `harness_owner`) has one tool, `gate_approve`. It takes the
-  same user token, but only while that token's **Session approvals** switch is on (Settings →
-  Tokens, Pro and Max). A separate server keeps an allow rule for `harness` from allowing
+  same user token, but only while that device's **Session approvals** switch is on (Settings →
+  Connected devices, Pro and Max). A separate server keeps an allow rule for `harness` from allowing
   approvals. Init never allow-lists the approval tool, so Claude Code and Codex ask you before
   each approval. Everything else is web-only. Tests in `src/server/mcp/` pin both tool sets.
 - **The background runner can't approve.** It blocks the approval server and gives the
   sessions it starts a 24-hour credential from `/api/runner/credential` instead of your token.
   That credential can't approve gates, register repositories, or issue credentials, and it
-  stops working when you revoke your token.
+  stops working when you disconnect the device.
 - **What this doesn't stop.** In a session you attend, a shell command or subagent can read
   `HARNESS_TOKEN` and call the approval server directly; your client asks before each command.
-  A process running as you can also read the saved token. Turn session approvals off for a
-  token on a machine that should not approve.
+  A process running as you can also read the saved token (`~/.stagekeeper/env` on macOS and
+  Linux, your user environment variables on Windows). Turn session approvals off for a device
+  that should not approve.
 - **No pass without a record.** A validation is recorded only after a `plan-verifier` pass is
   on the ledger for the latest plan submission, and an implementation report only after a
   verify step. **Approve implementation** approves the recorded plan commit; edits made
@@ -189,8 +190,8 @@ resolves a complete, compatible copy of it and stops if it doesn't
 ([contract](./plugin/skills/init/references/reconciliation-contract.md)).
 
 The [setup guide](https://stagekeeper.dev/docs/getting-started) walks through the steps:
-create a project, issue a token in **Settings → Tokens** and save it once on this machine,
-install the plugin, and run `/harness:init` in the repository. This section keeps what that
+create a project, install the plugin, and run `/harness:init` in the repository; init connects
+this computer through your browser the first time. This section keeps what that
 guide leaves out.
 
 ```sh
@@ -202,22 +203,28 @@ claude plugin list      # harness should be listed
 To try the plugin for one session without installing, start Claude Code with
 `claude --plugin-dir <path-to-stagekeeper>/plugin`, and pass the same flag again when you
 restart after `/harness:init`. If Claude Code answers `Unknown command: /harness:init`,
-the plugin isn't loaded in that session; a token doesn't fix that.
+the plugin isn't loaded in that session; connecting the device doesn't fix that.
 
-| Token | Issued on | Scope |
-| --- | --- | --- |
-| User token `hu_…` | **Tokens** in the page header (`/settings/tokens`) | Every repository you own, from one machine. The project comes from `project.slug` in `harness.json`. On Pro and Max, its **Session approvals** switch decides whether your session can approve gates with it. New tokens start with it on |
+The first `/harness:init` on a computer connects it. Init shows a short code such as
+`KXRT-4821` and opens `/connect` in your browser; sign in, enter the code, check the device
+name and OS, and choose **Allow**. The plugin then receives a user token (`hu_…`) once and saves
+it on this computer: in `~/.stagekeeper/env` (loaded from your shell profile) on macOS and Linux,
+in your user environment variables on Windows. You never see or paste the token. The request
+expires after 10 minutes. The server defaults to `https://stagekeeper.dev`; pass `--server` or
+set `HARNESS_SERVER` for another one.
 
-There is one kind of token. Project tokens (`hs_…`) and owner tokens (`ho_…`) are retired and
-refused everywhere; issue a user token and use it instead. Put it in `HARNESS_TOKEN`; the page
-that issues it shows the exact commands. Don't paste a token into the chat. A token can have
-an expiry; it stays valid until then or until you revoke it.
+One connection serves every repository you own on that computer; the project comes from
+`project.slug` in `harness.json`. **Settings → Connected devices** (`/settings/devices`) lists
+each connected computer. Rename it or disconnect it there; on Pro and Max, its **Session
+approvals** switch decides whether your session can approve gates from it. New devices start
+with it on. Project tokens (`hs_…`) and owner tokens (`ho_…`) are retired and refused
+everywhere.
 
 `/harness:init` drafts `harness.json` (the project identity and its workspaces) and shows it
 once for your corrections, generates the runbook and agent stubs from the templates your
-plan includes, saves `HARNESS_SERVER`, and registers the `harness` MCP server and the
-approval server `harness_owner` at user scope, both with the same `HARNESS_TOKEN`. It then
-asks you to restart Claude Code, checks the connection, and syncs the workspaces. It can also
+plan includes, and registers the `harness` MCP server and the approval server
+`harness_owner` at user scope, both with the same `HARNESS_TOKEN`. It then asks you to restart
+Claude Code from a new terminal, checks the connection, and syncs the workspaces. It can also
 register the repository for you, instead of creating the project on the web first.
 
 Commit the generated files (suggested message: `chore: connect to Stagekeeper`) and follow
@@ -272,8 +279,9 @@ marketplace, run `codex plugin add harness@stagekeeper-local` again (use your ma
 name), and open a new session. The transition release also accepts
 the previous `$harness-run` and `$harness-resume` requests.
 
-`$harness-init` registers `harness` and the approval server `harness_owner` with
-`HARNESS_TOKEN`, and sets the approval server to ask before every tool call. If Codex would
+`$harness-init` connects the computer the same way when it has no connection yet, registers
+`harness` and the approval server `harness_owner` with `HARNESS_TOKEN`, and sets the approval
+server to ask before every tool call. If Codex would
 not ask before each approval, init removes `harness_owner` and stops.
 
 `$harness-background` starts a separate resident run. It needs a native install bundle on
@@ -300,7 +308,7 @@ npm run dev              # http://localhost:3000
 | `DATABASE_URL` | PostgreSQL connection string for a development database, not production: `db:migrate` changes its schema immediately. The server and migrations need it; `db:generate` and `build` don't |
 | `AUTH_SECRET` | Auth.js secret, e.g. `openssl rand -base64 32` |
 | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | GitHub OAuth app. Callback URL: `<your site>/api/auth/callback/github` (locally `http://localhost:3000/api/auth/callback/github`) |
-| `HARNESS_PUBLIC_URL` | The service's public base URL. Token pages show `<HARNESS_PUBLIC_URL>/api/mcp`. Defaults to `http://localhost:3000`; set it at build time for production too |
+| `HARNESS_PUBLIC_URL` | The service's public base URL, used for site metadata, the sitemap, sign-in redirects and GitHub App callbacks. Defaults to `http://localhost:3000`; set it at build time for production too |
 
 - **Templates.** Before a repository can connect to your server, the `Template` table needs
   the agent templates. They come from the private `Sangeok/harness-templates` repository:
@@ -380,7 +388,7 @@ stagekeeper/
 └── docs/             # Architecture, ADRs, proposals, investigations, test reports, conventions
 ```
 
-Web routes: `/` (landing), `/docs`, `/login`, `/projects`, `/p/new`, `/settings/tokens`, `/billing`,
+Web routes: `/` (landing), `/docs`, `/login`, `/projects`, `/p/new`, `/connect`, `/settings/devices`, `/billing`,
 and per project `/p/<slug>` (Board) with `/inbox`, `/backlog`, `/pipeline`, `/history`,
 and `/items/<key>`.
 
@@ -389,6 +397,8 @@ and `/items/<key>`.
 | `/api/mcp` | Agent MCP server (`hu_` tokens) |
 | `/api/mcp/owner` | Approval server (`hu_` tokens with session approvals on, Pro and Max) |
 | `/api/runner/credential` | Background runner credential (24 hours, cannot approve) |
+| `/api/connect`, `/api/connect/receive` | Device connect: start a request, then receive the token once after you allow it on `/connect` |
+| `/api/device` | The connected device's name and OS (`hu_` tokens) |
 
 The other routes under `src/app/api` serve init, the runner, GitHub sign-in, the optional
 repository list, and its scheduled maintenance. The MCP tool contracts are in

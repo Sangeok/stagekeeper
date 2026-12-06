@@ -14,6 +14,8 @@ it("renders the Billing-owned matrix in order with its existing note", () => {
   assert.ok(positions.every((at, index) => at >= 0 && (index === 0 || at > positions[index - 1])));
   assert.ok(html.includes(BILLING_NOTE));
   assert.doesNotMatch(table, /Infinity/);
+  assert.ok(html.includes("Shared across your projects and devices. A 5-hour window starts with the first new run. Usage is shown as of this page load."));
+  assert.doesNotMatch(html, /token/i);
 });
 
 it("renders usage only as percent with accessible progress and a recovery time at cap", () => {

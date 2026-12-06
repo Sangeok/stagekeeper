@@ -17,7 +17,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | --- | --- | --- |
 | github | 선택형 저장소 목록·승인·credential 수명주기 | 없음 |
 | projects | 접근·등록·가용성·연결·워크스페이스 | 없음 |
-| tokens | 조회·이름·승인 허용·실행기 위임 자격 발급·최근 사용 기록 | projects |
+| tokens | 조회·이름·승인 허용·실행기 위임 자격 발급·기기 연결 요청·최근 사용 기록 | projects |
 | usage | 실행 사용량·요청 예산 | projects |
 | templates | 단계 파서·번들·런북 판정 | projects |
 | pipeline | 보드·게이트·실행·정의·설정 | projects, usage, templates |
@@ -74,13 +74,15 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `projects/api.ts` | `changeUserPlan`, `loadProjectRoster`, `loadProjectView`, `projectForUser`, `syncProject`, `registerRepositoryProject` | `availability-service`, `repository-query`, `project-view-query`, `owner-query`, `sync-workspaces`, `registration-service`; grant-plan·app/FSD roster 조회·agents·MCP·REST 등록 |
 | `projects/api.server.ts` | `planForUser`, `planForProject`, `projectAccess`, `loadProjectAvailability`, `loadProjectConnection`, `selectProjectForUse`, `disconnectProject`, `reconnectProject`, `loadProjectRepository`, `projectForUser`, `registerWebProject` | 기존 facade·연결/선택 바인딩과 새 조회/등록 바인딩; 웹·auth·REST 조립부. 주입형 roster는 이곳이 아닌 `api.ts` 사용 |
 | `projects/contracts.ts` | `Plan`, `ProjectAccess`, `TransactionHost`, `WorkspaceInput` | 앞의 셋은 `access-query`의 타입(`entitlement` 재수출도 이곳으로 통합), 마지막은 이 파일에서 직접 정의. 기존 모듈 밖 타입 소비자와 MCP tools가 사용 |
-| `tokens/api.ts` | `renameUserToken`, `setUserTokenSessionApprovals`, `tryRecordTokenUsage`, `findUserTokenByHash`, `activeUserCredential` | `rename-token`, `session-approvals`, `usage-recorder`, `user-query`, `user-credential`; 사용자 토큰 관리 서버 Action·REST/MCP 주입형 인증 |
+| `tokens/api.ts` | `renameUserToken`, `setUserTokenSessionApprovals`, `tryRecordTokenUsage`, `findUserTokenByHash`, `activeUserCredential` | `rename-token`, `session-approvals`, `usage-recorder`, `user-query`, `user-credential`; Connected devices의 기기 관리 서버 Action(`features/manage-device`)·REST/MCP 주입형 인증 |
 | `tokens/api.ts` | `issueRunnerCredential` | `runner-credential`; REST 조립부(`rest/runner.ts`)가 DB를 넘겨 백그라운드 실행기의 승인 불가 위임 자격을 발급 |
-| `tokens/api.ts` | `newToken`, `hashToken` | `token-crypto`; FSD 서버 Action·발급 리허설과 MCP/REST 인증. DB 초기화 없음 |
+| `tokens/api.ts` | `newToken`, `hashToken` | `token-crypto`; MCP/REST 인증의 해시와 토큰 fixture를 만드는 리허설. 발급은 tokens 내부 `device-connect`가 쓴다. DB 초기화 없음 |
+| `tokens/api.ts` | `createConnectRequest`, `findConnectRequest`, `decideConnectRequest`, `receiveConnectRequest`, `findConnectedDevice` | `device-connect`; 기기 연결 REST 조립부(요청 생성·결과 받기·`GET /api/device`의 기기 조회)와 연결 페이지 서버 Action(코드 확인·허용·거부). 코드 확인과 결정은 호출자가 넘긴 연결 코드 제한을 먼저 소비 |
 | `tokens/api.server.ts` | `recordTokenUsage`, `findUserTokenByHash` | 사용 기록·사용자 토큰 조회의 기본 연결; REST/MCP 조립부 |
 | `tokens/contracts.ts` | `TokenUsageRecorder`, `UserCredential`, `UserTokenRecord` | `usage-recorder`, `user-credential`; REST/MCP의 주입 계약 |
+| `tokens/contracts.ts` | `ConnectDecision`, `ConnectedDevice`, `ConnectReceipt`, `ConnectRequestView`, `ConnectTicket`, `DeviceOs` | `device-connect`; 기기 연결 REST handler와 연결 페이지의 타입 참조 |
 | `usage/api.ts` | `readAccountUsageIn`, `readProjectUsageCapIn`, `usageLimitFailure`, `consumeProjectRequestBudget` | `account-usage-query`, `request-rate-service`; pipeline·agents·MCP |
-| `usage/api.server.ts` | `accountUsage`, `limitAccountRequest`, `limitProjectRequest` | 기존 사용량/요청 제한 바인딩; billing·REST/MCP 조립부 |
+| `usage/api.server.ts` | `accountUsage`, `limitAccountRequest`, `limitProjectRequest`, `limitConnectCode` | 기존 사용량/요청 제한 바인딩; billing·REST/MCP 조립부. `limitConnectCode`(사용자당 10분 10회 연결 코드 확인)는 연결 페이지 서버 Action |
 | `usage/contracts.ts` | `AccountUsage` | `account-usage-query`; billing의 타입 참조 |
 | `templates/api.ts` | `releaseDeliverable`, `installationFor`, `selectTemplateLanguage` | `release-preparation`; REST 응답·pipeline template-selection. templates → pipeline 역의존 없음 |
 | `templates/api.ts` | `DONE`, `findStep`, `splitTemplate`, `TemplateFormatError`, `readCodexBundle`, `checkCodexRunbook`, `resolveCodexBundle`, `runbookStale` | `steps`, `client-bundle-query`, `bundle-query`, `runbook-query`; agents·REST·MCP·seed. `resolveCodexBundle`·`runbookStale`에는 DB를 명시적으로 전달 |
@@ -94,7 +96,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `runners/api.ts` | `runRunnerOp`, `setRunnerPaused`, `readRunnerState` | `runner-service`; 일시 정지 Action(`features/pause-runner`)이 DB를 넘겨 `setRunnerPaused`를 부름 |
 | `runners/api.server.ts` | `runRunnerOp`, `readRunnerState`, `readRunnerSummaries` | prisma 바인딩; REST 조립부(`rest/runner.ts`)·배너와 프로젝트 목록의 FSD api adapter |
 | `runners/contracts.ts` | `RunnerClient`, `RunnerMode`, `RunnerStateName`, `RunnerWaitReason`, `RunnerPermission`, `RunnerStopReason`, `RunnerRecord`, `RunnerView`, `RunnerHolder`, `RunnerOp`, `RunnerOpResult` | 이 파일에서 직접 정의. REST handler와 FSD api adapter의 타입 참조. client는 Runner metadata이며 파이프라인·token identity는 바꾸지 않음 |
-| `rest/api.ts`, `rest/api.server.ts` | 주입형: `restFailureResponse`, `runnerResponse`; runtime: `projectIdentityFor`, `templatesFor`, `recordRunbook`, `registerProject`, `runnerRequest`, `publishModelCatalog`, `runnerCredentialRequest` | `response`·`runner-handler`와 다섯 REST 바인딩; 동일한 `src/app/api/{project,templates,runbook,projects,runner}/route.ts`, 모델 목록 게시 경로 `/api/runner/models`와 실행기 위임 자격 경로 `/api/runner/credential`(`runner-credential-handler`) |
+| `rest/api.ts`, `rest/api.server.ts` | 주입형: `restFailureResponse`, `runnerResponse`; runtime: `projectIdentityFor`, `templatesFor`, `recordRunbook`, `registerProject`, `runnerRequest`, `publishModelCatalog`, `runnerCredentialRequest`, `connectStartRequest`, `connectReceiveRequest`, `deviceRequest` | `response`·`runner-handler`와 다섯 REST 바인딩; 동일한 `src/app/api/{project,templates,runbook,projects,runner}/route.ts`, 모델 목록 게시 경로 `/api/runner/models`와 실행기 위임 자격 경로 `/api/runner/credential`(`runner-credential-handler`), 기기 연결 경로 `POST /api/connect`·`POST /api/connect/receive`(인증 없음)와 `GET /api/device`(`device-connect-handler`, `device-connect.ts`가 조립) |
 | `mcp/api.ts`, `mcp/api.server.ts` | 주입형: `registerTools`, `registerOwnerTools`; runtime: `prismaToolDeps`, `prismaOwnerToolDeps`, `verifyUserToken` | tools·owner-tools와 deps·owner-deps; 두 MCP route가 같은 `verifyUserToken`을 사용 |
 | `auth/index.ts`, `auth/guard.ts`, `auth/config.base.ts` | `auth`, `handlers`, `signIn`; `requireUser`, `requireProjectOwner`, `requireProjectWrite`; `AFTER_SIGN_IN`, `authConfigBase` | 정의·외부 소비자·두 내부 조립 간선. `config.ts`는 비공개 |
 
