@@ -20,7 +20,7 @@ Discover work와 Assign work의 실행·선택 근거 계약은 [pipeline-execut
 ## 토큰과 자격
 
 토큰은 사용자 토큰 `hu_` 한 종류다(`packages/shared/tokens/format.mjs`의 `TOKEN_KINDS`). 결정과 근거는
-`docs/proposals/active/single-token-device-connect.md`의 1~3단계다. 토큰은 사람에게만 묶이고 프로젝트는 요청마다
+`docs/proposals/completed/2026-12-06-single-token-device-connect.md`의 1~3단계다. 토큰은 사람에게만 묶이고 프로젝트는 요청마다
 `harness.json`의 slug로 고른다. 퇴역한 `hs_`(프로젝트 토큰)·`ho_`(소유자 토큰) 접두는 모든 MCP·REST 경로에서
 형식 오류와 같은 401이다. `ProjectToken`·`OwnerToken` 테이블은 3단계 마이그레이션 `20261206150000_drop_legacy_tokens`에서 지웠다.
 
@@ -35,7 +35,7 @@ Discover work와 Assign work의 실행·선택 근거 계약은 [pipeline-execut
 
 ## 기기 연결 — `POST /api/connect`·`POST /api/connect/receive`·`GET /api/device`
 
-루트 `hu_`를 얻는 유일한 길이다. 결정과 근거는 `docs/proposals/active/single-token-device-connect.md`의 2단계(결정 10~17)다.
+루트 `hu_`를 얻는 유일한 길이다. 결정과 근거는 `docs/proposals/completed/2026-12-06-single-token-device-connect.md`의 2단계(결정 10~17)다.
 소유자는 토큰을 보거나 복사하지 않는다. 터미널의 코드를 웹에 입력하고 허용하면, 플러그인이 받기 전용 비밀로 토큰을
 정확히 한 번 받아 기기에 저장한다.
 
@@ -557,7 +557,7 @@ Codex 자동 watch/sign-in과 검증되지 않은 OS의 공개 지원은 활성�
 ## 실행기 위임 자격 — `POST /api/runner/credential`
 
 Claude 상주 실행기가 자식 `claude -p`에 실제 `hu_` 대신 넘기는, 승인할 수 없는 자격이다. 결정과 근거는
-`docs/proposals/active/single-token-device-connect.md`(결정 14)다. MCP 도구가 아니라서 에이전트 모델의 도구 목록에 없다.
+`docs/proposals/completed/2026-12-06-single-token-device-connect.md`(결정 14)다. MCP 도구가 아니라서 에이전트 모델의 도구 목록에 없다.
 
 - 요청: `Authorization: Bearer <루트 hu_>`, 본문 없음. 처리 순서는 인증 → 계정 단기 요청 한도 → 발급이다.
 - 응답: 200 `{ token, expiresAt }`(ISO 8601). 401은 토큰 누락·형식 오류·미등록·폐기·만료다. 403은 위임 자격으로

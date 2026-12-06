@@ -521,7 +521,7 @@ One kind of token: the user token (`hu_`). The owner never sees or copies it: `/
 (Claude Code) or `$harness-init` (Codex) connects each computer through the browser, and
 `/settings/devices` lists the connected computers. The project token (`hs_`), the owner token (`ho_`)
 and the project **Tokens** tab were removed on 2026-12-05; the account token page, its issue form and
-`TokenReveal` on 2026-12-06 (`docs/proposals/active/single-token-device-connect.md` 1·2단계).
+`TokenReveal` on 2026-12-06 (`docs/proposals/completed/2026-12-06-single-token-device-connect.md` 1·2단계).
 옛 값은 형식이 틀린 토큰과 같은 401로 거부된다. 화면 문장에는 "token"을 쓰지 않는다 — 소유자가 다루는
 것은 기기이고, 값은 플러그인이 저장한다.
 

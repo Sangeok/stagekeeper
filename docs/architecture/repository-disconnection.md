@@ -8,7 +8,7 @@
 
 해제는 프로젝트 id/slug/소유자/repository/branch와 Workspace·Backlog·Board·이벤트·보고서·Command·AgentRun/Step·PipelineVersion/Run을 보존한다. 소유자의 상세 7개 GET과 History Items/펼침/Events/독립 cursor/기간 제한도 보존한다. GET은 상태·version·run을 쓰지 않는다. 다른 사용자와 무세션의 상세 접근은 기존 방식으로 거부한다.
 
-해제는 토큰을 폐기하지 않는다. 토큰은 사람에게 묶인 `hu_` 한 종류이고(`protocol.md`의 "토큰과 자격"), 예전에 해제가 폐기하던 프로젝트 토큰 `hs_`·소유자 토큰 `ho_`는 퇴역해 모든 경로에서 일반 401이다(`docs/proposals/active/single-token-device-connect.md`). 모든 agent 도구와 승인 서버 도구, identity/templates/runbook은 새 요청의 disconnected 접근을 거부한다. `hu_`의 도구 응답은 정확한 사유만 준다:
+해제는 토큰을 폐기하지 않는다. 토큰은 사람에게 묶인 `hu_` 한 종류이고(`protocol.md`의 "토큰과 자격"), 예전에 해제가 폐기하던 프로젝트 토큰 `hs_`·소유자 토큰 `ho_`는 퇴역해 모든 경로에서 일반 401이다(`docs/proposals/completed/2026-12-06-single-token-device-connect.md`). 모든 agent 도구와 승인 서버 도구, identity/templates/runbook은 새 요청의 disconnected 접근을 거부한다. `hu_`의 도구 응답은 정확한 사유만 준다:
 
 `This repository is disconnected. Open Stagekeeper → Projects and choose Reconnect repository.`
 

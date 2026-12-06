@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-05"
 approved-by: "user"
 approved-at: "2026-12-05"
 approval-scope: "1·2·3단계 구현과 검증. 3단계(옛 토큰 테이블 삭제)는 1·2단계 승격 후 운영 확인을 거쳐 진행한다. 커밋·푸시·PR·병합은 별도 지시."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-06"
+verification-summary: "1·2단계는 PR #558·#565로 `dev`에 병합되어 `main` `310b56e7`로 승격했고, 후속 문구·접근성 정리 #569는 `89086a7b`로, 3단계는 PR #571로 `main` `539d1fa1`로 승격했다. 승격마다 client-init-smoke·agent-eval·pipeline-smoke(Windows·macOS)와 공유 배포 인수가 통과했고 pipeline-smoke의 harnessErrors·stepRefusals는 0이었다. 운영에서 브라우저 기기 연결 한 건이 받기까지 끝났고, 3단계 뒤 운영 DB에 `ProjectToken`·`OwnerToken`이 없음을 읽기 전용으로 확인했다. Codex 모델 동작(게이트 기록에 Codex 행 없음)과 Codex 세션 승인의 Windows·macOS 손 인수는 확인하지 않았다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -380,6 +380,8 @@ npm run build
 | 3단계 `npm run test:fsd` | 418/418 | |
 | 3단계 `npm run build`, `npm run test:build-output` | 통과, 15/15 | |
 | 3단계 `test:server:integration`, 공유 배포 인수 | 로컬 미실행 | PostgreSQL이 없어 CI에서 확인. 삭제 마이그레이션 시험과 이전 서버(`85c66fb1`)의 삭제 후 스키마 실행 포함 |
+| 3단계 PR #571 CI | 통과 | `check (required)`, server tests(삭제 마이그레이션 시험과 옛 토큰 401 시험 포함), 공유 배포 인수 3개 OS, 런타임 계약 |
+| 3단계 승격(`539d1fa1`) | 통과 | client-init-smoke 4구간, agent-eval, pipeline-smoke(Windows·macOS, harnessErrors 없음·stepRefusals 0), 공유 배포 인수, post-merge 4개. 운영 `migrate deploy` 뒤 `main` push, Vercel 반영과 두 테이블 삭제를 확인했다. 게이트 기록에 Codex 모델 행 없음 |
 
 ## Risks and Rollback
 
@@ -410,11 +412,11 @@ npm run build
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-06
+- verification-summary: front matter와 같다. 세부 결과는 Verification Results에 있다.
+- implementation PR/commit: 1단계 PR #558(merge `f05669d2`), 2단계 PR #565(merge `310b56e7`), 후속 정리 PR #569(merge `e9432faf`), 3단계 PR #571(merge `539d1fa1`). 템플릿 저장소 `Sangeok/harness-templates` #21·#22는 릴리스 R6(`eb82e1f`)으로 운영에 활성화했다. 운영 `main`은 `539d1fa1`이다.
+- changed files summary: Affected Files 표와 같다. 3단계는 `prisma/schema.prisma`, 마이그레이션 `20261206150000_drop_legacy_tokens`, 공유 배포 인수의 검토 해시, 관련 시험과 문서를 바꿨다.
+- remaining follow-up: Codex 세션 승인의 Windows·macOS 손 인수와 Codex 모델 동작 확인은 하지 않았다. 공개 설치 검사의 템플릿 고정값은 R4(`7b3370fa`)로 두기로 했다. 무인 환경용 연결 경로를 만들 때 승인 허용 기본값을 다시 정한다(Risks).
 
 닫힘 기록(`status: "closed"`일 때 작성):
 
