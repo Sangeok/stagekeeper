@@ -217,7 +217,7 @@ describe("deriveTurn — acceptance and handoff", () => {
     const turn = deriveTurn([item("FEAT-02", "done")], ready);
     if (turn.kind !== "theirs") assert.fail(turn.kind);
     assert.equal(turn.detail, "FEAT-02 is waiting for acceptance");
-    assert.deepEqual(turn.next, [{ kind: "continue", key: "FEAT-02", line: "Continue the pipeline for FEAT-02: accept — accept." }]);
+    assert.deepEqual(turn.next, [{ kind: "continue", key: "FEAT-02", line: "Continue the pipeline for FEAT-02: accept — check the result against the plan." }]);
     assert.equal(deriveTurn([accepted("FEAT-02")], ready).kind, "none");
   });
   it("a handoff is yours even while the item is planning; the commit line names the prepared file", () => {

@@ -172,7 +172,7 @@ const NODE_LINE: Record<string, (item: TurnItem) => string> = {
   plan: (i) => `${i.agent} writes the plan`,
   verify: () => "verify the plan",
   implement: (i) => `${i.agent} implements`,
-  accept: () => "accept",
+  accept: () => "check the result against the plan",
   "doc-audit": () => "doc-auditor audits",
   scout: () => "feature-scout scouts",
 };

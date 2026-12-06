@@ -226,7 +226,7 @@ and `pipeline_next` hands the session the same node.
 - implement → `Continue the pipeline for ITEM-01: implement — dev implements.`
 - impl-verify → `Continue the pipeline for ITEM-01: impl-verify — impl-verifier runs impl-verify.`
 - qa → `Continue the pipeline for ITEM-01: qa — qa-verifier runs qa.`
-- accept → `Continue the pipeline for ITEM-01: accept — accept.`
+- accept → `Continue the pipeline for ITEM-01: accept — check the result against the plan.`
 - doc-audit → `Continue the pipeline for ITEM-01: doc-audit — doc-auditor audits.`
 - scout → `Continue the pipeline for ITEM-01: scout — feature-scout scouts.`
 - handoff (any node; listed before the node line) → `Commit docs/plans/ITEM-01.md, then continue the pipeline for ITEM-01.`
