@@ -164,6 +164,7 @@ containers:
 - **턴 배너**(`src/fsd/widgets/turn-banner/`): Board·Inbox에서는 `text-display` 헤드라인으로 크게, 나머지 탭에서는 한 줄 스트립으로 보인다.
   뷰포트 맨 위 2px turn bar가 같은 차례를 색으로 말한다. turn bar는 디테일이고, 시그니처는 헤드라인 문장과 색 규율이다.
 - **셸 머리·탭**(`src/fsd/widgets/app-header/`): 활성 탭은 `ink` 밑줄로 표시하고, 배지만 `mine`(mono `text-xs`)이다. Team 줄은 mono 핸들과 상태만 보이고, 아바타는 없다.
+- **목록 줄**(Board Activity·History·Backlog): `rule` 테두리 상자 하나에 항목마다 한 줄씩 놓는다. 첫 줄은 mono 키(줄바꿈 없음)와 제목, 둘째 줄은 `text-xs text-quiet` 보조 정보이고, 상태 칩이나 동작은 오른쪽에 둔다. 열을 비교할 일이 없으면 표 대신 이 모양을 쓴다.
 - **결정 카드의 순서**:
   1. 머리: 키·영역 / 제목 / 상태 한 줄
   2. 읽을 것: 계획서 줄 또는 증거

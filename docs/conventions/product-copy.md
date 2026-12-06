@@ -478,10 +478,12 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
 ## 8. Backlog
 
 - Title **Backlog**. Toggle **Show removed** / **Hide removed**.
-- Table: Key · Type · Title · Added by · Area · Board status. Type: feat/fix/refactor/docs or —.
-  Added by: You or feature-scout. Empty Area: —. Removal: Done / Removed / Discarded
-  (legacy unknown removal: Removed). Board status: state label or "Not on board".
-  Row action **Remove**, and **Put on the board** on rows that are not on the board yet. Empty:
+- One list row per item, framed like History. First line: Key (mono, never wraps) · Title · a
+  Type chip (feat/fix/refactor/docs; no chip when unset). Second line, quiet: "Added by You" or
+  "Added by feature-scout" · Area (mono; left out when empty) · "On board: <state label>" or
+  "Not on board". Removed rows read quiet and show Done / Removed / Discarded on the right
+  (legacy unknown removal: Removed). Other rows carry their actions on the right, unwrapped:
+  **Put on the board** on rows that are not on the board yet, then **Remove**. Empty:
   "No backlog items yet. Run the pipeline in your coding client and feature-scout adds the ones it has evidence for, or add one below."
 - **Put on the board** opens a small form on the row: the assignee (a select over the workspace
   roster) and the evidence (default "owner", 150 characters). Toast on success:
