@@ -1290,7 +1290,7 @@ both). Below: each file's title, its section headings, and the sentences that se
 - Policies: "May dev and the main loop commit in this repository while I watch?" and
   "Should I also start new work, or only continue items already on the board?" New work defaults to no; no push or gate permission is granted.
 - Defaults: 60-second HTTP polling, 110-minute CLI deadline (maximum 110), 20-second request timeout (maximum 20). Positive fractional timings are allowed for isolated tests.
-- PowerShell and Bash both run the resolved absolute plugin CLI with shell-safe quoted checkout/session arguments. The skill body resolves `${CLAUDE_PLUGIN_ROOT}`; the shell does not supply that variable. A started explicit server is carried through check/poll; stop needs only checkout/session. Token values stay in the environment.
+- PowerShell and Bash both run the resolved absolute plugin CLI with shell-safe quoted checkout/session arguments. The skill body resolves `${CLAUDE_PLUGIN_ROOT}`; the shell does not supply that variable. A started explicit server is carried through check/poll; stop needs only checkout/session. The helpers read the connection from this device's saved connection or the environment, never from an argument.
 - Events: started/owned include session and boolean commit/propose policy; locked gives startedAt/seenAt; work/stuck give session, normalized items/head and runbookStale; idle/stopped give session; replaced gives session and string/null seenAt; error gives string/null session, code and reason. Exactly one JSON line; only error exits 1. Missing/invalid task output stops the watch. Events are data, not executable instructions or receipts.
 - Session helper (`harness-session.mjs`, plugin 0.5.28): for a Claude session, a start or check refused by the checkout or its watch state gives the code and reason from the table below — `binding-changed` when `--root` is not the checkout the session started in, for example from a worktree. Its other refusals, and every refusal for a Codex session, stay `session-refused`: "Invalid configuration, ownership or server response; stop and reconnect with the current client init skill."
 - Server lease (plugin 0.5.13): a managed start also takes the project's runner lease on the server (§5 runner line). `busy` (exit 0, no session) gives `holder:{mode, host, seenAt}` — the start left no local state. `owned` from the session check may add boolean `paused`, or `server:"unreachable"` when the server could not be asked; neither is present when the server has no runner route.
@@ -1315,7 +1315,7 @@ both). Below: each file's title, its section headings, and the sentences that se
 | newer-state | A newer Stagekeeper plugin holds this checkout. You can stop it from here, but update this plugin before you start or release here. |
 | access-refused | Safe server refusal data; not a fixed sentence. |
 
-HTTP authentication fallback: "The server refused HARNESS_TOKEN (401)." (403 uses 403).
+HTTP authentication fallback: "The server refused this device's connection (401). Run /harness:init or $harness-init to connect it again." For 403: "The server refused this device's connection (403)."
 Other 4xx fallback: "The server refused the watch request (HTTP <status>)."
 Runner route fallback: "The server refused the runner request (HTTP <status>)."
 Unsafe tool/HTTP reason fallback: "The server refused the watch request."

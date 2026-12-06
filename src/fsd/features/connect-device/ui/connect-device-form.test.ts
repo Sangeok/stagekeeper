@@ -49,6 +49,12 @@ it("ends with the result of the answer", () => {
   assert.doesNotMatch(view({ step: "done", decision: "allow" }), /<button/);
 });
 
+it("gives each later step a focus target so the next screen is read out", () => {
+  const review = view({ step: "review", code: "KXRT-4821", request, error: null });
+  assert.match(review, /<p[^>]*tabindex="-1"[^>]*>[\s\S]*?asked to connect/);
+  assert.match(view({ step: "done", decision: "allow" }), /<p[^>]*role="status"[^>]*tabindex="-1"|<p[^>]*tabindex="-1"[^>]*role="status"/);
+});
+
 it("locks pending input while a request is in flight", () => {
   const entry = view({ step: "code", error: null }, true);
   assert.match(entry, /<input[^>]*disabled=""/); assert.match(entry, /<button[^>]*disabled=""[^>]*>Continue/);

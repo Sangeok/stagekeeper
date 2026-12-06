@@ -161,7 +161,7 @@ async function callTool(input, name, signal) {
   }
   if (response.status >= 400) {
     const fallback = response.status === 401 || response.status === 403
-      ? `The server refused HARNESS_TOKEN (${response.status}).`
+      ? `The server refused this device's connection (${response.status}).${response.status === 401 ? " Run /harness:init or $harness-init to connect it again." : ""}`
       : `The server refused the watch request (HTTP ${response.status}).`;
     let reason;
     try { reason = JSON.parse(body).error; } catch { reason = null; }
