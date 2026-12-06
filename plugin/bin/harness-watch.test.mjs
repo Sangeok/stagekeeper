@@ -403,6 +403,8 @@ it("fails closed on fatal HTTP/RPC/tool/schema/oversize responses without reflec
     assert.equal(result.code, 1, JSON.stringify({ mode, event: result.event })); assert.equal(result.event.event, "error");
     assert.equal(f.calls.length, before + 1);
     assert.ok(!result.stdout.includes(TOKEN)); assert.ok(!result.stdout.includes("Bearer"));
+    if (mode === "401") assert.equal(result.event.reason, "The server refused this device's connection (401). Run /harness:init or $harness-init to connect it again.");
+    if (mode === "403") assert.equal(result.event.reason, "The server refused this device's connection (403).");
     assert.equal(existsSync(f.lockPath), false); assert.equal(existsSync(f.policyPath), false);
   }
 });
