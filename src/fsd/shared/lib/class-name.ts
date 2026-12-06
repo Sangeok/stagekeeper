@@ -5,7 +5,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       text: ["caption", "lead", "title", "heading", "display", "display-hero", "code"],
-      container: ["app", "marketing", "docs"],
+      container: ["app", "marketing", "docs", "connect"],
     },
   },
 })

@@ -77,6 +77,7 @@ containers:
   app: 800px
   marketing: 1040px
   docs: 1160px
+  connect: 560px
 ---
 
 # Stagekeeper 디자인 시스템
@@ -160,7 +161,9 @@ containers:
 - **입력**(`field.tsx`): `edge` 테두리, `rounded-md`, `text-sm`. 라벨은 `text-sm font-medium`, 힌트는 `text-xs text-quiet`다.
 - **라벨**(`section-label.tsx`)·**표 머리**(`table.tsx`): `text-caption uppercase text-quiet`.
 - **코드**(`code.tsx`): `font-mono text-code`. 복사 버튼(`copy-button.tsx`)과 실행 클라이언트 선택(`runtime-client-choice.tsx`)도 같은 폴더에 있다.
-- **모노그램**(`monogram.tsx`): 아이콘·OG 이미지의 S다. `light-palette.ts` 값을 쓴다.
+- **모노그램**(`monogram.tsx`): 아이콘·OG 이미지의 S다. `light-palette.ts` 값을 쓴다. 기기 연결 화면에서는 서비스 아이콘으로 80px·둥금 16에 쓴다.
+- **코드 칸**(`src/fsd/features/connect-device/ui/connect-device-form.tsx`): 투명한 입력 하나 위에 8칸(4–4)을 그린다. 칸은 `field` 바탕·`edge` 테두리이고, 입력 중인 칸만 `mine` 테두리다. 줄 아이콘은 24 격자 1.5 선 SVG를 `quiet`로 그린다.
+- **아바타**: 기기 연결 화면의 계정 원에만 쓴다. GitHub `/<login>.png`를 `next/image`의 `unoptimized`로 그대로 불러온다. Team 줄에는 아바타가 없다.
 - **턴 배너**(`src/fsd/widgets/turn-banner/`): Board와 카드가 있는 Inbox에서는 `text-display` 헤드라인으로 크게, 빈 Inbox와 나머지 탭에서는 한 줄 스트립으로 보인다.
   뷰포트 맨 위 2px turn bar가 같은 차례를 색으로 말한다. turn bar는 디테일이고, 시그니처는 헤드라인 문장과 색 규율이다.
 - **셸 머리·탭**(`src/fsd/widgets/app-header/`): 활성 탭은 `ink` 밑줄로 표시하고, 배지만 `mine`(mono `text-xs`)이다. Team 줄은 mono 핸들과 상태만 보이고, 아바타는 없다.
@@ -182,12 +185,14 @@ containers:
 
 | 폭 토큰 | 클래스 | 값 | 쓰는 곳 |
 | --- | --- | --- | --- |
-| app | `max-w-app` | 800px | 앱 셸 머리·탭·모든 앱 페이지 |
+| app | `max-w-app` | 800px | 앱 셸 머리·탭·기기 연결을 뺀 모든 앱 페이지 |
 | marketing | `max-w-marketing` | 1040px | 랜딩 본문과 랜딩 머리 |
 | docs | `max-w-docs` | 1160px | docs 머리·본문·바닥글. 본문 열은 `max-w-3xl`(768px) |
+| connect | `max-w-connect` | 560px | 기기 연결 화면(`/connect`)의 가운데 열 |
 
 - 한 화면의 머리와 본문은 같은 폭 토큰을 쓴다. `SiteHeader`는 `width`로 `marketing`이나 `docs`를 받아, 로고와 본문 왼쪽 선을 맞춘다.
 - 앱 페이지는 `mx-auto w-full max-w-app px-5 pt-9 pb-14`로 감싼다. 공개 페이지의 좌우 여백은 `px-4 md:px-6`이다.
+- 기기 연결(`/connect`)은 셸 머리 없이 화면 가운데 `max-w-connect` 열 하나에 놓는다. 위에서부터 서비스 아이콘(모노그램) ↔ GitHub 아바타 원, `text-display` 제목, 안내 문장, 코드 칸, 확인 단계의 기기 정보 카드(`paper`), 전체 폭 버튼, ⓘ 경고 순서다. 단계마다 제목 아래만 바뀐다.
 - 간격은 Tailwind 4px spacing scale을 쓴다.
 
 ## Elevation & Depth

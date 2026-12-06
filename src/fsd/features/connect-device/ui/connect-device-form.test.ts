@@ -24,10 +24,13 @@ it("asks for the terminal code first without calling either action", () => {
   assert.deepEqual(calls, []);
 });
 
-it("shows who asked, from which OS and when, with Allow and Deny", () => {
+it("shows the entered code and who asked, from which OS and when, with Allow and Deny", () => {
   const html = view({ step: "review", code: "KXRT-4821", request, error: null });
+  const cells = (tag: string) => [...html.matchAll(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "g"))].map(match => visibleText(match[1]));
 
-  assert.ok(visibleText(html).includes("desk (Linux) asked to connect to your Stagekeeper account at 2026-12-06 09:30 UTC."));
+  assert.ok(visibleText(html).replace(/\s/g, "").includes("KXRT4821"));
+  assert.deepEqual(cells("dt"), ["Device", "OS", "Requested"]);
+  assert.deepEqual(cells("dd"), ["desk", "Linux", "2026-12-06 09:30 UTC"]);
   assert.match(html, /<time[^>]*dateTime="2026-12-06T09:30:59.000Z"/);
   assert.match(html, />Allow<\/button>/); assert.match(html, />Deny<\/button>/);
   assert.doesNotMatch(html, /name="code"/);
@@ -51,7 +54,7 @@ it("ends with the result of the answer", () => {
 
 it("gives each later step a focus target so the next screen is read out", () => {
   const review = view({ step: "review", code: "KXRT-4821", request, error: null });
-  assert.match(review, /<p[^>]*tabindex="-1"[^>]*>[\s\S]*?asked to connect/);
+  assert.match(review, /<dl[^>]*tabindex="-1"[^>]*>[\s\S]*?desk/);
   assert.match(view({ step: "done", decision: "allow" }), /<p[^>]*role="status"[^>]*tabindex="-1"|<p[^>]*tabindex="-1"[^>]*role="status"/);
 });
 
@@ -70,8 +73,7 @@ it("puts every locked connect line on one of its screens", () => {
     view({ step: "done", decision: "allow" }),
     view({ step: "done", decision: "deny" }),
   ].join("");
-  const units = copyLock("connect-device").filter(unit => unit !== "Connect a device")
-    .map(unit => unit.replace("{name}", "desk").replace("{OS}", "Linux").replace("{time}", "2026-12-06 09:30 UTC"));
+  const units = copyLock("connect-device").filter(unit => unit !== "Connect a device");
 
   const missing = missingUnits(units, screens);
 

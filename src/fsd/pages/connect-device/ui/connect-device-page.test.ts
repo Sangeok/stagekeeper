@@ -7,6 +7,7 @@ import { ConnectDevicePage } from "./connect-device-page";
 
 it("titles the page with the locked heading and opens on the code entry", () => {
   const html = renderToStaticMarkup(createElement(ConnectDevicePage, {
+    login: "demo",
     find: async () => assert.fail("rendering must not look up a code"),
     decide: async () => assert.fail("rendering must not answer a request"),
   }));
