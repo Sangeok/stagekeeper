@@ -13,6 +13,8 @@ additive migration만 적용하면 legacy다. 운영 전환은 별도의 유지�
 | R2 | `99245ac` | 2026-11-12 (import `43137389534`, activate `43137683556`) | Claude Code가 검증 스킬을 `harness:` 이름으로 부름 |
 | R3 | `1f36fc6` | 2026-11-30 (import `46337912542`, activate `46340153588`, 채널 revision 6) | 구현자의 실수 여섯 가지와 돌연변이 표 |
 | R4 | `7b3370f` | 2026-11-30 (import `46373518525`, activate `46374316132`, 채널 revision 7) | 구현을 틀리게 만드는 것만 결함, 문서 문제는 `[Notes]` |
+| R5 | `00020f2` | 2026-12-04 (import `47374139410`, activate `47374852800`, 채널 revision 8) | 검증자의 보고 receipt를 마친 뒤 handback을 보냄 |
+| R6 | `eb82e1f` | 2026-12-06 (import `47651137004`, activate `47651814936`, 채널 revision 9) | 사용자 토큰으로 세션에서 게이트 승인(`harness_owner`), 세션 승인 설정은 Settings → Connected devices |
 
 R2부터 R4까지는 plan-verifier의 비공개 단계와 Claude 런북 문구만 바꿨다. 그래서 R3·R4에서는
 설치 해시가 바뀌지 않았다. 검증 job은 어느 operation에서든 지정한 `source_commit`으로 비공개 릴리스
