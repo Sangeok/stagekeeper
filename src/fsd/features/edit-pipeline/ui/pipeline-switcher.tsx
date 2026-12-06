@@ -39,7 +39,7 @@ function SwitcherDialog({ entries, selectedId, disabled, onSelect, onClose }: Om
   return <dialog ref={dialog} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }} onKeyDown={keepFocusInside}
     onClick={event => { if (event.target === event.currentTarget) { const box = event.currentTarget.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose(); } }}
     className="fixed inset-0 m-auto max-h-[80dvh] w-[calc(100%_-_2rem)] max-w-xl overflow-y-auto rounded-xl border border-edge bg-paper p-5 text-ink shadow-lg backdrop:bg-black/30">
-    <div className="mb-4 flex items-center justify-between gap-3"><h2 id={titleId} className="text-lg font-semibold">Switch pipeline</h2>
+    <div className="mb-4 flex items-center justify-between gap-3"><h2 id={titleId} className="text-title font-semibold">Switch pipeline</h2>
       <Button size="sm" variant="quiet" onClick={onClose}>Close</Button></div>
     <PipelineCatalog entries={entries} query={query} onQueryChange={setQuery} selectedId={selectedId} disabled={disabled} onSelect={onSelect} />
   </dialog>;

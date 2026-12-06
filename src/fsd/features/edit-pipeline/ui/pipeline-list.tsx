@@ -83,7 +83,7 @@ export function PipelineList({ projectId, pipelines, rules, now, plan, roster, e
     {modelSettings && saveModels && <ProjectModelDefaults key={modelSettings.revision} settings={modelSettings} save={saveModels} editable={canRun && !busy} />}
     {targetKey ? <p className="text-sm">Choose a pipeline to run on <strong>{targetKey}</strong>.</p> : null}
     {view.kind === "catalog" ? <section className="flex min-w-0 flex-col gap-4" aria-label="Pipelines">
-      <div className="flex items-center justify-between gap-3"><h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">All pipelines</h2>
+      <div className="flex items-center justify-between gap-3"><h2 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">All pipelines</h2>
         {editable ? <Button size="sm" disabled={busy || unknown} onClick={() => select(null)}>New pipeline</Button> : null}</div>
       <p className="text-sm text-quiet">Browse your pipelines and open one to edit, run, or reuse it.</p>
       <PipelineCatalog entries={entries} query={query} onQueryChange={setQuery} disabled={busy} onSelect={select} />
@@ -94,7 +94,7 @@ export function PipelineList({ projectId, pipelines, rules, now, plan, roster, e
           {editable ? <Button size="sm" variant="quiet" disabled={busy || unknown || view.kind === "new"} onClick={() => select(null)}>New pipeline</Button> : null}</div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 ref={heading} tabIndex={-1} className="min-w-0 break-words text-lg font-semibold outline-none">{view.kind === "new" ? "New pipeline" : current?.name ?? "Pipeline unavailable"}</h2>
+        <h2 ref={heading} tabIndex={-1} className="min-w-0 break-words text-title font-semibold outline-none">{view.kind === "new" ? "New pipeline" : current?.name ?? "Pipeline unavailable"}</h2>
         {current ? <div className="flex items-center gap-3"><Button size="sm" variant="mine" disabled={!canRun || !runActions || dirty || busy || unknown}
           onClick={() => setPanel({ kind: "run", pipelineId: current.id, name: current.name })}>Run</Button>
           {editable ? <details className="relative"><summary className="cursor-pointer rounded-md px-2 py-1 text-sm" aria-label={`More actions for ${current.name}`}>More</summary>

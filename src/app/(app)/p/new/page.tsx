@@ -12,8 +12,8 @@ export default async function Page() {
   return (
     <>
       <AppHeader login={user.login} plan={user.plan} />
-      <main className="mx-auto flex w-full max-w-[800px] flex-col gap-8 px-5 pt-9 pb-14">
-        <h1 className="text-2xl font-semibold tracking-tight">New project</h1>
+      <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">
+        <h1 className="text-heading">New project</h1>
         <NewProjectForm key={userId} action={createProject} mcpUrl={mcpUrl()} defaultOwner={user.login} {...picker} />
       </main>
     </>

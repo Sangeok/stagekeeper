@@ -22,9 +22,9 @@ export function AppHeader({
 }) {
   return (
     <header className="border-b border-rule">
-      <div className="mx-auto flex w-full max-w-[800px] flex-wrap items-center gap-x-2.5 gap-y-1.5 px-5 py-3">
+      <div className="mx-auto flex w-full max-w-app flex-wrap items-center gap-x-2.5 gap-y-1.5 px-5 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Link href={projectsPath()} className="font-semibold tracking-[-0.01em]">
+          <Link href={projectsPath()} className="font-semibold">
             Stagekeeper
           </Link>
           {project !== undefined ? (
@@ -59,7 +59,7 @@ function ProjectSwitcher({ current, projects }: { current: HeaderProject; projec
   const others = projects.filter((p) => p.slug !== current.slug);
   return (
     <details className="relative -ml-1.5 min-w-0">
-      <summary className="inline-flex max-w-full cursor-pointer list-none items-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 font-mono text-[13px] hover:border-rule hover:bg-paper [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex max-w-full cursor-pointer list-none items-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 font-mono text-sm hover:border-rule hover:bg-paper [&::-webkit-details-marker]:hidden">
         <span className="truncate">{current.name}</span>
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="shrink-0 text-quiet">
           <path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -68,7 +68,7 @@ function ProjectSwitcher({ current, projects }: { current: HeaderProject; projec
       <ul className="absolute left-0 top-full z-40 mt-1 min-w-44 rounded-lg border border-rule bg-paper py-1 text-sm sm:min-w-52">
         {others.map((p) => (
           <li key={p.slug}>
-            <Link href={projectPath(p.slug)} className="block px-3 py-1.5 font-mono text-[13px] [overflow-wrap:anywhere] hover:bg-field">
+            <Link href={projectPath(p.slug)} className="block px-3 py-1.5 font-mono text-sm [overflow-wrap:anywhere] hover:bg-field">
               {p.name}
             </Link>
           </li>

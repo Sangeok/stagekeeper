@@ -1,66 +1,238 @@
-# 디자인 규약 — Stagekeeper 화면의 토큰·서체·규칙
+---
+version: alpha
+name: Stagekeeper
+description: "Warm near-neutral paper surfaces in light and dark, one blue (mine) reserved for the person's turn and one red (risk) for what cannot be undone. Schibsted Grotesk for human text, Fragment Mono for machine values, no shadows, one motion."
+colors:
+  ground: "#fbfaf8"
+  paper: "#ffffff"
+  field: "#f3f1ef"
+  ink: "#1d1a17"
+  quiet: "#666260"
+  edge: "#898583"
+  rule: "#e0dddb"
+  mine: "#1a51bd"
+  mine-soft: "#e8eefb"
+  on-mine: "#ffffff"
+  risk: "#a92227"
+  risk-soft: "#fbeaea"
+colors-dark:
+  ground: "#0f0d0b"
+  paper: "#181513"
+  field: "#211f1c"
+  ink: "#edebe8"
+  quiet: "#a19e9b"
+  edge: "#74716e"
+  rule: "#302d2b"
+  mine: "#73b6fa"
+  mine-soft: "#1b2a45"
+  on-mine: "#0f0d0b"
+  risk: "#f47b74"
+  risk-soft: "#3a1c1c"
+typography:
+  caption:
+    fontFamily: Schibsted Grotesk
+    fontSize: 11px
+    fontWeight: 500
+    lineHeight: 16px
+    letterSpacing: 0.06em
+  xs:
+    fontFamily: Schibsted Grotesk
+    fontSize: 12px
+    lineHeight: 16px
+  sm:
+    fontFamily: Schibsted Grotesk
+    fontSize: 14px
+    lineHeight: 20px
+  lead:
+    fontFamily: Schibsted Grotesk
+    fontSize: 15px
+    lineHeight: 22px
+  title:
+    fontFamily: Schibsted Grotesk
+    fontSize: 17px
+    lineHeight: 24px
+    letterSpacing: -0.015em
+  heading:
+    fontFamily: Schibsted Grotesk
+    fontSize: 24px
+    fontWeight: 600
+    lineHeight: 32px
+    letterSpacing: -0.025em
+  display:
+    fontFamily: Schibsted Grotesk
+    fontSize: clamp(28px, 2vw + 20px, 40px)
+    fontWeight: 600
+    lineHeight: 1.05
+    letterSpacing: -0.025em
+  display-hero:
+    fontFamily: Schibsted Grotesk
+    fontSize: clamp(34px, 4.2vw, 54px)
+    fontWeight: 600
+    lineHeight: 1.02
+    letterSpacing: -0.03em
+  code:
+    fontFamily: Fragment Mono
+    fontSize: max(12px, 0.92em)
+containers:
+  app: 800px
+  marketing: 1040px
+  docs: 1160px
+---
 
-2026-08-30 승인(mock v4 → 구현). 이 문서는 `src/app/globals.css`의 토큰과 `src/fsd/shared/ui/*`
-프리미티브가 **왜 그렇게 생겼는지**를 적는다. 값이 바뀌면 여기부터 고친다. 문구는
-[product-copy.md](./product-copy.md)가 맡는다.
+# Stagekeeper 디자인 시스템
 
-## 한 문장
+2026-08-30 승인(mock v4 → 구현). 2026-12-06 Stitch DESIGN.md 형식(front matter 토큰 + 본문)으로 다시 썼다.
+위 front matter가 토큰의 원본이고, `src/app/globals.css`는 그 값을 그대로 옮긴다. 값을 바꿀 때는 이 문서부터 고친다.
+둘이 어긋나거나 코드에 토큰 밖의 크기가 들어오면 `npm run verify:design`이 실패한다. 이 검사는 `npm run lint`에 들어 있다.
+화면 문구는 [product-copy.md](./product-copy.md)가 맡는다.
 
-**색은 사람 차례에만 준다.** 채도색은 `--mine`(지금 만질 수 있는 것)과 `--risk`(되돌릴 수 없음 /
-오류) 둘뿐이고, 에이전트 차례·완료·보류는 무채다. 화면에서 파란 것은 전부 "당신이 누를 수
-있는 것"이다.
+## Overview
 
-## 토큰 (계산값, paper 대비 대비비)
+**색은 사람 차례에만 준다.** 채도가 있는 색은 `mine`과 `risk` 둘뿐이다. `mine`은 지금 사람이 만질 수 있는 것에, `risk`는 되돌릴 수 없는 동작과 오류에 쓴다.
+에이전트 차례·완료·보류는 무채색으로 둔다. 화면에서 파란 것은 전부 "당신이 누를 수 있는 것"이다.
 
-| 토큰 | 라이트 | 다크 | 쓰임 |
+분위기는 따뜻한 종이와 잉크다. 그림자·그라디언트·장식 없이 톤과 헤어라인으로 층을 나눈다. 사람이 읽는 글은 Schibsted Grotesk로, 기계가 만든 값은 Fragment Mono로 쓴다.
+움직이는 것은 하나뿐이다. 화면의 중심 문장은 턴 헤드라인 하나이고, 누구 차례인지 말한다.
+
+## Colors
+
+대비비는 `paper` 위에서 잰 값이다. 다른 바탕이면 괄호 안에 적었다.
+
+| 토큰 | 라이트 | 다크 | 대비비(라이트 / 다크) | 쓰임 |
+| --- | --- | --- | --- | --- |
+| `ground` | `#fbfaf8` | `#0f0d0b` | | 페이지 바탕 |
+| `paper` | `#ffffff` | `#181513` | | 카드·표·목록 |
+| `field` | `#f3f1ef` | `#211f1c` | | 기록 영역(계획서 줄)·코드 블록 |
+| `ink` | `#1d1a17` | `#edebe8` | 17.3 / 15.3 | 본문 |
+| `quiet` | `#666260` | `#a19e9b` | 6.0 / 6.8 | 보조 글·힌트·시각 |
+| `edge` | `#898583` | `#74716e` | 3.65 / 3.75 | 입력칸·윤곽 버튼·결정 카드 테두리(텍스트가 아닌 요소의 3:1 기준) |
+| `rule` | `#e0dddb` | `#302d2b` | 1.35 / 1.33 | 헤어라인 전용. 컴포넌트 경계로 쓰지 않는다 |
+| `mine` | `#1a51bd` | `#73b6fa` | 7.1 / 8.5 | 내 차례: 채움 버튼·헤드라인·배지·turn bar |
+| `mine-soft` | `#e8eefb` | `#1b2a45` | (`mine` 글자 6.1 / 6.7) | 내 차례 스트립·Next 상자·`mine` 칩 바탕 |
+| `on-mine` | `#ffffff` | `#0f0d0b` | (`mine` 위 7.1 / 9.1) | `mine`으로 채운 버튼·배지의 글자 |
+| `risk` | `#a92227` | `#f47b74` | 7.1 / 6.9 | Discard·폼 오류 |
+| `risk-soft` | `#fbeaea` | `#3a1c1c` | (`risk` 글자 6.1 / 5.8) | `risk` 칩 바탕 |
+
+- 라이트 값은 `:root`에, 다크 값은 `@media (prefers-color-scheme: dark)`의 `:root`에 있다. 다크 모드는 시스템 설정을 따르고, 토글은 아직 없다.
+- 다크도 라이트와 같은 hue의 따뜻한 근흑이라, 두 테마가 한 팔레트다.
+- Tailwind 기본 팔레트는 `@theme inline`의 `--color-*: initial`로 비웠다. `zinc-*` 같은 클래스는 스타일을 만들지 않는다.
+- 아이콘·OG 이미지는 CSS 변수를 읽지 못해 `src/fsd/shared/config/light-palette.ts`의 라이트 값을 쓴다. 그 값이 `globals.css`와 같은지는 `light-palette.test.ts`가 확인한다.
+
+## Typography
+
+- **Schibsted Grotesk**(가변 400–900): 사람이 읽는 모든 글에 쓴다. 기본 본문은 `sm`(14px/20px)이다.
+- **Fragment Mono**(400 하나): 키·경로·해시·시각·핸들·명령처럼 기계가 만든 값에만 쓴다. 굵기가 하나뿐이라 작으면 흐려지므로 **12px 아래로 내리지 않는다**.
+  mono에는 `xs` 이상만 쓰고, 글 속의 `Code`는 `code`(`max(12px, 0.92em)`)를 쓴다.
+- 두 서체는 `src/app/layout.tsx`에서 `next/font/local`로 `src/app/_fonts/`의 파일을 불러온다.
+
+| 단계 | 클래스 | 크기 / 줄 높이 | 자간 · 굵기 | 쓰는 곳 |
+| --- | --- | --- | --- | --- |
+| caption | `text-caption` | 11px / 16px | 0.06em · 500 | 대문자 라벨(`SectionLabel`·표 머리·항목 페이지 라벨·랜딩 라벨). sans에만 쓰고 늘 `uppercase`와 함께 쓴다 |
+| xs | `text-xs` | 12px / 16px | | 보조 글·칩·배지·힌트, mono의 최소 크기 |
+| sm | `text-sm` | 14px / 20px | | 본문(`body` 기본값)·버튼·입력·표 |
+| lead | `text-lead` | 15px / 22px | | 랜딩·docs 본문, 프로젝트 이름 |
+| title | `text-title` | 17px / 24px | -0.015em | 카드 제목·편집기 제목·랜딩 단락 제목·랜딩 부제 |
+| heading | `text-heading` | 24px / 32px | -0.025em · 600 | 앱 페이지 h1, docs h2 |
+| display | `text-display` | clamp(28px, 2vw + 20px, 40px) / 1.05 | -0.025em · 600 | 턴 헤드라인·로그인·docs 제목. `text-balance`와 함께 쓴다 |
+| display-hero | `text-display-hero` | clamp(34px, 4.2vw, 54px) / 1.02 | -0.03em · 600 | 랜딩 논지 한 줄 |
+| code | `text-code` | max(12px, 0.92em) | | `Code` 안의 mono. 주변 글 크기를 따르되 12px 아래로 내려가지 않는다 |
+
+- Tailwind 기본 크기(`text-base`·`text-lg`·`text-xl`·`text-2xl` 등)는 `@theme`의 `--text-*: initial`로 지웠다. 위 표의 단계만 존재한다.
+- 굵기를 가진 단계(caption·heading·display·display-hero)도 `font-medium`처럼 굵기 클래스를 덧붙이면 바꿀 수 있다. 굵기가 없는 단계는 `font-medium`·`font-semibold`를 붙여 쓴다.
+- 줄 높이는 단계의 값을 쓴다. 바꿔야 하면 `leading-7`처럼 이름 있는 클래스를 쓴다(docs 본문 `text-lead leading-7`).
+- `text-[13px]`·`leading-[21px]`·`tracking-[-0.01em]` 같은 임의값과 `max-w-[800px]` 같은 px 폭은 쓰지 않는다. `max-w-[52ch]` 같은 읽기 폭(ch)은 써도 된다.
+- `cn()`은 tailwind-merge로 클래스를 합친다. 그래서 `src/fsd/shared/lib/class-name.ts`에 단계와 폭 이름을 적어 두었다.
+  이름이 빠지면 `text-caption`이 글자색 클래스로 오인되어, 뒤에 오는 `text-quiet`에 지워진다. 단계를 더하면 그 파일도 고친다. `class-name.test.ts`가 `globals.css`와 대조한다.
+
+## Components
+
+공용 프리미티브는 `src/fsd/shared/ui/`에 있다.
+
+- **버튼**(`button.tsx`): 네 가지 variant가 있다.
+  - `mine`: 기다리는 결정.
+  - `mine-outline`: 할 수는 있지만 재촉하지 않는 동작(Resume).
+  - `quiet`: 보조 동작.
+  - `risk`: 되돌릴 수 없는 동작.
+
+  크기는 `md`(`text-sm`)와 `sm`(`text-xs`)이고, 모서리는 `rounded-md`다. 안내는 placeholder가 아니라 도움말에 쓴다.
+- **칩**(`chip.tsx`): `record`·`mine`·`risk`·`done` 네 가지 tone이 있다. `rounded-full`, `text-xs`.
+- **카드**(`card.tsx`): `paper` 바탕, `rounded-lg`, `rule` 테두리를 쓴다. 결정을 기다리는 카드만 `edge` 테두리다.
+- **입력**(`field.tsx`): `edge` 테두리, `rounded-md`, `text-sm`. 라벨은 `text-sm font-medium`, 힌트는 `text-xs text-quiet`다.
+- **라벨**(`section-label.tsx`)·**표 머리**(`table.tsx`): `text-caption uppercase text-quiet`.
+- **코드**(`code.tsx`): `font-mono text-code`. 복사 버튼(`copy-button.tsx`)과 실행 클라이언트 선택(`runtime-client-choice.tsx`)도 같은 폴더에 있다.
+- **모노그램**(`monogram.tsx`): 아이콘·OG 이미지의 S다. `light-palette.ts` 값을 쓴다.
+- **턴 배너**(`src/fsd/widgets/turn-banner/`): Board·Inbox에서는 `text-display` 헤드라인으로 크게, 나머지 탭에서는 한 줄 스트립으로 보인다.
+  뷰포트 맨 위 2px turn bar가 같은 차례를 색으로 말한다. turn bar는 디테일이고, 시그니처는 헤드라인 문장과 색 규율이다.
+- **셸 머리·탭**(`src/fsd/widgets/app-header/`): 활성 탭은 `ink` 밑줄로 표시하고, 배지만 `mine`(mono `text-xs`)이다. Team 줄은 mono 핸들과 상태만 보이고, 아바타는 없다.
+- **결정 카드의 순서**:
+  1. 머리: 키·영역 / 제목 / 상태 한 줄
+  2. 읽을 것: 계획서 줄 또는 증거
+  3. 결정 블록: 버튼 줄과 그 아래 결과 문장, 왼쪽 정렬 전체 폭
+  4. 보조 동작
+  5. 도움말
+
+  상태 칩을 띄우지 않는다. 상태는 "상태 · 누가 · 언제" 한 줄이 말한다.
+- **검증 기록**: 기록이 있으면 Verified, 없으면 Not verified다. 둘 다 조용한 칩이다.
+  검증할지는 사용자가 파이프라인(Verify 노드 유무)으로 고르는 것이라, 기록이 없다고 위험한 것은 아니다. 승인 버튼과 힌트는 기록 유무와 상관없이 같다.
+
+## Layout
+
+| 폭 토큰 | 클래스 | 값 | 쓰는 곳 |
 | --- | --- | --- | --- |
-| `--ground` | `#fbfaf8` | `#0f0d0b` | 페이지 바탕 |
-| `--paper` | `#ffffff` | `#181513` | 카드·표·목록 |
-| `--field` | `#f3f1ef` | `#211f1c` | 기록 영역(계획서 줄)·코드 블록 |
-| `--ink` | `#1d1a17` 17.3:1 | `#edebe8` 15.2:1 | 본문 |
-| `--quiet` | `#666260` 6.0:1 | `#a19e9b` 6.8:1 | 보조 글·힌트·시각 |
-| `--edge` | `#898583` 3.65:1 | `#74716e` 3.7:1 | 입력칸·윤곽 버튼·결정 카드 테두리(비텍스트 3:1) |
-| `--rule` | `#e0dddb` | `#302d2b` | 헤어라인 전용 — 컴포넌트 경계로 쓰지 않는다 |
-| `--mine` | `#1a51bd` 7.1:1 | `#73b6fa` 8.5:1 | 내 차례. 채움 버튼·헤드라인·배지·turn bar |
-| `--mine-soft` | `#e8eefb` | `#1b2a45` | 내 차례 스트립·Next 상자 바탕 |
-| `--risk` | `#a92227` 7.2:1 | `#f47b74` 6.8:1 | Discard·폼 오류 |
+| app | `max-w-app` | 800px | 앱 셸 머리·탭·모든 앱 페이지 |
+| marketing | `max-w-marketing` | 1040px | 랜딩 본문과 랜딩 머리 |
+| docs | `max-w-docs` | 1160px | docs 머리·본문·바닥글. 본문 열은 `max-w-3xl`(768px) |
 
-층은 그림자가 아니라 톤으로 만든다: ground 위에 paper 카드, 그 안에 field 기록 영역. 다크는
-라이트와 같은 hue의 따뜻한 근흑이라 두 테마가 한 팔레트다. 다크는 `prefers-color-scheme`를
-따른다(토글은 후속). Tailwind 기본 팔레트는 `@theme`에서 비웠다 — `zinc-*` 같은 클래스는 아무
-스타일도 만들지 않으므로 새로 들어올 수 없다.
+- 한 화면의 머리와 본문은 같은 폭 토큰을 쓴다. `SiteHeader`는 `width`로 `marketing`이나 `docs`를 받아, 로고와 본문 왼쪽 선을 맞춘다.
+- 앱 페이지는 `mx-auto w-full max-w-app px-5 pt-9 pb-14`로 감싼다. 공개 페이지의 좌우 여백은 `px-4 md:px-6`이다.
+- 간격은 Tailwind 4px spacing scale을 쓴다.
 
-## 서체
+## Elevation & Depth
 
-- **Schibsted Grotesk**(가변): 사람이 읽는 모든 글. 본문 14px/20px. 디스플레이(`.type-display`)는
-  `clamp(28px, 2vw + 20px, 40px)`, 600, `-0.025em` — **턴 헤드라인·랜딩 논지·첫 방문 제목** 세
-  곳에만 쓴다.
-- **Fragment Mono**(400뿐): 기계가 만든 것 — 키·경로·해시·시각·핸들·명령. 12px 이하로 내리지
-  않는다(굵기가 하나라 작으면 흐려진다).
+- 층은 그림자가 아니라 톤으로 만든다. `ground` 위에 `paper` 카드를 놓고, 그 안에 `field` 기록 영역을 둔다. 그림자는 쓰지 않는다.
+- **경계는 `edge`, 장식은 `rule`이다.** 대비 1.35:1의 헤어라인을 입력칸 테두리로 쓰지 않는다.
 
-## 규칙
+## Do's and Don'ts
 
-1. **결정 카드의 순서**: 머리(키·영역 / 제목 / 상태 한 줄) → 읽을 것(계획서 줄 또는 증거) →
-   결정 블록(버튼 줄 + 그 아래 결과 문장, 왼쪽 정렬 전체 폭) → 보조 동작 → 도움말. 상태 칩을
-   띄우지 않는다 — 상태는 "상태 · 누가 · 언제" 한 줄이 말한다.
-2. **검증 기록은 정보다**: 있으면 Verified, 없으면 Not verified — 둘 다 조용한 칩이다. 검증할지는
-   사용자가 파이프라인(Verify 노드 유무)으로 고르는 것이라 기록이 없는 것은 위험이 아니다. 승인
-   버튼과 힌트는 기록 유무와 상관없이 같다.
-3. **버튼 네 벌**: `mine`(기다리는 결정) · `mine-outline`(할 수는 있지만 재촉하지 않음: Resume) ·
-   `quiet`(보조) · `risk`(되돌릴 수 없음). 안내는 placeholder가 아니라 도움말에.
-4. **모션은 하나**: "Agents are working" 앞의 점(`animate-breathe`, 2.4s). `prefers-reduced-motion`
-   이면 정지. 호버 리프트·스크롤 리빌·그라디언트 없음.
-5. **턴 배너**: Board·Inbox는 크게, 나머지 탭은 한 줄 스트립. 뷰포트 맨 위 2px turn bar가 같은
-   차례를 색으로 말한다(디테일이지 시그니처는 아니다 — 시그니처는 헤드라인 문장과 색 규율).
-6. **활성 탭은 ink** 밑줄. 배지만 `--mine`. Team 줄은 mono 핸들 + 상태, 아바타 없음.
-7. **경계는 `--edge`, 장식은 `--rule`**. 1.35:1짜리 헤어라인을 입력칸 테두리로 쓰지 않는다.
+**Do**
 
-## 어디에 사는가
+- 사람이 지금 누를 수 있는 것에만 `mine`을 쓴다.
+- 크기는 위 표의 단계 클래스로, 폭은 폭 토큰으로 정한다.
+- 기계가 만든 값은 `Code`나 `font-mono`로 쓰고, 12px 이상을 지킨다.
+- 상태는 문장 한 줄로 말한다.
 
-- 토큰·베이스·`.type-display`: `src/app/globals.css`
-- 서체 로딩: `src/app/layout.tsx`(`next/font/google`)
-- 프리미티브: `src/fsd/shared/ui/{button,chip,field,card,code,table,section-label,copy-button}.tsx`
-- 턴 배너·bar·Next 상자: `src/fsd/widgets/turn-banner/`
-- 셸 머리·탭: `src/fsd/widgets/app-header/`
-- 공개 랜딩(`/`): `src/fsd/pages/landing/` — 맨 위 bar는 헤어라인(차례가 없다), 파란 것은 논지 둘째 줄·CTA·데모 안쪽뿐
-- 검토 mock(승인판): 대화 아티팩트 "Stagekeeper Design Mock" v4-approved
+**Don't**
+
+- 새 채도색을 들이지 않는다. 에이전트 차례·완료·보류를 색으로 칠하지 않는다.
+- 모션을 더하지 않는다. 움직이는 것은 "Agents are working" 앞의 점(`animate-breathe`, 2.4s) 하나다. `prefers-reduced-motion`이면 멈춘다. 호버 리프트·스크롤 리빌·그라디언트는 없다.
+- 그림자로 층을 만들지 않는다.
+- 임의 크기(`text-[…]`·`leading-[…]`·`tracking-[…]`·`max-w-[…px]`)를 쓰지 않는다.
+- 결정 카드에 상태 칩을 띄우지 않는다.
+
+## Responsive Behavior
+
+- breakpoint는 Tailwind 기본값(`sm` 640px, `md` 768px, `lg` 1024px)이다.
+- `display`·`display-hero`는 `clamp()`로 폭에 따라 커지므로 breakpoint가 필요 없다.
+- 프로젝트 탭과 랜딩 데모 탭은 좁은 화면에서 가로로 스크롤한다.
+- docs 목차는 `lg` 이상에서만 왼쪽 열(11rem)에 붙고, 그보다 좁으면 본문 위에 줄지어 놓인다.
+- 화면 변경은 375px와 1280px에서 확인한다.
+
+## Agent Prompt Guide
+
+- UI를 만들거나 고치기 전에 이 문서와 [product-copy.md](./product-copy.md)를 읽는다. 프론트엔드 구조는 [fsd.md](../architecture/fsd.md)를 따른다.
+- 새 크기나 폭이 필요하면 한 변경 안에서 차례로 고친다.
+  1. 이 문서의 front matter와 표
+  2. `src/app/globals.css`의 `@theme`
+  3. `src/fsd/shared/lib/class-name.ts`
+
+  그다음 `npm run verify:design`과 `npm run test:fsd`를 돌린다.
+  검사 규칙은 [verification.md](../architecture/verification.md)의 스크립트 표에 있다.
+- 파일 위치:
+  - 토큰과 베이스 스타일: `src/app/globals.css`
+  - 서체: `src/app/layout.tsx`, `src/app/_fonts/`
+  - 프리미티브: `src/fsd/shared/ui/`
+  - 턴 배너·turn bar·Next 상자: `src/fsd/widgets/turn-banner/`
+  - 셸 머리·탭: `src/fsd/widgets/app-header/`
+  - 공개 머리: `src/fsd/widgets/site-header/`
+  - 공개 랜딩(`/`): `src/fsd/pages/landing/`. 맨 위 bar는 헤어라인이다(차례가 없다). 파란 것은 논지 둘째 줄·CTA·데모 안쪽뿐이다.
+  - docs: `src/fsd/pages/docs/`

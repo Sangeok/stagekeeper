@@ -12,13 +12,14 @@ PR·push·예약 실행 조건과 승격 전에 확인할 결과는 [GitHub Acti
 npm run verify:fsd
 npm run verify:server
 npm run verify:shared
+npm run verify:design
 npm run test:architecture
 npm run lint
 npm run check      # 경계 검사 + 복사본 동기화 검사 + 타입 검사 — CI와 같은 게이트
 ```
 
-`npm run lint`는 ESLint 뒤에 FSD·서버·공유 경계 검사를 실행하므로 일반적인 품질 게이트에서
-아키텍처 경계도 함께 확인한다.
+`npm run lint`는 ESLint 뒤에 FSD·서버·공유 경계 검사와 디자인 토큰 검사를 실행하므로 일반적인 품질
+게이트에서 아키텍처 경계와 글자 크기·폭 토큰도 함께 확인한다.
 
 검사 대상:
 
@@ -788,6 +789,7 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `windows/windows-role-spawn-diagnostics.cjs`, `windows/windows-role-spawn-diagnostics.test.mjs` | 기존 단일 preload의 opt-in / `STAGEKEEPER_TEST_WINDOWS_RUNTIME` 지정 후 `node --test scripts/windows/windows-role-spawn-diagnostics.test.mjs` | native Windows CI/child startup 진단 | 역할 빌드의 오류 code·실행 파일 분류·stdio 등 고정 필드만 기록하고 경로·인자·환경·권한·오류를 변경하지 않는다. 실제 silent IPC fork와 외부 실행 파일 거부 및 비공개 인자 미노출을 확인한다. 런타임 컴파일 캐시는 시험 전 저장하고 후속 실패에도 artifact를 보존한다 |
 | `checks/verify-fsd-boundaries.mjs` | `npm run verify:fsd`, `npm run lint`, `npm run check` | CI마다 | 위 FSD 경계 검사 |
 | `checks/verify-server-boundaries.mjs` | `npm run verify:server`, `npm run lint`, `npm run check` | CI마다 | 서버 공개 API·모듈 방향·runtime 초기화·정확한 내부 시험 목록 검사. 미추적 source도 포함 |
+| `checks/verify-design-tokens.mjs`, `checks/verify-design-tokens.test.mjs` | `npm run verify:design`, `npm run lint`, `npm run check`; `test:scripts`, `test:architecture` | CI마다 | [design.md](../conventions/design.md) front matter의 색(라이트·다크)·글자 단계·폭 토큰이 `src/app/globals.css`와 같은지, `--text-*: initial`로 Tailwind 기본 크기를 지웠는지 검사한다. `src`의 시험이 아닌 source에서 숫자 `text-[…]`·`leading-[…]`·`tracking-[…]`·px 단위 `max-w-[…]`, `text-base`·`text-lg`·`text-xl` 이상, 옛 `type-display`를 찾으면 위치와 함께 실패한다. ch 단위 폭과 다른 임의 크기는 보지 않는다. 미추적 source도 포함하며 파일을 읽기만 한다 |
 | `checks/verify-docs.mjs`, `checks/verify-docs.test.mjs` | `npm run docs:check`, `npm run check`; `test:scripts` | CI마다 | `docs/test-reports`의 front matter 규칙([보고서 README](../test-reports/README.md)의 Validation 절)과 추적 중인 모든 Markdown 본문의 상대 링크가 추적 파일·디렉터리를 가리키는지 검사한다. 대소문자를 구분하며 외부 URL·anchor는 검사하지 않는다 |
 | `checks/verify-ci-coverage.mjs`, `checks/verify-ci-coverage.test.mjs` | `npm run verify:ci-coverage`, `npm run check`; `test:scripts` | CI마다 | `.github/workflows/`의 job과 위 [CI 검사의 OS 범위](#ci-검사의-os-범위) 표를 대조한다. 표에 없는 job, 지원 OS의 job이나 확인 문자열이 없는 "OS별" 검사, 이유 없는 "단일 OS" 검사, 낡은 "미충족" 칸, gate job의 출력과 다른 `record` job의 `legs`에서 실패한다. 읽지 못하는 모양의 workflow도 실패로 처리한다. 파일을 읽기만 한다 |
 | `checks/find-green-dev-commit.mjs`, `checks/find-green-dev-commit.test.mjs` | `npm run find:green-dev [-- --limit <수> --json]`; `test:scripts`, `test:architecture` | 승격 전, 요청 시 | `git fetch origin` 뒤에 실행한다. `origin/dev`의 first-parent 커밋을 최신부터 읽어 `check`, `windows-role-runtime`, `macos-runtime-contracts`의 push 실행이 모두 성공한 가장 최근 커밋의 전체 SHA를 출력하고, 그보다 뒤의 커밋과 각 상태(failed, pending, missing)를 함께 출력한다. 다시 실행해 통과했으면 통과로 본다. 읽기만 하며 브랜치나 태그를 만들지 않는다. 토큰은 `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` 순으로 쓴다. 찾지 못하면 1로 끝난다 |

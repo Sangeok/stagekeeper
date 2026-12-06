@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "node scripts/build.mjs",
     "start": "next start",
-    "lint": "eslint && node scripts/checks/verify-fsd-boundaries.mjs && node scripts/checks/verify-server-boundaries.mjs && npm run verify:shared",
+    "lint": "eslint && node scripts/checks/verify-fsd-boundaries.mjs && node scripts/checks/verify-server-boundaries.mjs && npm run verify:shared && npm run verify:design",
     "verify:fsd": "node scripts/checks/verify-fsd-boundaries.mjs",
     "verify:server": "node scripts/checks/verify-server-boundaries.mjs",
     "verify:plugin-version": "node scripts/checks/verify-plugin-version.mjs",
@@ -37,6 +37,7 @@
     "test:acceptance:backlog-pipeline": "node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-backlog-pipeline.ts",
     "test:template-release": "node --import tsx --test \"tests/templates/*.test.ts\"",
     "verify:shared": "node scripts/checks/verify-shared-boundaries.mjs",
+    "verify:design": "node scripts/checks/verify-design-tokens.mjs",
     "test:policy-contracts": "node --import ./tests/server/register-server-only.mjs --import tsx --test src/server/pipeline/input-validation.test.ts src/server/projects/availability-policy.test.ts src/server/usage/usage-window.test.ts src/server/tokens/token-crypto.test.ts src/server/pipeline/qa-report.test.ts src/server/templates/release-preparation.test.ts src/fsd/entities/board-item/model/doc-link.test.ts tests/server/runbook-stale.test.ts"
   },
   "dependencies": {
