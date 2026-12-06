@@ -4,6 +4,7 @@ import { isValidElement } from "react";
 import type * as Detail from "@/fsd/pages/board-item/index.server";
 import type * as Backlog from "@/fsd/pages/project-backlog/index.server";
 import { readBacklogQuery } from "@/fsd/shared/routes/project";
+import { turnItemOf } from "@/fsd/widgets/turn-banner/model/turn";
 import { loadModule } from "./fixtures/load-module";
 
 const detailPath = "src/fsd/pages/board-item/api/board-item-page.server.ts";
@@ -20,7 +21,10 @@ const row = {
   reports: [{ id: "report", at, actor: "dev", path: "docs/report.md", commit: "def", isAcceptance: false }],
 };
 
-function detailFixture({ missing = false, plan = "free", failure, emptyEvidence = false }: { missing?: boolean; plan?: string; failure?: Error; emptyEvidence?: boolean } = {}) {
+const graph = { nodes: ["assign-work", "plan", "implement", "accept"], gates: ["before-plan"] };
+const created = { id: "created", at, actor: "human", channel: "web", from: null, to: "proposed", note: null };
+
+function detailFixture({ missing = false, plan = "free", failure, emptyEvidence = false, owner = false }: { missing?: boolean; plan?: string; failure?: Error; emptyEvidence?: boolean; owner?: boolean } = {}) {
   const calls: string[] = [];
   const cutoff: (Date | null)[] = [];
   const current = loadModule<typeof Detail>(detailPath, {
@@ -33,22 +37,29 @@ function detailFixture({ missing = false, plan = "free", failure, emptyEvidence 
     "@/server/pipeline/api.server": {
       getWithHistory: async (id: string, key: string, since: Date | null) => {
         assert.equal(id, "trusted"); assert.equal(key, "K-1"); cutoff.push(since); calls.push("row");
-        return missing ? null : emptyEvidence ? { ...row, planPath: null, selectionDecision: { invalid: true }, acceptanceFailures: [], reports: [], events: [] } : row;
+        return missing ? null : emptyEvidence ? { ...row, planPath: null, selectionDecision: { invalid: true }, acceptanceFailures: [], reports: [], events: [] }
+          : owner ? { ...row, selectionDecision: null, events: [created, ...row.events] } : row;
       },
       hasHistoryBefore: async (_project: string, id: string, since: Date | null) => {
         assert.equal(id, "board"); assert.equal(since, cutoff[0]); calls.push("truncated"); return true;
       },
     },
     "@/server/pipeline/api": {
-      loadItemPipelineView: async () => { calls.push("pipeline"); return { pipelineId: "current", name: "Current", canChange: true, runState: "completed" }; },
+      loadItemPipelineView: async () => { calls.push("pipeline"); return { pipelineId: "current", name: "Current", canChange: true, runState: "running", version: 7, graph, cursor: "accept" }; },
+      loadExecutionFacts: async (_db: unknown, id: string, items: unknown) => {
+        assert.equal(id, "trusted"); assert.deepEqual(json(items), [{ id: "board", key: "K-1", agent: "dev", updatedAt: at.toISOString() }]); calls.push("execution");
+        return [{ boardItemId: "board", cursorNode: "accept", activityDispatched: false, turnDispatched: false, activeAt: null, handoff: null }];
+      },
       loadPipelinesView: async () => { calls.push("choices"); return { pipelines: [
         { id: "current", name: "Current", runnable: {} }, { id: "fragment", name: "Fragment", runnable: null }, { id: "next", name: "Next", runnable: {} },
       ] }; },
       loadPipelineChanges: async (_db: unknown, id: string, notes: unknown) => {
-        assert.equal(id, "trusted"); assert.deepEqual(json(notes), emptyEvidence ? [] : ["pipeline-changed:a:b"]); calls.push("changes");
+        assert.equal(id, "trusted"); assert.deepEqual(json(notes), emptyEvidence ? [] : owner ? [null, "pipeline-changed:a:b"] : ["pipeline-changed:a:b"]); calls.push("changes");
         return { "pipeline-changed:a:b": { fromName: "Before", toName: "After" } };
       },
     },
+    "@/server/runners/api.server": { readRunnerState: async (id: string) => { assert.equal(id, "trusted"); calls.push("runner"); return { runner: { client: "codex" } }; } },
+    "@/fsd/widgets/turn-banner": { turnItemOf },
   });
   return { ...current, calls, cutoff };
 }
@@ -61,9 +72,12 @@ it("projects the complete detail record without losing dates, optional evidence 
   assert.deepEqual(json(data.pipelineChoices), [{ id: "next", name: "Next" }]);
   assert.equal(data.item.proposedOn, at);
   assert.equal(data.item.acceptanceFailure?.at, at);
-  const { docs, ...item } = data.item;
+  const { docs, now, ...item } = data.item;
+  assert.ok(Date.parse(now) >= at.getTime());
   assert.deepEqual(json(item), {
-    id: "board", pipeline: { pipelineId: "current", name: "Current", canChange: true, runState: "completed" },
+    id: "board", pipeline: { pipelineId: "current", name: "Current", canChange: true, runState: "running", version: 7, graph, cursor: "accept" },
+    turn: { key: "K-1", status: "done", agent: "dev", accepted: false, acceptanceFailed: true, handoff: null, gate: null, node: "accept", dispatched: false, activeAt: null, updatedAt: at.toISOString() },
+    origin: "assign-work", client: "codex",
     key: "K-1", title: "Item title", area: "web", agent: "dev", status: "done", reason: "Evidence", selectionDecision: decision,
     results: ["Result"], validation: null, proposedOn: at.toISOString(), acceptedAt: null,
     acceptanceFailure: { id: "failure", checks: [3], note: "Check", path: null, commit: null, at: at.toISOString() },
@@ -75,7 +89,7 @@ it("projects the complete detail record without losing dates, optional evidence 
   assert.equal(docs.length, 2);
   assert.deepEqual(json(docs[0]), { id: "plan", label: "Plan", path: "docs/plan.md", href: "https://github.com/owner/repo/blob/abc/docs/plan.md" });
   assert.equal(docs[1].href, "https://github.com/owner/repo/blob/def/docs/report.md");
-  assert.deepEqual(fixture.calls, ["access", "plan", "repository", "row", "pipeline", "choices", "changes", "truncated"]);
+  assert.deepEqual(fixture.calls, ["access", "plan", "repository", "row", "pipeline", "choices", "changes", "execution", "runner", "truncated"]);
   assert.ok(fixture.cutoff[0] instanceof Date);
 });
 
@@ -91,6 +105,8 @@ it("returns missing detail before downstream reads, skips unlimited-history chec
   assert.ok(empty);
   assert.equal(empty.item.selectionDecision, null); assert.equal(empty.item.acceptanceFailure, null);
   assert.deepEqual(json([empty.item.docs, empty.item.events, empty.item.reports]), [[], [], []]);
+  assert.equal(empty.item.origin, null);
+  assert.equal((await detailFixture({ owner: true }).loadBoardItemPage("trusted", "K-1"))?.item.origin, "owner");
   const failure = new Error("query unavailable");
   const failed = detailFixture({ failure });
   await assert.rejects(failed.loadBoardItemPage("trusted", "K-1"), error => error === failure);

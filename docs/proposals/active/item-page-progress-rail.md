@@ -1,11 +1,11 @@
 ---
 status: "pending"
-stage: "awaiting-approval"
+stage: "approved"
 proposal-size: "standard"
 created-at: "2026-12-06"
-approved-by: null
-approved-at: null
-approval-scope: null
+approved-by: "user"
+approved-at: "2026-12-06"
+approval-scope: "이 제안서 전체(합의에서 다듬은 세 가지 포함)의 구현과 검증. 커밋·푸시·PR은 진행하고, dev 병합은 별도 지시."
 completed-at: null
 verification-summary: null
 closed-at: null
@@ -112,17 +112,17 @@ related:
 
 | 상황 | 상태 줄 |
 | --- | --- |
-| 게이트에서 대기 | `Proposed · Waiting for you before Plan` |
+| 게이트에서 대기 | `Proposed · Needs a plan request` · `In review · Ready for your approval` · 그 밖의 게이트 `… · Waiting before Verify` |
 | 실행 대기(아직 아무도 잡지 않음) | `Planning · Waiting for web-dev` · `In review · Waiting for verification` |
 | 실행 중 | `Planning · web-dev is writing the plan` · `In review · The plan is being verified` · `Implementing · web-dev is implementing it` |
 | 커밋 대기 | `Implementing · Waiting for your commit` |
 | 인수 대기 | `Done · Waiting for acceptance` |
 | 인수됨 | `Done · Accepted 3 days ago` |
-| 인수 실패 | `Done · Acceptance failed` — 둘째 부분만 `risk` |
+| 인수 실패 | `Done · Failed acceptance` — 둘째 부분만 `risk` |
 | 보류·폐기·열린 실행 없음 | 라벨만(`On hold`, `Discarded`) |
 
 - `sessionWorkLine`을 "주어가 키인 배너 문장"과 "키 없는 항목 문장" 두 형태를 내는 함수 하나로 정리한다. 배너 문장(`ITEM-01 is waiting for web-dev` 등)은 한 글자도 바뀌지 않는다. 기존 배너 시험이 이를 지킨다.
-- 게이트 문장은 배너의 `gateLabel`("before Plan")을 쓴다.
+- 게이트·인수 실패·커밋 대기 문장도 배너의 항목별 문장(`ITEM-02 needs a plan request` 등)에서 키만 뺀 것이다. 배너와 같은 상황을 다른 말로 하지 않기 위해서다.
 - "3 days ago"는 `agoLabel`이고, 로더가 읽은 시각을 기준으로 한다.
 
 ### 3. 진행 레일
@@ -157,6 +157,7 @@ related:
 
 - `src/fsd/shared/ui/step-rail.tsx`의 `StepRail`. 입력은 `{ key, label, you?, state? }[]`이고 도메인을 모른다. `state`가 없으면 지금 랜딩 모양 그대로(게이트 `mine` 채움, 상태 표시 없음)다.
 - 랜딩은 `CYCLE`을 그대로 넘긴다. 모양은 바뀌지 않는다.
+- 가로일 때 칸은 같은 너비에서 시작해 가장 긴 낱말만큼만 넓어지고, 소문자 낱말은 하이픈으로 나뉜다. 기본 8단계에서 "Implementation check"가 옆 칸 "QA"와 겹치던 것을 화면 확인에서 찾아 고쳤다.
 - 그래프 → 단계 변환은 `src/fsd/entities/pipeline/model/item-rail.ts`의 `itemRailSteps(graph, cursor, runState)`가 한다. `nodeLabel`·`gateActionLabel`과 같은 slice라 FSD 방향(entities → shared)을 지킨다. 랜딩도 이미 `entities/pipeline`을 쓴다.
 
 ### 5. 지금 할 일
@@ -178,7 +179,7 @@ related:
 
 - `ItemPipelineView`에 `version: number | null`, `graph: { nodes: string[]; gates: string[] } | null`, `cursor: string | null`을 더한다. `loadItemPipelineView`의 select에 `version.version`·`nodes`·`gates`·`node`를 더한다.
 - 로더는 다음을 더 읽는다.
-  - `loadExecutionFacts`: 이 항목 하나. `TurnItem`은 `loadTurn`과 같은 매핑 함수(`turnItemOf`, `widgets/turn-banner/index.server`)로 만든다.
+  - `loadExecutionFacts`: 이 항목 하나. `TurnItem`은 `loadTurn`과 같은 매핑 함수(`turnItemOf`, `widgets/turn-banner` 공개 API)로 만든다. 순수 함수라 `index.ts`에서 낸다.
   - `readRunnerState`: 클라이언트 기본값용.
   - 읽은 시각.
 - 들어온 길은 이미 읽는 `row.events`와 `selectionDecision`에서 계산한다. 쿼리는 늘리지 않는다.
@@ -206,20 +207,21 @@ related:
 | `src/fsd/pages/landing/ui/landing-page.tsx` | update | `StepRail` 사용, 모양 그대로 | low: 전후 화면 비교 |
 | `src/fsd/entities/pipeline/model/item-rail.ts` (+ test), `index.ts` | add/update | 그래프 → 단계 | low |
 | `src/fsd/widgets/turn-banner/model/turn.ts` (+ test), `index.ts` | update | 문장 함수 공유 | medium: PR #565도 이 파일을 고친다 |
-| `src/fsd/widgets/turn-banner/api/turn-data.server.ts`, `index.server.ts` | update | `turnItemOf` 공개 | medium: 같은 이유 |
+| `src/fsd/widgets/turn-banner/api/turn-data.server.ts` (+ test) | update | `loadTurn`이 `turnItemOf`를 쓴다 | medium: 같은 이유 |
 | `src/fsd/widgets/turn-banner/ui/item-next-step.tsx` | add | 항목 명령 상자 | low |
 | `src/server/pipeline/run-service.ts` | update | `ItemPipelineView` 확장 | low: 필드 추가만 |
 | `src/fsd/pages/board-item/api/board-item-page.server.ts` | update | 로더 | low |
 | `src/fsd/pages/board-item/ui/board-item-page.tsx` (+ test) | update | 화면 재구성 | medium: 화면 전체 |
 | `src/fsd/features/review-gate/ui/reopen-actions.tsx` | update | 진입 버튼 `quiet` | low |
-| `tests/server/frontend-page-data.test.ts`, `tests/server/integration/*` | update | 로더·조회 형태 | low: 통합 시험은 CI에서만 돈다 |
+| `tests/server/frontend-page-data.test.ts`, `tests/server/integration/pipeline-change.test.ts` | update | 로더·조회 형태 | low: 통합 시험은 CI에서만 돈다 |
+| `tests/server/fixtures/src-clean-code-browser.tsx` | update | `BoardItemView` 새 필드 | low: 타입 맞춤만 |
 
 ## Safety Analysis
 
 - 라우팅·인증: 항목 라우트(`src/app/(app)/p/[slug]/items/[key]/page.tsx`)와 `requireProjectOwner`는 그대로다. 로더가 더 읽는 것은 같은 프로젝트 범위의 조회다.
 - 쓰기 경로: 서버 액션(transition·discard·retryAcceptance·changePipeline)은 그대로 넘긴다. 버튼 위치와 variant만 바뀐다.
 - `ItemPipelineView`를 쓰는 곳은 항목 로더와 시험뿐이다(`rg loadItemPipelineView`). 필드를 더하기만 해서 기존 소비자는 깨지지 않는다.
-- 공개 API: entities/pipeline, widgets/turn-banner의 `index.ts`·`index.server.ts`에 이름을 더한다. `server-only` 모듈은 `index.server.ts`로만 낸다.
+- 공개 API: entities/pipeline, widgets/turn-banner의 `index.ts`에 이름을 더한다. 새로 내는 이름은 모두 순수 함수·클라이언트 컴포넌트·타입이라 `index.server.ts`는 바뀌지 않는다.
 - 클라이언트 경계: `ItemNextStep`만 `"use client"`다. `StepRail`과 `itemRailSteps`는 서버 컴포넌트에서 쓰는 순수 코드다.
 - 출시된 plugin·MCP·REST 응답은 바뀌지 않는다.
 
@@ -236,7 +238,7 @@ related:
 
 승인 메모:
 
-- 승인 전. 2026-12-06 합의(질문 16~21)를 문서로 옮긴 것이고, "합의에서 다듬은 점" 세 가지에 대한 확인이 필요하다.
+- "합의에서 다듬은 점" 세 가지까지 함께 승인되었다. 추가 조건 없음.
 
 ## Execution Plan
 
@@ -284,11 +286,24 @@ npm run build
 
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
-| `npm run check` | Not run yet | |
-| `npm run test:fsd` | Not run yet | |
-| `npm run test:server` | Not run yet | |
-| `npm run test:architecture` | Not run yet | |
-| `npm run build` | Not run yet | |
+| `npm run check` | 통과 | lint(FSD·server·shared·design 검사 포함)·docs:check·tsc·test:scripts 703 통과, 8 건너뜀 |
+| `npm run test:fsd` | 통과 | 402 통과 |
+| `npm run test:server` | 통과 | colocated 490, bootstrap 157 통과 |
+| `npm run test:architecture` | 통과 | 586 통과, 7 건너뜀 |
+| `npm run build` | 통과 | |
+| 통합 시험 | CI | 로컬 Postgres 없음. `pipeline-change.test.ts`에 고정 버전·그래프·커서 단정을 더했다 |
+
+화면 확인(일회용 DB와 `next start`, `dev` 69c3ace9 빌드와 비교, 1280px·375px):
+
+- 게이트 대기(K-1): 상태 줄 "In review · Ready for your approval", 레일 8단계 가로, 파란색은 기다리는 게이트 "Approve implementation" 한 곳뿐(375px에서도 같음), 명령 상자 없음.
+- 실행 중(K-2, 사람이 올린 항목): "Planning · Waiting for dev", 제목 줄 "… · Put on the board by you", Plan이 현재 단계, 명령 상자 "Continue the pipeline for K-2: plan — dev writes the plan."
+- 인수 대기(K-3): "Done · Waiting for acceptance", Accept가 현재 단계, 명령 상자, Other actions 안의 quiet Reopen.
+- 인수됨(K-4): "Done · Accepted 3 days ago", "Run completed", 모든 단계 완료 표시.
+- 인수 실패(K-5): "Failed acceptance"가 risk 색, 명령 상자 자리에 Acceptance failed 블록이 Evidence 앞에 온다.
+- 13단계 그래프(K-6): 데스크톱에서도 세로.
+- 읽기 전용은 렌더 시험으로 확인했다(Other actions·명령 상자 없음).
+- 모든 화면에서 문서 폭이 뷰포트를 넘지 않았다.
+- 랜딩 "An example workflow": 375px 화면은 픽셀이 같다. 1280px 화면은 두 번째 "you" 글자의 안티에일리어싱 45픽셀만 다르다(grid 열에서 flex 열로 바뀐 데 따른 서브픽셀 위치 차이).
 
 ## Risks and Rollback
 

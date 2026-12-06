@@ -1,18 +1,26 @@
 import Link from "next/link";
 import type { SelectionDecision } from "@harness/app-core/pipeline/work-selection.mjs";
 import { blobHref, DOC_LINK_NOTE, NotVerifiedChip, statusLabel, type RepoRef } from "@/fsd/entities/board-item";
+import { itemRailSteps, type RailGraph } from "@/fsd/entities/pipeline";
 import { ChangePipelineControl, type ChangePipelineAction } from "@/fsd/features/change-item-pipeline";
 import { AcceptanceFailure, ItemOwnerActions, ReopenActions, type DiscardAction, type RetryAcceptanceAction, type TransitionAction } from "@/fsd/features/review-gate";
 import { HistoryList, toHistoryRows, HISTORY_TRUNCATED_NOTE, type HistoryEventInput, type HistoryReportInput } from "@/fsd/widgets/history-feed";
+import { ItemNextStep, itemNextStep, itemProgressLine, type RuntimeClient, type TurnItem } from "@/fsd/widgets/turn-banner";
 import { utcMinute } from "@/fsd/shared/lib/relative-time";
-import { Chip } from "@/fsd/shared/ui/chip";
 import { SectionLabel } from "@/fsd/shared/ui/section-label";
+import { StepRail } from "@/fsd/shared/ui/step-rail";
 
 export type ItemDoc = { id: string; label: string; path: string; href: string };
 
+type RunState = "running" | "completed" | "closed";
+
 export type BoardItemView = {
   id: string;
-  pipeline: { pipelineId: string | null; name: string; canChange: boolean; runState?: "running" | "completed" | "closed" | null };
+  pipeline: { pipelineId: string | null; name: string; canChange: boolean; runState: RunState | null; version: number | null; graph: RailGraph | null; cursor: string | null };
+  turn: TurnItem;
+  origin: "assign-work" | "owner" | null;
+  client: RuntimeClient;
+  now: string;
   key: string;
   title: string;
   area: string;
@@ -33,7 +41,24 @@ export type BoardItemView = {
   historyTruncated?: boolean;
 };
 
+const RUN_LABEL: Record<RunState, string> = { running: "Run in progress", completed: "Run completed", closed: "Run closed" };
+const ORIGIN_LABEL = { "assign-work": "Added by Assign work", owner: "Put on the board by you" } as const;
+
+function railTitle({ pipeline, origin }: BoardItemView): string {
+  return [pipeline.name, pipeline.version === null ? null : `version ${pipeline.version}`,
+    pipeline.runState === null ? null : RUN_LABEL[pipeline.runState], origin === null ? null : ORIGIN_LABEL[origin]]
+    .filter((part): part is string => part !== null).join(" · ");
+}
+
+function railSteps({ pipeline, status }: BoardItemView) {
+  if (pipeline.graph === null || pipeline.runState === null) return [];
+  return itemRailSteps(pipeline.graph, pipeline.cursor, pipeline.runState === "running" && status === "on_hold" ? "held" : pipeline.runState);
+}
+
 export function BoardItemPage({ slug, item, transition, discard, retryAcceptance, canWrite, pipelineChoices, changePipeline }: { slug: string; item: BoardItemView; transition: TransitionAction; discard: DiscardAction; retryAcceptance: RetryAcceptanceAction; canWrite: boolean; pipelineChoices: { id: string; name: string }[]; changePipeline: ChangePipelineAction }) {
+  const progress = itemProgressLine(item.turn, item.acceptedAt === null ? null : item.acceptedAt.toISOString(), Date.parse(item.now));
+  const steps = railSteps(item);
+  const next = canWrite ? itemNextStep(item.turn) : null;
   return (
     <>
       <header className="flex flex-col gap-1">
@@ -41,19 +66,34 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
           {item.key} · {item.agent} · {item.area}
         </p>
         <h1 className="text-heading">{item.title}</h1>
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <Chip tone="done">{statusLabel(item.status)}</Chip>
-          <span className="font-mono text-xs text-quiet">Proposed {utcMinute(item.proposedOn)}</span>
-          {item.acceptedAt !== null ? <span className="font-mono text-xs text-quiet">Accepted {utcMinute(item.acceptedAt)}</span> : null}
+        <p className="text-sm">
+          <span className="font-medium">{statusLabel(item.status)}</span>
+          {progress === null ? null : <> · <span className={progress.risk ? "text-risk" : undefined}>{progress.text}</span></>}
+        </p>
+        <p className="font-mono text-xs text-quiet">
+          Proposed {utcMinute(item.proposedOn)}{item.acceptedAt !== null ? ` · Accepted ${utcMinute(item.acceptedAt)}` : null}
         </p>
       </header>
 
-      <p className="text-sm text-quiet">Pipeline · {item.pipeline.name}{item.pipeline.runState === "completed" ? " · Run completed" : item.pipeline.runState === "closed" ? " · Run closed" : item.pipeline.runState === "running" ? " · Run in progress" : ""}</p>
-      {canWrite ? <Link href={`/p/${slug}/pipeline?work=${encodeURIComponent(item.key)}`} className="self-start text-sm underline underline-offset-2">Run pipeline</Link> : null}
-      {item.pipeline.runState === "completed" && item.acceptedAt === null ? <p className="text-xs text-quiet">The pipeline finished. This work has not been accepted.</p> : null}
-      {canWrite && item.pipeline.canChange && pipelineChoices.length > 0 ? <ChangePipelineControl
-        key={JSON.stringify([item.id, item.pipeline.pipelineId, item.updatedAt])} itemKey={item.key} updatedAt={item.updatedAt}
-        pipelines={pipelineChoices} change={changePipeline} /> : null}
+      <section aria-label="Progress" className="flex flex-col gap-3">
+        <p className="text-xs text-quiet">{railTitle(item)}</p>
+        {steps.length > 0 ? <StepRail steps={steps} label="Progress steps" size="sm" /> : null}
+      </section>
+
+      {next !== null ? <ItemNextStep step={next} defaultClient={item.client} /> : null}
+
+      <AcceptanceFailure
+        key={JSON.stringify([slug, item.key])}
+        itemKey={item.key}
+        updatedAt={item.updatedAt}
+        canWrite={canWrite}
+        retryAcceptance={retryAcceptance}
+        failure={item.acceptanceFailure === null ? null : {
+          ...item.acceptanceFailure, at: utcMinute(item.acceptanceFailure.at),
+          href: item.acceptanceFailure.path !== null && item.acceptanceFailure.commit !== null
+            ? blobHref(item.repo, item.acceptanceFailure.path, item.acceptanceFailure.commit) : null,
+        }}
+      />
 
       <dl className="flex flex-col gap-4 text-sm">
         <div>
@@ -92,7 +132,6 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
         <ul className="space-y-2">{item.selectionDecision.evidence.map((evidence, index) => <li key={index}><span className="font-mono text-xs">{evidence.key}</span><blockquote className="border-l border-edge pl-3 whitespace-pre-wrap">{evidence.quote}</blockquote></li>)}</ul>
         {item.selectionDecision.comparisons.length ? <div><p className="font-medium">Other candidates</p><ul className="space-y-2">{item.selectionDecision.comparisons.map(comparison => <li key={comparison.key}><span className="font-mono text-xs">{comparison.key}</span> · {comparison.reason}</li>)}</ul></div> : <p className="text-quiet">No other eligible candidates at the time of assignment.</p>}
       </section> : null}
-      {item.status === "done" ? <p className="text-xs text-quiet">The implementation span is complete. Acceptance is recorded separately after the five checks.</p> : null}
 
       {item.docs.length > 0 ? (
         <section>
@@ -111,22 +150,17 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
         </section>
       ) : null}
 
-      <AcceptanceFailure
-        key={JSON.stringify([slug, item.key])}
-        itemKey={item.key}
-        updatedAt={item.updatedAt}
-        canWrite={canWrite}
-        retryAcceptance={retryAcceptance}
-        failure={item.acceptanceFailure === null ? null : {
-          ...item.acceptanceFailure, at: utcMinute(item.acceptanceFailure.at),
-          href: item.acceptanceFailure.path !== null && item.acceptanceFailure.commit !== null
-            ? blobHref(item.repo, item.acceptanceFailure.path, item.acceptanceFailure.commit) : null,
-        }}
-      />
-
-      {canWrite ? <ItemOwnerActions itemKey={item.key} status={item.status} updatedAt={item.updatedAt} transition={transition} discard={discard} /> : null}
-
-      {canWrite ? <ReopenActions itemKey={item.key} status={item.status} updatedAt={item.updatedAt} transition={transition} /> : null}
+      {canWrite ? (
+        <section aria-label="Other actions" className="flex flex-col gap-6 border-t border-rule pt-6">
+          <SectionLabel>Other actions</SectionLabel>
+          <ReopenActions itemKey={item.key} status={item.status} updatedAt={item.updatedAt} transition={transition} />
+          <ItemOwnerActions itemKey={item.key} status={item.status} updatedAt={item.updatedAt} transition={transition} discard={discard} />
+          {item.pipeline.canChange && pipelineChoices.length > 0 ? <ChangePipelineControl
+            key={JSON.stringify([item.id, item.pipeline.pipelineId, item.updatedAt])} itemKey={item.key} updatedAt={item.updatedAt}
+            pipelines={pipelineChoices} change={changePipeline} /> : null}
+          <Link href={`/p/${slug}/pipeline?work=${encodeURIComponent(item.key)}`} className="self-start text-sm underline underline-offset-2">{`Run another pipeline on ${item.key}`}</Link>
+        </section>
+      ) : null}
 
       <section>
         <SectionLabel>History</SectionLabel>

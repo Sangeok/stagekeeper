@@ -80,7 +80,7 @@ function ReopenControls({
       <div className="flex flex-col gap-2">
         {chosen === null ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Button variant="mine-outline" onClick={() => choose(primary)}>
+            <Button variant="quiet" onClick={() => choose(primary)}>
               {reopenLabel(primary)}
             </Button>
             {secondary !== undefined ? (

@@ -723,18 +723,41 @@ macOS·Linux는 셸 프로필) — 이를 받아들이고 화면에 그대로 �
 
 ## 11. Item detail
 
-- **Pipeline**: the name of the pipeline pinned to this run, including archived pipelines.
 - **Change pipeline** is available only for a writable Proposed item with a slots run and no bound agent execution. Choices exclude the current pipeline and fragments; omit the control if no choices remain. It remains available after downgrade to Free. Stale: "The board changed. Refresh and try again." Unknown response: "Couldn't confirm whether the pipeline changed. Refresh to check the current state before trying again." Refresh before retrying; never resubmit automatically.
-- Header: `ITEM-01` · `dev` · `README.md` — title — state chip — "Proposed 2026-08-30 01:49" ·
+Order, top to bottom: header → progress rail → what to do now → Evidence · Result · Validation →
+Assignment decision → Documents → **Other actions** → History. No state chip.
+
+- Header: `ITEM-01` · `dev` · `README.md` — title — status line — "Proposed 2026-08-30 01:49" ·
   "Accepted 2026-09-06 16:10" once the acceptance record is in
+- **Status line**: `<state label> · <what it waits for>`. The second part is the banner's own sentence
+  for this item (§5) without the key: "Needs a plan request" · "Ready for your approval" ·
+  "Waiting before Verify" · "Failed acceptance" (risk) · "Waiting for your commit" · "Waiting for dev" ·
+  "Waiting for verification" · "dev is writing the plan" · "The plan is being verified" ·
+  "dev is implementing it" · "doc-auditor is working on it" · "Waiting for acceptance". Once accepted:
+  "Accepted 3 days ago". On hold, discarded or without an open run: the state label alone.
+- **Progress rail**: title line "Default · version 11 · Run in progress · Put on the board by you" — the
+  pipeline pinned to this run (archived ones included), its version number as in the Pipeline tab (§18),
+  "Run in progress" / "Run completed" / "Run closed", and how the item came in: "Added by Assign work"
+  or "Put on the board by you", left out when that record is outside the plan's history. Without a run:
+  the pipeline name only, no steps.
+  Under it, the steps of this item's span of the pinned version: after Assign work to the end. Gates are
+  numbered steps marked `you` and named like the Inbox button ("Request plan", "Approve
+  implementation"). Past steps show ✓; the current step is filled, blue only when it is a gate. A closed
+  run stops at its step; a completed run shows every step past. Same component as the landing workflow
+  (§16). Up to 8 steps lie in one row from `md`; longer spans and narrow screens use a column.
+- **What to do now**: the item's line in the same "Next, in Claude Code" box as the board (§5), without
+  the `/harness:watch` line — or the Acceptance failed block. Nothing at a gate: the strip above already
+  links to the Inbox.
 - **Evidence** · **Result** ("None yet") · **Validation** (the record, or a quiet **Not verified**
   chip — tooltip "No independent validation is on record.")
 - **Documents**: "Plan" · "Implementation report" · "Validation record" / "Acceptance record" — path in mono. Plan opens the recorded
   commit; each report opens its own commit. Under the list, the same sentence as §6: "Opens the
   recorded commit on GitHub. If it 404s, that commit is not pushed yet." The string lives once, in
   `entities/board-item/model/doc-link.ts`
-- **Acceptance failed** (active failure, after Documents and before Reopen): `3 Verify command · 5 Report record` + UTC minute; condition names 1–5 are **Changed files** · **Diff vs sketch** · **Verify command** · **Backlog entry** · **Report record**. Note is escaped plain text. Optional committed pair: **Failure record ↗**, mono path and the existing GitHub link note. Owner button **Run acceptance again**, pending **Preparing…**. Hint: “Use this when the checks could not run — the environment, a missing push. When /harness:watch is running, the main loop runs all five checks again; otherwise ask your coding client to continue the Stagekeeper pipeline for this item. If the code is wrong, reopen it below.” Success: “Acceptance ready to run again · ITEM-02”. Unknown response: “Couldn't confirm whether acceptance was reset. Refresh to check the current state before trying again.” Refresh before retrying; never resubmit automatically. Read-only shows the failure record without button or execution hint.
-- **Reopen** (only while `done`): **Reopen implementation** · "Reopen planning instead" · hint (§3).
+- **Acceptance failed** (active failure, in the "what to do now" slot, before Evidence): `3 Verify command · 5 Report record` + UTC minute; condition names 1–5 are **Changed files** · **Diff vs sketch** · **Verify command** · **Backlog entry** · **Report record**. Note is escaped plain text. Optional committed pair: **Failure record ↗**, mono path and the existing GitHub link note. Owner button **Run acceptance again**, pending **Preparing…**. Hint: “Use this when the checks could not run — the environment, a missing push. When /harness:watch is running, the main loop runs all five checks again; otherwise ask your coding client to continue the Stagekeeper pipeline for this item. If the code is wrong, reopen it below.” Success: “Acceptance ready to run again · ITEM-02”. Unknown response: “Couldn't confirm whether acceptance was reset. Refresh to check the current state before trying again.” Refresh before retrying; never resubmit automatically. Read-only shows the failure record without button or execution hint.
+- **Other actions** (writable only): **Reopen** · **Hold, send back or discard** · **Change pipeline** ·
+  "Run another pipeline on ITEM-01" (opens the Pipeline tab with this item chosen as existing work).
+- **Reopen** (only while `done`): quiet **Reopen implementation** · "Reopen planning instead" · hint (§3).
   Pressing either replaces that row with **Note to dev** (required) · the confirm button named for
   the chosen action · "Cancel" — never two buttons with the same name on screen
 - **Hold, send back or discard** (writable Proposed or In review items, whether or not they wait at a gate): hint "For work the pipeline can't move forward, such as a plan that keeps failing verification. Send back makes dev rewrite the plan. Put on hold parks it until you resume it from the Inbox." Under it, the same **More actions** control as the Inbox card (§7) — Send back · Put on hold · Discard, with the notes, toasts and confirmation of §3. This is the owner's exit for an item that stopped at a node without a gate, such as Verify, which never reaches the Inbox.

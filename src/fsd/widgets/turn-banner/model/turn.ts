@@ -1,4 +1,4 @@
-import { slotAgent, dispatcherFor, PROJECT_AGENTS } from "@harness/app-core/pipeline/pipeline.mjs";
+import { slotAgent, dispatcherFor, isGateId, PROJECT_AGENTS } from "@harness/app-core/pipeline/pipeline.mjs";
 import { WORKING_TIMEOUT_MS } from "@harness/app-core/execution/runner-status.mjs";
 import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 import { canPropose, isOpen } from "@harness/app-core/pipeline/transitions.mjs";
@@ -100,6 +100,20 @@ function countPhrase(n: number, one: string, many: string): string {
   return n === 1 ? one : many.replace("{n}", String(n));
 }
 
+export type LineForm = "banner" | "item";
+
+function about(key: string, predicate: string, form: LineForm): string {
+  if (form === "banner") return `${key} ${predicate}`;
+  const bare = predicate.replace(/^is /, "");
+  return bare.charAt(0).toUpperCase() + bare.slice(1);
+}
+
+const APPROVAL = "is ready for your approval";
+const PLAN_REQUEST = "needs a plan request";
+const FAILED = "failed acceptance";
+const COMMIT = "is waiting for your commit";
+const atGate = (gate: string): string => `is waiting ${gateLabel(gate)}`;
+
 function mineDetail(pending: TurnItem[]): string {
   const gated = pending.filter((i) => i.gate !== null);
   const approvals = gated.filter((i) => i.gate === "before-implement" && i.status === "in_review");
@@ -110,33 +124,48 @@ function mineDetail(pending: TurnItem[]): string {
   const handoffs = pending.filter((i) => !i.acceptanceFailed && i.handoff !== null);
   const parts: string[] = [];
   if (approvals.length > 0) {
-    parts.push(countPhrase(approvals.length, `${approvals[0]?.key} is ready for your approval`, "{n} plans are ready for your approval"));
+    parts.push(countPhrase(approvals.length, about(approvals[0]?.key ?? "", APPROVAL, "banner"), "{n} plans are ready for your approval"));
   }
   if (proposed.length > 0) {
-    parts.push(countPhrase(proposed.length, `${proposed[0]?.key} needs a plan request`, "{n} items need a plan request"));
+    parts.push(countPhrase(proposed.length, about(proposed[0]?.key ?? "", PLAN_REQUEST, "banner"), "{n} items need a plan request"));
   }
   if (elsewhere.length > 0) {
     const first = elsewhere[0];
-    parts.push(countPhrase(elsewhere.length, `${first?.key} is waiting ${gateLabel(first?.gate ?? "")}`, "{n} items are waiting at a gate"));
+    parts.push(countPhrase(elsewhere.length, about(first?.key ?? "", atGate(first?.gate ?? ""), "banner"), "{n} items are waiting at a gate"));
   }
   if (accepting.length > 0) {
-    parts.push(countPhrase(accepting.length, `${accepting[0]?.key} failed acceptance`, "{n} items failed acceptance"));
+    parts.push(countPhrase(accepting.length, about(accepting[0]?.key ?? "", FAILED, "banner"), "{n} items failed acceptance"));
   }
   if (handoffs.length > 0) {
-    parts.push(countPhrase(handoffs.length, `${handoffs[0]?.key} is waiting for your commit`, "{n} items are waiting for your commit"));
+    parts.push(countPhrase(handoffs.length, about(handoffs[0]?.key ?? "", COMMIT, "banner"), "{n} items are waiting for your commit"));
   }
   return parts.join(" · ");
 }
 
-function sessionWorkLine(w: TurnItem): string {
-  if (w.node === "accept") return `${w.key} is waiting for acceptance`;
-  if (!w.dispatched) return `${w.key} is waiting for ${w.node === "verify" ? "verification" : dispatcherFor(w.node, w.agent)}`;
+function workLine(w: TurnItem, form: LineForm): string {
+  if (w.node === "accept") return about(w.key, "is waiting for acceptance", form);
+  if (!w.dispatched) return about(w.key, `is waiting for ${w.node === "verify" ? "verification" : dispatcherFor(w.node, w.agent)}`, form);
+  const it = form === "banner" ? w.key : "it";
   switch (w.node) {
-    case "plan": return `${w.agent} is writing the plan for ${w.key}`;
-    case "verify": return `the plan for ${w.key} is being verified`;
-    case "implement": return `${w.agent} is implementing ${w.key}`;
-    default: return `${slotAgent(w.node)} is working on ${w.key}`;
+    case "plan": return form === "banner" ? `${w.agent} is writing the plan for ${w.key}` : `${w.agent} is writing the plan`;
+    case "verify": return form === "banner" ? `the plan for ${w.key} is being verified` : "The plan is being verified";
+    case "implement": return `${w.agent} is implementing ${it}`;
+    default: return `${slotAgent(w.node)} is working on ${it}`;
   }
+}
+
+function isProjectSlot(node: string | null): boolean {
+  const agent = slotAgent(node);
+  return agent !== null && PROJECT_AGENTS.includes(agent);
+}
+
+function isPending(i: TurnItem): boolean {
+  return i.gate !== null || i.acceptanceFailed || i.handoff !== null;
+}
+
+function isSessionWork(i: TurnItem): boolean {
+  return i.status !== "on_hold" && i.gate === null
+    && (i.node === "plan" || i.node === "verify" || i.node === "implement" || i.node === "impl-verify" || i.node === "qa" || isProjectSlot(i.node) || (i.node === "accept" && isAwaitingAcceptance(i.status, i.accepted)));
 }
 
 const NODE_LINE: Record<string, (item: TurnItem) => string> = {
@@ -178,13 +207,8 @@ export function deriveTurn(items: readonly TurnItem[], setup: SetupState): Turn 
     return { kind: "setup", steps, current: (firstOpen === -1 ? steps.length - 1 : firstOpen) + 1 };
   }
 
-  const pending = items.filter((i) => i.gate !== null || i.acceptanceFailed || i.handoff !== null);
-  const isProjectSlot = (node: string | null) => {
-    const agent = slotAgent(node);
-    return agent !== null && PROJECT_AGENTS.includes(agent);
-  };
-  const sessionWorkItems = items.filter((i) => !pending.includes(i) && i.status !== "on_hold" && i.gate === null
-    && (i.node === "plan" || i.node === "verify" || i.node === "implement" || i.node === "impl-verify" || i.node === "qa" || isProjectSlot(i.node) || (i.node === "accept" && isAwaitingAcceptance(i.status, i.accepted))));
+  const pending = items.filter(isPending);
+  const sessionWorkItems = items.filter((i) => !pending.includes(i) && isSessionWork(i));
   const first = pending[0];
   if (first !== undefined) {
     const openCount = items.filter((i) => isOpen(i.status)).length;
@@ -202,7 +226,7 @@ export function deriveTurn(items: readonly TurnItem[], setup: SetupState): Turn 
   if (sessionWorkItems.length > 0) {
     return {
       kind: "theirs",
-      detail: sessionWorkItems.map(sessionWorkLine).join(" · "),
+      detail: sessionWorkItems.map((i) => workLine(i, "banner")).join(" · "),
       next: nextSteps(sessionWorkItems),
       activeAt: latest(sessionWorkItems.map((i) => i.activeAt)),
       lastActivity: latest(sessionWorkItems.flatMap((i) => [i.updatedAt, i.activeAt])),
@@ -210,4 +234,48 @@ export function deriveTurn(items: readonly TurnItem[], setup: SetupState): Turn 
   }
 
   return { kind: "none", detail: NONE_DETAIL };
+}
+
+export type ItemRow = { key: string; status: string; agent: string; acceptedAt: Date | null; updatedAt: Date };
+
+export type ItemExecution = { cursorNode: string | null; handoff: TurnHandoff | null; turnDispatched: boolean; activeAt: Date | null };
+
+export function turnItemOf(row: ItemRow, execution: ItemExecution | undefined, failed: boolean): TurnItem {
+  const at = execution?.cursorNode ?? null;
+  const node = at !== null && !isGateId(at) ? at : null;
+  return {
+    key: row.key,
+    status: row.status,
+    agent: row.agent,
+    accepted: row.acceptedAt !== null,
+    acceptanceFailed: row.status === "done" && row.acceptedAt === null && node === "accept" && failed,
+    handoff: execution?.handoff ?? null,
+    gate: at !== null && isGateId(at) ? at : null,
+    node,
+    dispatched: execution?.turnDispatched ?? false,
+    activeAt: execution?.activeAt?.toISOString() ?? null,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export type ProgressLine = { text: string; risk: boolean };
+
+function pendingLine(i: TurnItem): string {
+  if (i.gate !== null) {
+    if (i.gate === "before-implement" && i.status === "in_review") return about(i.key, APPROVAL, "item");
+    return about(i.key, i.gate === "before-plan" ? PLAN_REQUEST : atGate(i.gate), "item");
+  }
+  return about(i.key, i.acceptanceFailed ? FAILED : COMMIT, "item");
+}
+
+export function itemProgressLine(item: TurnItem, acceptedAt: string | null, now: number): ProgressLine | null {
+  if (acceptedAt !== null) return { text: `Accepted ${agoLabel(new Date(acceptedAt), new Date(now))}`, risk: false };
+  if (item.status === "on_hold") return null;
+  if (isPending(item)) return { text: pendingLine(item), risk: item.gate === null && item.acceptanceFailed };
+  return isSessionWork(item) ? { text: workLine(item, "item"), risk: false } : null;
+}
+
+export function itemNextStep(item: TurnItem): NextStep | null {
+  const turn = deriveTurn([item], { tokenIssued: true, rosterSynced: true });
+  return turn.kind === "mine" || turn.kind === "theirs" ? turn.next[0] ?? null : null;
 }

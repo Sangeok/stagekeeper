@@ -3,25 +3,25 @@ import Link from "next/link";
 import { SiteHeader } from "@/fsd/widgets/site-header";
 import { statusLabel } from "@/fsd/entities/board-item";
 import { ACCEPTANCE_CHECK_LABELS, gateActionLabel, gateActionHint, nodeLabel } from "@/fsd/entities/pipeline";
-import { cn } from "@/fsd/shared/lib/class-name";
 import { PROJECT_TABS } from "@/fsd/shared/routes/project";
 import { docsPath } from "@/fsd/shared/routes/docs";
 import { projectsPath } from "@/fsd/shared/routes/projects";
 import { ButtonLink, buttonClass } from "@/fsd/shared/ui/button";
 import { cardClass } from "@/fsd/shared/ui/card";
 import { Chip } from "@/fsd/shared/ui/chip";
+import { StepRail, type StepRailStep } from "@/fsd/shared/ui/step-rail";
 
 import { HEADLINE, LANDING_INTRO } from "../model/landing-copy";
 
 
-const CYCLE: { n: number; label: string; you?: true }[] = [
-  { n: 1, label: "Proposed" },
-  { n: 2, label: "Plan requested", you: true },
-  { n: 3, label: "Plan" },
-  { n: 4, label: "Verified" },
-  { n: 5, label: "Approved", you: true },
-  { n: 6, label: "Implemented" },
-  { n: 7, label: "Accepted" },
+const CYCLE: StepRailStep[] = [
+  { key: "proposed", label: "Proposed" },
+  { key: "plan-requested", label: "Plan requested", you: true },
+  { key: "plan", label: "Plan" },
+  { key: "verified", label: "Verified" },
+  { key: "approved", label: "Approved", you: true },
+  { key: "implemented", label: "Implemented" },
+  { key: "accepted", label: "Accepted" },
 ];
 
 const STEPS = ["plan", "implement", "accept"];
@@ -125,29 +125,7 @@ export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; sig
 
         <section className="border-t border-rule py-11">
           <h2 className="mb-[22px] text-caption uppercase text-quiet">An example workflow</h2>
-          <ol className="grid gap-3.5 md:grid-cols-7 md:gap-0">
-            {CYCLE.map((step) => (
-              <li
-                key={step.n}
-                className={cn(
-                  "relative flex items-baseline gap-3 md:flex-col md:items-start md:gap-2 md:pr-3",
-                  "md:before:absolute md:before:top-[13px] md:before:right-0 md:before:left-[26px] md:before:h-px md:before:bg-rule md:before:content-[''] md:last:before:hidden",
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "relative z-[1] grid size-[26px] shrink-0 place-items-center rounded-full border-[1.5px] bg-ground font-mono text-xs",
-                    step.you ? "border-mine bg-mine text-on-mine" : "border-edge text-quiet",
-                  )}
-                >
-                  {step.n}
-                </span>
-                <span className={cn("text-lead font-medium", step.you && "text-mine")}>{step.label}</span>
-                {step.you ? <span className="ml-auto text-xs font-medium text-mine md:ml-0">you</span> : null}
-              </li>
-            ))}
-          </ol>
+          <StepRail steps={CYCLE} label="An example workflow" />
           <p className="mt-[26px] max-w-[80ch] text-sm text-quiet">Verified is an independent plan verification, on Pro and Max. Accepted is the acceptance record.</p>
         </section>
 

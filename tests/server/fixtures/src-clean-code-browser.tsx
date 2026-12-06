@@ -8,7 +8,7 @@ import { TokenReveal } from "../../../src/fsd/entities/project-token/ui/token-re
 import { NewTokenForm, RenameTokenForm } from "@/fsd/features/manage-user-token";
 import { NextStepContent } from "../../../src/fsd/widgets/turn-banner/ui/next-step";
 import { TurnBanner } from "../../../src/fsd/widgets/turn-banner/ui/turn-banner";
-import { deriveTurn, type Turn } from "../../../src/fsd/widgets/turn-banner/model/turn";
+import { deriveTurn, turnItemOf, type Turn } from "../../../src/fsd/widgets/turn-banner/model/turn";
 import { projectPath, type ProjectTabSegment } from "../../../src/fsd/shared/routes/project";
 import { InboxCardBoundary } from "../../../src/fsd/features/review-gate/ui/inbox-card-boundary";
 import { ProjectPipelinePage } from "@/fsd/pages/project-pipeline";
@@ -200,7 +200,8 @@ function DocumentsFixture() {
   const report = (id: string): BoardItemView["reports"][number] => ({ id, actor: "dev", path: "docs/report.md", commit: "samecommit", at, acceptedAt: null });
   const [reports, setReports] = useState(() => [report("plan"), report("second")]);
   const item: BoardItemView = {
-    id: "documents", pipeline: { pipelineId: null, name: "Default", canChange: false },
+    id: "documents", pipeline: { pipelineId: null, name: "Default", canChange: false, runState: null, version: null, graph: null, cursor: null },
+    turn: turnItemOf({ key: "DOC-1", status: "done", agent: "dev", acceptedAt: null, updatedAt: at }, undefined, false), origin: null, client: "claude", now: at.toISOString(),
     key: "DOC-1", title: "Distinct reports with identical URLs", agent: "dev", area: "web", status: "done",
     reason: "Retain every submission", results: [], validation: null, proposedOn: at, acceptedAt: null,
     acceptanceFailure: null, updatedAt: at.toISOString(), repo, reports, events: [],
@@ -218,7 +219,8 @@ function DocumentsFixture() {
 function ItemActionsFixture() {
   const at = new Date("2026-11-05T00:00:00Z");
   const item: BoardItemView = {
-    id: "stall", pipeline: { pipelineId: null, name: "Default", canChange: false, runState: "running" },
+    id: "stall", pipeline: { pipelineId: null, name: "Default", canChange: false, runState: "running", version: null, graph: null, cursor: null },
+    turn: turnItemOf({ key: "STALL-1", status: "in_review", agent: "dev", acceptedAt: null, updatedAt: at }, undefined, false), origin: null, client: "claude", now: at.toISOString(),
     key: "STALL-1", title: "Plan verification that does not converge", agent: "dev", area: "src/text.mjs", status: "in_review",
     reason: "Stuck at verify", results: [], validation: null, proposedOn: at, acceptedAt: null,
     acceptanceFailure: null, updatedAt: at.toISOString(), repo: { owner: "fixture", repo: "stall", branch: "main" }, reports: [], events: [], docs: [],
