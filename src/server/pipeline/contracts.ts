@@ -10,6 +10,7 @@ export type ExecutionFacts = {
   activityDispatched: boolean;
   turnDispatched: boolean;
   activeAt: Date | null;
+  activityActiveAt: Date | null;
   handoff: { step: string; note: string | null } | null;
 };
 export type { TemplatePin, TemplateMetadata, TemplateRunContext } from "./template-selection";

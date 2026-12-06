@@ -1,9 +1,8 @@
 import { slotAgent, dispatcherFor, isGateId, PROJECT_AGENTS } from "@harness/app-core/pipeline/pipeline.mjs";
-import { WORKING_TIMEOUT_MS } from "@harness/app-core/execution/runner-status.mjs";
 import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 import { canPropose, isOpen } from "@harness/app-core/pipeline/transitions.mjs";
 import { isAwaitingAcceptance, pendingInboxCount } from "@/fsd/entities/board-item";
-import { gateLabel } from "@/fsd/entities/pipeline";
+import { gateLabel, ranRecently } from "@/fsd/entities/pipeline";
 import { agoLabel } from "@/fsd/shared/lib/relative-time";
 import { runnerMovesWork, type RunnerFacts } from "./runner";
 
@@ -60,8 +59,7 @@ export function lastActivityLine(form: keyof typeof LAST_ACTIVITY, at: string, n
 
 export function turnView(turn: Turn, runner: RunnerFacts | undefined, now: number): TurnView {
   if (turn.kind !== "theirs") return turn.kind;
-  const ranRecently = turn.activeAt !== null && now - Date.parse(turn.activeAt) <= WORKING_TIMEOUT_MS;
-  return ranRecently || runnerMovesWork(runner, now) ? "theirs" : "idle";
+  return ranRecently(turn.activeAt, now) || runnerMovesWork(runner, now) ? "theirs" : "idle";
 }
 
 function latest(values: readonly (string | null)[]): string | null {
@@ -240,7 +238,7 @@ export type ItemRow = { key: string; status: string; agent: string; acceptedAt: 
 
 export type ItemExecution = { cursorNode: string | null; handoff: TurnHandoff | null; turnDispatched: boolean; activeAt: Date | null };
 
-export function turnItemOf(row: ItemRow, execution: ItemExecution | undefined, failed: boolean): TurnItem {
+export function turnItemOf(row: ItemRow, execution: ItemExecution | undefined, failed: boolean, now: number): TurnItem {
   const at = execution?.cursorNode ?? null;
   const node = at !== null && !isGateId(at) ? at : null;
   return {
@@ -252,7 +250,7 @@ export function turnItemOf(row: ItemRow, execution: ItemExecution | undefined, f
     handoff: execution?.handoff ?? null,
     gate: at !== null && isGateId(at) ? at : null,
     node,
-    dispatched: execution?.turnDispatched ?? false,
+    dispatched: (execution?.turnDispatched ?? false) && ranRecently(execution?.activeAt ?? null, now),
     activeAt: execution?.activeAt?.toISOString() ?? null,
     updatedAt: row.updatedAt.toISOString(),
   };

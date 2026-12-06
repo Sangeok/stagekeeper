@@ -49,6 +49,7 @@ export async function loadTurn(projectId: string): Promise<TurnData> {
     { key: r.backlogItem.key, status: r.status, agent: r.agent, acceptedAt: r.acceptedAt, updatedAt: r.updatedAt },
     executionByItem.get(r.id),
     failedIds.has(r.id),
+    runner.renderedAt.getTime(),
   ));
 
   return {

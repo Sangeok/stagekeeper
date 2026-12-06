@@ -6,15 +6,15 @@ const at = new Date("2026-10-01T00:00:00.000Z");
 const now = Date.parse("2026-10-04T00:00:00.000Z");
 const row = { key: "K-1", status: "planning", agent: "web-dev", acceptedAt: null, updatedAt: at };
 const execution = (cursorNode: string | null, turnDispatched = false) => ({ cursorNode, turnDispatched, activeAt: null, handoff: null });
-const item = (patch: Partial<TurnItem>): TurnItem => ({ ...turnItemOf(row, execution("plan"), false), ...patch });
+const item = (patch: Partial<TurnItem>): TurnItem => ({ ...turnItemOf(row, execution("plan"), false, now), ...patch });
 const ready = { tokenIssued: true, rosterSynced: true };
 
 it("maps a board row and its execution the same way the banner does", () => {
-  assert.deepEqual(turnItemOf({ ...row, status: "proposed" }, execution("before-plan"), false),
+  assert.deepEqual(turnItemOf({ ...row, status: "proposed" }, execution("before-plan"), false, now),
     { key: "K-1", status: "proposed", agent: "web-dev", accepted: false, acceptanceFailed: false, handoff: null, gate: "before-plan", node: null, dispatched: false, activeAt: null, updatedAt: at.toISOString() });
-  assert.equal(turnItemOf({ ...row, status: "done" }, execution("accept"), true).acceptanceFailed, true);
-  assert.equal(turnItemOf({ ...row, status: "done" }, execution("impl-verify"), true).acceptanceFailed, false);
-  assert.deepEqual(turnItemOf(row, undefined, false), { ...turnItemOf(row, execution(null), false) });
+  assert.equal(turnItemOf({ ...row, status: "done" }, execution("accept"), true, now).acceptanceFailed, true);
+  assert.equal(turnItemOf({ ...row, status: "done" }, execution("impl-verify"), true, now).acceptanceFailed, false);
+  assert.deepEqual(turnItemOf(row, undefined, false, now), { ...turnItemOf(row, execution(null), false, now) });
 });
 
 it("says what the item waits for in the banner's own words, without the key", () => {
@@ -48,4 +48,13 @@ it("offers the item's own next command only when the banner would", () => {
   assert.equal(itemNextStep(item({ status: "on_hold" })), null);
   assert.equal(itemNextStep(item({ status: "done", node: "accept", acceptanceFailed: true })), null);
   assert.equal(itemNextStep(item({ status: "done", node: null, accepted: true })), null);
+});
+
+it("describes an open run with no activity in the last 60 minutes as not dispatched", () => {
+  const minutesAgo = (n: number) => new Date(now - n * 60_000);
+  const implementing = { ...row, status: "implementing" };
+  const run = (activeAt: Date) => turnItemOf(implementing, { cursorNode: "implement", turnDispatched: true, activeAt, handoff: null }, false, now);
+  assert.equal(itemProgressLine(run(minutesAgo(60)), null, now)?.text, "web-dev is implementing it");
+  assert.equal(itemProgressLine(run(minutesAgo(61)), null, now)?.text, "Waiting for web-dev");
+  assert.equal((deriveTurn([run(minutesAgo(61))], ready) as { detail: string }).detail, "K-1 is waiting for web-dev");
 });

@@ -31,6 +31,7 @@ export async function loadBoardItemPage(projectId: string, key: string): Promise
     readRunnerState(projectId),
   ]);
   const truncated = cutoff !== null && (await hasHistoryBefore(projectId, row.id, cutoff));
+  const now = new Date();
   const selectionDecision = readSelectionDecision(row.selectionDecision);
   return {
     canWrite: access.available,
@@ -39,10 +40,10 @@ export async function loadBoardItemPage(projectId: string, key: string): Promise
       id: row.id,
       pipeline,
       turn: turnItemOf({ key: row.backlogItem.key, status: row.status, agent: row.agent, acceptedAt: row.acceptedAt, updatedAt: row.updatedAt },
-        executions.find(execution => execution.boardItemId === row.id), row.acceptanceFailures.length > 0),
+        executions.find(execution => execution.boardItemId === row.id), row.acceptanceFailures.length > 0, now.getTime()),
       origin: originOf(selectionDecision !== null, row.events),
       client: runner.runner?.client ?? "claude",
-      now: new Date().toISOString(),
+      now: now.toISOString(),
       key: row.backlogItem.key,
       title: row.backlogItem.title,
       area: row.backlogItem.area,
