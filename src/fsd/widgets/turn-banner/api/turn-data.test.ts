@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import type { loadTurn, runnerFacts } from "./turn-data.server";
 import { signinCode } from "../model/runner";
-import type { TurnItem } from "../model/turn";
+import { turnItemOf, type TurnItem } from "../model/turn";
 
 it("GET derives failures only for the latest unaccepted done at an open accept cursor without materializing runs", async () => {
   const code = ts.transpileModule(readFileSync("src/fsd/widgets/turn-banner/api/turn-data.server.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
@@ -32,7 +32,7 @@ it("GET derives failures only for the latest unaccepted done at an open accept c
         return [{ boardItemId: "new", cursorNode: node, activityDispatched: true, turnDispatched: node === "implement", activeAt: node === "implement" ? new Date(1_000) : null, handoff: null }];
       } },
       "@/server/runners/api.server": { readRunnerState: async () => ({ runner: null, pausedAt: null, lastActivity: null, renderedAt: new Date(0) }) },
-      "../model/runner": { signinCode }, "../model/turn": { deriveTurn: (value: TurnItem[]) => { items = value; return { kind: "none", detail: "fixture" }; } },
+      "../model/runner": { signinCode }, "../model/turn": { turnItemOf, deriveTurn: (value: TurnItem[]) => { items = value; return { kind: "none", detail: "fixture" }; } },
     };
     const exports = {} as { loadTurn: typeof loadTurn };
     runInNewContext(code, { exports, Date, require: (name: string) => Object.hasOwn(deps, name) ? deps[name] : require(name) });
@@ -63,7 +63,7 @@ it("maps the runner view to banner facts for the project it was asked about", as
     "server-only": {}, "@/server/db": { prisma: db }, "@/server/pipeline/api.server": { latestBoard: async () => [] },
     "@/server/pipeline/api": { loadExecutionFacts: async () => [] },
     "@/server/runners/api.server": { readRunnerState: async (projectId: string) => { asked.push(projectId); return view; } },
-    "../model/runner": { signinCode }, "../model/turn": { deriveTurn: () => ({ kind: "setup", steps: [], current: 1 }) },
+    "../model/runner": { signinCode }, "../model/turn": { turnItemOf, deriveTurn: () => ({ kind: "setup", steps: [], current: 1 }) },
   };
   const exports = {} as { loadTurn: typeof loadTurn };
   runInNewContext(code, { exports, Date, require: (name: string) => Object.hasOwn(deps, name) ? deps[name] : require(name) });
@@ -90,7 +90,7 @@ it("bases the token step on the project owner's active root user tokens", async 
       "server-only": {}, "@/server/db": { prisma: db }, "@/server/pipeline/api.server": { latestBoard: async () => [] },
       "@/server/pipeline/api": { loadExecutionFacts: async () => [] },
       "@/server/runners/api.server": { readRunnerState: async () => ({ runner: null, pausedAt: null, lastActivity: null, renderedAt: new Date(0) }) },
-      "../model/runner": { signinCode }, "../model/turn": { deriveTurn: (_items: TurnItem[], value: { tokenIssued: boolean }) => { facts = value; return { kind: "none", detail: "fixture" }; } },
+      "../model/runner": { signinCode }, "../model/turn": { turnItemOf, deriveTurn: (_items: TurnItem[], value: { tokenIssued: boolean }) => { facts = value; return { kind: "none", detail: "fixture" }; } },
     };
     const exports = {} as { loadTurn: typeof loadTurn };
     runInNewContext(code, { exports, Date, require: (name: string) => Object.hasOwn(deps, name) ? deps[name] : require(name) });
@@ -111,7 +111,7 @@ it("passes a refused sign-in start's code to the banner and never the stored tex
   const code = ts.transpileModule(readFileSync("src/fsd/widgets/turn-banner/api/turn-data.server.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const require = createRequire(import.meta.url);
   const deps: Record<string, unknown> = { "server-only": {}, "@/server/db": { prisma: {} }, "@/server/pipeline/api.server": {}, "@/server/pipeline/api": {},
-    "@/server/runners/api.server": {}, "../model/runner": { signinCode }, "../model/turn": {} };
+    "@/server/runners/api.server": {}, "../model/runner": { signinCode }, "../model/turn": { turnItemOf } };
   const exports = {} as { runnerFacts: typeof runnerFacts };
   runInNewContext(code, { exports, Date, require: (name: string) => Object.hasOwn(deps, name) ? deps[name] : require(name) });
   const row = (stopReason: string | null, lastResult: string | null) => ({ runner: { session: "s", mode: "resident", host: "desk", branch: "main", permission: null, autostart: true,
@@ -144,7 +144,7 @@ it("retains the awaited project existence failure before deriving any banner", a
     "@/server/pipeline/api": { loadExecutionFacts: async () => [] },
     "@/server/runners/api.server": { readRunnerState: async () => ({ runner: null, pausedAt: null, lastActivity: null, renderedAt: new Date(0) }) },
     "../model/runner": { signinCode },
-    "../model/turn": { deriveTurn: () => { derived++; return { kind: "none", detail: "unused" }; } },
+    "../model/turn": { turnItemOf, deriveTurn: () => { derived++; return { kind: "none", detail: "unused" }; } },
   };
   const exports = {} as { loadTurn: typeof loadTurn };
   runInNewContext(code, { exports, Date, require: (name: string) => Object.hasOwn(dependencies, name) ? dependencies[name] : require(name) });

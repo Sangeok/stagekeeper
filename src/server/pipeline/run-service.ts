@@ -38,7 +38,10 @@ export type PipelineView = {
 };
 export type PipelinesView = { pipelines: PipelineView[]; rules: Record<string, string>; autoProposeEnabled: boolean };
 export type PipelineChangeView = { fromName: string; toName: string };
-export type ItemPipelineView = { pipelineId: string | null; name: string; canChange: boolean; runState: "running" | "completed" | "closed" | null };
+export type ItemPipelineView = {
+  pipelineId: string | null; name: string; canChange: boolean; runState: "running" | "completed" | "closed" | null;
+  version: number | null; graph: { nodes: string[]; gates: string[] } | null; cursor: string | null;
+};
 
 export async function ensureDefaultPipeline(tx: Prisma.TransactionClient, projectId: string): Promise<string> {
   const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { defaultPipelineId: true } });
@@ -137,7 +140,7 @@ export async function loadPipelinesView(client: PrismaClient, projectId: string)
 export async function loadItemPipelineView(client: PrismaClient, projectId: string, boardItemId: string): Promise<ItemPipelineView> {
   const row = await client.boardItem.findFirst({ where: { id: boardItemId, projectId }, select: {
     status: true, discardedAt: true,
-    run: { select: { id: true, enteredAt: true, closedAt: true, version: { select: { pipelineId: true, format: true, pipeline: { select: { name: true } } } }, agentRuns: { take: 1, select: { id: true } } } },
+    run: { select: { id: true, node: true, enteredAt: true, closedAt: true, version: { select: { pipelineId: true, version: true, nodes: true, gates: true, format: true, pipeline: { select: { name: true } } } }, agentRuns: { take: 1, select: { id: true } } } },
     events: { where: { note: { startsWith: "pipeline-completed:" } }, orderBy: { at: "desc" }, take: 1, select: { note: true, at: true } },
   } });
   const run = row?.run;
@@ -146,6 +149,7 @@ export async function loadItemPipelineView(client: PrismaClient, projectId: stri
   const completed = !!run && row?.events.some(event => event.note === `pipeline-completed:${run.id}` && event.at >= run.enteredAt);
   return { pipelineId: run?.version.pipelineId ?? null, name: run?.version.pipeline?.name ?? DEFAULT_PIPELINE_NAME,
     runState: run ? (run.closedAt ? (completed ? "completed" : "closed") : "running") : null,
+    version: run?.version.version ?? null, graph: run ? { nodes: run.version.nodes, gates: run.version.gates } : null, cursor: run?.node ?? null,
     canChange: !!row && row.discardedAt === null && row.status === "proposed" && !!run && run.closedAt === null && run.version.format === SLOT_FORMAT && run.agentRuns.length === 0 && !hasAttempt };
 }
 

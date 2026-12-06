@@ -34,7 +34,9 @@ it("changing a Proposed item replaces its version and entry once, audits names, 
     await db.pipeline.update({ where: { id: saved.pipelineId }, data: { archivedAt: new Date() } });
     const changes = await loadPipelineChanges(db, f.projectId, [note, "pipeline-changed:bad:missing", "pipeline-changed:bad:too:many", null]);
     assert.deepEqual({ ...changes }, { [note]: { fromName: "Default", toName: "Hotfix" } });
-    assert.equal((await loadItemPipelineView(db, f.projectId, f.boardItemId)).name, "Hotfix");
+    const view = await loadItemPipelineView(db, f.projectId, f.boardItemId);
+    const pinned = await db.pipelineVersion.findUniqueOrThrow({ where: { id: changed.versionId } });
+    assert.deepEqual([view.name, view.version, view.graph, view.cursor], ["Hotfix", pinned.version, { nodes: pinned.nodes, gates: pinned.gates }, "before-plan"]);
   } finally { try { await cleanup(db, f.userId); } finally { await pool.disconnect(); } }
 });
 

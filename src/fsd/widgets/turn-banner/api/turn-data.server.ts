@@ -1,7 +1,6 @@
 import "server-only";
 
 import { limitedUntil } from "@harness/shared/execution/runner-contract.mjs";
-import { isGateId } from "@harness/app-core/pipeline/pipeline.mjs";
 import { pendingInboxCount } from "@/fsd/entities/board-item";
 import { prisma } from "@/server/db";
 import { latestBoard } from "@/server/pipeline/api.server";
@@ -9,7 +8,7 @@ import { loadExecutionFacts } from "@/server/pipeline/api";
 import { readRunnerState } from "@/server/runners/api.server";
 import type { RunnerView } from "@/server/runners/contracts";
 import { signinCode, type RunnerFacts } from "../model/runner";
-import { deriveTurn, type Turn } from "../model/turn";
+import { deriveTurn, turnItemOf, type Turn } from "../model/turn";
 
 export type TurnData = { turn: Turn; inboxCount: number; runner: RunnerFacts };
 
@@ -46,24 +45,11 @@ export async function loadTurn(projectId: string): Promise<TurnData> {
 
   const executionByItem = new Map(facts.map(fact => [fact.boardItemId, fact]));
   const failedIds = new Set(failures.map((f) => f.boardItemId));
-  const items = rows.map((r) => {
-    const execution = executionByItem.get(r.id);
-    const at = execution?.cursorNode ?? null;
-    const node = at !== null && !isGateId(at) ? at : null;
-    return {
-      key: r.backlogItem.key,
-      status: r.status,
-      agent: r.agent,
-      accepted: r.acceptedAt !== null,
-      acceptanceFailed: r.status === "done" && r.acceptedAt === null && node === "accept" && failedIds.has(r.id),
-      handoff: execution?.handoff ?? null,
-      gate: at !== null && isGateId(at) ? at : null,
-      node,
-      dispatched: execution?.turnDispatched ?? false,
-      activeAt: execution?.activeAt?.toISOString() ?? null,
-      updatedAt: r.updatedAt.toISOString(),
-    };
-  });
+  const items = rows.map((r) => turnItemOf(
+    { key: r.backlogItem.key, status: r.status, agent: r.agent, acceptedAt: r.acceptedAt, updatedAt: r.updatedAt },
+    executionByItem.get(r.id),
+    failedIds.has(r.id),
+  ));
 
   return {
     turn: deriveTurn(items, { tokenIssued: tokenCount > 0, rosterSynced: workspaceCount > 0 }),
