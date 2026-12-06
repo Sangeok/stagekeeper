@@ -35,7 +35,7 @@ files under it:
 
 - `bin/harness-watch.mjs` and `bin/harness-session.mjs`
 - the modules those two helpers load: `runtime/template-installation.mjs`, `runtime/templates/install-manifest.mjs`, `lib/templates/release-contract.mjs`, `lib/templates/manifest-hash.mjs`, `runtime/local-session.mjs`,
-  `runtime/mcp-client.mjs`, `runtime/runner-client.mjs`, `runtime/file-ownership.mjs`,
+  `runtime/mcp-client.mjs`, `runtime/connection.mjs`, `runtime/device-store.mjs`, `runtime/runner-client.mjs`, `runtime/file-ownership.mjs`,
   `runtime/state-diagnostics.mjs`, `runtime/macos-recovery.mjs`, `runtime/macos-runtime.mjs`,
   `runtime/macos/sandbox.mjs`, `runtime/execution/watch.mjs`, `lib/execution/runner-contract.mjs`,
   `lib/execution/client-runtime.mjs`, `lib/execution/model-selection.mjs`, `runtime/configuration/harness-config.mjs`,
@@ -51,9 +51,11 @@ not infer availability from the name or install a similarly named substitute.
 On failure report `Verification skill unavailable or incompatible: <specific
 missing requirement>` and stop. Do not start a review during this preflight.
 
-Check that `HARNESS_TOKEN` and either `HARNESS_SERVER` or an explicit server
-argument are present, without printing their values. Tokens stay in the process
-environment; never put them in commands, arguments, scratch files or reports.
+Do not check `HARNESS_TOKEN` or `HARNESS_SERVER` yourself: the helpers resolve
+the server and this device's saved connection on their own. When a helper refuses
+with `invalid-token`, this device is not connected; show its reason, direct the
+owner to `/harness:init` and stop. Never put a token in commands, arguments,
+scratch files or reports.
 The CLI validates the 46-character user token (`hu_`) and repository identity.
 A user token needs `harness.json.project.slug` on **every** MCP request.
 
@@ -264,7 +266,8 @@ answer, and never arm the watcher or run the watch CLI.
 Construct commands from verified real values. Never execute the placeholders
 below. The substituted plugin root determines the absolute CLI path; neither
 `$CLAUDE_PLUGIN_ROOT` nor `$env:CLAUDE_PLUGIN_ROOT` is read from the shell.
-Tokens are inherited from the environment only.
+The helpers read the token from this device's saved connection or the
+environment, never from an argument.
 
 `<absolute-checkout>` is the checkout saved at start. Keep passing that checkout
 after start, also once Claude Code isolates this session in a worktree: the

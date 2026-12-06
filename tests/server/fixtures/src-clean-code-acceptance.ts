@@ -79,63 +79,6 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     check(rows().length === 3 && rows()[1] === first[1], "adding a report replaced a prior row");
     check(controls.duplicateKeyWarnings === 0, "duplicate React keys");
   });
-  for (const kind of ["hu"]) for (const outcome of ["error", "unknown"] as const) {
-    await run(`token ${kind} ${outcome}`, "previous successful value/expiry survive a later failure; refresh never issues; explicit retry replaces only on success", async () => {
-      await mount("token-issuance");
-      const scope = document.getElementById(`issue-${kind}`)!;
-      const label = "Issue token";
-      const expiry = `#issue-${kind} input[name="expiry"]`;
-      input(expiry, "2999-01-01 00:00"); await click(label, scope);
-      check(find("Issuing…", scope).disabled && [...scope.querySelectorAll("input")].every(field => field.disabled), "issuance input not locked");
-      controls.finishAction("success"); await tick();
-      check(scope.textContent?.includes(`${kind}_fixture-1`) && scope.textContent.includes("2999-01-01 00:00 UTC"), "first issuance missing");
-      input(expiry, "3000-01-01 00:00"); await click(label, scope);
-      check(scope.textContent?.includes("Previous token"), "pending request presents old token as current");
-      controls.finishAction(outcome); await tick();
-      check(scope.textContent?.includes(`${kind}_fixture-1`) && scope.textContent.includes("2999-01-01 00:00 UTC") && !scope.textContent.includes("3000-01-01 00:00 UTC"), "failure replaced previous result");
-      check(scope.querySelector('[role="alert"]')?.textContent === (outcome === "error" ? "Refused" : "Couldn't confirm whether the token was issued. Refresh the list before trying again. If you identify a token whose value you did not receive, revoke it before issuing another."), "failure contract differs");
-      check(controls.payloads.length === 2 && controls.refreshes === 1, "failure did not refresh exactly once");
-      if (outcome === "unknown") {
-        await click("Refresh list", scope);
-        check(controls.payloads.length === 2 && controls.refreshes === 2 && scope.textContent?.includes("Previous token"), "refresh resubmitted or cleared prior result");
-      }
-      await click(label, scope); controls.finishAction("success"); await tick();
-      check(controls.payloads.length === 3 && scope.textContent?.includes(`${kind}_fixture-3`) && scope.textContent.includes("3000-01-01 00:00 UTC"), "explicit retry result missing");
-      check(!scope.textContent?.includes(`${kind}_fixture-1`) && !scope.textContent?.includes("Previous token"), "success did not replace prior result");
-      input(expiry, "invalid"); await click(label, scope);
-      check(controls.payloads.length === 3 && scope.textContent?.includes(`${kind}_fixture-3`) && scope.textContent.includes("Previous token"), "invalid input invoked an action or erased a token");
-    });
-  }
-  for (const [firstKind, secondKind] of [["hu", "hu-second"]]) for (const outcome of ["error", "unknown"] as const) {
-    await run("token independent instances " + firstKind + "/" + secondKind + " " + outcome, "reverse responses keep token, expiry and alerts inside the requesting form without automatic requests", async () => {
-      await mount("token-issuance");
-      const first = document.getElementById("issue-" + firstKind)!;
-      const second = document.getElementById("issue-" + secondKind)!;
-      input("#issue-" + firstKind + ' input[name="expiry"]', "2999-01-01 00:00");
-      await click("Issue token", first); controls.finishAction("success"); await tick();
-      input("#issue-" + secondKind + ' input[name="expiry"]', "2999-02-01 00:00");
-      await click("Issue token", second); controls.finishAction("success"); await tick();
-      check(first.textContent?.includes(firstKind + "_fixture-1") && second.textContent?.includes(secondKind + "_fixture-2"), "initial values crossed forms");
-      input("#issue-" + firstKind + ' input[name="expiry"]', "3000-01-01 00:00");
-      await click("Issue token", first); const finishFirst = controls.finishAction;
-      input("#issue-" + secondKind + ' input[name="expiry"]', "3000-02-01 00:00");
-      await click("Issue token", second); const finishSecond = controls.finishAction;
-      check(controls.payloads.length === 4 && finishFirst !== finishSecond, "concurrent form requests were shared or duplicated");
-      finishSecond(outcome); await tick();
-      check(first.textContent?.includes(firstKind + "_fixture-1") && first.textContent.includes("2999-01-01 00:00 UTC"), "another form response replaced the first pending value");
-      finishFirst("success"); await tick();
-      check(first.textContent?.includes(firstKind + "_fixture-3") && first.textContent.includes("3000-01-01 00:00 UTC"), "first response lost its own value or expiry");
-      check(!first.querySelector('[role="alert"]') && !first.textContent.includes(secondKind + "_fixture"), "another form alert or value leaked into the first form");
-      check(second.textContent?.includes(secondKind + "_fixture-2") && second.textContent.includes("2999-02-01 00:00 UTC") && second.textContent.includes("Previous token"), "second form lost its prior value");
-      check(!second.textContent.includes("3000-02-01 00:00 UTC") && !second.textContent.includes(firstKind + "_fixture"), "successful response crossed forms");
-      check(second.querySelector('[role="alert"]')?.textContent?.includes(outcome === "error" ? "Refused" : "Couldn't confirm"), "second form lost its own alert");
-      check(controls.payloads.length === 4 && controls.refreshes === 1, "response handling submitted an extra request");
-      if (outcome === "unknown") {
-        await click("Refresh list", second);
-        check(controls.payloads.length === 4 && controls.refreshes === 2 && first.textContent.includes(firstKind + "_fixture-3"), "refresh changed another form or issued again");
-      }
-    });
-  }
   await run("propose roster same instance", "current selection drives display and submission; explicit selection survives reorder/removal/reappearance and reason survives cancel", async () => {
     await mount("propose"); await click("Put on the board");
     const select = document.querySelector<HTMLSelectElement>('select:not([aria-label="Pipeline"])')!;
@@ -212,20 +155,17 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     await click("Copy", scope); controls.finishCopy(false); await tick(); check(!find("Copy", scope).disabled, "retry locked");
     await click("Copy", scope); await click("Unmount copy"); controls.finishCopy(true); await tick(); check(!document.querySelector("#copy"), "copy root retained");
   });
-  await run("client copy matrix", "user token and continue/handoff/null-note display equals clipboard for both clients; Codex has no watch", async () => {
+  await run("client copy matrix", "continue/handoff/null-note display equals clipboard for both clients; Codex has no watch", async () => {
     await mount("copy");
-    for (const client of ["Claude Code", "Codex"]) for (const id of ["hu", "next"]) {
-      const scope = document.getElementById(id)!;
+    for (const client of ["Claude Code", "Codex"]) {
+      const scope = document.getElementById("next")!;
       const radio = [...scope.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(field => field.parentElement?.textContent?.trim() === client)!;
       radio.click(); await tick();
-      const copiedInstall: string[] = [];
       for (const button of buttons(scope).filter(button => /^(Copy|Copied)$/.test(button.textContent ?? ""))) {
         const displayed = button.previousElementSibling?.textContent;
-        button.click(); await tick(); check(controls.writes.at(-1) === displayed, `${id}: copy differs from display`); controls.finishCopy(true); await tick();
-        if (displayed?.startsWith("codex plugin ")) copiedInstall.push(displayed);
+        button.click(); await tick(); check(controls.writes.at(-1) === displayed, "next: copy differs from display"); controls.finishCopy(true); await tick();
       }
-      if (client === "Codex" && id !== "next") check(copiedInstall.join("\n") === "codex plugin marketplace add .\ncodex plugin add harness@stagekeeper-local", `${id}: native bundle installation commands differ`);
-      if (client === "Codex") { check(!scope.textContent?.includes("harness:watch"), "Codex watch"); if (id === "next") check(scope.textContent?.includes("Commit docs/A.md"), "handoff prerequisite lost"); }
+      if (client === "Codex") { check(!scope.textContent?.includes("harness:watch"), "Codex watch"); check(scope.textContent?.includes("Commit docs/A.md"), "handoff prerequisite lost"); }
     }
   });
   await run("banner client lifecycle", "setup and next share selection across view and tab changes; project change resets to Claude", async () => {

@@ -10,6 +10,17 @@ export const PUBLIC_EXACT = new Set([
 ]);
 export const PUBLIC_PREFIXES = ["/login"];
 export const AFTER_SIGN_IN = "/projects";
+const DEVICE_CONNECT_PATH = "/connect";
+
+export function signInDestination(callbackUrl: string | string[] | undefined, origin: string): string {
+  if (typeof callbackUrl !== "string") return AFTER_SIGN_IN;
+  try {
+    const target = new URL(callbackUrl, origin);
+    return target.origin === new URL(origin).origin && target.pathname === DEVICE_CONNECT_PATH ? DEVICE_CONNECT_PATH : AFTER_SIGN_IN;
+  } catch {
+    return AFTER_SIGN_IN;
+  }
+}
 
 export const authConfigBase = {
   providers: [],

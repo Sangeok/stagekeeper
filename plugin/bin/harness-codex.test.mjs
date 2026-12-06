@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { codexFailure, registerMcpServers } from "./harness-codex.mjs";
 import { RUNTIME_PROTOCOL } from "../lib/execution/client-runtime.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 
 const SERVER = "https://stagekeeper.test";
+const HOME = isolatedHome();
 const FAKE_CODEX = `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
@@ -63,7 +65,7 @@ function fixture(t, mode = "") {
   return {
     home, events,
     cli: { executable: process.execPath, prefix: [path.join(home, "codex.mjs")] },
-    environment: { PATH: process.env.PATH ?? "", CODEX_HOME: home, HARNESS_TOKEN: "hu_" + "a".repeat(43) },
+    environment: { PATH: process.env.PATH ?? "", ...HOME, CODEX_HOME: home, HARNESS_TOKEN: "hu_" + "a".repeat(43) },
     servers: () => JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).mcp_servers,
     calls: () => readFileSync(path.join(home, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line)),
   };
@@ -139,6 +141,16 @@ it("Codex approves a gate only when the owner asks in this conversation, with th
   assert.match(pipeline, /Call mcp__harness_owner__gate_approve only when the owner asked in this conversation to approve/);
   assert.match(pipeline, /pass project\.slug as project/);
   assert.doesNotMatch(pipeline, /legacy project-token/);
+});
+
+it("Codex init connects the device through harness-connect and never asks the owner to copy or export a token", () => {
+  const init = skill("harness-init");
+
+  for (const step of ["`bin/harness-connect.mjs --check`", "--start", "--wait", "`plaintextLines`", "`manualLine`"]) assert.ok(init.includes(step), step);
+  assert.match(init, /restart Codex from a new terminal \(macOS\) or a new Codex window \(Windows\)/);
+  assert.match(init, /giving the command at least 120 seconds/);
+  assert.match(init, /never show a line's content\. When it is `connected` with `source` `env`, that line is what connects this device: recommend connecting it through the browser .* and run `--start` only when the owner agrees/);
+  assert.doesNotMatch(init, /settings\/tokens|Tokens page|Use HARNESS_TOKEN from this shell|export HARNESS_TOKEN|setx HARNESS_TOKEN/);
 });
 
 it("Codex init describes the approval server it registers and accepts only a user token", () => {

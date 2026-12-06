@@ -1,4 +1,5 @@
 import { installReadyFixture } from "../../tests/plugin/template-fixture.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -11,8 +12,10 @@ import { it } from "node:test";
 import { connectionInput } from "./mcp-client.mjs";
 import { atomicWrite, readState, startSession, stateFiles } from "./local-session.mjs";
 
+const HOME = isolatedHome();
+
 it("checks Codex resident ownership through the actual CLI without a legacy 404 fallback and stops with the stored client", async () => {
-  const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), "codex-resident-session-")), token = "hu_" + "x".repeat(43), previous = process.env.HARNESS_TOKEN;
+  const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), "codex-resident-session-")), token = "hu_" + "x".repeat(43), previous = process.env.HARNESS_TOKEN, previousHome = process.env.HOME;
   const helper = fileURLToPath(new URL("../bin/harness-session.mjs", import.meta.url)), requests = [];
   let status = 200, body = {};
   const server = createServer(async (request, response) => {
@@ -26,6 +29,7 @@ it("checks Codex resident ownership through the actual CLI without a legacy 404 
     mkdirSync(path.join(root, "docs/harness"), { recursive: true });
     writeFileSync(path.join(root, "docs/harness/codex-package.json"), JSON.stringify({ client: "codex", protocol: "harness-runtime-v1", runbook: "a".repeat(12) }));
     installReadyFixture(root, "codex");
+    Object.assign(process.env, HOME);
     process.env.HARNESS_TOKEN = token;
     const input = connectionInput(root, { client: "codex", server: `http://127.0.0.1:${server.address().port}` });
     const files = stateFiles(path.join(root, ".git/harness")), started = await startSession(files, input.binding, { client: "codex", commit: true, propose: false });
@@ -46,6 +50,7 @@ it("checks Codex resident ownership through the actual CLI without a legacy 404 
     assert.equal(requests.at(-1).op, "stop"); assert.equal(readState(files), null);
   } finally {
     if (previous === undefined) delete process.env.HARNESS_TOKEN; else process.env.HARNESS_TOKEN = previous;
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); rmSync(root, { recursive: true });
   }
 });

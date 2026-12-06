@@ -30,6 +30,11 @@ function fixture(t: TestContext, version: string) {
     assert.equal(name, "mcp-unchanged");
     events.push("connected");
   };
+  smoke.deviceCheck = async (plugin, name) => {
+    assert.equal(plugin, current);
+    assert.equal(name, "device-check");
+    events.push("device-check");
+  };
   smoke.dryRun = async (plugin, name, plan) => {
     assert.equal(plugin, current);
     assert.equal(name, "update-dry-run");
@@ -68,7 +73,7 @@ for (const [version, first] of [
     const f = fixture(t, version);
     const result = await update(f.smoke, f.previous, f.install, f.options, "fixture-token", f.cutover);
     assert.equal(result, f.current);
-    assert.deepEqual(f.events, [...first, "install", "connected", "dry-run", "generate", "sync"]);
+    assert.deepEqual(f.events, [...first, "install", "connected", "device-check", "dry-run", "generate", "sync"]);
     assert.deepEqual(f.run.steps, [{ step: "plugin-install", result: "pass" }]);
   });
 }

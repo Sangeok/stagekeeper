@@ -32,7 +32,7 @@ function plugin(t) {
   const bin = path.join(root, "bin");
   mkdirSync(bin);
   copyFileSync(LAUNCHER, path.join(bin, "harness.ps1"));
-  for (const name of ["harness-init.mjs", "harness-codex.mjs", "harness-session.mjs", "harness-watch.mjs", "harness-background.mjs"]) {
+  for (const name of ["harness-init.mjs", "harness-connect.mjs", "harness-codex.mjs", "harness-session.mjs", "harness-watch.mjs", "harness-background.mjs"]) {
     writeFileSync(path.join(bin, name), ENTRY);
   }
   for (const name of ["harness-template-guard.mjs", "harness-commit-guard.mjs"]) writeFileSync(path.join(bin, name), GUARD_ENTRY);
@@ -73,7 +73,7 @@ it("runs Claude helpers from a source install on the Node.js in PATH", { skip },
   assert.equal(path.basename(process.execPath).toLowerCase(), "node.exe");
   const fixture = plugin(t);
   for (const [task, args] of [["watch", ["--root", "C:\\work\\repo", "--session", "s 1"]], ["session", ["--check", "--client", "claude"]],
-    ["background", ["--status"]], ["init", ["--dry-run"]]]) {
+    ["background", ["--status"]], ["init", ["--dry-run"]], ["connect", ["--check", "--server", "https://h.example"]]]) {
     const result = run(fixture, [task, ...args], withNode);
     assert.equal(result.status, 3, result.stderr);
     samePath(result.launch.execPath, process.execPath);

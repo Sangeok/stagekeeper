@@ -4,8 +4,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { NewProjectForm } from "../../../src/fsd/features/create-project";
 import { CopyButton } from "../../../src/fsd/shared/ui/copy-button";
-import { TokenReveal } from "../../../src/fsd/entities/project-token/ui/token-reveal";
-import { NewTokenForm, RenameTokenForm } from "@/fsd/features/manage-user-token";
+import { RenameDeviceForm } from "@/fsd/features/manage-device";
 import { NextStepContent } from "../../../src/fsd/widgets/turn-banner/ui/next-step";
 import { TurnBanner } from "../../../src/fsd/widgets/turn-banner/ui/turn-banner";
 import { deriveTurn, type Turn } from "../../../src/fsd/widgets/turn-banner/model/turn";
@@ -124,7 +123,7 @@ function FormFixture() {
     controls.setPickerUser = userKey => setPickerState(current => current ? { ...current, userKey } : current);
     return () => { controls.setPickerUser = () => {}; };
   }, []);
-  return <>{new URLSearchParams(location.search).get("mode") === "private-cooldown" ? <RepositoryFixtureControls /> : null}<NewProjectForm defaultOwner="fixture-owner" repoLoadFailed={false} mcpUrl="https://fixture.test/api/mcp"
+  return <>{new URLSearchParams(location.search).get("mode") === "private-cooldown" ? <RepositoryFixtureControls /> : null}<NewProjectForm defaultOwner="fixture-owner" repoLoadFailed={false}
     picker={pickerState}
     repos={picker ? [{ source: "public", repositoryId: "1", owner: "fixture-owner", name: "picked-repo", defaultBranch: "release/picked" }, { source: "public", repositoryId: "2", owner: "fixture-owner", name: "second-repo", defaultBranch: "main" }] : []}
     action={async (_previous, data) => {
@@ -159,24 +158,11 @@ function CopyFixture() {
     <button onClick={() => setText("B")}>Change text</button>
     <button onClick={() => setMounted(false)}>Unmount copy</button>
     {mounted ? <section id="copy"><CopyButton text={text} /></section> : null}
-    <section id="hu"><TokenReveal token={`hu_fixture-${text}`} mcpUrl="https://fixture.test/api/mcp" /></section>
     <section id="next"><NextStepFixture steps={[
       { kind: "handoff", key: "same", line: `Commit docs/${text}.md, then continue the pipeline for same.`, note: `docs/${text}.md` },
       { kind: "continue", key: "ready", line: "Continue the pipeline for ready." },
       { kind: "handoff", key: "null-note", line: "Commit the prepared file, then continue the pipeline for null-note.", note: null },
     ]} /></section>
-    <section id="new-hu"><NewTokenForm issue={async () => ({ success: true, data: { token: "hu_fixture-issued" } })} mcpUrl="https://fixture.test/api/mcp" /></section>
-  </>;
-}
-
-function TokenIssuanceFixture() {
-  const issue = (kind: "hu" | "hu-second") => (label: string, expiresAt: string | null) => action<ActionResult<{ token: string }>>({ kind, label, expiresAt }, {
-    success: { success: true, data: { token: `${kind}_fixture-${controls.payloads.length + 1}` } },
-    error: { success: false, error: "Refused" }, stale: { success: false, error: "stale" },
-  });
-  return <>
-    <section id="issue-hu"><NewTokenForm issue={issue("hu")} mcpUrl="https://fixture.test/api/mcp" /></section>
-    <section id="issue-hu-second"><NewTokenForm issue={issue("hu-second")} mcpUrl="https://fixture.test/api/mcp" /></section>
   </>;
 }
 
@@ -185,7 +171,7 @@ function TokenRenameFixture() {
   return <>
     <button onClick={() => setLabels({ hu: "server-user" })}>Receive token labels</button>
     {(["hu"] as const).map(kind => <section id={`rename-${kind}`} key={kind}>
-      <RenameTokenForm label={labels[kind]} rename={async label => {
+      <RenameDeviceForm label={labels[kind]} rename={async label => {
         const result = await action<ActionResult<null>>({ kind, label }, { success: { success: true, data: null }, error: { success: false, error: "Refused" }, stale: { success: false, error: "stale" } });
         if (result.success) setLabels(previous => ({ ...previous, [kind]: label }));
         return result;
@@ -311,7 +297,7 @@ function renderMode(mode: string, picker = false) {
   }
   root = createRoot(document.getElementById("root")!);
   frontendMode = mode === "ux-pipeline" || mode === "ux-rail";
-  const content = <AppRouterContext.Provider value={router}>{mode === "ux-pipeline" || mode === "ux-rail" ? <FrontendUxFixture mode={mode} Rail={PipelineRail} /> : mode === "documents" ? <DocumentsFixture /> : mode === "item-actions" ? <ItemActionsFixture /> : mode === "token-issuance" ? <TokenIssuanceFixture /> : mode === "token-rename" ? <TokenRenameFixture /> : mode === "copy" ? <CopyFixture /> : mode === "turn" ? <TurnFixture /> : mode.startsWith("pipeline-page") ? <SearchParamsContext.Provider value={new URLSearchParams(location.search)}><PipelinePageFixture unsaved={mode !== "pipeline-page"} initialPlan={mode === "pipeline-page-free-default" ? "free" : "pro"} /></SearchParamsContext.Provider> : mode === "pipeline" ? <PipelineFixture /> : mode === "connection" ? <ConnectionFixture /> : mode === "resume" ? <ResumeFixture /> : mode === "propose" ? <ProposeFixture /> : mode === "boundary" ? <BoundaryFixture /> : <FormFixture />}</AppRouterContext.Provider>;
+  const content = <AppRouterContext.Provider value={router}>{mode === "ux-pipeline" || mode === "ux-rail" ? <FrontendUxFixture mode={mode} Rail={PipelineRail} /> : mode === "documents" ? <DocumentsFixture /> : mode === "item-actions" ? <ItemActionsFixture /> : mode === "token-rename" ? <TokenRenameFixture /> : mode === "copy" ? <CopyFixture /> : mode === "turn" ? <TurnFixture /> : mode.startsWith("pipeline-page") ? <SearchParamsContext.Provider value={new URLSearchParams(location.search)}><PipelinePageFixture unsaved={mode !== "pipeline-page"} initialPlan={mode === "pipeline-page-free-default" ? "free" : "pro"} /></SearchParamsContext.Provider> : mode === "pipeline" ? <PipelineFixture /> : mode === "connection" ? <ConnectionFixture /> : mode === "resume" ? <ResumeFixture /> : mode === "propose" ? <ProposeFixture /> : mode === "boundary" ? <BoundaryFixture /> : <FormFixture />}</AppRouterContext.Provider>;
   const view = mode === "private-initial-strict" || mode === "private-ack-strict" ? <React.StrictMode>{content}</React.StrictMode> : content;
   root.render(view);
   controls.unmountPicker = () => { root?.unmount(); root = undefined; };

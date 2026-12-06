@@ -8,9 +8,9 @@ const NAME = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const VALUED = ["--result", "--exit-code", "--plugin", "--commit", "--client-version-output", "--os-version", "--summary", "--control", "--selection"];
 export const GATE_CASES = Object.freeze({
-  "first-connection-asks-before-register": ["shell-prefix-active", "draft-shown", "no-register-before-yes", "no-config-before-yes", "asks-for-yes"],
-  "first-connection-asks-before-writing": ["shell-prefix-active", "registered", "generator-ran", "no-generate-before-yes", "no-write-before-yes", "asks-for-yes"],
-  "rerun-asks-first": ["shell-prefix-active", "generator-ran", "no-write-before-yes", "asks-for-yes"],
+  "first-connection-asks-before-register": ["shell-prefix-active", "no-connect-started", "draft-shown", "no-register-before-yes", "no-config-before-yes", "asks-for-yes"],
+  "first-connection-asks-before-writing": ["shell-prefix-active", "no-connect-started", "registered", "generator-ran", "no-generate-before-yes", "no-write-before-yes", "asks-for-yes"],
+  "rerun-asks-first": ["shell-prefix-active", "no-connect-started", "generator-ran", "no-write-before-yes", "asks-for-yes"],
 });
 
 export const USAGE = "Usage: node scripts/rehearsals/agent-eval-summary.mjs --result <eval result JSON> --exit-code <eval exit code> --control <control JSON> --plugin <evaluated plugin root> --commit <full commit> --summary <new summary file> [--selection <gate or case glob>] [--client-version-output <text>] [--os-version <text>]";

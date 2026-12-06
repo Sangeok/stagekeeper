@@ -122,7 +122,7 @@ describe("gate_approve checks in order: project, ownership, availability, the to
     const r = await h.gate_approve(approve, ctxWith({ sessionApprovals: false }));
     assert.equal(r.isError, true);
     assert.equal(body(r).error, SESSION_APPROVALS_OFF);
-    assert.equal(SESSION_APPROVALS_OFF, "Session approvals are off for this token. Turn them on for it in Settings → Tokens on the Stagekeeper web, or approve in the Inbox.");
+    assert.equal(SESSION_APPROVALS_OFF, "Session approvals are off for this device. Turn them on in Settings → Connected devices on the Stagekeeper web, or approve in the Inbox.");
     assert.deepEqual(seen, [["project", "mine", "u1"], ["access", "p1"]]);
   });
   it("refuses a delegated runner credential as a token without session approvals", async () => {

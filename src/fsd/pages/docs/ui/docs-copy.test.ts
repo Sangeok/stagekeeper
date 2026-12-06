@@ -90,6 +90,15 @@ it("describes one kind of token on every page", () => {
   assert.match(visibleText(render("security")), /Session approvals/);
 });
 
+it("sends readers to browser device connection and Settings → Connected devices, never to a token page", () => {
+  for (const page of DOCS_PAGES) {
+    const text = visibleText(render(page.id));
+    assert.doesNotMatch(text, /Settings → Tokens|issue a token|token screen/i, page.id);
+  }
+  for (const id of ["getting-started", "security"] as const) assert.match(visibleText(render(id)), /enter the code shown in your terminal/i, id);
+  for (const id of ["security", "approval-gates"] as const) assert.match(visibleText(render(id)), /Settings → Connected devices/, id);
+});
+
 it("checks inflections in prose while allowing protocol identifiers inside code", () => {
   for (const word of ["stamp", "stamps", "stamped", "stamping", "reject", "rejects", "rejected", "rejecting", "rejection", "rejections", "ticket", "tickets", "Harness"]) {
     assert.match(prose(`<p>${word}</p>`), retired);

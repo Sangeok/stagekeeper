@@ -474,28 +474,29 @@ async function acceptanceCases(context: AcceptanceContext): Promise<void> {
     before = await snapshot(f); html = markup(await get(`/p/${f.id}`, cookie));
     assert.ok(html.includes("plan submitted") && html.includes("proposed 2 days ago"), "fifth-pass assertion 27"); assert.ok(!html.includes("in review for"), "fifth-pass assertion 28"); assert.equal(await snapshot(f), before);
   });
-  await run("token bodies and unchanged usage", "user references, UTC usage, active/ended columns, headings, plan-gated session approvals, revoke and empty copy", async () => {
+  await run("device bodies and unchanged usage", "connected devices only, OS labels, UTC usage, plan-gated session approvals, disconnect and empty copy", async () => {
     const f = await fixture({ plan: "pro" }), cookie = await session(f.userId), at = new Date();
     let before = await snapshot(f);
-    const emptyUser = markup(await get("/settings/tokens", cookie));
-    assert.ok(emptyUser.includes("No tokens yet. Issue one above."), "fifth-pass assertion 30"); assert.equal(await snapshot(f), before);
-    const ids: string[] = [];
-    for (const kind of ["unknown", "never", "expired", "revoked"]) {
-      const data = { label: `user-${kind}`, hash: randomBytes(32).toString("hex"), usageTrackingStartedAt: kind === "unknown" ? null : at, expiresAt: kind === "expired" ? new Date(at.getTime() - 1) : null, revokedAt: kind === "revoked" ? at : null, lastUsedAt: kind === "revoked" ? at : null };
-      ids.push((await db.userToken.create({ data: { ...data, userId: f.userId } })).id);
+    const empty = markup(await get("/settings/devices", cookie));
+    assert.ok(empty.includes("No devices connected yet."), "fifth-pass assertion 30"); assert.equal(await snapshot(f), before);
+    const os: Record<string, string | null> = { unknown: null, never: "macos", used: "windows", expired: "linux", revoked: "linux" };
+    for (const kind of ["unknown", "never", "used", "expired", "revoked"]) {
+      const data = { label: `device-${kind}`, deviceOs: os[kind], hash: randomBytes(32).toString("hex"), usageTrackingStartedAt: kind === "unknown" ? null : at, expiresAt: kind === "expired" ? new Date(at.getTime() - 1) : null, revokedAt: kind === "revoked" ? at : null, lastUsedAt: kind === "used" || kind === "revoked" ? at : null };
+      await db.userToken.create({ data: { ...data, userId: f.userId } });
     }
     before = await snapshot(f);
-    const user = markup(await get("/settings/tokens", cookie));
-    assert.equal((user.match(/<th(?:\s|>)/g) ?? []).length, 16); assert.ok((user.match(/<h2 /g) ?? []).length >= 2, "fifth-pass assertion 31");
-    assert.equal((user.match(/role="switch"/g) ?? []).length, 2); assert.ok(user.includes("Session approvals"), "fifth-pass assertion 34");
-    for (const id of ids) assert.ok(user.includes(`user:${id}`), "fifth-pass assertion 32");
-    for (const text of ["Unknown", "Never used", "Expired", "Revoked", "UTC", "Save name"]) assert.ok(user.includes(text), "fifth-pass assertion 33");
-    assert.equal((user.match(/>Revoke</g) ?? []).length, 3); assert.equal(await snapshot(f), before);
+    const pro = markup(await get("/settings/devices", cookie));
+    assert.equal((pro.match(/<th(?:\s|>)/g) ?? []).length, 6); assert.ok(pro.includes("Connected devices"), "fifth-pass assertion 31");
+    assert.equal((pro.match(/role="switch"/g) ?? []).length, 3); assert.ok(pro.includes("Session approvals"), "fifth-pass assertion 34");
+    for (const kind of ["unknown", "never", "used"]) assert.ok(pro.includes(`device-${kind}`), "fifth-pass assertion 32");
+    for (const kind of ["expired", "revoked"]) assert.ok(!pro.includes(`device-${kind}`), "fifth-pass assertion 32");
+    for (const text of ["Unknown", "Never used", "UTC", ">macOS<", ">Windows<", ">—<", "Save name"]) assert.ok(pro.includes(text), "fifth-pass assertion 33");
+    assert.equal((pro.match(/>Disconnect</g) ?? []).length, 3); assert.equal(await snapshot(f), before);
     await db.subscription.delete({ where: { userId: f.userId } });
-    before = await snapshot(f); const free = markup(await get("/settings/tokens", cookie));
-    assert.equal((free.match(/<th(?:\s|>)/g) ?? []).length, 14); assert.ok(!free.includes('role="switch"'), "fifth-pass assertion 35");
+    before = await snapshot(f); const free = markup(await get("/settings/devices", cookie));
+    assert.equal((free.match(/<th(?:\s|>)/g) ?? []).length, 5); assert.ok(!free.includes('role="switch"'), "fifth-pass assertion 35");
     assert.ok(free.includes("Session approvals are available on Pro and Max.") && free.includes("Save name"), "fifth-pass assertion 29");
-    assert.equal((free.match(/>Revoke</g) ?? []).length, 3); assert.equal(await snapshot(f), before);
+    assert.equal((free.match(/>Disconnect</g) ?? []).length, 3); assert.equal(await snapshot(f), before);
   });
   await run("Inbox, Documents, History and Failure record bodies", "all rendered hrefs preserve raw reserved filenames and recorded commits; cards/empty composition retained", async () => {
     const control = await prepare("approveGate"), rawPath = "docs/#?% 한글.md";

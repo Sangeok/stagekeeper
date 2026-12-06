@@ -308,7 +308,7 @@ Billing 내부 세 symbol은 같은 slice의 선언으로 해석한다. Billing 
 [rename-user-token-form.tsx:8](https://github.com/Sangeok/stagekeeper/blob/a6d6933e8b499446683dc07fc77d9448d602b449/src/fsd/features/manage-user-token/ui/rename-user-token-form.tsx#L8)는
 함수 이름 외에 동일하다. 필수 입력·pending·서버 거절·예외·reset/refresh·오류 문구도 같다.
 
-**최소 변경:** [user-tokens-page.tsx:49](../../../src/fsd/pages/user-tokens/ui/user-tokens-page.tsx#L49)가
+**최소 변경:** [user-tokens-page.tsx:49](https://github.com/Sangeok/stagekeeper/blob/a6d6933e8b499446683dc07fc77d9448d602b449/src/fsd/pages/user-tokens/ui/user-tokens-page.tsx#L49)가
 `manage-token` public API의 기존 `RenameTokenForm`을 사용하고 사용자 `rename.bind(null, row.id)`를 그대로 주입한다.
 참조가 사라진 중복 UI와 `manage-user-token/index.ts`만 제거한다.
 사용자 Server Action·인증 책임·`index.server.ts`는 보존하고 같은 layer의 feature끼리 import하지 않는다.

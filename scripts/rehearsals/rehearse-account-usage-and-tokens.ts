@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { config } from "dotenv";
 import { encode } from "next-auth/jwt";
 import { validateTestDatabase } from "../lib/test-database.mjs";
-import { newToken } from "../../src/server/tokens/api";
+import { hashToken, newToken } from "../../src/server/tokens/api";
 
 async function main(): Promise<void> {
   config({ quiet: true });
@@ -24,15 +24,23 @@ async function main(): Promise<void> {
   let owner: Awaited<ReturnType<typeof fixture>> | undefined, foreign: typeof owner;
   let loseNext = false;
   const entries = readActionRegistry(".next/server/server-reference-manifest.json");
-  const actionId = (name: string): string => resolveActionId(entries, {
-    sourcePath: "src/fsd/features/manage-user-token/api/manage-user-token.server.ts", exportName: name, runtime: "node",
-  });
+  const actions = {
+    findConnectRequest: ["src/fsd/features/connect-device/api/connect-device.server.ts", "/connect"],
+    decideConnectRequest: ["src/fsd/features/connect-device/api/connect-device.server.ts", "/connect"],
+    renameDevice: ["src/fsd/features/manage-device/api/manage-device.server.ts", "/settings/devices"],
+    disconnectDevice: ["src/fsd/features/manage-device/api/manage-device.server.ts", "/settings/devices"],
+  } as const;
+  const actionId = (name: keyof typeof actions): string => resolveActionId(entries, { sourcePath: actions[name][0], exportName: name, runtime: "node" });
   const cookie = async (userId: string) => `${cookieName}=${await encode({ token: { uid: userId, name: "Usage fixture" }, secret, salt: cookieName, maxAge: 3600 })}`;
-  async function post(name: string, args: unknown[], session?: string): Promise<{ status: number; text: string }> {
-    const response: Response = await fetch(`${origin}/settings/tokens`, { method: "POST", redirect: "manual", headers: {
+  async function post(name: keyof typeof actions, args: unknown[], session?: string): Promise<{ status: number; text: string }> {
+    const response: Response = await fetch(`${origin}${actions[name][1]}`, { method: "POST", redirect: "manual", headers: {
       origin, "next-action": actionId(name), "content-type": "text/plain;charset=UTF-8", accept: "text/x-component", ...(session ? { cookie: session } : {}),
     }, body: JSON.stringify(args, (_key, value) => value === undefined ? "$undefined" : value) });
     return { status: response.status, text: await response.text() };
+  }
+  async function json(path: string, body: unknown): Promise<{ status: number; headers: Headers; body: Record<string, unknown> }> {
+    const response: Response = await fetch(origin + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: response.status, headers: response.headers, body: await response.json() as Record<string, unknown> };
   }
   async function rpc(path: string, token: string, method: string, params: unknown): Promise<Response> {
     return fetch(origin + path, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
@@ -57,46 +65,76 @@ async function main(): Promise<void> {
     const findToken = (where: { id?: string; hash?: string }) => db.userToken.findFirstOrThrow({ where });
     const countTokens = () => db.userToken.count({ where: { userId: owner!.userId } });
     const snapshot = () => db.userToken.findMany({ where: { userId: owner!.userId }, orderBy: { id: "asc" } });
-    const label = "user transport fixture";
-    const expiresAt = "2999-01-01T00:00:00.000Z";
-    const invalid = await post("issueUserToken", [label, "2020-01-01T00:00:00.000Z"], session);
-    assert.ok(invalid.text.includes("Choose a future expiry")); assert.equal(await countTokens(), 0);
-    const issued = await post("issueUserToken", [label, expiresAt], session);
-    assert.equal(issued.status, 200); assert.ok(issued.text.includes('"success":true'));
-    const row = await db.userToken.findFirstOrThrow({ where: { userId: owner.userId } }); assert.equal(row.expiresAt?.toISOString(), expiresAt);
-    assert.equal(row.parentTokenId, null); assert.equal(row.sessionApprovals, true);
+    const label = "usage fixture laptop";
+    const ticket = await json("/api/connect", { name: label, os: "macos" });
+    assert.equal(ticket.status, 201);
+    const code = String(ticket.body.code), receiveSecret = String(ticket.body.secret);
+    assert.match(code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    assert.deepEqual((await json("/api/connect/receive", { secret: receiveSecret })).body, { state: "pending" });
+    const early = await json("/api/connect/receive", { secret: receiveSecret });
+    assert.equal(early.status, 429); assert.equal(early.body.code, "SLOW_DOWN"); assert.equal(early.headers.get("Retry-After"), String(early.body.retryAfterSec));
+    assert.equal((await json("/api/connect/receive", { secret: "not-a-connect-secret" })).status, 404);
+    const request = () => db.deviceConnectRequest.findUniqueOrThrow({ where: { code: code.replace("-", "") } });
+    const waiting = await request();
+    await post("decideConnectRequest", [code, "allow"]); assert.deepEqual(await request(), waiting);
+    assert.ok((await post("findConnectRequest", ["ZZZZ-2222"], session)).text.includes('"reason":"no-match"'));
+    const found = await post("findConnectRequest", [code.replace("-", " ").toLowerCase()], session);
+    assert.ok(found.text.includes('"ok":true') && found.text.includes(label) && found.text.includes('"os":"macos"'));
+    assert.deepEqual(await request(), waiting); assert.equal(await countTokens(), 0);
+    assert.ok((await post("decideConnectRequest", [code, "allow"], session)).text.includes('"decision":"allow"'));
+    assert.ok((await post("decideConnectRequest", [code, "deny"], session)).text.includes('"reason":"no-match"'));
+    assert.equal((await request()).state, "allowed"); assert.equal(await countTokens(), 0);
+    await delay(2100);
+    const received = await json("/api/connect/receive", { secret: receiveSecret });
+    assert.equal(received.status, 200); assert.match(received.headers.get("Cache-Control") ?? "", /no-store/);
+    assert.equal(received.body.state, "connected"); assert.deepEqual(received.body.device, { name: label, os: "macos" });
+    const deviceToken = String(received.body.token); assert.match(deviceToken, /^hu_[A-Za-z0-9_-]{43}$/);
+    const row = await findToken({ hash: hashToken(deviceToken) });
+    assert.equal(row.userId, owner.userId); assert.equal(row.label, label); assert.equal(row.deviceOs, "macos");
+    assert.equal(row.parentTokenId, null); assert.equal(row.sessionApprovals, true); assert.equal(row.expiresAt, null); assert.ok(row.usageTrackingStartedAt);
+    assert.deepEqual({ state: (await request()).state, tokenId: (await request()).tokenId }, { state: "received", tokenId: row.id });
+    await delay(2100);
+    assert.deepEqual((await json("/api/connect/receive", { secret: receiveSecret })).body, { state: "used" }); assert.equal(await countTokens(), 1);
+    const refused = await json("/api/connect", { name: "denied fixture", os: "linux" });
+    assert.ok((await post("decideConnectRequest", [String(refused.body.code), "deny"], session)).text.includes('"decision":"deny"'));
+    assert.deepEqual((await json("/api/connect/receive", { secret: String(refused.body.secret) })).body, { state: "denied" }); assert.equal(await countTokens(), 1);
+    const device = (token?: string) => fetch(origin + "/api/device", { headers: token ? { authorization: `Bearer ${token}` } : {} });
+    const deviceResponse = await device(deviceToken);
+    assert.equal(deviceResponse.status, 200); assert.deepEqual(await deviceResponse.json(), { device: { name: label, os: "macos" } });
+    assert.ok((await findToken({ id: row.id })).lastUsedAt); assert.equal((await device()).status, 401);
     const sentinel = newToken();
     await db.userToken.create({ data: { userId: owner.userId, hash: sentinel.hash, label: "sentinel" } });
     const beforeInvalid = await snapshot();
     for (const invalidId of ["", " \t", undefined, null, {}, []]) {
-      const refused = await post("renameUserToken", [invalidId, "must not apply"], session);
-      assert.ok(refused.text.includes("Token not found"));
-      const thrown = await post("revokeUserToken", [invalidId], session);
-      assert.ok(thrown.status >= 400 || thrown.text.includes(':E{'), "production revoke must reject malformed input");
+      const refusedName = await post("renameDevice", [invalidId, "must not apply"], session);
+      assert.ok(refusedName.text.includes("Device not found"));
+      const thrown = await post("disconnectDevice", [invalidId], session);
+      assert.ok(thrown.status >= 400 || thrown.text.includes(':E{'), "production disconnect must reject malformed input");
       assert.deepEqual(await snapshot(), beforeInvalid);
     }
-    const renamed = await post("renameUserToken", [row.id, "user renamed"], session);
+    const renamed = await post("renameDevice", [row.id, "user renamed"], session);
     assert.ok(renamed.text.includes('"success":true'));
     const read = () => findToken({ id: row.id });
-    const changed = await read(); assert.deepEqual(changed, { ...row, label: "user renamed" });
-    await post("renameUserToken", [row.id, "foreign"], foreignSession); assert.deepEqual(await read(), changed);
-    await post("renameUserToken", [row.id, "anonymous"]); assert.deepEqual(await read(), changed);
-    await post("revokeUserToken", [row.id], foreignSession); assert.deepEqual(await read(), changed);
-    await post("revokeUserToken", [row.id]); assert.deepEqual(await read(), changed);
-    const blank = await post("renameUserToken", [row.id, " "], session); assert.ok(blank.text.includes("Enter a token name")); assert.deepEqual(await read(), changed);
-    await post("revokeUserToken", [row.id], session); assert.ok((await read()).revokedAt);
-    assert.equal((await findToken({ hash: sentinel.hash })).revokedAt, null, "normal revoke touches only the selected token");
-    const ended = await post("renameUserToken", [row.id, "user ended"], session); assert.ok(ended.text.includes('"success":true'));
-    const markup = await get("/settings/tokens", session);
-    assert.ok(markup.includes("user ended") && markup.includes("Ended tokens") && markup.includes("Revoked"));
+    const changed = await read(); assert.deepEqual({ ...changed, lastUsedAt: null }, { ...row, label: "user renamed", lastUsedAt: null });
+    await post("renameDevice", [row.id, "foreign"], foreignSession); assert.deepEqual(await read(), changed);
+    await post("renameDevice", [row.id, "anonymous"]); assert.deepEqual(await read(), changed);
+    await post("disconnectDevice", [row.id], foreignSession); assert.deepEqual(await read(), changed);
+    await post("disconnectDevice", [row.id]); assert.deepEqual(await read(), changed);
+    const blank = await post("renameDevice", [row.id, " "], session); assert.ok(blank.text.includes("Enter a device name")); assert.deepEqual(await read(), changed);
+    await post("disconnectDevice", [row.id], session); assert.ok((await read()).revokedAt);
+    assert.equal((await findToken({ hash: sentinel.hash })).revokedAt, null, "disconnect touches only the selected device");
+    assert.equal((await device(deviceToken)).status, 401);
+    const markup = await get("/settings/devices", session);
+    assert.ok(markup.includes("Connected devices") && markup.includes("sentinel") && !markup.includes("user renamed"));
+    await db.requestRateWindow.deleteMany({ where: { ownerUserId: owner.userId } });
     for (const [available, disconnectedAt, plan] of [[false, null, "pro"], [false, new Date(), "pro"], [true, null, "free"]] as const) {
       await db.project.update({ where: { id: owner.projectId }, data: { available, disconnectedAt } });
       await db.subscription.update({ where: { userId: owner.userId }, data: { plan } });
       const probe = newToken();
       const probeRow = await db.userToken.create({ data: { hash: probe.hash, label: "recovery probe", userId: owner.userId } });
-      const named = await post("renameUserToken", [probeRow.id, "recovery named"], session);
+      const named = await post("renameDevice", [probeRow.id, "recovery named"], session);
       assert.ok(named.text.includes('"success":true'));
-      await post("revokeUserToken", [probeRow.id], session);
+      await post("disconnectDevice", [probeRow.id], session);
       assert.ok((await findToken({ id: probeRow.id })).revokedAt);
     }
     await db.project.update({ where: { id: owner.projectId }, data: { available: true, disconnectedAt: null } });
@@ -169,7 +207,7 @@ async function main(): Promise<void> {
     await db.user.update({ where: { id: owner.userId }, data: { usageWindowStartedAt: new Date(Date.now() - 5 * 3600_000), usageRunCount: 100 } });
     assert.ok((await get("/billing", session)).includes("0% used"));
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: owner.userId } })).usageRunCount, 100);
-    console.log("Next HTTP rehearsal passed: 1 token lifecycle, 6 auth/rate paths, 15 request boundaries, SDK exclusions and plan snapshots.");
+    console.log("Next HTTP rehearsal passed: 1 device connect and management lifecycle, 6 auth/rate paths, 15 request boundaries, SDK exclusions and plan snapshots.");
     if (process.argv.includes("--interactive")) {
       let finish!: () => void; const finished = new Promise<void>((resolve) => { finish = resolve; });
       proxy = createServer(async (req, res) => {
@@ -190,14 +228,13 @@ async function main(): Promise<void> {
         if (req.url === "/lose-next-action") { loseNext = true; res.end("Next action response will be lost"); return; }
         if (req.url === "/state") {
           try {
-            const rows = await db.userToken.findMany({ where: { userId: owner!.userId, parentTokenId: null }, select: { id: true, revokedAt: true, sessionApprovals: true } });
+            const rows = await db.userToken.findMany({ where: { userId: owner!.userId, parentTokenId: null }, select: { id: true, label: true, revokedAt: true, sessionApprovals: true } });
             res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-            res.end(JSON.stringify({ user: { count: rows.length,
-              tokens: rows.map(row => ({ reference: `user:${row.id}`, revoked: row.revokedAt !== null, sessionApprovals: row.sessionApprovals })) } }));
+            res.end(JSON.stringify({ devices: rows.map(row => ({ id: row.id, name: row.label, connected: row.revokedAt === null, sessionApprovals: row.sessionApprovals })) }));
           } catch { res.writeHead(500).end("Fixture state unavailable"); }
           return;
         }
-        const path = req.url === "/billing" ? "/billing" : "/settings/tokens";
+        const path = req.url === "/billing" ? "/billing" : "/settings/devices";
         res.writeHead(302, { "set-cookie": `${session}; Path=/; HttpOnly; SameSite=Lax`, location: browserOrigin + path }); res.end();
       });
       await new Promise<void>((resolve, reject) => { bridge!.once("error", reject); bridge!.listen(55477, "127.0.0.1", resolve); });

@@ -21,6 +21,7 @@ model User {
   ownedProjects Project[] @relation("ProjectOwner")
   projectAvailabilityEvents ProjectAvailabilityEvent[]
   requestRateWindows RequestRateWindow[]
+  deviceConnectRequests DeviceConnectRequest[]
   githubConnection GitHubConnection?
   githubConnectAttempts GitHubConnectAttempt[]
 }
@@ -180,12 +181,34 @@ model UserToken {
   lastUsedAt DateTime?
   usageTrackingStartedAt DateTime?
   sessionApprovals Boolean @default(true)
+  deviceOs  String?
   parentTokenId String?
   parent    UserToken? @relation("RunnerCredentials", fields: [parentTokenId], references: [id], onDelete: Cascade)
   runnerCredentials UserToken[] @relation("RunnerCredentials")
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  connectRequest DeviceConnectRequest?
   @@index([userId])
   @@index([parentTokenId])
+}
+
+model DeviceConnectRequest {
+  id         String     @id @default(cuid())
+  code       String     @unique
+  secretHash String     @unique
+  deviceName String
+  deviceOs   String
+  clientKey  String
+  state      String     @default("pending")
+  createdAt  DateTime   @default(now())
+  expiresAt  DateTime
+  polledAt   DateTime?
+  decidedAt  DateTime?
+  userId     String?
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenId    String?    @unique
+  token      UserToken? @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+  @@index([clientKey, createdAt])
+  @@index([expiresAt])
 }
 
 model Workspace {

@@ -65,13 +65,12 @@ const routerTests = [
   "src/fsd/features/change-item-pipeline/ui/change-pipeline-control.test.ts",
   "src/fsd/features/edit-pipeline/ui/pipeline-list.test.ts",
   "src/fsd/features/manage-project-connection/ui/project-connection-control.test.ts",
-  "src/fsd/features/manage-user-token/ui/token-names.test.ts",
   "src/fsd/features/review-gate/ui/acceptance-failure.test.ts",
   "src/fsd/features/review-gate/ui/inbox-card.test.mjs",
   "src/fsd/pages/board-item/ui/board-item-page.test.ts",
   "src/fsd/pages/project-list/ui/project-list-page.test.mjs",
   "src/fsd/pages/project-pipeline/ui/project-pipeline-page.test.ts",
-  "src/fsd/pages/user-tokens/ui/user-tokens-page.test.ts",
+  "src/fsd/pages/connected-devices/ui/connected-devices-page.test.ts",
   "src/fsd/widgets/turn-banner/ui/turn-banner.test.ts",
 ];
 

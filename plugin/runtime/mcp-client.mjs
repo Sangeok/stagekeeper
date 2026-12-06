@@ -2,6 +2,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseHarnessConfig } from "./configuration/harness-config.mjs";
+import { resolveConnection, serverUrl } from "./connection.mjs";
 import { parseBearer } from "../lib/tokens/format.mjs";
 import { parseClient, RUNTIME_PROTOCOL } from "../lib/execution/client-runtime.mjs";
 import { parseToolResponse } from "./execution/watch.mjs";
@@ -12,13 +13,6 @@ import { installationFromMetadata, readInstalledTemplate } from "./template-inst
 import { WatchFailure } from "./local-session.mjs";
 import { TEMPLATE_PROTOCOL, compatibleInstallation } from "../lib/templates/release-contract.mjs";
 
-export function serverUrl(value) {
-  const url = new URL(value);
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error("Invalid HARNESS_SERVER URL");
-  url.pathname = url.pathname.replace(/\/+$/, "").replace(/\/api\/mcp(?:\/owner)?$/, "");
-  return url.href.replace(/\/+$/, "");
-}
-
 const hash = value => createHash("sha256").update(value).digest("hex");
 
 export function bindingTokenHash(token, environment = process.env) {
@@ -28,10 +22,10 @@ export function bindingTokenHash(token, environment = process.env) {
 
 export function connectionInput(root, options = {}) {
   const configText = readFileSync(join(root, "harness.json"), "utf8"), config = parseHarnessConfig(configText);
-  const token = process.env.HARNESS_TOKEN;
+  const { token, server: target } = options.connection ?? resolveConnection({ server: options.server });
   if (!parseBearer(`Bearer ${token}`)) throw new WatchFailure("invalid-token");
   if (!config.project.slug) throw new Error("User token requires project.slug; run the client init skill");
-  const client = parseClient(options.client), server = serverUrl(options.server ?? process.env.HARNESS_SERVER);
+  const client = parseClient(options.client), server = serverUrl(target);
   let runbook = null;
   if (client === "codex") {
     const metadata = JSON.parse(readFileSync(join(root, "docs/harness/codex-package.json"), "utf8"));

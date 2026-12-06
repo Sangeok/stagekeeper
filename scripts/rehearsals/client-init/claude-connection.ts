@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { readInstalledTemplate } from "../../../plugin/runtime/template-installation.mjs";
-import { assertGeneratedAgents, containsSecret, helperCommand, usesTemplateReleases } from "./client-init-smoke-steps.mjs";
+import { assertGeneratedAgents, connectedDevice, containsSecret, helperCommand, usesTemplateReleases } from "./client-init-smoke-steps.mjs";
 import type { Command, Run } from "../support/command-run";
 import { git, osLabel } from "../support/repository-fixture";
 import { repositoryRoot as REPO } from "../support/repository-root.mjs";
@@ -41,8 +41,8 @@ export class Smoke {
     readonly origin: string,
   ) {}
 
-  helper(plugin: Plugin, args: string[], label: string): Command {
-    const command = helperCommand(process.platform, plugin.root, "init", args);
+  helper(plugin: Plugin, args: string[], label: string, task = "init"): Command {
+    const command = helperCommand(process.platform, plugin.root, task, args);
     return this.run.succeed(command.file, command.args, this.repo, this.helperEnv, label);
   }
 
@@ -68,6 +68,12 @@ export class Smoke {
       }
       await assertGeneratedAgents(plugin.root, this.repo, plan, ["app-dev"]);
       if (!existsSync(path.join(this.repo, "CLAUDE.md"))) throw new Error("generation did not write CLAUDE.md");
+    });
+  }
+
+  async deviceCheck(plugin: Plugin, name: string): Promise<void> {
+    await this.run.step(name, () => {
+      connectedDevice(this.helper(plugin, ["--check"], "harness-connect --check", "connect").stdout, this.origin);
     });
   }
 
@@ -107,7 +113,6 @@ export class Smoke {
     });
     await this.dryRun(plugin, `${prefix}dry-run`, "free", true);
     await this.generate(plugin, `${prefix}generate`, "free");
-    await this.run.step(`${prefix}persist-server`, () => persistServer(this.run, this.helperEnv, this.origin));
     await this.run.step(`${prefix}mcp-add`, () => {
       if (this.run.command("claude", ["mcp", "get", "harness"], this.repo, this.helperEnv).code === 0) throw new Error("harness is already registered on this machine");
       this.claude(["mcp", "add", "--transport", "http", "--scope", "user", "harness", `${this.origin}/api/mcp`, "-H", "Authorization: Bearer ${HARNESS_TOKEN}"], "claude mcp add");
@@ -160,22 +165,6 @@ export async function installPlugin(run: Run, options: Pick<Options, "pluginSour
   return { root, commit: options.pluginCommit };
 }
 
-function persistServer(run: Run, env: NodeJS.ProcessEnv, origin: string): void {
-  const clean = { ...env };
-  delete clean.HARNESS_SERVER;
-  if (process.platform === "win32") {
-    run.succeed("setx", ["HARNESS_SERVER", origin], REPO, clean, "setx HARNESS_SERVER");
-    const saved = run.succeed("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "[Environment]::GetEnvironmentVariable('HARNESS_SERVER','User')"], REPO, clean, "read HARNESS_SERVER").stdout.trim();
-    if (saved !== origin) throw new Error("a new shell does not see HARNESS_SERVER");
-    return;
-  }
-  const profile = path.join(homedir(), ".zprofile");
-  const line = `export HARNESS_SERVER="${origin}"`;
-  if (!existsSync(profile) || !readFileSync(profile, "utf8").includes(line)) appendFileSync(profile, `\n${line}\n`);
-  const saved = run.succeed("zsh", ["-l", "-c", 'printf %s "$HARNESS_SERVER"'], REPO, clean, "read HARNESS_SERVER").stdout.trim();
-  if (saved !== origin) throw new Error("a new login shell does not see HARNESS_SERVER");
-}
-
 async function projectState(slug: string, userId: string, databaseUrl: string): Promise<{ runbookVersion: string | null; lastSyncedAt: Date | null; workspaces: number }> {
   const { withPrisma } = await import("../../lib/prisma");
   return withPrisma(async prisma => {
@@ -186,6 +175,7 @@ async function projectState(slug: string, userId: string, databaseUrl: string): 
 }
 
 export async function newUser(smoke: Smoke, plugin: Plugin, scenario: string, login: string, token: string, childEnv: NodeJS.ProcessEnv): Promise<void> {
+  await smoke.deviceCheck(plugin, "device-check");
   const connection = await smoke.firstConnection(plugin, "", scenario, token);
   await smoke.run.step("rerun-unchanged", () => {
     smoke.helper(plugin, ["--dry-run"], "rerun dry-run");
@@ -213,6 +203,7 @@ export async function update(smoke: Smoke, previous: Plugin, installNew: () => P
   if (!previousUsesReleases) await cutover();
   const plugin = await smoke.run.step("plugin-install", installNew);
   await smoke.connected("mcp-unchanged");
+  await smoke.deviceCheck(plugin, "device-check");
   await smoke.dryRun(plugin, "update-dry-run", "free");
   await smoke.generate(plugin, "update-generate", "free");
   await smoke.sync(plugin, "update-sync", connection.slug, connection.syncedAt);

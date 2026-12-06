@@ -5,7 +5,7 @@ import { planLabel } from "@/fsd/entities/account-plan";
 import { billingPath } from "@/fsd/shared/routes/billing";
 import { projectPath } from "@/fsd/shared/routes/project";
 import { newProjectPath, projectsPath } from "@/fsd/shared/routes/projects";
-import { userTokensPath } from "@/fsd/shared/routes/user-tokens";
+import { devicesPath } from "@/fsd/shared/routes/devices";
 
 export type HeaderProject = { slug: string; name: string };
 
@@ -37,8 +37,8 @@ export function AppHeader({
           ) : null}
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-2.5">
-          <Link href={userTokensPath()} className="text-xs text-quiet hover:text-ink">
-            Tokens
+          <Link href={devicesPath()} className="text-xs text-quiet hover:text-ink">
+            Devices
           </Link>
           {plan !== undefined ? (
             <Link

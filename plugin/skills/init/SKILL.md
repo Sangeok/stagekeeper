@@ -9,9 +9,9 @@ Use the owner's existing native Claude Code installation and login. Do not requi
 a VM/container, another client login, or manual verifier-skill installation to connect
 Stagekeeper. On Windows execute this package's helpers through
 `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <absolute-plugin-root>/bin/harness.ps1 <task> <existing arguments>`.
-Use task `init` for harness-init.mjs, `session` for harness-session.mjs and `watch` for
-harness-watch.mjs. Translate every Node helper command below through this launcher on
-Windows and quote its absolute path when it contains spaces.
+Use task `init` for harness-init.mjs, `connect` for harness-connect.mjs, `session` for
+harness-session.mjs and `watch` for harness-watch.mjs. Translate every Node helper command below
+through this launcher on Windows and quote its absolute path when it contains spaces.
 The launcher uses the verified Node an install bundle includes, or the Node.js in PATH for a
 plugin installed from source, without changing persistent execution policy. A plugin installed
 from source needs Node.js in PATH on every operating system; if it is missing, say so and stop.
@@ -20,41 +20,46 @@ and follow the reconciliation contract below. If an install bundle lacks its Nod
 plugin lacks the verifier, report a Stagekeeper packaging failure and stop; do not turn it into
 extra owner setup steps.
 
-Precondition: the user has created the project on the web and has a token. The token must be
-in the `HARNESS_TOKEN` environment variable (`test -n "$HARNESS_TOKEN"`).
+Precondition: the user has created the project on the web. This device connects to Stagekeeper
+through the browser: the user never copies, pastes or exports a token, and you never see one.
 
-**Set up what is not a secret yourself; hand back only the token.**
+**Connect this device before step 1.** `harness-connect.mjs` prints one JSON line with a state and
+never the token.
 
-- `HARNESS_SERVER` — **you persist it, do not print a command to copy.** Windows:
-  `setx HARNESS_SERVER "<base>"`. POSIX: append `export HARNESS_SERVER="<base>"` to the login
-  profile, **only if that line is not already there** — init is rerun routinely and a second
-  copy is noise. The base is the web address without `/api/mcp`. Both take effect in the *next*
-  shell, which is why step 4 restarts. A repository that uses its own server (end of step 4) is
-  the exception: pass that server with `--server` and leave `HARNESS_SERVER` as it is, because
-  every repository reads it.
-- `HARNESS_TOKEN` — **do not take the value into this conversation.** Open `/settings/tokens`
-  for them and say plainly why you are not doing this part: anything pasted into the chat lands
-  in the session transcript, and `setx HARNESS_TOKEN <value>` would additionally leave it in
-  shell history. The page that issued the token shows the exact commands — point them there
-  rather than composing your own. Then stop until `test -n "$HARNESS_TOKEN"` passes. Never
-  print the token value.
+- Run `node "$CLAUDE_PLUGIN_ROOT/bin/harness-connect.mjs" --check`. `connected` (exit 0): this
+  device already has a working connection; keep it and go on. `disconnected` (exit 3, reason
+  `missing` or `revoked`): connect it as below.
+- `--check` also lists `plaintextLines` when a shell profile still holds an older `HARNESS_TOKEN`
+  line. Name each file and line number; never show a line's content. When it is `connected` with
+  `source` `env`, that line is what connects this device: recommend connecting it through the
+  browser (`--start` and `--wait` below) and then deleting those lines, and run `--start` only
+  when the user agrees; otherwise keep the existing connection. When `source` is `store`, ask the
+  user to delete those lines.
+- Run `--start`. It creates a connect request and opens the browser when it can. Tell the user, in a
+  message, the `url` and `code` it printed: open that page, sign in with GitHub, type the code and
+  choose Allow. The page never fills in the code.
+- Then run `--wait`. Give the command at least 120 seconds (the default 2-minute timeout is
+  enough). While it exits 2 (`waiting`), run `--wait` again; the request stays open until its
+  `expiresAt`. If your shell stops the command sooner, run `--wait` again too. `connected`
+  (exit 0) means the connection is saved on this device: go on with step 1.
+- Exit 4 ends the request. `denied`: the user refused it on the web; stop unless they want to try
+  again. `expired`, `used` (an earlier `--wait` already received it and its result was lost),
+  `unknown` or `not-started`: tell the user and start again from `--check` when they want to.
+- Exit 1: show its message and stop. A 429 message names the wait; do not retry sooner.
+- After a new connection, finish init, then tell the user to restart Claude Code from a new
+  terminal (macOS, Linux) or a new Claude Code window (Windows): only a new process reads the saved
+  connection. If the output lists `plaintextLines`, name each file and line, never its content,
+  and ask the user to delete that old `HARNESS_TOKEN` line. If it gives `manualLine`, ask them to
+  add that line to their shell profile.
+- The server comes from `--server`, then `HARNESS_SERVER`, then the saved connection, then
+  `https://stagekeeper.dev`. `--wait` uses the server its request started on. When an existing
+  `.mcp.json` still has a `harness` entry, or this repository uses its own server (end of step 4),
+  pass that base URL with `--server` to `--check` and `--start` as well.
 
-The token is a **user token** (`hu_`), the only kind `HARNESS_TOKEN` accepts. It carries only
-who the user is, so one token works in every repository from one shell; the project comes from
-`harness.json`'s `project.slug`.
-
-- Save it once per machine. Tell them a history-safe way — on PowerShell read it into a
-  variable first (`$t = Read-Host -AsSecureString`, convert, then
-  `[Environment]::SetEnvironmentVariable(..., "User")`), on Git Bash `read -rs` then `setx`, on
-  macOS or Linux edit the profile file directly rather than typing an `export` at the prompt.
-  Say plainly that this stores the value as plain text in their user environment.
-- The token stays valid until revoked or its chosen expiry. On another machine, set the same
-  token again from secure storage, or issue another one there. Never ask for the token in chat
-  or commit it to the repository.
-- **Never read the token out of a repository `.env` file**, even when one is sitting there. The
-  generator and the MCP registration read the process environment only, so a run that "works"
-  off `.env` stops working at the restart in step 4 — and the user is left with two tokens that
-  disagree.
+Never ask for a token in chat, never read one out of a repository `.env` file, and never print
+one. The saved connection is a **user token** (`hu_`). It carries only who the user is, so one
+connection works in every repository on this device; the project comes from `harness.json`'s
+`project.slug`.
 
 **A user token (`hu_`) requires both configuration and request scope.** The repository's
 `harness.json` must contain `project.slug`, and every project-scoped REST or
@@ -62,7 +67,7 @@ who the user is, so one token works in every repository from one shell; the proj
 template fetches and runbook-version reports; this skill sends it for its MCP calls.
 
 On `RATE_LIMITED` or HTTP 429, state the returned wait and stop this attempt. Do not retry immediately
-or issue another token to bypass the wait. For runbook-report 429, keep all generated files; the
+or connect again to bypass the wait. For runbook-report 429, keep all generated files; the
 version was not recorded, so rerun init after the wait before declaring it complete. If a gate
 approval was recorded but next advice failed, retry `pipeline_next` after the wait, not `gate_approve`.
 `USAGE_LIMIT_REACHED` is separate: new runs wait until `resetAt`; an already open run may resume.
@@ -93,8 +98,8 @@ Ask one question at a time. **Run `--register` or write `harness.json` only afte
      branch, and leave `slug` to the registration; after it, confirm the returned owner/repo
      matches the draft.
      If it says the server has no `/api/projects`, that server predates this route; fall back
-     to asking. If it answers 401, `HARNESS_TOKEN` is not a valid user token: stop and have the
-     user issue one at `/settings/tokens`.
+     to asking. If it answers 401, this device's connection no longer works: start again from
+     `harness-connect.mjs --check`.
 
      Write a valid returned `slug` into the draft. A user token requires a verified slug
      before project-scoped requests; never invent one from the repository name. If the
@@ -129,10 +134,10 @@ Ask one question at a time. **Run `--register` or write `harness.json` only afte
    If a slug already exists, retain it; do not register or replace it merely because a
    request omitted `project`.
 2. Run `node "$CLAUDE_PLUGIN_ROOT/bin/harness-init.mjs" --dry-run`. **Do not ask for the server
-   URL first** — the generator resolves it in order: `--server`, then `HARNESS_SERVER`, then the
-   `harness` entry in an existing `.mcp.json`. Ask for the URL from the web Tokens page only when
-   it stops with `Server URL required`; a pasted value may keep its `/api/mcp` tail, which the
-   generator strips. **There is still no default server URL** — without a source it stops.
+   URL** — the generator resolves it in order: `--server`, then `HARNESS_SERVER`, then the saved
+   connection, then the `harness` entry in an existing `.mcp.json`, then `https://stagekeeper.dev`.
+   A `--server` value may keep its `/api/mcp` tail, which the generator strips. If it stops with
+   `Not connected: run harness-connect`, connect this device as above and rerun.
    Show the dry run and get a yes before writing. The draft's yes in step 1 covers registering
    and `harness.json`, not these files: show the dry run and ask again. Ask on every run: a rerun
    with an existing `harness.json`, a clean tree, or a dry run that lists only managed files still
@@ -146,12 +151,13 @@ Ask one question at a time. **Run `--register` or write `harness.json` only afte
    `workspace cap reached on the <plan> plan`, nothing was written: `harness.json` names more
    workspaces than the plan allows — drop some or upgrade, then rerun.
    **Keep the `server:` line from the output** — it is the resolved base URL and step 4 needs it.
-   Only the generator knows it: the source order (`--server` → `HARNESS_SERVER` → an existing
-   `.mcp.json`) and the tail normalization both live there. If the run also prints
-   `note: that entry was also this repository's only record of the server URL`, the generator just
-   removed the last per-repo copy of the address — make sure `HARNESS_SERVER` holds it (step 0
-   persists it) so the next rerun does not stop with `Server URL required`. If that address was
-   this repository's own server, follow the end of step 4 instead of changing `HARNESS_SERVER`.
+   Only the generator knows it: the source order (`--server` → `HARNESS_SERVER` → the saved
+   connection → an existing `.mcp.json` → the default) and the tail normalization both live there.
+   If the run also prints `note: that entry was also this repository's only record of the server
+   URL`, the generator just removed the last per-repo copy of the address, and this device has no
+   saved connection. Tell the user, and with their yes connect this device to that server as above,
+   passing its URL with `--server` to `--check` and `--start`; the saved connection then keeps it
+   for the next run. If that address was this repository's own server, follow the end of step 4.
    If identity, registration, or templates is refused with 401/403/409, stop at the reported
    error. Do not fall back to manual registration or another project; only the documented
    missing-route 404 supports legacy identity recovery. A disconnected repository requires
@@ -195,7 +201,8 @@ Ask one question at a time. **Run `--register` or write `harness.json` only afte
    project matches the configured owner/repo before continuing. Confirm the approval server's
    connection and tool availability without opening a gate.
    Skipping these checks can leave generation complete while MCP access still fails.
-   Restarting does not expire the token, and a saved user token works from any terminal.
+   Restarting does not end the device connection; every new terminal or window on this device reads
+   it again.
    A repository that must talk to a *different* server than the rest of this machine uses a
    local-scope registration instead, which only this repository sees:
    `claude mcp add --transport http --scope local harness <base>/api/mcp -H 'Authorization: Bearer ${HARNESS_TOKEN}'`
@@ -203,8 +210,9 @@ Ask one question at a time. **Run `--register` or write `harness.json` only afte
    outranks user scope and is stored in the user's Claude Code configuration, not in the
    repository, so rerunning init leaves it in place. A `harness` entry in `.mcp.json` does not
    work for this: the generator removes `harness` and `harness_owner` from that file on every
-   run. Pass that server to init and `/harness:watch` with `--server`, and start Claude Code
-   there with a `HARNESS_TOKEN` that server issued.
+   run. Pass that server to `harness-connect`, init and `/harness:watch` with `--server`. A
+   device keeps one saved connection, so connecting it to that server replaces the connection to any
+   other.
 5. Read the current `harness.json` and call `mcp__harness__project_sync` with
    `{ project: slug, workspaces, language }`, using `project.slug`, `workspaces`, and
    `language` (default `en`) from that file. Never issue an unscoped call.

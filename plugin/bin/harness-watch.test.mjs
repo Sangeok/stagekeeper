@@ -1,6 +1,7 @@
 import { installReadyFixture, fixtureInstallation } from "../../tests/plugin/template-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -11,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import { releaseSession, startSession, stateFiles } from "../runtime/local-session.mjs";
 import { runnerHost } from "../runtime/runner-client.mjs";
 import { RUNTIME_PROTOCOL } from "../lib/execution/client-runtime.mjs";
+import { storeConnection } from "../runtime/device-store.mjs";
+import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 
 const BIN = fileURLToPath(new URL("./harness-watch.mjs", import.meta.url));
 const TOKEN = "hu_" + "a".repeat(43);
@@ -24,6 +27,7 @@ const READY = { ...EMPTY, items: [{ key: "ITEM-01", node: "plan", version: 1, ac
 const GENEROUS_REQUEST_TIMEOUT = "5";
 const BASE_ENV = { ...process.env };
 for (const key of Object.keys(BASE_ENV)) if (key.startsWith("HARNESS_") || key.startsWith("DOTENV_CONFIG_") || key === "NODE_OPTIONS" || key === "CLAUDE_PLUGIN_ROOT") delete BASE_ENV[key];
+Object.assign(BASE_ENV, isolatedHome());
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
 
@@ -182,10 +186,27 @@ it("rejects token shape, owner tokens, missing user slug and forbidden server UR
   for (const url of ["ftp://localhost", "http://u:p@localhost", "http://localhost?token=x", "http://localhost#x", "not-a-url"]) {
     assert.equal((await f.start(["--server", url])).event.code, "invalid-config");
   }
-  assert.equal((await f.start([], { HARNESS_SERVER: "" })).event.code, "missing-server");
   writeFileSync(path.join(f.root, "harness.json"), JSON.stringify({ ...CONFIG, project: { owner: "owner", repo: "repo", branch: "main" } }));
   assert.equal((await f.start()).event.code, "missing-project");
   assert.equal(f.calls.length, 0); assert.equal(existsSync(f.directory), false);
+});
+
+it("watches with the stored connection ahead of the shell's token and server, and a delegated runner child with its own token", { skip: process.platform === "win32" ? "Windows keeps the store in the registry" : false }, async (t) => {
+  const f = await fixture(t), home = mkdtempSync(path.join(realpathSync(tmpdir()), "harness-watch-home-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  storeConnection({ token: TOKEN, server: f.url }, { home, shell: "" });
+  const delegated = "hu_" + "d".repeat(43);
+
+  const started = await f.start([], { HOME: home, HARNESS_TOKEN: "hu_" + "o".repeat(43), HARNESS_SERVER: "" });
+  const fromStore = f.calls.map((call) => call.headers.authorization);
+  assert.equal((await f.run(["--stop", "--session", started.event.session]).result).event.event, "stopped");
+  const child = await f.start([], { HOME: home, HARNESS_TOKEN: delegated, HARNESS_BINDING_TOKEN_HASH: createHash("sha256").update(TOKEN).digest("hex") });
+  const fromChild = f.calls.slice(fromStore.length).map((call) => call.headers.authorization);
+
+  assert.equal(started.event.event, "started");
+  assert.ok(fromStore.length > 0 && fromStore.every((value) => value === `Bearer ${TOKEN}`), fromStore.join(", "));
+  assert.equal(child.event.event, "started");
+  assert.ok(fromChild.length > 0 && fromChild.every((value) => value === `Bearer ${delegated}`), fromChild.join(", "));
 });
 
 it("refuses an unmanaged legacy installation before network or session writes", async t => {

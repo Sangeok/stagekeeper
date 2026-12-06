@@ -34,6 +34,18 @@ export function helperCommand(platform, pluginRoot, task, args = []) {
   return { file: "node", args: [join(pluginRoot, "bin", `harness-${task}.mjs`), ...args] };
 }
 
+export function connectedDevice(output, server) {
+  const line = output.split(/\r?\n/).map(text => text.trim()).filter(text => text.startsWith("{")).at(-1);
+  let result = null;
+  try { result = line ? JSON.parse(line) : null; } catch { result = null; }
+  if (result?.state !== "connected") throw new Error("harness-connect --check did not report a connected device");
+  if (result.server !== server.replace(/\/+$/, "")) throw new Error("harness-connect --check reported another server");
+  if (result.source !== "env") throw new Error("harness-connect --check used a saved connection instead of the smoke's HARNESS_TOKEN");
+  const { name, os } = result.device ?? {};
+  if (typeof name !== "string" || !name || typeof os !== "string" || !os) throw new Error("harness-connect --check reported no device");
+  return { name, os };
+}
+
 export function containsSecret(text, token) {
   if (typeof text !== "string") return false;
   return (typeof token === "string" && token.length > 0 && text.includes(token)) || TOKEN.test(text);

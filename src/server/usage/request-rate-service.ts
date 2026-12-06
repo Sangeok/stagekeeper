@@ -4,7 +4,7 @@ import type { TransactionHost } from "@/server/projects/contracts";
 import type { RequestRateFailure } from "@/server/result";
 import { readDatabaseClockIn } from "@/server/database-clock";
 
-type Budget = { scope: "account" | "project"; subjectId: string; ownerUserId: string; projectId: string | null };
+type Budget = { scope: keyof typeof REQUEST_LIMITS; subjectId: string; ownerUserId: string; projectId: string | null };
 type LockedWindow = Budget & { startedAt: Date; count: number };
 class RateRollback extends Error {
   constructor(readonly failure: RequestRateFailure) { super("Request budget unavailable"); }
@@ -20,11 +20,21 @@ async function lockWindowIn(tx: Prisma.TransactionClient, budget: Budget): Promi
   return row;
 }
 
-export async function consumeRequestBudget(client: TransactionHost, ownerUserId: string, projectId: string | null): Promise<RequestRateFailure | null> {
+export function consumeRequestBudget(client: TransactionHost, ownerUserId: string, projectId: string | null): Promise<RequestRateFailure | null> {
+  const budgets: Budget[] = [{ scope: "account", subjectId: ownerUserId, ownerUserId, projectId: null }];
+  if (projectId !== null) budgets.push({ scope: "project", subjectId: projectId, ownerUserId, projectId });
+  return consumeBudgets(client, budgets);
+}
+
+export function consumeConnectCodeBudget(client: TransactionHost, userId: string): Promise<RequestRateFailure | null> {
+  return consumeBudgets(client, [{ scope: "connect-code", subjectId: userId, ownerUserId: userId, projectId: null }]);
+}
+
+async function consumeBudgets(client: TransactionHost, budgets: Budget[]): Promise<RequestRateFailure | null> {
   try {
     return await client.$transaction(async (tx) => {
-      const locked = [await lockWindowIn(tx, { scope: "account", subjectId: ownerUserId, ownerUserId, projectId: null })];
-      if (projectId !== null) locked.push(await lockWindowIn(tx, { scope: "project", subjectId: projectId, ownerUserId, projectId }));
+      const locked: LockedWindow[] = [];
+      for (const budget of budgets) locked.push(await lockWindowIn(tx, budget));
       const at = await readDatabaseClockIn(tx);
       const windows = locked.map((row) => ({ row, window: requestWindow(row.startedAt, row.count, at) }));
       const exhausted = windows.filter(({ row, window }) => window.count >= REQUEST_LIMITS[row.scope]);

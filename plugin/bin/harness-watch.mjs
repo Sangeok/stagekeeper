@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readInstalledTemplate, TemplateConfigurationChanged } from "../runtime/template-installation.mjs";
 import { bindingTokenHash, verifyTemplateSupport } from "../runtime/mcp-client.mjs";
+import { resolveConnection, serverUrl } from "../runtime/connection.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -16,8 +17,7 @@ import { modelCaller, runnerCall, runnerCallWithin, runnerHost } from "../runtim
 const REASONS = {
   "invalid-arguments": "Invalid watch arguments. Check the mode, required values, and positive timing limits.",
   "invalid-config": "Watch configuration is invalid. Run /harness:init and start again.",
-  "missing-server": "Server URL required: pass --server <url> or set HARNESS_SERVER.",
-  "invalid-token": "HARNESS_TOKEN must be a Stagekeeper user token (hu_…).",
+  "invalid-token": "This device is not connected to Stagekeeper. Run /harness:init or $harness-init to connect it.",
   "missing-project": "A user token requires harness.json project.slug. Run /harness:init.",
   "identity-mismatch": "This token does not match the configured repository. Stop and reconnect with /harness:init.",
   "binding-changed": "The checkout, server, or configuration changed. Stop and start a new watch.",
@@ -69,16 +69,6 @@ function parseArguments(argv) {
     deadline: timing("deadline", 110, 110) * 60000, requestTimeout: timing("request-timeout", 20, 20) * 1000 };
 }
 
-function serverUrl(input) {
-  if (!nonempty(input)) fail("missing-server");
-  try {
-    const url = new URL(input);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) fail("invalid-config");
-    url.pathname = url.pathname.replace(/\/+$/, "").replace(/\/api\/mcp(?:\/owner)?$/, "");
-    return url.href.replace(/\/+$/, "");
-  } catch { fail("invalid-config"); }
-}
-
 function localInput(location, options) {
   let configText, config, runbook;
   try {
@@ -86,10 +76,11 @@ function localInput(location, options) {
     config = parseHarnessConfig(configText);
     runbook = checkoutRunbookVersion(location.root);
   } catch { fail("invalid-config"); }
-  const token = process.env.HARNESS_TOKEN;
+  const { token, server: target } = resolveConnection({ server: options.server });
   if (!parseBearer(`Bearer ${token}`)) fail("invalid-token");
   if (!config.project.slug) fail("missing-project");
-  const server = serverUrl(options.server ?? process.env.HARNESS_SERVER);
+  let server;
+  try { server = serverUrl(target); } catch { fail("invalid-config"); }
   const binding = { root: location.root, server, project: config.project.slug,
     configHash: hash(configText), tokenHash: bindingTokenHash(token) };
   try { readInstalledTemplate(location.root, "claude"); }
@@ -201,14 +192,14 @@ async function limitedRequest(input, name, controller, expires, timeout) {
   finally { clearTimeout(timer); controller.signal.removeEventListener("abort", forward); }
 }
 
-function verifyIdentity(value, config) {
+function verifyIdentity(value, config, token) {
   const identity = value;
   if (!isObject(identity) || !nonempty(identity.owner) || !nonempty(identity.repo)
     || !nonempty(identity.slug) || typeof value.available !== "boolean") fail("protocol-error");
   if (identity.owner.toLowerCase() !== config.project.owner.toLowerCase()
     || identity.repo.toLowerCase() !== config.project.repo.toLowerCase()
     || (config.project.slug !== null && identity.slug !== config.project.slug)) fail("identity-mismatch");
-  if (!value.available) fail("access-refused", cleanReason(value.reason, process.env.HARNESS_TOKEN, "This project is not available for use."));
+  if (!value.available) fail("access-refused", cleanReason(value.reason, token, "This project is not available for use."));
 }
 
 const runnerTarget = (input) => ({ server: input.server, token: input.token, project: input.config.project.slug });
@@ -257,7 +248,7 @@ async function startWatch(files, input, options) {
       await delay(Math.min(Math.max(options.interval, error.retryAfter), options.deadline));
     }
   }
-  verifyIdentity(identity, input.config);
+  verifyIdentity(identity, input.config, input.token);
   mkdirSync(path.dirname(files.lock), { recursive: true });
   const event = await withGuard(files, () => {
     if (existsSync(path.join(input.binding.root, "harness.init.guard"))) fail("invalid-config");

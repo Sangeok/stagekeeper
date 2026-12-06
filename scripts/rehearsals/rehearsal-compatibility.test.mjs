@@ -96,7 +96,7 @@ it("preserves every legacy rehearsal export and its implementation identity with
   const modules = [
     ["gate-record.mjs", "../../.github/actions/gate-record/record.mjs", "USAGE findingIssue gateRow main openFinding recordComment"],
     ["gate-environment.mjs", "support/gate-environment.mjs", "clientVersion environmentFields measureEnvironment osVersion pluginVersionAt"],
-    ["client-init-smoke-steps.mjs", "client-init/client-init-smoke-steps.mjs", "assertGeneratedAgents containsSecret helperCommand smokeResult summarize usesTemplateReleases"],
+    ["client-init-smoke-steps.mjs", "client-init/client-init-smoke-steps.mjs", "assertGeneratedAgents connectedDevice containsSecret helperCommand smokeResult summarize usesTemplateReleases"],
     ["agent-eval-summary.mjs", "agent-eval/agent-eval-summary.mjs", "GATE_CASES USAGE controlDetected evalLines evalRecord main summarizeEval"],
     ["pipeline-smoke-steps.mjs", "pipeline/pipeline-smoke-steps.mjs", "BACKLOG_ITEM FIXTURE_FILES HANDOFF_LIMIT_MS INDEPENDENT_CASES PIPELINE_ROLES PIPELINE_STEPS PLAN_VERIFIER_PASS_LIMIT RUNNER_WAIT_LIMIT_MS SMOKE_SCENARIOS caseResults openTranscripts planVerificationBounded runFindings sealTranscripts smokeTriggerPaths summarizePipeline transcriptKey waitVerdict writeTranscripts"],
     ["smoke-server.mjs", "support/smoke-server.mjs", "startSmokeServer"],

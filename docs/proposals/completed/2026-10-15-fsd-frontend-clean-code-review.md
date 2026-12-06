@@ -183,7 +183,7 @@ confirmed failure의 기존 toast와 성공 후 refresh는 유지한다. `redire
 [사용자 토큰 폼:48](https://github.com/Sangeok/stagekeeper/blob/df3de8543ed96352201a3e2f8583c26c578c94c8/src/fsd/features/manage-user-token/ui/new-user-token-form.tsx#L48)은 모든 예외를
 `Couldn't issue the token. Try again.`으로 표시한다.
 [프로젝트 발급:34](https://github.com/Sangeok/stagekeeper/blob/df3de8543ed96352201a3e2f8583c26c578c94c8/src/server/project-token-service.ts#L34)와
-[사용자 발급:26](../../../src/fsd/features/manage-user-token/api/manage-user-token.server.ts#L26)은 저장 후 평문을 반환한다.
+[사용자 발급:26](https://github.com/Sangeok/stagekeeper/blob/df3de8543ed96352201a3e2f8583c26c578c94c8/src/fsd/features/manage-user-token/api/manage-user-token.server.ts#L26)은 저장 후 평문을 반환한다.
 
 **영향:** 저장이 끝나고 응답만 유실되어도 확정 실패처럼 안내한다. 수동 재시도는 별개 활성 토큰을 추가한다.
 평문을 받지 못한 토큰은 해시만 저장되어 복구할 수 없으므로 목록 확인과 폐기 안내가 필요하다.
