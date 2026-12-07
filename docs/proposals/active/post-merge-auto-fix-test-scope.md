@@ -328,7 +328,8 @@ npm run verify:shared
 | --- | --- | --- |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (9절) | 1단계 PR #584: 테스트 코드 정의 통일, 리뷰어 안내 조건 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절, 3절 되돌리기, 4절) | 2단계 PR #587: 범위 계산, 범위 밖 테스트 코드 되돌리기, 지시문·피드백·PR 본문·기록 |
-| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절 이름 대조, 2절, 3절 회차 조건) | 3단계 PR: 다른 시험 파일의 수정 전후 판정, 회차 조건, 마지막 판정 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절 이름 대조, 2절, 3절 회차 조건) | 3단계 PR #590: 다른 시험 파일의 수정 전후 판정, 회차 조건, 마지막 판정 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (5절) | 4단계 PR: revert 예외. 비교 방법은 버그 문서 `auto-fix-revert-refused-as-tests-dropped.md`의 Fix에 적었다 |
 
 ## Risks and Rollback
 

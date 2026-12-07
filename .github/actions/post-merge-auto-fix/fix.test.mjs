@@ -46,6 +46,9 @@ import {
   failureExcerpt,
   inheritRun,
   isTestCode,
+  revertOf,
+  matchesRevert,
+  withoutRevertedDrops,
   guardFiles,
   guardVerdict,
   combineGuards,
@@ -391,6 +394,84 @@ it("puts back test code outside the measured scope before it checks the agent's 
     rmSync(repository, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
   }
+});
+
+const commitIn = (repository, message) => {
+  gitIn(repository, "add", "-A");
+  gitIn(repository, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", message);
+  return gitIn(repository, "rev-parse", "HEAD").trim();
+};
+
+it("keeps a revert of the first failing commit whole and records it", () => {
+  const repository = fixtureRepository();
+  const work = realpathSync(mkdtempSync(path.join(tmpdir(), "auto-fix-revert-")));
+  try {
+    writeFileSync(path.join(repository, "tests/b.test.mjs"), `${readFileSync(path.join(repository, "tests/b.test.mjs"), "utf8")}it("added", () => assert.equal(2, 2));\n`);
+    writeFileSync(path.join(repository, "src/value.mjs"), "export const product = 3;\n");
+    mkdirSync(path.join(repository, "docs"));
+    writeFileSync(path.join(repository, "docs/note.md"), "note\n");
+    const culprit = commitIn(repository, "culprit");
+    writeFileSync(path.join(repository, "src/later.mjs"), "export const later = 1;\n");
+    commitIn(repository, "later");
+    const revert = revertOf({ cwd: repository, commit: culprit });
+    assert.deepEqual(Object.keys(revert.files).sort(), ["docs/note.md", "src/value.mjs", "tests/b.test.mjs"]);
+    assert.equal(revert.files["docs/note.md"], null);
+    assert.equal(gitIn(repository, "status", "--porcelain"), "");
+    assert.equal(revertOf({ cwd: repository, commit: "0".repeat(40) }), null);
+    assert.equal(revertOf({ cwd: repository, commit: "HEAD" }), null);
+    const reproduction = scopeFiles(work);
+    writeFileSync(path.join(reproduction, "reproduction.json"), `${JSON.stringify({ kind: "sometimes", file: "tests/a.test.mjs", names: ["a"], otherFiles: [], revert })}\n`);
+    const changeWith = (name, apply) => {
+      apply();
+      gitIn(repository, "add", "-A");
+      const patch = gitIn(repository, "diff", "--cached", "--binary", "HEAD");
+      gitIn(repository, "reset", "--quiet", "--hard");
+      gitIn(repository, "clean", "-fdq");
+      const agent = path.join(work, `agent-${name}`);
+      mkdirSync(agent);
+      writeFileSync(path.join(agent, "change.patch"), patch);
+      writeFileSync(path.join(agent, "notes.md"), "## Cause\n");
+      writeFileSync(path.join(agent, "summary.json"), "{}\n");
+      const out = path.join(work, `out-${name}`);
+      const result = runFix(["change", "--source", "agent", "--model", "claude-opus-5-5", "--agent", agent, "--reproduction", reproduction, "--cwd", repository, "--out", out], repository);
+      assert.equal(result.status, 0, result.stderr);
+      return { patch: readFileSync(path.join(out, "change.patch"), "utf8"), scope: JSON.parse(readFileSync(path.join(out, "scope.json"), "utf8")) };
+    };
+    const whole = changeWith("whole", () => gitIn(repository, "revert", "--no-commit", culprit));
+    assert.deepEqual(changedFiles(whole.patch), ["docs/note.md", "src/value.mjs", "tests/b.test.mjs"]);
+    assert.deepEqual(whole.scope, { discarded: [], otherFiles: [], revert: { commit: culprit, files: ["docs/note.md", "src/value.mjs", "tests/b.test.mjs"] } });
+    const partial = changeWith("partial", () => gitIn(repository, "checkout", `${culprit}^1`, "--", "tests/b.test.mjs", "src/value.mjs"));
+    assert.deepEqual(changedFiles(partial.patch), ["src/value.mjs"]);
+    assert.deepEqual(partial.scope, { discarded: ["tests/b.test.mjs"], otherFiles: [] });
+    const read = file => (existsSync(path.join(repository, file)) ? readFileSync(path.join(repository, file)) : null);
+    gitIn(repository, "revert", "--no-commit", culprit);
+    assert.equal(matchesRevert(revert, read), true);
+    writeFileSync(path.join(repository, "tests/b.test.mjs"), readFileSync(path.join(repository, "tests/b.test.mjs"), "utf8").replaceAll("\n", "\r\n"));
+    assert.equal(matchesRevert(revert, read), true);
+    mkdirSync(path.join(repository, "docs"), { recursive: true });
+    writeFileSync(path.join(repository, "docs/note.md"), "note\n");
+    assert.equal(matchesRevert(revert, read), false);
+    gitIn(repository, "reset", "--quiet", "--hard");
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it("does not count the tests a revert removes as dropped and says so", () => {
+  const plan = { file: "tests/b.test.mjs" };
+  const result = { before: counts(10, 2), after: { ...counts(10, 0), dropped: 10 }, guards: [{ file: "tests/c.test.mjs", missing: ["x"] }, { file: "tests/d.test.mjs", missing: ["y"] }] };
+  const revert = { commit: "a".repeat(40), files: ["tests/b.test.mjs", "tests/c.test.mjs"] };
+  const [kept] = withoutRevertedDrops([result], plan, revert);
+  assert.equal(kept.after.dropped, 0);
+  assert.deepEqual(kept.guards.map(guard => guard.missing), [[], ["y"]]);
+  assert.deepEqual(withoutRevertedDrops([result], { file: "tests/a.test.mjs" }, revert)[0].after.dropped, 10);
+  assert.deepEqual(withoutRevertedDrops([result], plan, null), [result]);
+  const body = prBody({ issue: 431, runUrl: "u", source: "agent m", measured: { before: counts(20, 6), after: counts(20, 0) }, decision: { verdict: "verified", required: 10 }, stats: { files: 2 }, fullCheck: "passed", fullCheckWorkflow: "none", revert });
+  assert.match(body, /^The change reverts aaaaaaaaaaaa, the commit of the first failure, in 2 files\. Its changes to test code were kept, and tests that the revert removes were not counted as dropped\.$/m);
+  const record = attemptRecord({ runId: 5, runUrl: "u", state: "opened", source: "agent m", reproduction: null, measured: null, decision: null, pr: 0, revert });
+  assert.match(record, /^Reverts the commit of the first failure: aaaaaaaaaaaa, 2 files; tests it removes were not counted as dropped$/m);
+  assert.match(reproductionLines({ kind: "always", file: "tests/b.test.mjs", revert: { commit: "b".repeat(40), files: {} } }).join("\n"), /^Reverting the whole commit of the first failure \(bbbbbbbbbbbb\) keeps its changes to test files/m);
 });
 
 it("tells the agent, the reviewer and the record which test files were put back", () => {
