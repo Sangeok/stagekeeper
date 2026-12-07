@@ -12,7 +12,7 @@ import { CodexPlatformUnsupported, supportsCodexPlatform } from "../runtime/code
 import { installedRoleRuntime } from "../runtime/role-command-backend.mjs";
 import { RUNTIME_PROTOCOL } from "../lib/execution/client-runtime.mjs";
 import { verifierPackage } from "../runtime/codex-agent.mjs";
-import { AppServer, APPROVAL_SERVER, RolePolicyMismatch, requirePromptedApprovals } from "../runtime/codex-server.mjs";
+import { AppServer, APPROVAL_SERVER, RolePolicyMismatch, requireHelperRegistrations, storedConnectionHeadersHelper } from "../runtime/codex-server.mjs";
 import { codexModelEnvironment } from "../runtime/model-transport.mjs";
 import { confirmCommitHandoff } from "../runtime/commit-handoff.mjs";
 import { recoverMacosCommands } from "../runtime/macos-recovery.mjs";
@@ -36,6 +36,24 @@ export class ApprovalServerLeft extends AggregateError {
   }
 }
 
+export const MCP_HEADERS_HELPER_CODEX = "0.148.0";
+
+export class CodexVersionUnsupported extends Error {
+  constructor(version) {
+    super(`Stagekeeper's MCP servers need Codex ${MCP_HEADERS_HELPER_CODEX} or later, and this Codex reports ${version ?? "no version"}. Update Codex, then run $harness-init again.`);
+    this.name = "CodexVersionUnsupported";
+    this.code = "codex-version-unsupported";
+  }
+}
+
+function supportsHeadersHelper(version) {
+  const match = /^codex-cli (\d+)\.(\d+)\.(\d+)(-)?/.exec(version ?? "");
+  if (!match) return false;
+  const actual = match.slice(1, 4).map(Number), floor = MCP_HEADERS_HELPER_CODEX.split(".").map(Number);
+  const differs = actual.findIndex((part, index) => part !== floor[index]);
+  return differs === -1 ? !match[4] : actual[differs] > floor[differs];
+}
+
 export function dispatchBinding(next, workspaces) {
   if (next.action !== "dispatch") throw new Error("Current pipeline is not dispatchable");
   if (next.agent === "impl-verifier" && process.platform !== "darwin") throw new CodexRoleUnsupported();
@@ -48,7 +66,7 @@ export function dispatchBinding(next, workspaces) {
 }
 
 export function codexFailure(error, session = null) {
-  if (error instanceof RoleExecutionUnavailable || error instanceof CodexRoleUnsupported || error instanceof CodexPlatformUnsupported || error instanceof ApprovalServerLeft) {
+  if (error instanceof RoleExecutionUnavailable || error instanceof CodexRoleUnsupported || error instanceof CodexPlatformUnsupported || error instanceof ApprovalServerLeft || error instanceof CodexVersionUnsupported) {
     return { event: "error", session, code: error.code, reason: error.message };
   }
   if (error instanceof RolePolicyMismatch) {
@@ -59,19 +77,14 @@ export function codexFailure(error, session = null) {
 
 export const qaWorkflowFile = verifierWorkflowFile;
 
-async function promptApprovals(cli, url, root, environment) {
+async function configureRegistrations(cli, registrations, helper, root, environment) {
   const server = new AppServer(spawn(cli.executable, [...cli.prefix, "app-server", "--stdio", "--strict-config"], { cwd: root, env: codexModelEnvironment(environment), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }));
-  try { await requirePromptedApprovals(server, url, root); } finally { await server.close(); }
+  try { await requireHelperRegistrations(server, registrations, helper, root); } finally { await server.close(); }
 }
 
 export async function registerMcpServers(cli, server, root, environment = process.env) {
+  if (!supportsHeadersHelper(cli.version)) throw new CodexVersionUnsupported(cli.version);
   const codex = args => execFileSync(cli.executable, [...cli.prefix, ...args], { env: environment, encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-  const register = (name, url) => codex(["mcp", "add", name, "--url", url, "--bearer-token-env-var", "HARNESS_TOKEN"]);
-  const confirm = (name, url) => {
-    const installed = JSON.parse(codex(["mcp", "get", name, "--json"]));
-    if (installed.transport?.url !== url || installed.transport?.bearer_token_env_var !== "HARNESS_TOKEN") throw new Error("Actual MCP registration differs");
-    console.log(JSON.stringify({ event: "mcp-registered", client: "codex", server: name, protocol: RUNTIME_PROTOCOL }));
-  };
   const removeApprovalServer = () => {
     codex(["mcp", "remove", APPROVAL_SERVER]);
     try { codex(["mcp", "get", APPROVAL_SERVER, "--json"]); }
@@ -81,17 +94,16 @@ export async function registerMcpServers(cli, server, root, environment = proces
     }
     throw new Error(`${APPROVAL_SERVER} is still registered after removal`);
   };
-  const agentUrl = `${server}/api/mcp`, approvalUrl = `${server}/api/mcp/owner`;
-  register("harness", agentUrl);
-  confirm("harness", agentUrl);
-  register(APPROVAL_SERVER, approvalUrl);
+  const registrations = { harness: `${server}/api/mcp`, [APPROVAL_SERVER]: `${server}/api/mcp/owner` };
+  const helper = storedConnectionHeadersHelper(server);
+  for (const [name, url] of Object.entries(registrations)) codex(["mcp", "add", name, "--url", url]);
   try {
-    await promptApprovals(cli, approvalUrl, root, environment);
-    confirm(APPROVAL_SERVER, approvalUrl);
+    await configureRegistrations(cli, registrations, helper, root, environment);
   } catch (error) {
     try { removeApprovalServer(); } catch (rollback) { throw new ApprovalServerLeft(error, rollback); }
     throw error;
   }
+  for (const name of Object.keys(registrations)) console.log(JSON.stringify({ event: "mcp-registered", client: "codex", server: name, protocol: RUNTIME_PROTOCOL }));
 }
 
 function optionsFor(argv) {

@@ -6,7 +6,7 @@ import path from "node:path";
 import { parseBearer } from "../lib/tokens/format.mjs";
 
 const STORE_NAMES = Object.freeze({ token: "HARNESS_TOKEN", server: "HARNESS_SERVER" });
-const PROFILE_LINE = '[ -f "$HOME/.stagekeeper/env" ] && . "$HOME/.stagekeeper/env"';
+export const PROFILE_LINE = '[ -f "$HOME/.stagekeeper/env" ] && . "$HOME/.stagekeeper/env"';
 
 const SCANNED_PROFILES = [".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile"];
 const VARIABLE_NAME = /^[A-Z_][A-Z0-9_]*$/;

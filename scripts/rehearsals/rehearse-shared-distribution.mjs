@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { validateTestDatabase } from "../lib/test-database.mjs";
 import { parseToolResponse } from "../../plugin/runtime/execution/watch.mjs";
 import { verifyForegroundPluginLoading } from "./shared-foreground-plugin.mjs";
+import { verifyStoredConnectionMcp } from "./shared-codex-mcp.mjs";
 import { startSmokeServer } from "./support/smoke-server.mjs";
 import { ACCEPTANCE_CODEX_ARCHIVES, ACCEPTANCE_CODEX_VERSION, acceptanceClientEnvironment, distributionDigest,
   nativeBundleCommand, requireAcceptanceCi, selectedCodexCache, verifyInstalledBundle } from "./shared-distribution-contract.mjs";
@@ -345,6 +346,9 @@ console.log(JSON.stringify(value));`;
     assert.deepEqual(call(installed, previous, { name: "agent_next", args: role }).receipt, opened.receipt);
     await verifyForegroundPluginLoading({ cli, env: updateEnv, repo: previous.repo, installed, pluginId });
     passed("updated-cache-and-preserved-pins");
+    stage = "codex-mcp-stored-connection";
+    summary.codexMcp = await verifyStoredConnectionMcp({ cli, env: updateEnv, repo: previous.repo, token: token.plain, origin, home: path.join(privateRoot, "device-home") });
+    passed("codex-mcp-uses-stored-connection");
     if (options.foregroundTemplates) {
       stage = "foreground-template-release";
       const beforeForegroundRelease = managedBytes(previous.repo);

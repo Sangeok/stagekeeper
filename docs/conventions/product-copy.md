@@ -934,7 +934,7 @@ Every step `agent_next` serves carries this sentence in `finish`, beside `instru
 one tool. It opens a gate only when the token's **Session approvals** switch is on (§9, Pro and Max);
 a background runner's credential never can. Claude init registers it at user scope with
 `Authorization: Bearer ${HARNESS_TOKEN}`; Codex `complete-init` registers it with
-`bearer_token_env_var = "HARNESS_TOKEN"` and makes Codex ask before every call:
+an `http_headers_helper` that reads the connection saved on the device and makes Codex ask before every call:
 
 | Tool | Description |
 | --- | --- |

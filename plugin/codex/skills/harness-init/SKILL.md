@@ -37,10 +37,11 @@ token, and you never see one: never ask for it, print it or put it in a command,
 Run installed `bin/harness-connect.mjs --check`; it prints one JSON line with a state.
 - `--check` also lists `plaintextLines` when a shell profile still holds an older HARNESS_TOKEN
   line. Name each file and line number; never show a line's content. When it is `connected` with
-  `source` `env`, that line is what connects this device: recommend connecting it through the
-  browser (`--start` and `--wait` below) and then deleting those lines, and run `--start` only
-  when the owner agrees; otherwise keep the existing connection. When `source` is `store`, ask the
-  owner to delete those lines.
+  `source` `env`, Codex's Stagekeeper tools cannot use that connection: they read only the
+  connection saved on this device. Recommend connecting this device through the browser (`--start`
+  and `--wait` below) and then deleting those lines, and run `--start` only when the owner agrees.
+  Otherwise keep the existing connection and tell the owner that Stagekeeper refuses Codex's tools
+  until this device is connected. When `source` is `store`, ask the owner to delete those lines.
 - `connected` (exit 0): keep the existing connection. `disconnected` (exit 3, `missing` or
   `revoked`): run `--start`. It opens the browser when it can. Tell the owner, in a message, the
   `url` and `code` it printed: open that page, sign in with GitHub, type the code and choose Allow.
@@ -50,8 +51,8 @@ Run installed `bin/harness-connect.mjs --check`; it prints one JSON line with a 
 - Exit 4 ends the request: `denied` (the owner refused it), `expired`, `used` (an earlier `--wait`
   already received it and its result was lost), `unknown` or `not-started`. Tell the owner and
   start again from `--check` when they want to. Exit 1: show its message and stop.
-- After a new connection, finish init, then tell the owner to restart Codex from a new terminal
-  (macOS) or a new Codex window (Windows), because only a new process reads the saved connection.
+- After a new connection, finish init, then tell the owner to open a new Codex session; Codex
+  reads the saved connection each time a session connects, so no restart is needed.
   Name each file and line in `plaintextLines`, never its content, and ask the owner to delete
   that old HARNESS_TOKEN line; when it gives `manualLine`, ask them to add that line to their
   shell profile.
@@ -72,13 +73,15 @@ files, and use the host's normal approval flow for protected paths. Dry-run writ
 Then run it without dry-run. Preserve `.claude/`, CLAUDE.md and .mcp.json; the generator owns
 only its Codex files and common docs. `files-written` alone is not ready. Require the generator’s `ready:` output and a ready Codex entry in the version 2 installation lock before complete-init. On failure preserve pending files and retry without automatic adoption. Use `--release <ID>` to install the server-requested pinned release.
 
-Run installed `bin/harness-codex.mjs complete-init`. It registers the harness MCP entry and
-the approval server harness_owner (`<server>/api/mcp/owner`), both with bearer token env var
-HARNESS_TOKEN, and sets harness_owner to ask before every tool call, so Codex asks the owner
-before each gate approval. It replaces an earlier harness_owner entry, preserves unrelated MCP
-entries, syncs the configured roster/language, and verifies actual project and Codex
-bundle/runtime/version. If Codex would not ask before every approval or reports a different
-harness_owner registration, it removes harness_owner and fails. If it cannot confirm that removal, it
+Run installed `bin/harness-codex.mjs complete-init`. It needs Codex 0.148.0 or later; on
+codex-version-unsupported, show that reason, which asks the owner to update Codex and run
+$harness-init again. It registers the harness MCP entry and the approval server harness_owner
+(`<server>/api/mcp/owner`), both with a headers helper that reads the connection saved on this
+device and sends its token only to that server, and sets harness_owner to ask before every tool
+call, so Codex asks the owner before each gate approval. It replaces earlier harness and
+harness_owner entries, preserves unrelated MCP entries, syncs the configured roster/language, and
+verifies actual project and Codex bundle/runtime/version. If Codex would not ask before every
+approval or reports a different registration, it removes harness_owner and fails. If it cannot confirm that removal, it
 fails with codex-approval-server-left; show that reason, which names the command that removes
 harness_owner by hand. A failed registration/sync is partial initialization; report the last successful
 phase and repair it without automatic adopt. Do not copy any auth store or API key.

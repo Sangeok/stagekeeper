@@ -5,7 +5,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { codexFailure, registerMcpServers } from "./harness-codex.mjs";
-import { RolePolicyMismatch } from "../runtime/codex-server.mjs";
+import { RolePolicyMismatch, storedConnectionHeadersHelper } from "../runtime/codex-server.mjs";
 import { RUNTIME_PROTOCOL } from "../lib/execution/client-runtime.mjs";
 import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 
@@ -20,7 +20,7 @@ const config = JSON.parse(readFileSync(file, "utf8"));
 const save = () => writeFileSync(file, JSON.stringify(config));
 const value = flag => args[args.indexOf(flag) + 1];
 appendFileSync(path.join(home, "calls.jsonl"), JSON.stringify({ args, token: process.env.HARNESS_TOKEN !== undefined }) + "\\n");
-if (args[0] === "mcp" && args[1] === "add") { config.mcp_servers[args[2]] = { url: value("--url"), bearer_token_env_var: value("--bearer-token-env-var") }; save(); }
+if (args[0] === "mcp" && args[1] === "add") { config.mcp_servers[args[2]] = { url: value("--url"), ...(args.includes("--bearer-token-env-var") ? { bearer_token_env_var: value("--bearer-token-env-var") } : {}) }; save(); }
 if (args[0] === "mcp" && args[1] === "remove") {
   if (modes.has("owner-remove-fails")) { process.stderr.write("Error: failed to write config.toml\\n"); process.exit(1); }
   if (!modes.has("owner-remove-ignored")) { delete config.mcp_servers[args[2]]; save(); }
@@ -29,8 +29,7 @@ if (args[0] === "mcp" && args[1] === "get") {
   const entry = config.mcp_servers[args[2]];
   if (!entry && modes.has("owner-get-broken")) { process.stderr.write("Error: failed to load config.toml\\n"); process.exit(1); }
   if (!entry) { process.stderr.write("Error: No MCP server named '" + args[2] + "' found.\\n"); process.exit(1); }
-  const url = modes.has("owner-registration-differs") && args[2] === "harness_owner" ? "https://other.test/api/mcp/owner" : entry.url;
-  console.log(JSON.stringify({ name: args[2], enabled: true, transport: { type: "streamable_http", url, bearer_token_env_var: entry.bearer_token_env_var } }));
+  console.log(JSON.stringify({ name: args[2], enabled: true, transport: { type: "streamable_http", url: entry.url, bearer_token_env_var: entry.bearer_token_env_var } }));
 }
 if (args[0] === "app-server") {
   if (modes.has("app-server-unavailable")) process.exit(1);
@@ -39,12 +38,14 @@ if (args[0] === "app-server") {
     let result = {};
     if (method === "config/value/write") {
       const [, name, key] = params.keyPath.split(".");
-      if (!modes.has("approval-write-ignored")) { config.mcp_servers[name][key] = params.value; save(); }
+      if (!modes.has(key === "http_headers_helper" ? "helper-write-ignored" : "approval-write-ignored")) { config.mcp_servers[name][key] = params.value; save(); }
       result = { status: "ok" };
     }
     if (method === "config/read") {
       const effective = structuredClone(config);
       if (modes.has("approval-tool-auto-approved")) effective.mcp_servers.harness_owner.tools = { gate_approve: { approval_mode: "approve" } };
+      if (modes.has("owner-registration-differs")) effective.mcp_servers.harness_owner.url = "https://other.test/api/mcp/owner";
+      if (modes.has("bearer-kept")) effective.mcp_servers.harness.bearer_token_env_var = "HARNESS_TOKEN";
       result = { config: effective };
     }
     process.stdout.write(JSON.stringify({ id, result }) + "\\n");
@@ -52,7 +53,7 @@ if (args[0] === "app-server") {
 }
 `;
 
-function fixture(t, mode = "") {
+function fixture(t, mode = "", version = "codex-cli 0.148.0") {
   const home = mkdtempSync(path.join(realpathSync(tmpdir()), "codex-registration-test-"));
   t.after(() => rm(home, { recursive: true }));
   writeFileSync(path.join(home, "codex.mjs"), FAKE_CODEX);
@@ -60,34 +61,37 @@ function fixture(t, mode = "") {
   writeFileSync(path.join(home, "calls.jsonl"), "");
   writeFileSync(path.join(home, "config.json"), JSON.stringify({ mcp_servers: {
     other: { url: "https://other.test/mcp" },
+    harness: { url: "https://old.test/api/mcp", bearer_token_env_var: "HARNESS_TOKEN", tools: { board_list: { approval_mode: "approve" } } },
     harness_owner: { url: "https://old.test/api/mcp/owner", bearer_token_env_var: "HARNESS_OWNER_TOKEN" },
   } }));
   const events = t.mock.method(console, "log", () => {});
   return {
     home, events,
-    cli: { executable: process.execPath, prefix: [path.join(home, "codex.mjs")] },
+    cli: { executable: process.execPath, prefix: [path.join(home, "codex.mjs")], version },
     environment: { PATH: process.env.PATH ?? "", ...HOME, CODEX_HOME: home, HARNESS_TOKEN: "hu_" + "a".repeat(43) },
     servers: () => JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).mcp_servers,
     calls: () => readFileSync(path.join(home, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line)),
   };
 }
 
-it("registers both Stagekeeper servers with HARNESS_TOKEN and makes Codex ask before every approval", async t => {
+it("replaces both Stagekeeper registrations with a helper that reads the stored connection and makes Codex ask before every approval", async t => {
   const f = fixture(t);
 
   await registerMcpServers(f.cli, SERVER, f.home, f.environment);
 
+  const helper = storedConnectionHeadersHelper(SERVER);
   assert.deepEqual(f.servers(), {
     other: { url: "https://other.test/mcp" },
-    harness: { url: `${SERVER}/api/mcp`, bearer_token_env_var: "HARNESS_TOKEN" },
-    harness_owner: { url: `${SERVER}/api/mcp/owner`, bearer_token_env_var: "HARNESS_TOKEN", default_tools_approval_mode: "prompt" },
+    harness: { url: `${SERVER}/api/mcp`, http_headers_helper: helper },
+    harness_owner: { url: `${SERVER}/api/mcp/owner`, http_headers_helper: helper, default_tools_approval_mode: "prompt" },
   });
+  assert.ok(!readFileSync(path.join(f.home, "config.json"), "utf8").includes(f.environment.HARNESS_TOKEN));
   const calls = f.calls();
   assert.deepEqual(calls.filter(call => call.args[1] === "add").map(call => call.args), [
-    ["mcp", "add", "harness", "--url", `${SERVER}/api/mcp`, "--bearer-token-env-var", "HARNESS_TOKEN"],
-    ["mcp", "add", "harness_owner", "--url", `${SERVER}/api/mcp/owner`, "--bearer-token-env-var", "HARNESS_TOKEN"],
+    ["mcp", "add", "harness", "--url", `${SERVER}/api/mcp`],
+    ["mcp", "add", "harness_owner", "--url", `${SERVER}/api/mcp/owner`],
   ]);
-  assert.deepEqual(calls.filter(call => call.args[1] === "get").map(call => call.args[2]), ["harness", "harness_owner"]);
+  assert.deepEqual(calls.filter(call => call.args[1] === "get"), []);
   assert.deepEqual(calls.filter(call => call.args[0] === "app-server"), [{ args: ["app-server", "--stdio", "--strict-config"], token: false }]);
   assert.deepEqual(f.events.mock.calls.map(call => JSON.parse(call.arguments[0])), [
     { event: "mcp-registered", client: "codex", server: "harness", protocol: RUNTIME_PROTOCOL },
@@ -120,7 +124,20 @@ for (const rollback of ["owner-remove-fails", "owner-remove-ignored", "owner-get
   });
 }
 
-for (const mode of ["approval-write-ignored", "approval-tool-auto-approved", "app-server-unavailable"]) {
+for (const version of ["codex-cli 0.147.0", "codex-cli 0.148.0-alpha.2", null]) {
+  it(`refuses a Codex without MCP header helpers before registering anything (${version})`, async t => {
+    const f = fixture(t, "", version);
+
+    const error = await registerMcpServers(f.cli, SERVER, f.home, f.environment).then(() => assert.fail("registration succeeded"), error => error);
+
+    assert.equal(error.code, "codex-version-unsupported");
+    assert.match(error.message, /Codex 0\.148\.0 or later/);
+    assert.deepEqual(codexFailure(error, null), { event: "error", session: null, code: "codex-version-unsupported", reason: error.message });
+    assert.equal(readFileSync(path.join(f.home, "calls.jsonl"), "utf8"), "");
+  });
+}
+
+for (const mode of ["helper-write-ignored", "bearer-kept", "approval-write-ignored", "approval-tool-auto-approved", "app-server-unavailable"]) {
   it(`removes the approval server and fails when Codex would not ask before every approval (${mode})`, async t => {
     const f = fixture(t, mode);
 
@@ -148,9 +165,10 @@ it("Codex init connects the device through harness-connect and never asks the ow
   const init = skill("harness-init");
 
   for (const step of ["`bin/harness-connect.mjs --check`", "--start", "--wait", "`plaintextLines`", "`manualLine`"]) assert.ok(init.includes(step), step);
-  assert.match(init, /restart Codex from a new terminal \(macOS\) or a new Codex window \(Windows\)/);
+  assert.match(init, /tell the owner to open a new Codex session; Codex reads the saved connection each time a session connects, so no restart is needed/);
+  assert.doesNotMatch(init, /restart Codex|only a new process reads/);
   assert.match(init, /giving the command at least 120 seconds/);
-  assert.match(init, /never show a line's content\. When it is `connected` with `source` `env`, that line is what connects this device: recommend connecting it through the browser .* and run `--start` only when the owner agrees/);
+  assert.match(init, /When it is `connected` with `source` `env`, Codex's Stagekeeper tools cannot use that connection: they read only the connection saved on this device\. Recommend connecting this device through the browser .* and run `--start` only when the owner agrees\. Otherwise keep the existing connection and tell the owner that Stagekeeper refuses Codex's tools until this device is connected\./);
   assert.doesNotMatch(init, /settings\/tokens|Tokens page|Use HARNESS_TOKEN from this shell|export HARNESS_TOKEN|setx HARNESS_TOKEN/);
 });
 
@@ -159,6 +177,9 @@ it("Codex init describes the approval server it registers and accepts only a use
 
   assert.match(init, /harness_owner/);
   assert.match(init, /ask before every/);
+  assert.match(init, /both with a headers helper that reads the connection saved on this device and sends its token only to that server/);
+  assert.match(init, /needs Codex 0\.148\.0 or later; on codex-version-unsupported/);
+  assert.doesNotMatch(init, /bearer token env var/);
   assert.doesNotMatch(init, /registers only the harness MCP entry|\bhs_|\bho_|HARNESS_OWNER_TOKEN/);
 });
 
