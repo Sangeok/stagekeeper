@@ -184,8 +184,9 @@ async function codex() {
     for (const key of keys.slice(0, -1)) parent = parent[key] ??= {};
     if (keys[0] === "mcp_servers") {
       const url = JSON.parse(/url=("[^"]+")/.exec(value)[1]), tools = JSON.parse(/enabled_tools=(\[[^\]]*\])/.exec(value)[1]);
+      const helper = /http_headers_helper=("(?:[^"\\]|\\.)*")/.exec(value);
       parent.mcp_servers = { harness: { url, enabled_tools: tools, enabled: value.includes("enabled=true"), tool_timeout_sec: 900,
-        bearer_token_env_var: "HARNESS_ROLE_CAPABILITY", default_tools_approval_mode: "prompt", tools: Object.fromEntries(tools.map(name => [name, { approval_mode: "approve" }])) } };
+        bearer_token_env_var: "HARNESS_ROLE_CAPABILITY", ...(helper ? { http_headers_helper: JSON.parse(helper[1]) } : {}), default_tools_approval_mode: "prompt", tools: Object.fromEntries(tools.map(name => [name, { approval_mode: "approve" }])) } };
     } else {
       const json = value.startsWith("{") ? value.replace(/"=/g, '":') : value;
       parent[keys.at(-1)] = JSON.parse(json);

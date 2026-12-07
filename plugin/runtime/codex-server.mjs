@@ -6,6 +6,7 @@ import { roleFileToolNames } from "./role-files.mjs";
 import { roleCommandTool } from "./role-commands.mjs";
 import { roleGitTool } from "./role-git.mjs";
 import { QA_BROWSER_TOOLS } from "./qa/config.mjs";
+import { PROFILE_LINE } from "./device-store.mjs";
 
 export function childEnvironment(environment = process.env) {
   const allowed = new Set(["path", "pathext", "systemroot", "windir", "comspec", "temp", "tmp", "home", "userprofile", "appdata", "localappdata", "programfiles", "programfiles(x86)", "programdata", "username", "userdomain", "os", "systemdrive"]);
@@ -56,13 +57,28 @@ export function roleCommandPath(platform = process.platform) {
   return [path.win32.join(root, "System32"), path.win32.join(root, "System32/WindowsPowerShell/v1.0"), root].join(";");
 }
 
+export function neutralHeadersHelper(platform = process.platform) {
+  return platform === "win32" ? "echo {}" : "printf '{}'";
+}
+
+export function storedConnectionHeadersHelper(server, platform = process.platform) {
+  let url = null;
+  try { url = new URL(server); } catch { url = null; }
+  if (!url || !["http:", "https:"].includes(url.protocol) || /['"\\\s\x00-\x1f\x7f]/.test(server)) throw new Error("Invalid Stagekeeper server for MCP registration");
+  if (platform !== "win32") {
+    return `unset HARNESS_TOKEN HARNESS_SERVER; ${PROFILE_LINE}; if [ -n "$HARNESS_TOKEN" ] && [ "$HARNESS_SERVER" = '${server}' ]; then printf '{"Authorization":"Bearer %s"}' "$HARNESS_TOKEN"; else printf '{}'; fi`;
+  }
+  const script = `$t=[Environment]::GetEnvironmentVariable('HARNESS_TOKEN','User');$s=[Environment]::GetEnvironmentVariable('HARNESS_SERVER','User');if($t -and $s -ceq '${server}'){[Console]::Out.Write('{"Authorization":"Bearer '+$t+'"}')}else{[Console]::Out.Write('{}')}`;
+  return `%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
+}
+
 export function inheritedPolicyOverrides(config, url, tools, toolTimeoutSec = null) {
   const overrides = [];
   const servers = Object.keys(config.mcp_servers ?? {}).filter(name => name !== "harness");
   const disabled = servers.map(name => `${JSON.stringify(name)}={enabled=false}`);
   const inheritedTools = Object.keys(config.mcp_servers?.harness?.tools ?? {}).filter(name => !tools.includes(name));
   const toolPolicies = [...tools.map(name => `${JSON.stringify(name)}={approval_mode="approve"}`), ...inheritedTools.map(name => `${JSON.stringify(name)}={approval_mode="prompt"}`)].join(",");
-  disabled.push(`harness={url=${JSON.stringify(url)},enabled=true,enabled_tools=${JSON.stringify(tools)},default_tools_approval_mode="prompt",tools={${toolPolicies}},bearer_token_env_var="HARNESS_ROLE_CAPABILITY"${toolTimeoutSec === null ? "" : `,tool_timeout_sec=${toolTimeoutSec}`}}`);
+  disabled.push(`harness={url=${JSON.stringify(url)},enabled=true,enabled_tools=${JSON.stringify(tools)},default_tools_approval_mode="prompt",tools={${toolPolicies}},bearer_token_env_var="HARNESS_ROLE_CAPABILITY",http_headers_helper=${JSON.stringify(neutralHeadersHelper())}${toolTimeoutSec === null ? "" : `,tool_timeout_sec=${toolTimeoutSec}`}}`);
   overrides.push(`mcp_servers={${disabled.join(",")}}`);
   const plugins = Object.keys(config.plugins ?? {});
   if (plugins.length) overrides.push(`plugins={${plugins.map(name => `${JSON.stringify(name)}={enabled=false}`).join(",")}}`);
@@ -73,13 +89,18 @@ export function inheritedPolicyOverrides(config, url, tools, toolTimeoutSec = nu
 
 export const APPROVAL_SERVER = "harness_owner";
 
-export async function requirePromptedApprovals(server, url, cwd) {
+export async function requireHelperRegistrations(server, registrations, helper, cwd) {
   await server.request("initialize", { clientInfo: { name: "stagekeeper-init", version: "1" } });
+  for (const name of Object.keys(registrations)) {
+    await server.request("config/value/write", { keyPath: `mcp_servers.${name}.http_headers_helper`, value: helper, mergeStrategy: "replace" });
+  }
   await server.request("config/value/write", { keyPath: `mcp_servers.${APPROVAL_SERVER}.default_tools_approval_mode`, value: "prompt", mergeStrategy: "replace" });
   const { config } = await server.request("config/read", { includeLayers: false, cwd });
-  const registered = config?.mcp_servers?.[APPROVAL_SERVER];
-  const prompted = registered?.url === url && registered.bearer_token_env_var === "HARNESS_TOKEN" && registered.default_tools_approval_mode === "prompt"
-    && Object.values(registered.tools ?? {}).every(tool => (tool?.approval_mode ?? "prompt") === "prompt");
+  const registered = name => config?.mcp_servers?.[name];
+  const differs = ([name, url]) => registered(name)?.url !== url || registered(name).http_headers_helper !== helper || registered(name).bearer_token_env_var != null;
+  if (Object.entries(registrations).some(differs)) throw new Error("Actual MCP registration differs");
+  const approval = registered(APPROVAL_SERVER);
+  const prompted = approval?.default_tools_approval_mode === "prompt" && Object.values(approval.tools ?? {}).every(tool => (tool?.approval_mode ?? "prompt") === "prompt");
   if (!prompted) throw new Error("Approval server registration does not ask before every approval");
 }
 
@@ -125,6 +146,7 @@ export function assertRolePolicy(config, filesystem, url, agent, nativeFiles = f
     for (const [name, policy] of Object.entries(harness.tools ?? {})) if (!tools.includes(name)) expect(`mcp_servers.harness.tools.${name}.approval_mode`, policy?.approval_mode !== "approve");
     expect("mcp_servers.harness.bearer_token_env_var", harness.bearer_token_env_var === "HARNESS_ROLE_CAPABILITY");
     expect("mcp_servers.harness.bearer_token", harness.bearer_token == null);
+    expect("mcp_servers.harness.http_headers_helper", harness.http_headers_helper === neutralHeadersHelper());
     expect("mcp_servers.harness.http_headers", Object.keys(harness.http_headers ?? {}).length === 0);
     expect("mcp_servers.harness.env_http_headers", Object.keys(harness.env_http_headers ?? {}).length === 0);
   }

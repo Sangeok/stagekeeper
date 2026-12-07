@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRoleFiles, roleFileToolNames } from "./role-files.mjs";
 import { roleBridge, verifyRoleExecution, assertRolePolicy, roleCommandPath, boundArguments } from "./codex-thread.mjs";
+import { neutralHeadersHelper } from "./codex-server.mjs";
 import { ROLE_TOOLS } from "./codex-agent.mjs";
 import { QA_BROWSER_TOOLS } from "./qa/config.mjs";
 
@@ -117,7 +118,7 @@ for (const agent of ["doc-auditor", "qa-verifier"]) it(`checks the ${agent} brok
   const names = [...ROLE_TOOLS[agent], ...roleFileToolNames(agent), ...(agent === "qa-verifier" ? QA_BROWSER_TOOLS : [])];
   const config = { agents: { enabled: false }, approval_policy: "never", default_permissions: "harness-role", web_search: "disabled", project_doc_max_bytes: 0,
     features: { multi_agent: false, apps: false, hooks: false, memories: false, goals: false, view_image: false, request_permissions_tool: false, code_mode: { enabled: false }, shell_tool: false, unified_exec: false },
-    mcp_servers: { harness: { enabled: true, url, enabled_tools: names, default_tools_approval_mode: "prompt", tools: Object.fromEntries(names.map(name => [name, { approval_mode: "approve" }])), bearer_token_env_var: "HARNESS_ROLE_CAPABILITY" } },
+    mcp_servers: { harness: { enabled: true, url, enabled_tools: names, default_tools_approval_mode: "prompt", tools: Object.fromEntries(names.map(name => [name, { approval_mode: "approve" }])), bearer_token_env_var: "HARNESS_ROLE_CAPABILITY", http_headers_helper: neutralHeadersHelper() } },
     permissions: { "harness-role": { extends: ":read-only", filesystem: f.filesystem, network: { enabled: false } } }, shell_environment_policy: { inherit: "none", set: { PATH: roleCommandPath() } } };
   assert.doesNotThrow(() => assertRolePolicy(config, f.filesystem, url, agent, true));
   const git = structuredClone(config);

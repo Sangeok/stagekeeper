@@ -375,7 +375,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 템플릿 release 운영 | 공통 | | | `template-release/validate`, `template-release/deploy` | | |
 | 이동한 정책 계약 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common`, `check/server` | | `npm run test:policy-contracts`로 기존 core/GitHub의 서버·FSD 이동 사례를 실행. Linux는 fsd tests와 server 잡에서 같은 파일을 발견 |
 | 공유 모듈 배포와 경계 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `scripts/plugin-lib.test.mjs`, `scripts/lib/shared-module-graph.test.mjs`, `scripts/checks/verify-shared-boundaries.test.mjs`, `scripts/macos/package-plugin.test.mjs`, `scripts/windows/package-windows-plugin.test.mjs`. native package 사례는 해당 OS 결과를 구분 |
-| 공유 배포 실물 설치·서버 호환성 | OS별 | `shared-distribution-acceptance/acceptance` | `shared-distribution-acceptance/acceptance` | | | `scripts/rehearsals/rehearse-shared-distribution.mjs`: GitHub-hosted runner의 실제 Codex bundle 신규/update·캐시 inventory·포그라운드 스킬의 로더 경로·이전 서버 교체·pin·pending·정리. 고정된 과거 템플릿 비교와 별도로, 격리 DB에서 전환판 런북을 활성화한 뒤 이전 독립 역할의 receipt를 확인한다. 승인 대기 항목은 키로 재개해 같은 PipelineRun·entry·템플릿 고정을 유지하는지, 소유자 승인 후에는 단계가 한 번만 바뀌고 재조회에도 AgentRun이 하나인지 검사한다. 새 설치에서는 현황 조회와 실행기 호출 지침을 구분해 확인한다. private template 입력 step과 summary가 실제 PASS인 경우에만 인수 증거로 사용; 모델 호출 없음. 승격 필수 검사이며 PR이 아닌 실행은 template 입력이 없으면 실패 |
+| 공유 배포 실물 설치·서버 호환성 | OS별 | `shared-distribution-acceptance/acceptance` | `shared-distribution-acceptance/acceptance` | | | `scripts/rehearsals/rehearse-shared-distribution.mjs`: GitHub-hosted runner의 실제 Codex bundle 신규/update·캐시 inventory·포그라운드 스킬의 로더 경로·이전 서버 교체·pin·pending·정리. 고정된 과거 템플릿 비교와 별도로, 격리 DB에서 전환판 런북을 활성화한 뒤 이전 독립 역할의 receipt를 확인한다. 승인 대기 항목은 키로 재개해 같은 PipelineRun·entry·템플릿 고정을 유지하는지, 소유자 승인 후에는 단계가 한 번만 바뀌고 재조회에도 AgentRun이 하나인지 검사한다. 새 설치에서는 현황 조회와 실행기 호출 지침을 구분해 확인한다. shared-codex-mcp.mjs는 기기 저장소(macOS는 홈의 .stagekeeper/env 파일, Windows는 사용자 환경 변수)에만 연결을 두고 모델 없이 App Server의 thread/start로 harness·harness_owner MCP가 시작되는지, 저장된 서버가 다르면 토큰을 보내지 않아 시작에 실패하는지 확인한다. macOS에서는 토큰 없는 환경에서 띄운 관리형 데몬에 codex app-server proxy로 붙어 같은 확인을 한다. private template 입력 step과 summary가 실제 PASS인 경우에만 인수 증거로 사용; 모델 호출 없음. 승격 필수 검사이며 PR이 아닌 실행은 template 입력이 없으면 실패 |
 <!-- ci-coverage:end -->
 
 `npm run verify:ci-coverage`(`npm run check`에 포함)가 `.github/workflows/`와 이 표를 대조한다.
@@ -946,10 +946,11 @@ Webpack 성공이 기본 build 명령의 성공을 뜻하지 않는다.
 
 로그인된 시험 프로필에 후보 플러그인을 설치하고, 소유자가 계획 작성을 승인한 작업을
 일회용 프로젝트에 준비한다. `fixture_repo`에 해당 체크아웃의 절대 경로를 지정하고,
-이 프로젝트에 연결된 MCP와 토큰으로 새 대화를 연다.
+이 프로젝트를 init해 MCP를 등록하고 기기에 연결을 저장한 뒤 새 대화를 연다. Codex는 관리형
+데몬에서도 저장된 연결을 읽으므로 데몬을 끄지 않는다.
 
 ```sh
-codex --no-daemon -C "$fixture_repo" -s workspace-write -a on-request
+codex -C "$fixture_repo" -s workspace-write -a on-request
 ```
 
 “FEAT-12 이어서 진행해 줘”처럼 작업 키를 알려 준다. 시험에서 커밋과 새 작업 제안을

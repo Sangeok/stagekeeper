@@ -280,8 +280,9 @@ name), and open a new session. The transition release also accepts
 the previous `$harness-run` and `$harness-resume` requests.
 
 `$harness-init` connects the computer the same way when it has no connection yet, registers
-`harness` and the approval server `harness_owner` with `HARNESS_TOKEN`, and sets the approval
-server to ask before every tool call. If Codex would
+`harness` and the approval server `harness_owner` with a helper that reads the connection saved
+on this computer, and sets the approval server to ask before every tool call. Codex 0.148.0 or
+later is required, and Codex uses only the saved connection, not `HARNESS_TOKEN` from your shell. If Codex would
 not ask before each approval, init removes `harness_owner` and stops.
 
 `$harness-background` starts a separate resident run. It needs a native install bundle on

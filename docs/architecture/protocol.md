@@ -113,8 +113,11 @@ Discover work와 Assign work의 실행·선택 근거 계약은 [pipeline-execut
   보내지 않는다. 그 밖에는 `HARNESS_TOKEN`을 쓰되, 그 값이 저장된 토큰과 같으면 저장된 연결로 보고 쓰지 않는다. 저장된
   토큰이 먼저이므로 프로세스 환경에 남은 폐기 토큰이 새로 저장한 토큰을 가리지 않는다.
 - 상주 실행기의 위임 자식(`HARNESS_BINDING_TOKEN_HASH`가 있음)은 저장소를 읽지 않고 `HARNESS_TOKEN`의 위임 자격만 쓴다.
-- MCP 등록의 `${HARNESS_TOKEN}` 참조는 클라이언트 재시작 뒤 새 프로세스 환경에서 값을 받는다. 플러그인 스크립트는 재시작
-  전에도 저장소에서 새 토큰을 읽는다.
+- Claude Code MCP 등록의 `${HARNESS_TOKEN}` 참조는 클라이언트 재시작 뒤 새 프로세스 환경에서 값을 받는다. Codex MCP 등록은
+  환경 변수를 읽지 않는다. 등록의 `http_headers_helper`가 연결할 때마다 저장소에서 토큰을 읽고, 저장된 서버가 등록 주소와
+  같을 때만 `Authorization` 헤더를 낸다(아래 클라이언트 등록 규칙). 그래서 기기 연결 전에 시작된 Codex 관리형 데몬도 다음
+  세션부터 저장된 연결을 쓰고, 환경 변수로만 준 토큰은 Codex MCP에 쓰이지 않는다. 플러그인 스크립트는 재시작 전에도
+  저장소에서 새 토큰을 읽는다.
 
 남는 위험(결정 17): OS 격리나 OS 자격 저장소를 쓰지 않는다. 같은 사용자의 프로세스는 저장 파일, 레지스트리
 (`HKCU\Environment`), 그 값을 받은 프로세스의 환경(macOS `ps -E`, Linux `/proc/<pid>/environ`)에서 실제 `hu_`를 읽을 수 있다.
@@ -632,16 +635,22 @@ rollback을 단정하지 않는다. 웹은 advice를 조회하지 않고 성공 
 - Claude Code: init 스킬이 `harness`와 함께 `harness_owner`(`<base>/api/mcp/owner`, `Authorization: Bearer ${HARNESS_TOKEN}`)를
   매번 사용자 범위로 등록한다. 이미 있으면 지우고 다시 등록해 예전 `${HARNESS_OWNER_TOKEN}` 등록을 바꾼다. 권한 허용
   목록에 승인 도구를 넣지 않으므로 승인마다 Claude Code의 권한 확인을 거친다.
-- Codex: `harness-codex complete-init`이 `harness_owner`를 `bearer_token_env_var = "HARNESS_TOKEN"`으로 등록하고,
-  App Server로 `default_tools_approval_mode = "prompt"`를 쓴 뒤 url·변수·`prompt`(도구별 `approval_mode`도 `prompt`)를
-  다시 읽어 확인하고, `mcp get`으로 url·변수를 확인한다. 등록 뒤 어느 단계든 실패하면 등록을 지우고, `mcp get`이
-  그 이름이 없다고 답하는지 확인한 뒤 원래 오류로 실패한다. 지우기나 그 확인이 실패하면 두 오류와 직접 지울 명령
+- Codex: `harness-codex complete-init`은 Codex 0.148.0 이상에서만 등록하고, 그보다 낮으면 등록 전에
+  `codex-version-unsupported`로 멈춘다. `harness`와 `harness_owner`를 `codex mcp add <이름> --url <주소>`로 등록하고(같은
+  이름의 예전 항목은 통째로 바뀐다), App Server로 두 항목에 `http_headers_helper`를, `harness_owner`에
+  `default_tools_approval_mode = "prompt"`를 쓴 뒤 url·helper·`bearer_token_env_var` 없음·`prompt`(도구별 `approval_mode`도
+  `prompt`)를 다시 읽어 확인한다. helper(`storedConnectionHeadersHelper`)는 등록 안의 명령 한 줄이다. macOS·Linux는
+  `~/.stagekeeper/env`를, Windows는 PowerShell로 사용자 환경 변수를 읽어 저장된 서버가 등록 기준 주소와 같을 때만
+  `{"Authorization":"Bearer …"}`를, 아니면 `{}`를 출력한다. 등록 뒤 어느 단계든 실패하면 `harness_owner`를 지우고,
+  `mcp get`이 그 이름이 없다고 답하는지 확인한 뒤 원래 오류로 실패한다. 지우기나 그 확인이 실패하면 두 오류와 직접 지울 명령
   `codex mcp remove harness_owner`를 담은 `codex-approval-server-left`로 실패한다.
 - 두 클라이언트의 지침과 도구 설명은 같은 규칙을 둔다: 사용자가 이 대화에서 승인하라고 말했을 때만 `gate_approve`를
   부르고, `harness.json`의 slug를 `project`로 넣는다.
 - 사람이 없는 실행 경로는 승인 도구를 쓰지 못한다. Claude 상주 실행기는 설정 `deny`와 `--disallowedTools`에
   `mcp__harness_owner`를 넣고 자식에게 위임 자격만 준다. Codex 관리형 프로세스(메인 루프·역할)는 `harness` 외 MCP 서버를
-  끄고(`inheritedPolicyOverrides`의 `enabled=false`) `HARNESS_TOKEN` 대신 `HARNESS_ROLE_CAPABILITY`를 쓴다. Claude 역할
+  끄고(`inheritedPolicyOverrides`의 `enabled=false`) `HARNESS_TOKEN` 대신 `HARNESS_ROLE_CAPABILITY`를 쓴다. `harness`의
+  `http_headers_helper`는 아무 헤더도 내지 않는 명령(`neutralHeadersHelper`)으로 덮어 저장된 토큰을 읽지 않으며,
+  `assertRolePolicy`가 유효 설정의 그 값을 확인한다. Claude 역할
   정의에 `tools:` 줄이 없거나 `*` 또는 `mcp__harness_owner`로 시작하는 항목이 있으면 `renderClaudeRole`이 생성 전에 거부한다.
 
 남는 위험:
