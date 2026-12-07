@@ -86,6 +86,14 @@ footer nav { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin-bottom: .
 .command { display: inline-block; margin-bottom: .35rem; color: var(--teal); font-weight: 650; }
 .sequence { margin: 0; padding-left: 1.6rem; }
 .sequence li { margin: .65rem 0; padding-left: .3rem; }
+.tag { display: inline-block; margin-left: .35rem; padding: 0 .45rem; border-radius: .3rem; background: var(--tint); color: var(--teal); font-size: .78rem; font-weight: 650; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+th, td { padding: .55rem .6rem; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+thead th { border-top: 0; border-bottom: 2px solid var(--ink); }
+tbody th { font-weight: 650; }
+td.hit { color: var(--teal); font-weight: 700; }
+td.miss { color: #882e22; font-weight: 700; }
 pre { padding: .8rem 1rem; background: #e9eef2; white-space: pre-wrap; border-radius: .4rem; }
 @media (max-width: 43rem) {
   main { width: min(100% - 2rem, 36rem); padding-top: 1rem; }

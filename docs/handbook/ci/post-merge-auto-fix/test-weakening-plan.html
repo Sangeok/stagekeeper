@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>자동 수정의 테스트 약화 대응, 무엇을 보완하기로 했나 · Stagekeeper 핸드북</title>
+  <link rel="stylesheet" href="../../handbook.css">
+</head>
+<body>
+  <main>
+    <header>
+      <nav class="masthead" aria-label="상위 문서">
+        <a href="../../index.html">Stagekeeper 핸드북</a>
+        <a href="index.html">병합 후 CI가 실패하면</a>
+        <a href="test-weakening.html">자동 수정 PR은 테스트 약화를 어떻게 다루나</a>
+      </nav>
+      <h1>자동 수정의 테스트 약화 대응, 무엇을 <span>보완</span>하기로 했나</h1>
+      <p class="lead">지금의 판정은 에이전트가 고친 테스트를 그대로 기준으로 씁니다. 그래서 테스트 이름만 남기면 어떤 약화도 &ldquo;고쳐졌다&rdquo;가 됩니다. 2026-12-07에 이 빈틈을 네 가지로 보완하기로 정했습니다. 원칙은 하나입니다. <strong>원래 테스트로 판정할 수 있는 곳은 모두 원래 테스트로 판정합니다.</strong></p>
+      <p class="note">제안 단계입니다. 아직 구현되지 않았고, 지금 동작은 <a href="test-weakening.html">자동 수정 PR은 테스트 약화를 어떻게 다루나</a>에 있습니다. 구현과 연습 실행은 제안서 승인 뒤에 합니다.</p>
+    </header>
+
+    <section class="chapter">
+      <h2>약화 모양별로 무엇이 달라지나</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">수정이 하는 일</th><th scope="col">지금</th><th scope="col">보완 후</th><th scope="col">바꾸는 보완</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">측정한 파일의 테스트 삭제·skip·이름 변경</th><td class="hit">걸림</td><td class="hit">걸림</td><td>그대로</td></tr>
+            <tr><th scope="row">측정하지 않은 다른 테스트 파일에서 삭제·skip·약화</th><td class="miss">대조 밖</td><td class="hit">같은 실패 로그의 파일은 이름 대조와 실패 비율 비교. 그 밖의 파일은 원래대로 되돌린 뒤 원래 테스트로 판정</td><td><a href="#scope">보완1</a></td></tr>
+            <tr><th scope="row">테스트 보조 코드 수정<br><small>예: <code>tests/</code>의 대기 함수</small></th><td class="miss">제품 코드로 셈, 경고문 없음</td><td class="hit">테스트 코드로 셈. 범위 밖이면 되돌리고, 남으면 경고문</td><td><a href="#scope">보완1</a>·<a href="#note">보완3</a></td></tr>
+            <tr><th scope="row">본문 비움<br><small>단언이 있던 테스트가 단언 0개</small></th><td class="miss">통과</td><td class="hit">걸림. 같은 에이전트 대화로 돌려보냄</td><td><a href="#empty">보완2</a></td></tr>
+            <tr><th scope="row">제품 코드를 고치면서 측정 파일을 느슨하게</th><td class="miss">통과</td><td class="hit">테스트 코드를 원래대로 되돌려 다시 측정. 필요 없던 테스트 수정은 버림</td><td><a href="#product">보완4 (4-A)</a></td></tr>
+            <tr><th scope="row">수정이 다른 테스트에 새 간헐 실패를 만듦</th><td class="miss"><code>check.yml</code>이 한 번만 돌림</td><td class="hit">바뀐 제품 파일을 쓰는 원래 테스트를 수정 전후로 반복</td><td><a href="#product">보완4 (4-B)</a></td></tr>
+            <tr><th scope="row">테스트만 바꾸며 단언 일부 삭제·같은 줄 완화</th><td class="miss">통과</td><td class="miss">통과. 리뷰어가 판단</td><td>막지 않음. <a href="#note">보완3</a>이 경고문을 빠짐없이 붙임</td></tr>
+            <tr><th scope="row">테스트만 바꾸며 기한·반복 횟수 늘림</th><td class="miss">통과</td><td class="miss">통과. 리뷰어가 판단</td><td>표시 장치도 만들지 않음. <a href="#note">보완3</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">마지막 두 줄은 일부러 남깁니다. 테스트만 바꾼 수정은 &ldquo;테스트가 틀렸다&rdquo;는 주장이고, 저장소 안에 그 주장이 맞는지 가릴 정답 테스트가 없습니다. 원래 테스트로 되돌리면 처음 실패한 상태가 그대로 나옵니다.</p>
+    </section>
+
+    <section class="chapter">
+      <h2>무엇을 왜 정했나</h2>
+      <dl class="entries">
+        <div id="scope">
+          <dt>보완1 측정 범위 밖 테스트 코드 <span class="tag">되돌리고 원래 테스트로 판정</span></dt>
+          <dd><p><strong>빈틈.</strong> 이름 대조는 측정한 파일 하나만 봅니다. 다른 테스트 파일의 약화는 PR 본문에 이름만 적히고 막히지 않습니다. PR 전 전체 검사도 실패한 워크플로 하나만 돕니다.</p>
+            <p><strong>정한 것.</strong> 측정 파일과 같은 실패 로그에 나온 테스트 파일, 그 파일들이 쓰는 보조 코드는 수정을 허용하고 이름 대조와 실패 비율 비교를 합니다. 그 밖의 테스트 코드 변경은 원래대로 되돌린 뒤 원래 테스트로 수정 전후를 비교합니다. 실패가 늘면 PR을 열지 않고 같은 대화로 돌려보냅니다. 세 번째 회차에도 남으면 증거와 함께 이슈에 남깁니다. 걸리자마자 사람에게 넘기는 방식은 쓰지 않습니다.</p>
+            <p><strong>근거.</strong> SWE-bench는 모델 패치 뒤에 테스트 파일을 정답 버전으로 되돌려 채점합니다. 바뀐 테스트만 돌린 채점은 패치의 7.8%를 잘못 맞음으로 판정했습니다(arXiv 2503.15223). Apache TVM과 Testomatio는 skip·삭제 목록을 비교합니다.</p></dd>
+        </div>
+        <div id="empty">
+          <dt>보완2 단언이 사라진 테스트 <span class="tag">0개만 막음</span></dt>
+          <dd><p><strong>빈틈.</strong> 본문을 비워도 이름이 남아 실행되고 통과하므로 이름 대조를 지나갑니다.</p>
+            <p><strong>정한 것.</strong> 수정 전 단언이 있던 테스트가 수정 후 0개가 되면 같은 대화로 돌려보냅니다. 같은 파일의 보조 함수 안 단언은 단언으로 세고, <code>assert.ok(true)</code>처럼 인자가 리터럴뿐인 단언은 세지 않습니다. 테스트 1,079개 중 원래부터 단언이 직접 없는 테스트는 13개였고, 모두 보조 함수가 단언을 대신했습니다.</p>
+            <p><strong>하지 않기로 한 것.</strong> 단언 일부 삭제와 같은 줄 완화의 표시. 정당한 정리와 가릴 기준이 없고, 리뷰어는 diff와 경고문으로 이미 봅니다. 근거는 eslint-plugin-jest의 <code>expect-expect</code>입니다.</p></dd>
+        </div>
+        <div id="note">
+          <dt>보완3 기한 증가와 경고문 <span class="tag">표시 장치 없이 빈틈만 메움</span></dt>
+          <dd><p><strong>본 것.</strong> 실제 모델이 만든 수정 2건은 대부분 기한 증가였습니다(<code>--deadline</code> 0.01 → 0.2 등). 한 건에는 시간을 재는 시작점을 바꾼 단언도 섞여 있었습니다.</p>
+            <p><strong>하지 않기로 한 것.</strong> 기한·반복 횟수 증가를 찾아 표시하는 장치. diff에 숫자로 보이고, 경고문이 이미 &ldquo;늘어난 기한&rdquo;을 읽으라고 합니다. 기한 표현이 <code>--deadline</code>, <code>--request-timeout</code>, <code>maxRetries</code>처럼 제각각이라 규칙을 관리해야 하고, 빠진 표시는 &ldquo;변경 없음&rdquo;으로 오해됩니다.</p>
+            <p><strong>정한 것.</strong> 경고문은 지금 테스트 파일만 바꾼 PR에만 붙고, 테스트 보조 코드는 제품 코드로 셉니다. 테스트 코드를 저장소의 공통 판정 <code>isTestSource</code> 하나로 정하고, 최종 PR에 테스트 코드 변경이 남아 있으면 항상 경고문을 붙입니다. 같은 정의를 <code>auto-fix:product-code</code> 라벨과 보완4의 실행 조건에도 씁니다.</p></dd>
+        </div>
+        <div id="product">
+          <dt>보완4 제품 코드를 바꾼 수정 <span class="tag">원래 테스트로 다시 측정</span></dt>
+          <dd><p><strong>4-A.</strong> 수정 후 측정은 측정 파일 수정까지 포함한 패치 전체에서 돕니다. 제품 코드를 조금 바꾸고 측정 파일을 느슨하게 해도 통과합니다. 테스트 코드 변경을 모두 원래대로 되돌리고 제품 코드만 둔 채 다시 측정합니다. 통과하면 테스트 수정은 필요 없었으므로 버립니다. 통과하지 못하면 &ldquo;테스트 수정이 판정을 바꿨다&rdquo;고 PR 본문에 적습니다. 근거는 SWE-bench의 FAIL_TO_PASS와 ImpossibleBench(arXiv 2510.20270)입니다.</p>
+            <p><strong>4-B.</strong> <code>check.yml</code>은 각 테스트를 한 번만 돌리므로, 수정이 다른 테스트를 가끔 실패하게 만들어도 병합될 수 있습니다. 바뀐 제품 파일을 import하는 원래 테스트를 수정 전후로 반복해 실패가 늘면 돌려보냅니다. 처음에는 &ldquo;사례가 없다&rdquo;며 보류했다가, 보완1·4-A에 쓴 기준(구조상 빈틈과 작은 비용)을 똑같이 적용해 채택으로 바꿨습니다. 근거는 SWE-bench의 PASS_TO_PASS와 Jest <code>--findRelatedTests</code>입니다.</p></dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="chapter">
+      <h2>보완 뒤에도 사람이 볼 것</h2>
+      <ol class="sequence">
+        <li>테스트만 바꾼 수정의 단언 일부 삭제, 같은 줄 완화, 기한·반복 횟수 증가, 재는 구간 변경. 경고문이 붙은 PR은 diff에서 이것을 찾습니다.</li>
+        <li>4-A에서 테스트 수정이 남은 PR. &ldquo;테스트 수정이 판정을 바꿨다&rdquo;가 적혀 있으면 그 수정이 정당한지 읽습니다.</li>
+        <li>관련 테스트는 적게 돌리므로 아주 드문 새 간헐 실패는 놓칠 수 있습니다. <code>tsx</code>나 DB가 필요한 테스트는 &ldquo;실행되지 않음&rdquo;으로 남고 <code>check.yml</code>의 한 번 실행에 맡겨집니다.</li>
+        <li>세 번 돌려보내도 해결되지 않은 수정은 PR 없이 이슈에 남습니다. 이때 사람이 할 일은 원래 실패를 고치는 것입니다.</li>
+      </ol>
+    </section>
+
+    <section class="chapter">
+      <h2>함께 찾은 결함</h2>
+      <dl class="entries">
+        <div>
+          <dt>원인 변경을 revert한 수정이 거절될 수 있음 <span class="tag">코드로 추론</span></dt>
+          <dd><p>원인 커밋이 측정 파일에 테스트를 추가했다면, 그 커밋을 되돌린 수정은 테스트가 빠진 것으로 보여 <code>tests-dropped</code>가 됩니다. 지시문이 요구하는 가장 안전한 수정이 막힙니다.</p></dd>
+        </div>
+        <div>
+          <dt>검사 스크립트가 불러오는 모듈은 수정 금지가 아님 <span class="tag">코드로 확인</span></dt>
+          <dd><p>자동 수정은 검사 스크립트를 바꿀 수 없지만, 그 스크립트가 불러오는 <code>scripts/lib/shared-module-graph.mjs</code>와 <code>scripts/lib/test-database.mjs</code>는 바꿀 수 있습니다.</p></dd>
+        </div>
+      </dl>
+    </section>
+
+    <footer>
+      <nav aria-label="근거 문서">
+        <a href="../../../ADR/0010-judge-auto-fixes-by-original-tests.md">원칙 (ADR 0010)</a>
+        <a href="../../../investigations/active/post-merge-auto-fix-test-weakening-investigation.md">결정마다의 근거와 판단 과정</a>
+        <a href="../../../proposals/active/post-merge-auto-fix-test-scope.md">실행 명세 (제안서)</a>
+        <a href="../../../bugs/active/auto-fix-revert-refused-as-tests-dropped.md">revert 결함</a>
+        <a href="../../../bugs/active/auto-fix-check-script-imports-not-forbidden.md">수정 금지 경로 결함</a>
+      </nav>
+      <a href="test-weakening.html">지금 동작으로 돌아가기</a>
+    </footer>
+  </main>
+</body>
+</html>
