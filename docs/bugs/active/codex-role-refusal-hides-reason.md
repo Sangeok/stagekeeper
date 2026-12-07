@@ -12,7 +12,8 @@ related:
 primary-area: "plugin/codex-runtime"
 observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/578"
 conclusion-summary: null
 follow-up: []
 ---
@@ -25,7 +26,7 @@ Codex 사용자 설정에서 `harness` 도구 하나를 "항상 허용"으로 �
 역할은 모두 모델 턴을 시작하기 전에 거부된다. 역할 실행기는 사용자 설정을 덮어쓰지만 역할 밖
 도구의 개별 허용은 덮어쓰지 않아서, 그 허용이 역할 실행에 남고 정책 검사가 거부한다. 포그라운드
 실행기는 거부 사유도 버리고 원인을 알 수 없는 `codex-refused`와 `$harness-init` 안내만 보여 준다.
-두 원인을 실제 Codex 0.174.0으로 확인했고, 수정 PR이 열려 있다.
+두 원인을 실제 Codex 0.174.0으로 확인했고, 수정 PR [#578](https://github.com/Sangeok/stagekeeper/pull/578)이 열려 있다.
 
 ## Symptom
 
