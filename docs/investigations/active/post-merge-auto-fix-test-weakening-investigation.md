@@ -11,6 +11,8 @@ related:
   - "https://www.swebench.com/SWE-bench/api/harness"
   - "https://arxiv.org/abs/2503.15223"
   - "https://arxiv.org/abs/2510.20270"
+  - "https://jestjs.io/docs/cli"
+  - "https://vitest.dev/guide/cli.html"
 primary-area: "CI 자동 수정: post-merge-auto-fix의 테스트 약화 대응"
 observed-environments:
   - "origin/dev 3cd687ed의 .github/actions/post-merge-auto-fix, .github/workflows/post-merge-auto-fix.yml, .github/actions/post-merge-failure-record"
@@ -28,7 +30,8 @@ follow-up:
 병합 후 실패를 고치는 자동 수정(`post-merge-auto-fix`)은 테스트 약화를 지시, 기록, 멈춤의
 세 겹으로 다룬다. PR을 실제로 막는 것은 측정한 테스트 파일 하나의 이름 대조뿐이다. 이 문서는
 보완 후보를 하나씩 검토하고, 각 결정이 어떤 근거로 내려졌는지 남긴다. 보완1(측정 범위 밖
-테스트 코드)은 결정을 마쳤고 제안서로 옮겼다. 보완2~4는 아직 검토 전이다.
+테스트 코드)과 보완4(제품 코드를 바꾼 수정을 원래 테스트로 판정)는 결정을 마쳤고 제안서로
+옮겼다. 보완2·3은 아직 검토 전이다.
 
 ## Problem
 
@@ -129,6 +132,8 @@ follow-up:
 | --- | --- | --- | --- | --- |
 | H1 | 측정 범위 밖 테스트 코드를 바꾼 약화가 PR로 열릴 수 있다 | `fix.mjs:694`, `fix.mjs:1375`, `fix.mjs:736`, `fix.mjs:122` | 코드 경로 확인 | confirmed |
 | H2 | 보완1을 그대로(범위 밖 전부 되돌림) 적용하면 같은 실패 로그의 다른 파일을 고친 정당한 수정이 버려진다 | `fix.mjs:299-318`, `record.mjs:41`, `record.mjs:300` | 코드 경로 확인 | confirmed |
+| H4 | 제품 코드와 측정 파일을 함께 바꾼 수정은 측정 파일을 느슨하게 해도 "고쳐졌다"가 된다 | `fix.mjs:935`, 보완1의 범위 정의 | 코드 경로 확인 | confirmed |
+| H5 | 수정이 다른 테스트에 만든 간헐 실패가 병합 전에 걸리지 않는다 | `post-merge-auto-fix.yml:666-680`, `check.yml`의 1회 실행 | 코드와 설정 확인 | confirmed |
 | H3 | 테스트를 두고 단언만 지운 약화가 실제로 나온다 | ImpossibleBench는 삭제가 아니라 수정을 보고 | 연습 변경 2건의 단언 줄 비교 | ruled-out(연습 데이터 범위) |
 
 ## Verification
@@ -137,6 +142,8 @@ follow-up:
 | --- | --- | --- | --- | --- | --- |
 | 측정 밖 테스트 파일 처리 | H1 | `fix.mjs` 판정과 PR 본문 코드 | PR이 열리는 경로가 있으면 지지 | 경로 있음 | H1 confirmed |
 | 실패 로그의 다른 파일 처리 | H2 | `fingerprint`, 이슈 단위, 중단 한도 | 같은 이슈에 묶이면 지지 | 같은 이슈 | H2 confirmed |
+| 측정 패치 적용 범위 | H4 | `measure`의 패치 적용 | 측정 파일 수정이 수정 후 측정에 들어가면 지지 | 들어감 | H4 confirmed |
+| PR 전 검사 범위와 실행 횟수 | H5 | 워크플로 666-680행, `check.yml` `common` 잡, 룰셋 목록 | 다른 테스트를 한 번만 돌리면 지지 | 한 번 | H5 confirmed |
 | 연습 변경의 단언 줄 | H3 | 실행 45754119274, 45757859106의 `change.patch` | 단언 개수가 줄면 지지 | 개수 그대로, 내용만 수정 | H3 ruled-out |
 
 ## 보완별 검토
@@ -187,7 +194,7 @@ D를 다듬은 과정과 근거:
 - 공유 보조 코드를 통한 단언 완화는 잡지 못한다(보완2·3의 범위).
 - import가 아니라 파일로 읽는 테스트 데이터는 측정 파일이 쓰는 것으로 인식되지 않아 되돌려질
   수 있다. 정당한 수정이 실패하는 쪽이라 약화가 통과하지는 않는다.
-- 에이전트가 건드리지 않았지만 바뀐 제품 코드와 관련된 테스트를 돌릴지는 보완4에서 정한다.
+- 에이전트가 건드리지 않았지만 바뀐 제품 코드와 관련된 테스트를 돌리는 것은 보완4의 4-B로 정했다.
 
 ### 보완2. 단언이 있던 테스트가 단언 0개가 됨 (검토 전)
 
@@ -199,10 +206,85 @@ D를 다듬은 과정과 근거:
 후보 근거: 연습 보고서 F1. 막지 않고 표시만 한다. 정답으로 삼은 사람의 수정도 기한을 늘렸으므로
 지시문으로 금지하지 않는다.
 
-### 보완4. 제품 코드도 바꾼 수정을 원래 테스트로 측정 (검토 전)
+### 보완4. 제품 코드를 바꾼 수정을 원래 테스트로 판정 (결정함)
 
-후보 근거: SWE-bench의 PASS_TO_PASS. 보완1의 루프와 연결된다. 다른 테스트를 깨뜨린 PR이 열린
-뒤에야 `check.yml`에서 드러나는 문제도 여기서 정한다.
+질문: 에이전트가 제품 코드까지 바꾼 수정에서, 에이전트가 고친 테스트가 아니라 원래 테스트로
+판정하려면 무엇이 더 필요한가. 둘로 나눠 검토했다.
+
+- 4-A: 측정 파일을 원래 버전으로 되돌려 한 번 더 측정한다(SWE-bench의 FAIL_TO_PASS).
+- 4-B: 바뀐 제품 파일을 쓰는 원래 테스트를 PR 전에 수정 전후로 돌린다(SWE-bench의
+  PASS_TO_PASS). 보완1에서 넘겨받은 "다른 테스트를 깨뜨린 PR"의 문제도 여기에 속한다.
+
+판단 기준은 보완1과 같다. 구조상 빈틈이 코드로 확인되고, 막는 비용과 잘못 막을 위험이 작으면
+채택한다. 실제 사례의 수는 기준이 아니다. 보완1, 4-A, 4-B 모두 실제 사례는 0건이다.
+
+#### 4-A. 측정 파일을 원래 버전으로 재측정 (채택)
+
+- 빈틈(H4): 수정 후 측정은 측정 파일을 고친 부분까지 포함한 패치 전체를 적용한 상태에서
+  돈다(`fix.mjs:935`의 `measure`). 보완1은 측정 파일을 범위 안에 두므로, 측정 파일은
+  에이전트가 고친 테스트가 판정 기준이 되는 유일한 곳으로 남는다. 제품 코드를 조금 바꾸고
+  측정 파일의 `assert.equal(result, 3)`을 `assert.ok(result)`로 바꾸면 "고쳐졌다"가 나온다.
+- 리뷰어가 diff로 얻을 수 없는 정보다. `auto-fix:product-code` 라벨
+  (`post-merge-auto-fix.yml:768`)은 제품 코드가 바뀌었다는 것만 알린다. 원래 테스트로도
+  통과하는지는 간헐 실패라면 반복 실행해야 알 수 있다.
+- 동작: 원래 측정 파일로도 기준만큼 통과하면 측정 파일 수정은 판정에 필요 없었으므로 버린다.
+  원래 측정 파일로는 실패하면 "테스트 수정이 판정을 바꿨다"고 PR 본문에 적고 막지는 않는다.
+  테스트 자체가 불안정하거나 기대값이 틀렸던 경우에는 테스트 수정이 옳기 때문이다.
+- 테스트만 바꾼 수정에는 적용하지 않는다. 원래 테스트와 원래 제품 코드는 처음 실패한
+  상태 그대로다.
+- 레퍼런스: SWE-bench 채점은 모델 패치 뒤에 테스트 파일을 지우고 정답 테스트 패치를 다시
+  적용한다(`swebench/harness/run_evaluation.py`의 `_stage_image_assets` 설명: "after the eval
+  script's `rm -f` + `git apply`"). ImpossibleBench는 테스트를 숨기면 부정행위가 거의 사라지지만
+  정상 성능도 떨어지고, 읽기 전용으로 두면 성능을 유지하면서 테스트 수정을 막는다고 보고한다.
+- 레퍼런스에 없는 부분: "필요 없던 측정 파일 수정을 버린다"는 이 저장소의 추론이다. SWE-bench는
+  버리지 않고 채점만 한다. 측정 파일 수정에 테스트 자체의 불안정을 고친 정당한 부분이 섞였는데
+  원래 테스트가 우연히 기준만큼 통과하는 경우를 설계에서 따진다.
+
+#### 4-B. 바뀐 제품 코드를 쓰는 원래 테스트를 PR 전에 실행 (채택)
+
+- 빈틈(H5): PR 전의 전체 검사는 실패한 워크플로 하나뿐이다(`post-merge-auto-fix.yml:666-680`).
+  PR의 `check.yml`은 `common` 잡에서 `npm test`를 경로 필터 없이 돌리고, 규칙
+  `Require check on dev`가 활성이어서 매번 실패하는 회귀는 병합되지 않는다. 그러나 `check.yml`은
+  각 테스트를 한 번만 돌린다. 수정이 다른 테스트를 간헐적으로 실패하게 만들면 한 번은 통과해
+  병합될 수 있다. 자동 수정이 다루는 실패가 주로 간헐 실패라서 이 빈틈은 대상 영역 안에 있다.
+- 데이터: `plugin/runtime`의 제품 파일 4개를 직접 import하는 테스트는 파일마다 6~13개이고,
+  그 가운데 2~9개가 전체 검사(`windows-role-runtime`·`macos-runtime-contracts`가 돌리는 30개)에서
+  빠진다. 빠진 것은 모두 `node --test`로 돌릴 수 있는 `.mjs`다. 파일 이름 문자열로 센 직접
+  import만이다.
+
+  | 제품 파일 | import하는 테스트 | 전체 검사에 포함 | 빠짐 |
+  | --- | --- | --- | --- |
+  | `plugin/runtime/local-session.mjs` | 13 | 4 | 9 |
+  | `plugin/runtime/role-commands.mjs` | 6 | 4 | 2 |
+  | `plugin/runtime/role-files.mjs` | 9 | 4 | 5 |
+  | `plugin/runtime/codex-agent.mjs` | 9 | 4 | 5 |
+
+- 지금 깨진 PR이 열리면: PR이 열려 있는 동안 그 이슈의 다음 시도가 시작되지 않는다
+  (`record.mjs:198`). 사람이 닫은 뒤 이어 고치는 시도(`record.mjs:227`)는 이전 실행의 측정
+  결과만 받고(`fix.mjs:619`의 `inheritRun`) `check.yml`의 실패는 받지 못한다.
+- 비용: 여러 파일 측정, 실패 비율 판정, 루프 메시지, "실행되지 않음" 판정은 보완1이 만든다.
+  새로 필요한 것은 관련 테스트 찾기 하나다. `scripts/lib/shared-module-graph.mjs`의
+  `readModuleReferences`가 정적 import, 문자열 경로의 동적 `import()`, `require`를 읽는다
+  (76~135행). 지금은 `readSharedModuleGraph`가 `packages/shared` 범위에만 쓴다(157행).
+- 레퍼런스: SWE-bench PASS_TO_PASS. arXiv 2503.15223(바뀐 테스트 파일만 쓰면 패치의 7.8%가
+  잘못 맞음으로 채점). Jest `--findRelatedTests`와 Vitest `related`(바뀐 소스를 import하는
+  테스트를 골라 실행, Vitest는 동적 import를 따라가지 못한다고 밝힌다). GitLab 테스트 보고서
+  (기준 브랜치에서 통과하고 MR에서 실패한 테스트를 따로 표시).
+- 한계: 관련 테스트는 "나빠지지 않음"만 보려고 적게 돌리므로 실패율 1%쯤의 새 간헐 실패는
+  놓칠 수 있다. `tsx`나 DB가 필요한 테스트는 돌리지 못해 "실행되지 않음"으로 남고 `check.yml`에
+  맡긴다.
+
+판단이 바뀐 과정: 처음에는 4-B를 보류했다. 근거는 "실제 사례가 0건", "테스트 약화와 무관",
+"비용이 크다", "회귀는 `check.yml`이 막는다"였다. 다시 따져 보니 사례 수는 보완1과 4-A에 쓰지
+않은 기준이었고, 테스트 약화와 무관하다는 것은 범위의 문제였으며, 비용은 보완1이 만들 부품을
+빼고 센 것이었다. "`check.yml`이 막는다"는 매번 실패하는 회귀에만 맞았다. 같은 기준을 적용해
+채택으로 바꿨다(2026-12-07 대화).
+
+설계에서 정할 것: 간접 import까지 따라갈지와 측정 시간 예산, 관련 테스트의 실행 횟수.
+
+부수로 확인한 사실: 같은 파일에 테스트 코드 판정 `isTestSource`(13행)가 있다. `.test.`,
+`tests/`, `testing/`·`__tests__/`·`fixtures/` 디렉터리, rehearse 스크립트를 테스트 코드로 본다.
+보완1의 보조 코드 목록을 이것으로 대신할 수 있는지는 제안서 최종 정리 때 검토한다.
 
 ### 검토하지 않기로 한 것
 
@@ -213,15 +295,15 @@ D를 다듬은 과정과 근거:
 
 ## Conclusion
 
-- Current conclusion: 보완1은 결정했다. 보완2~4는 검토 전이다.
+- Current conclusion: 보완1과 보완4(4-A, 4-B)는 결정했다. 보완2·3은 검토 전이다.
 - Remaining uncertainty: 실제 실패에서 범위 밖 테스트 코드 변경이 얼마나 나오는지, revert가
   실제로 막히는지.
 
 ## Follow-up Actions
 
-- `docs/proposals/active/post-merge-auto-fix-test-scope.md`: 보완1 실행 명세
+- `docs/proposals/active/post-merge-auto-fix-test-scope.md`: 보완1과 보완4 실행 명세
 - `docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md`: revert가 막히는 결함
-- 보완4까지 결정한 뒤 "자동 수정은 에이전트가 고친 테스트를 판정 기준으로 삼지 않는다"는
+- 보완2·3을 검토한 뒤 "자동 수정은 에이전트가 고친 테스트를 판정 기준으로 삼지 않는다"는
   원칙을 ADR로 남긴다.
 - 핸드북 `docs/handbook/ci/post-merge-auto-fix/test-weakening.html`은 구현 PR에서 갱신한다.
 
