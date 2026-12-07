@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "investigating"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-07"
@@ -72,13 +72,22 @@ follow-up: []
 - Affected files: `.github/actions/post-merge-auto-fix/fix.mjs`, `fix.test.mjs`
 - Out of scope: revert가 아닌 부분 되돌리기
 - Design change: `docs/proposals/active/post-merge-auto-fix-test-scope.md` 5절
+- 비교 방법(구현에서 정함):
+  - 재현 잡이 첫 실패 커밋을 기준 트리에 되돌린 결과를 임시 인덱스로 만들고, 바뀌는 파일마다 결과 내용의
+    blob id(지워지는 파일은 null)를 `reproduction.json`의 `revert`에 적는다. 병합 커밋은 `first^1`과의
+    차이를 되돌린다. 되돌리기가 기준 트리에 깨끗하게 적용되지 않으면 적지 않는다.
+  - 수정을 적용한 트리에서 그 파일이 하나도 빠짐없이 같은 내용일 때만 revert로 본다. 문서처럼 테스트와
+    무관한 파일도 포함한다. 수정이 그 밖의 파일을 더 바꾸는 것은 허용한다.
+  - revert로 보면 그 파일들은 범위 밖 되돌리기에서 빠지고, 측정 파일이나 다른 테스트 파일이 그 파일들에
+    들면 그 파일의 `tests-dropped`를 세지 않는다. 그 밖의 파일은 지금처럼 판정한다.
+  - 줄바꿈이 CRLF로 바뀐 작업 트리(Windows)도 같은 내용으로 본다.
 
 ## Verification
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| H1을 단위 테스트로 재현 | `fix.test.mjs`에 revert 패치 경우 추가 | Not verified yet | 아직 없음 |
-| revert 패치가 `tests-dropped` 없이 판정됨 | 같은 테스트 | Not verified yet | 아직 없음 |
+| revert 패치가 범위 밖 되돌리기 없이 그대로 남음 | `fix.test.mjs` "keeps a revert of the first failing commit whole and records it" | Passed | 임시 저장소에서 `git revert --no-commit`한 패치의 테스트 변경이 남고, 일부만 되돌린 패치는 테스트 변경이 버려짐 |
+| revert 패치가 `tests-dropped` 없이 판정됨 | `fix.test.mjs` "does not count the tests a revert removes as dropped and says so" | Passed | revert 파일에 든 측정 파일·다른 테스트 파일만 빠진 테스트를 세지 않음 |
 
 - Regression test: 위 단위 테스트
 

@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,9 +139,9 @@ export function relativeImports(file, text, exists) {
   return [...new Set(found)];
 }
 
-export function testScope({ changed, plan, otherFiles = [], read }) {
+export function testScope({ changed, plan, otherFiles = [], reverted = [], read }) {
   const exists = file => read(file) !== null;
-  const allowed = new Set();
+  const allowed = new Set(reverted);
   const queue = [plan.file, ...otherFiles.filter(isTestCode)];
   while (queue.length) {
     const file = queue.shift();
@@ -153,6 +153,51 @@ export function testScope({ changed, plan, otherFiles = [], read }) {
   }
   const discarded = changed.filter(file => isTestCode(file) && !allowed.has(file) && forbiddenFiles([file]).length === 0);
   return { allowed: [...allowed].sort(), discarded: [...new Set(discarded)].sort() };
+}
+
+export function revertOf({ cwd, commit }) {
+  if (!/^[0-9a-f]{40}$/.test(String(commit ?? ""))) return null;
+  const directory = mkdtempSync(path.join(os.tmpdir(), "auto-fix-revert-"));
+  const env = { ...process.env, GIT_INDEX_FILE: path.join(directory, "index") };
+  try {
+    execFileSync("git", ["read-tree", "HEAD"], { cwd, env });
+    const reverse = execFileSync("git", ["diff", "--binary", "--no-renames", commit, `${commit}^1`], { cwd, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+    if (reverse.length === 0) return null;
+    execFileSync("git", ["apply", "--cached"], { cwd, env, input: reverse, stdio: ["pipe", "ignore", "ignore"] });
+    const raw = execFileSync("git", ["diff", "--cached", "--raw", "--no-renames", "--no-abbrev", "-z", "HEAD"], { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0");
+    const files = {};
+    for (let index = 0; index + 1 < raw.length; index += 2) {
+      const fields = raw[index].trim().split(/\s+/);
+      const file = raw[index + 1];
+      if (fields.length < 5 || !file) continue;
+      files[file] = /^0+$/.test(fields[3]) ? null : fields[3];
+    }
+    return Object.keys(files).length ? { commit, files } : null;
+  } catch {
+    return null;
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const blobId = bytes => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+
+export function matchesRevert(revert, readBytes) {
+  if (!revert?.files || Object.keys(revert.files).length === 0) return false;
+  return Object.entries(revert.files).every(([file, expected]) => {
+    const bytes = readBytes(file);
+    if (expected === null || bytes === null) return expected === null && bytes === null;
+    return blobId(bytes) === expected || blobId(Buffer.from(bytes.toString("latin1").replaceAll("\r\n", "\n"), "latin1")) === expected;
+  });
+}
+
+const bytesIn = cwd => file => {
+  const target = path.join(cwd, file);
+  return existsSync(target) && statSync(target).isFile() ? readFileSync(target) : null;
+};
+
+export function revertedFiles(revert, readBytes) {
+  return matchesRevert(revert, readBytes) ? Object.keys(revert.files).sort() : [];
 }
 
 export function guardFiles({ plan, otherFiles = [], discarded = [], changed = [], tracked = [], read }) {
@@ -753,7 +798,7 @@ export function earlierLines(earlier, measured) {
   return lines;
 }
 
-export function prBody({ issue, runUrl, source, measured, decision, stats, fullCheck, fullCheckWorkflow, otherTestFiles = [], compared = 0, earlier = null, earlierPr = null, perRunner = [], discarded = [], guards = [] }) {
+export function prBody({ issue, runUrl, source, measured, decision, stats, fullCheck, fullCheckWorkflow, otherTestFiles = [], compared = 0, earlier = null, earlierPr = null, perRunner = [], discarded = [], guards = [], revert = null }) {
   const uncompared = otherTestFiles.filter(file => !guards.some(guard => guard.file === file));
   return [
     `Automatic fix attempt for #${issue}. A person reviews and merges this pull request; the workflow does not merge it.`,
@@ -787,6 +832,7 @@ export function prBody({ issue, runUrl, source, measured, decision, stats, fullC
     ...(earlier?.after?.failed > 0 ? [`This run continues an earlier attempt whose change still failed ${earlier.after.failed} of ${earlier.after.runs} runs. The passes required are counted from that rate, because fewer runs cannot show that so rare a failure is gone. This change holds the earlier one as well.`, ""] : []),
     ...(earlier && measured.after.failed > 0 && earlierLines(earlier, measured).length > 2 ? ["The runs after this change did not fail less often than after the change of the earlier attempt.", ""] : []),
     ...(stats.testFiles > 0 ? [`This change touches ${stats.testOnly ? "only test code" : "test code as well as product code"}. The measurement does not show the tests still check the same thing: read the changes to test code for emptied test bodies, weaker assertions and longer deadlines.`, ""] : []),
+    ...revertNote(revert),
     ...(discarded.length ? [`Before measuring, the workflow discarded the change's edits to ${discarded.length} test files outside the test code it measures: ${discardedText(discarded)}. They are not in this pull request.`, ""] : []),
     ...(uncompared.length ? [`The measurement repeated one test file. The change also touches ${uncompared.length} other test files, which were not compared: ${[...uncompared.filter(file => SAFE_PATH.test(file)).map(file => `\`${file}\``), ...(uncompared.some(file => !SAFE_PATH.test(file)) ? ["others whose names are not shown"] : [])].join(", ")}.`, ""] : []),
     "The cause and what was repeated are in the issue.",
@@ -865,6 +911,7 @@ export function reproductionLines(reproduction) {
   for (const error of reproduction.errors ?? []) lines.push(`Error in the logs: ${inert(error)}`);
   if (reproduction.otherFiles?.length) lines.push(`Other test files in the logs, not repeated: ${reproduction.otherFiles.map(inert).join(", ")}`);
   if (reproduction.revertFirst) lines.push("The commit of the first failure changed this test file. When that merged change caused the failure, revert it first.");
+  if (reproduction.revert) lines.push(`Reverting the whole commit of the first failure (${reproduction.revert.commit.slice(0, 12)}) keeps its changes to test files, and the tests it removes are not counted as dropped. A partial revert gets no such exception.`);
   return lines;
 }
 
@@ -916,7 +963,7 @@ function shownActions(actions) {
   return { text: shown.join("\n"), entries: lines.length };
 }
 
-export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null, discarded = [], guards = [] }) {
+export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null, discarded = [], guards = [], revert = null }) {
   const attemptNumber = Number.isInteger(Number(attempt)) && Number(attempt) > 0 ? Number(attempt) : 1;
   const lines = [
     `Attempt: run ${runId}, attempt ${attemptNumber}`,
@@ -934,6 +981,7 @@ export function attemptRecord({ runId, runUrl, state, source, reproduction, meas
     ...(measured && decision ? [`Tests compared before and after: ${Number(compared) > 0 ? compared : "none"}`] : []),
     ...Object.entries(missing ?? {}).map(([name, times]) => `Ran before the change and not after it: ${times} passing runs, ${inert(name)}`),
     ...guards.map(guard => `Other test file repeated before and after: ${inert(guardShown(guard))}`),
+    ...(revert ? [`Reverts the commit of the first failure: ${revert.commit.slice(0, 12)}, ${revert.files.length} files; tests it removes were not counted as dropped`] : []),
     `Full check: ${fullCheckWorkflow && fullCheckWorkflow !== "none" ? `${fullCheckWorkflow}: ${fullCheck ?? "not run"}` : "not run"}`,
     `Pull request: ${pr ? `#${pr}${/^[a-z0-9][a-z0-9-]{0,60}$/.test(String(openedAs ?? "")) ? `, opened as ${openedAs}` : ""}` : duplicateOf ? `none, same change as #${duplicateOf}` : "none"}`,
     `Usage: ${usageLine(agent)}`,
@@ -1208,6 +1256,17 @@ function readJudged(args) {
   return { measured: { before, after }, decision: { verdict: args.verdict, open: args.open === "true", required: Number(args.required) || 0 } };
 }
 
+const revertIn = dir => {
+  try {
+    const { revert } = readJson(path.join(dir, "reproduction.json"));
+    if (!revert || !/^[0-9a-f]{40}$/.test(String(revert.commit)) || typeof revert.files !== "object") return null;
+    const files = Object.fromEntries(Object.entries(revert.files).filter(([file, id]) => SAFE_PATH.test(file) && (id === null || /^[0-9a-f]{40}$/.test(String(id)))));
+    return Object.keys(files).length === Object.keys(revert.files).length ? { commit: revert.commit, files } : null;
+  } catch {
+    return null;
+  }
+};
+
 const otherFilesOf = dir => {
   try {
     const listed = readJson(path.join(dir, "reproduction.json")).otherFiles;
@@ -1222,10 +1281,10 @@ const readIn = cwd => file => {
   return existsSync(absolute) && !statSync(absolute).isDirectory() ? readFileSync(absolute, "utf8") : null;
 };
 
-function putBackOutsideScope({ cwd, base, plan, otherFiles }) {
+function putBackOutsideScope({ cwd, base, plan, otherFiles, revert = null }) {
   const changed = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", base], { cwd, encoding: "utf8" }).split("\0").filter(Boolean);
   const untracked = execFileSync("git", ["ls-files", "--others", "--exclude-standard", "-z"], { cwd, encoding: "utf8" }).split("\0").filter(Boolean);
-  const { discarded } = testScope({ changed: [...changed, ...untracked], plan, otherFiles, read: readIn(cwd) });
+  const { discarded } = testScope({ changed: [...changed, ...untracked], plan, otherFiles, reverted: revertedFiles(revert, bytesIn(cwd)), read: readIn(cwd) });
   for (const file of discarded) {
     let inBase = true;
     try {
@@ -1239,16 +1298,17 @@ function putBackOutsideScope({ cwd, base, plan, otherFiles }) {
   return discarded;
 }
 
-function scopedChange(patch, plan, { cwd, otherFiles }) {
-  if (!cwd || !existsSync(cwd)) return { patch, discarded: [] };
+function scopedChange(patch, plan, { cwd, otherFiles, revert = null }) {
+  if (!cwd || !existsSync(cwd)) return { patch, discarded: [], reverted: [] };
   try {
     execFileSync("git", ["apply"], { cwd, input: patch });
   } catch {
-    return { patch, discarded: [] };
+    return { patch, discarded: [], reverted: [] };
   }
   try {
-    const { discarded } = testScope({ changed: changedFiles(patch), plan, otherFiles, read: readIn(cwd) });
-    return { patch: withoutFiles(patch, discarded), discarded };
+    const reverted = revertedFiles(revert, bytesIn(cwd));
+    const { discarded } = testScope({ changed: changedFiles(patch), plan, otherFiles, reverted, read: readIn(cwd) });
+    return { patch: withoutFiles(patch, discarded), discarded, reverted };
   } finally {
     execFileSync("git", ["apply", "-R"], { cwd, input: patch });
   }
@@ -1261,9 +1321,30 @@ function publishChange(out, patch, plan, source, scope = {}) {
   mkdirSync(out, { recursive: true });
   writeFileSync(path.join(out, "change.patch"), scoped.patch);
   writeFileSync(path.join(out, "measure.json"), planText);
-  writeFileSync(path.join(out, "scope.json"), `${JSON.stringify({ discarded: scoped.discarded, otherFiles: scope.otherFiles ?? [] })}\n`);
+  writeFileSync(path.join(out, "scope.json"), `${JSON.stringify({ discarded: scoped.discarded, otherFiles: scope.otherFiles ?? [], ...(scoped.reverted.length ? { revert: { commit: scope.revert.commit, files: scoped.reverted } } : {}) })}\n`);
   output({ change: "ready", refused: stats.forbidden.length > 0, source, patch_sha: digestOf(scoped.patch), plan_sha: digestOf(planText), runners: measureRunners(plan), discarded: scoped.discarded.length });
 }
+
+const readScopeRevert = dir => {
+  try {
+    const { revert } = readJson(path.join(dir, "scope.json"));
+    return revert && /^[0-9a-f]{40}$/.test(String(revert.commit)) && Array.isArray(revert.files) ? { commit: revert.commit, files: revert.files.filter(file => SAFE_PATH.test(file)) } : null;
+  } catch {
+    return null;
+  }
+};
+
+export function withoutRevertedDrops(results, plan, revert) {
+  if (!revert?.files?.length) return results;
+  const reverted = new Set(revert.files);
+  return results.map(result => ({
+    ...result,
+    ...(reverted.has(plan.file) ? { after: { ...result.after, dropped: 0 } } : {}),
+    guards: (Array.isArray(result.guards) ? result.guards : []).map(guard => (reverted.has(guard?.file) ? { ...guard, missing: [] } : guard)),
+  }));
+}
+
+const revertNote = revert => (revert ? [`The change reverts ${revert.commit.slice(0, 12)}, the commit of the first failure, in ${revert.files.length} files. Its changes to test code were kept, and tests that the revert removes were not counted as dropped.`, ""] : []);
 
 const readScopeOtherFiles = dir => {
   try {
@@ -1470,7 +1551,9 @@ const commands = {
         revertFirst = false;
       }
     }
-    const reproduction = { kind: result.kind, ...described, plain: result.plain, loaded: result.loaded, others: shortNames(result.others), cutShort: result.cutShort, revertFirst };
+    const firstCommit = readText(path.join(args.logs, "commits.txt")).split("\n").filter(Boolean)[0];
+    const revert = RUNNABLE_KINDS.includes(result.kind) ? revertOf({ cwd: args.cwd, commit: firstCommit }) : null;
+    const reproduction = { kind: result.kind, ...described, plain: result.plain, loaded: result.loaded, others: shortNames(result.others), cutShort: result.cutShort, revertFirst, ...(revert ? { revert } : {}) };
     publish(reproduction, RUNNABLE_KINDS.includes(result.kind) ? { file: print.file, names: print.names, match: "named", load: result.load, runs: measureRuns(result.kind), kind: result.kind, ...withEnv } : null);
   },
   reproduction(args) {
@@ -1515,7 +1598,7 @@ const commands = {
       return;
     }
     const otherFiles = otherFilesOf(args.reproduction);
-    const discarded = putBackOutsideScope({ cwd: args.cwd, base: args.base, plan, otherFiles });
+    const discarded = putBackOutsideScope({ cwd: args.cwd, base: args.base, plan, otherFiles, revert: revertIn(args.reproduction) });
     const env = runEnvironment(plan, args.runner);
     const started = Date.now();
     const measured = await checkChange({ plan, cwd: args.cwd, env, minutes: Number(args.minutes) });
@@ -1575,7 +1658,7 @@ const commands = {
       output({ change: "unchanged", refused: false, source: label });
       return;
     }
-    publishChange(args.out, produced.patch, readMeasurePlan(readJson(path.join(args.reproduction, "measure.json"))), label, { cwd: args.cwd, otherFiles: otherFilesOf(args.reproduction) });
+    publishChange(args.out, produced.patch, readMeasurePlan(readJson(path.join(args.reproduction, "measure.json"))), label, { cwd: args.cwd, otherFiles: otherFilesOf(args.reproduction), revert: revertIn(args.reproduction) });
   },
   async measure(args) {
     const { plan } = readVerified(args);
@@ -1592,7 +1675,7 @@ const commands = {
   decide(args) {
     const { patch, plan } = readVerified(args);
     const files = existsSync(args.results) ? readdirSync(args.results, { recursive: true }).filter(name => String(name).endsWith(".json")) : [];
-    const results = fromEveryRunner(files.map(String).sort().map(name => readJson(path.join(args.results, name))), plan);
+    const results = withoutRevertedDrops(fromEveryRunner(files.map(String).sort().map(name => readJson(path.join(args.results, name))), plan), plan, readScopeRevert(args.change));
     const measured = combine(results);
     const guards = combineGuards(results);
     const decision = guardDecision(judge(measured, { testOnly: changeStats(patch).testOnly, kind: plan.kind, load: plan.load, earlier: readEarlierDir(args.earlier)?.after ?? null }), guards);
@@ -1616,7 +1699,7 @@ const commands = {
     const judged = readJudged(args);
     if (!judged) throw new Error("the measured counts are missing");
     const otherTestFiles = changedFiles(patch).filter(file => isTestCode(file) && file !== plan.file);
-    writeFileSync(args.out, prBody({ issue: Number(args.issue), runUrl: args["run-url"], source: args.source, ...judged, stats: changeStats(patch), fullCheck: args["full-check"], fullCheckWorkflow: args.workflow, otherTestFiles, compared: Number(args.compared) || 0, earlier: readEarlierDir(args.earlier), earlierPr: Number(args["earlier-pr"]) || null, perRunner: readPerRunner(args["per-runner"]), discarded: readDiscarded(args.change), guards: readGuards(args.guards) }));
+    writeFileSync(args.out, prBody({ issue: Number(args.issue), runUrl: args["run-url"], source: args.source, ...judged, stats: changeStats(patch), fullCheck: args["full-check"], fullCheckWorkflow: args.workflow, otherTestFiles, compared: Number(args.compared) || 0, earlier: readEarlierDir(args.earlier), earlierPr: Number(args["earlier-pr"]) || null, perRunner: readPerRunner(args["per-runner"]), discarded: readDiscarded(args.change), guards: readGuards(args.guards), revert: readScopeRevert(args.change) }));
     output({ title: prTitle(Number(args.issue)), product: !changeStats(patch).testOnly });
   },
   record(args) {
@@ -1678,7 +1761,7 @@ const commands = {
       fullCheck,
       pr,
     });
-    writeFileSync(args.out, attemptRecord({ runId: args.run, runUrl: args["run-url"], state, source: args.source || "unknown", reproduction, measured: judged?.measured, decision: judged?.decision, fullCheck, fullCheckWorkflow: args.workflow, pr, measuredHow, remaining, missing, compared: Number(args.compared) || 0, duplicateOf, agent, notes, earlier, perRunner: readPerRunner(args["per-runner"]), openedAs: args["opened-as"], sequence: args.try, guards: readGuards(args.guards), ...recordExtras(args, pr) }));
+    writeFileSync(args.out, attemptRecord({ runId: args.run, runUrl: args["run-url"], state, source: args.source || "unknown", reproduction, measured: judged?.measured, decision: judged?.decision, fullCheck, fullCheckWorkflow: args.workflow, pr, measuredHow, remaining, missing, compared: Number(args.compared) || 0, duplicateOf, agent, notes, earlier, perRunner: readPerRunner(args["per-runner"]), openedAs: args["opened-as"], sequence: args.try, guards: readGuards(args.guards), revert: readScopeRevert(args.change), ...recordExtras(args, pr) }));
     output({ state });
   },
 };
