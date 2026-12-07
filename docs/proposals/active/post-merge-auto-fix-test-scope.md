@@ -1,11 +1,11 @@
 ---
 status: "pending"
-stage: "awaiting-approval"
+stage: "approved"
 proposal-size: "standard"
 created-at: "2026-12-07"
-approved-by: null
-approved-at: null
-approval-scope: null
+approved-by: "user:Sangeok"
+approved-at: "2026-12-07"
+approval-scope: "구현 착수(Proposal 1~10절). 실제 모델 연습과 구현 PR 병합은 따로 승인"
 completed-at: null
 verification-summary: null
 closed-at: null
@@ -107,8 +107,9 @@ related:
   테스트 코드가 되어 범위 밖이면 되돌린다. 게이트에 쓰는 것 일부는 이미 수정 금지 경로이고, 금지 판정이
   먼저다. rehearse 스크립트만 바꾼 수정은 `testOnly`가 되어 제품 코드 라벨이 붙지 않는다. 게이트
   하네스는 제품 동작을 바꾸지 않으므로 맞는 분류로 본다.
-- 아키텍처 테스트로 한 방향을 지킨다. `isTestSource`인 파일은 테스트 코드에서만 import된다. 구현 첫 단계에서
-  지금 코드에 돌려 통과하는지 확인한다.
+- 한 방향을 지킨다. `isTestSource`인 파일은 테스트 코드에서만 import된다. 이 검사는 이미 `verify:shared`의
+  `production/test-import` 규칙이 `src`, `packages`, `plugin/bin`, `plugin/runtime`, `scripts`, `tests`에 대해 한다
+  (`scripts/checks/verify-shared-boundaries.mjs`, 시험은 `verify-shared-boundaries.test.mjs`). 새 아키텍처 테스트는 더하지 않는다.
 - 반대 방향("테스트 코드에서만 import되는 비테스트 파일은 모두 `isTestSource`")은 검사하지 않는다. 지금
   코드에서 `scripts/rehearsals/support/`, `scripts/rehearsals/client-init/`, `scripts/rehearsals/shared-foreground-*.mjs`,
   `scripts/rehearsals/client-ci-contract.mjs` 등이 여기에 걸려 예외 목록이 커진다. 이런 파일은 자동 수정에서
@@ -268,6 +269,7 @@ related:
 
 - 2026-12-07 대화에서 설계(이 문서의 Proposal 1~5절, 이어서 6~10절)를 확정했다. 구현 착수, 실제 모델 연습, 구현 PR
   병합은 각각 따로 승인받는다.
+- 2026-12-07 구현 착수를 승인받았다. 구현은 PR 여러 개로 나눈다. 1단계는 9절(테스트 코드 정의와 리뷰어 안내)이다.
 
 ## Execution Plan
 
@@ -312,7 +314,7 @@ npm run verify:shared
 
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
-| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Not run yet | 구현 전 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (9절) | 1단계 PR: 테스트 코드 정의 통일, 리뷰어 안내 조건 |
 
 ## Risks and Rollback
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -45,6 +45,7 @@ import {
   earlierText,
   failureExcerpt,
   inheritRun,
+  isTestCode,
   isTestFile,
   fromEveryRunner,
   endState,
@@ -212,6 +213,7 @@ it("counts what a reviewer needs to see about a change", () => {
   const patch = `${patchOf("plugin/bin/watch.test.mjs", ["+  assert.equal(a, b);", "+  it.skip(\"later\", () => {});"], ["-  assert.ok(a);", "-  expect(b).toBe(1);"])}${patchOf("plugin/runtime/role.mjs")}${patchOf("src/server/result.ts")}`;
   assert.deepEqual(changeStats(patch), {
     files: 3,
+    testFiles: 1,
     addedLines: 4,
     removedLines: 2,
     productFiles: 2,
@@ -225,6 +227,32 @@ it("counts what a reviewer needs to see about a change", () => {
   assert.equal(changeStats(patchOf("scripts/a.test.ts")).testOnly, true);
   assert.deepEqual(changeStats(patchOf("vercel.json")).forbidden, ["vercel.json"]);
   assert.deepEqual(changeStats(patchOf("next.config.mjs")).forbidden, ["next.config.mjs"]);
+});
+
+it("counts test helpers, fixtures and rehearsal scripts as test code", () => {
+  for (const file of ["tests/server/fixtures/load-module.ts", "scripts/lib/testing/plugin-package-fixture.mjs", "src/fsd/shared/lib/testing/index.ts", "scripts/pr/process-usage/testing/usage-holder.mjs", "scripts/rehearsals/rehearse-pipeline-smoke.ts"]) {
+    const stats = changeStats(patchOf(file));
+    assert.deepEqual([stats.testOnly, stats.productFiles, stats.testFiles], [true, 0, 1], file);
+  }
+  for (const file of ["scripts/rehearsals/support/smoke-server.mjs", "src/fsd/shared/lib/format.ts", "scripts/lib/prisma.ts"]) {
+    assert.equal(changeStats(patchOf(file)).testOnly, false, file);
+  }
+  const helperOnly = changeStats(patchOf("tests/server/fixtures/load-module.ts"));
+  assert.equal(judge({ before: counts(20, 0), after: counts(20, 0) }, { testOnly: helperOnly.testOnly, kind: "skipped", load: false }).open, true);
+});
+
+it("classifies test code with the same rule as the repository's module boundary check", () => {
+  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: fileURLToPath(new URL("../../../", import.meta.url)), encoding: "utf8" }).split("\0").filter(Boolean);
+  assert.ok(tracked.length > 1000, String(tracked.length));
+  assert.deepEqual(tracked.filter(file => isTestCode(file) !== isTestSource(file)), []);
+});
+
+it("asks the reviewer to read the test code whenever the change still touches it", () => {
+  const shown = stats => prBody({ issue: 431, runUrl: "u", source: "agent m", measured: { before: counts(20, 6), after: counts(20, 0) }, decision: { verdict: "verified", required: 10 }, stats, fullCheck: "passed", fullCheckWorkflow: "none" });
+  const mixed = changeStats(`${patchOf("src/server/result.ts")}${patchOf("tests/server/fixtures/load-module.ts")}`);
+  assert.match(shown(mixed), /touches test code as well as product code\. The measurement does not show the tests still check the same thing: read the changes to test code for emptied test bodies, weaker assertions and longer deadlines\./);
+  assert.match(shown(changeStats(patchOf("tests/server/fixtures/load-module.ts"))), /touches only test code\./);
+  assert.doesNotMatch(shown(changeStats(patchOf("src/server/result.ts"))), /touches .*test code/);
 });
 
 it("accepts the repository's prepared change as a test-only change outside the forbidden paths", () => {
@@ -717,9 +745,9 @@ it("writes the pull request body from numbers and fixed phrases only", () => {
   assert.doesNotMatch(body, /names of those tests are in the issue/);
   const remaining = prBody({ issue: 431, runUrl: "u", source: "agent m", measured: { before: counts(16, 9, 4), after: counts(16, 2, 0) }, decision: { verdict: "failures-remain", required: 6 }, stats: { files: 1 }, fullCheck: "passed", fullCheckWorkflow: "none" });
   assert.match(remaining, /names of those tests are in the issue/);
-  assert.doesNotMatch(body, /touches only test files|were not compared/);
-  const testOnly = prBody({ issue: 431, runUrl: "u", source: "agent m", measured: { before: counts(20, 6), after: counts(20, 0) }, decision: { verdict: "verified", required: 10 }, stats: { files: 2, testOnly: true }, fullCheck: "passed", fullCheckWorkflow: "none", otherTestFiles: ["plugin/runtime/role.test.mjs", "a`b.test.mjs"] });
-  assert.match(testOnly, /touches only test files\. The measurement does not show/);
+  assert.doesNotMatch(body, /touches only test code|were not compared/);
+  const testOnly = prBody({ issue: 431, runUrl: "u", source: "agent m", measured: { before: counts(20, 6), after: counts(20, 0) }, decision: { verdict: "verified", required: 10 }, stats: { files: 2, testFiles: 2, testOnly: true }, fullCheck: "passed", fullCheckWorkflow: "none", otherTestFiles: ["plugin/runtime/role.test.mjs", "a`b.test.mjs"] });
+  assert.match(testOnly, /touches only test code\. The measurement does not show/);
   assert.match(testOnly, /\| Tests compared before and after \| none: no test ran in every run before the change, so a dropped test would not be seen \|/);
   assert.match(prBody({ issue: 431, runUrl: "u", source: "agent m", measured: { before: counts(20, 6), after: counts(20, 0) }, decision: { verdict: "verified", required: 10 }, stats: { files: 1 }, fullCheck: "passed", fullCheckWorkflow: "none", compared: 43 }), /\| Tests compared before and after \| 43, each ran in every passing run after the change \|/);
   assert.match(testOnly, /emptied test bodies, weaker assertions and longer deadlines/);
