@@ -385,7 +385,7 @@ stagekeeper/
 ├── scripts/          # Repository checks, sync, and manual operations (not app runtime)
 ├── tests/            # Entrypoint and cross-module tests: browser/, plugin/, templates/,
 │                     #   server/ (its integration/ needs PostgreSQL)
-└── docs/             # Architecture, ADRs, proposals, investigations, test reports, conventions
+└── docs/             # Architecture, ADRs, proposals, bugs, investigations, test reports, conventions
 ```
 
 Web routes: `/` (landing), `/docs`, `/login`, `/projects`, `/p/new`, `/connect`, `/settings/devices`, `/billing`,
