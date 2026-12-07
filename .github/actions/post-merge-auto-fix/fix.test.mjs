@@ -46,6 +46,9 @@ import {
   failureExcerpt,
   inheritRun,
   isTestCode,
+  relativeImports,
+  testScope,
+  withoutFiles,
   isTestFile,
   fromEveryRunner,
   endState,
@@ -245,6 +248,150 @@ it("classifies test code with the same rule as the repository's module boundary 
   const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: fileURLToPath(new URL("../../../", import.meta.url)), encoding: "utf8" }).split("\0").filter(Boolean);
   assert.ok(tracked.length > 1000, String(tracked.length));
   assert.deepEqual(tracked.filter(file => isTestCode(file) !== isTestSource(file)), []);
+});
+
+const treeReader = files => file => (Object.hasOwn(files, file) ? files[file] : null);
+
+it("follows the relative imports of a test file to the files that exist", () => {
+  const read = treeReader({ "tests/server/fixtures/a.ts": "", "tests/server/fixtures/b/index.ts": "", "tests/server/helper.mjs": "", "src/server/result.ts": "", "tests/server/fixtures/c.ts": "" });
+  const text = [
+    'import { a } from "./fixtures/a.js";',
+    'import "./fixtures/b";',
+    'const helper = await import("./helper.mjs");',
+    'const c = require("./fixtures/c");',
+    'import { result } from "../../src/server/result";',
+    'import assert from "node:assert/strict";',
+    'import { gone } from "./fixtures/missing";',
+  ].join("\n");
+  assert.deepEqual(relativeImports("tests/server/a.test.ts", text, file => read(file) !== null).sort(), ["src/server/result.ts", "tests/server/fixtures/a.ts", "tests/server/fixtures/b/index.ts", "tests/server/fixtures/c.ts", "tests/server/helper.mjs"]);
+  assert.deepEqual(relativeImports("a.test.ts", 'import x from "../outside";', () => true), []);
+});
+
+it("keeps the measured test code and puts back every other change to test code", () => {
+  const plan = { file: "tests/server/a.test.ts" };
+  const read = treeReader({
+    "tests/server/a.test.ts": 'import { load } from "./fixtures/load";\nimport { added } from "./fixtures/added";',
+    "tests/server/fixtures/load.ts": 'export * from "./deeper";',
+    "tests/server/fixtures/deeper.ts": "",
+    "tests/server/fixtures/added.ts": "",
+    "tests/server/b.test.ts": 'import { other } from "./fixtures/other";',
+    "tests/server/fixtures/other.ts": "",
+    "tests/server/fixtures/unrelated.ts": "",
+    "tests/server/c.test.ts": "",
+    "tests/server/new.test.ts": "",
+    "src/server/result.ts": "",
+  });
+  const changed = ["tests/server/a.test.ts", "tests/server/fixtures/deeper.ts", "tests/server/fixtures/added.ts", "tests/server/fixtures/other.ts", "tests/server/fixtures/unrelated.ts", "tests/server/c.test.ts", "tests/server/new.test.ts", "tests/server/gone.test.ts", "src/server/result.ts", "tests/server/register-server-only.mjs"];
+  assert.deepEqual(testScope({ changed, plan, otherFiles: [], read }).discarded, ["tests/server/c.test.ts", "tests/server/fixtures/other.ts", "tests/server/fixtures/unrelated.ts", "tests/server/gone.test.ts", "tests/server/new.test.ts"]);
+  const withOther = testScope({ changed, plan, otherFiles: ["tests/server/b.test.ts"], read });
+  assert.deepEqual(withOther.discarded, ["tests/server/c.test.ts", "tests/server/fixtures/unrelated.ts", "tests/server/gone.test.ts", "tests/server/new.test.ts"]);
+  assert.ok(withOther.allowed.includes("tests/server/fixtures/deeper.ts"));
+});
+
+it("drops whole files from a patch, both names of a rename included", () => {
+  const renamed = ["diff --git a/tests/old.test.ts b/tests/new.test.ts", "similarity index 90%", "rename from tests/old.test.ts", "rename to tests/new.test.ts", ""].join("\n");
+  const patch = `${patchOf("src/server/result.ts")}${patchOf("tests/server/c.test.ts")}${renamed}${patchOf("tests/server/a.test.ts")}`;
+  assert.deepEqual(changedFiles(withoutFiles(patch, ["tests/server/c.test.ts", "tests/new.test.ts"])), ["src/server/result.ts", "tests/server/a.test.ts"]);
+  assert.equal(withoutFiles(patch, []), patch);
+});
+
+const gitIn = (cwd, ...command) => execFileSync("git", command, { cwd, encoding: "utf8" });
+const fixtureRepository = () => {
+  const repository = realpathSync(mkdtempSync(path.join(tmpdir(), "auto-fix-scope-")));
+  gitIn(repository, "init", "--quiet");
+  const files = {
+    "tests/a.test.mjs": 'import { value } from "./fixtures/value.mjs";\nimport { it } from "node:test";\nimport assert from "node:assert/strict";\nit("a", () => assert.equal(value, 1));\n',
+    "tests/fixtures/value.mjs": "export const value = 1;\n",
+    "tests/b.test.mjs": 'import { it } from "node:test";\nimport assert from "node:assert/strict";\nit("b", () => assert.equal(1, 1));\n',
+    "tests/fixtures/other.mjs": "export const other = 1;\n",
+    "src/value.mjs": "export const product = 1;\n",
+  };
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(repository, file)), { recursive: true });
+    writeFileSync(path.join(repository, file), text);
+  }
+  gitIn(repository, "add", "-A");
+  gitIn(repository, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "base");
+  return repository;
+};
+const editOutsideScope = repository => {
+  writeFileSync(path.join(repository, "tests/a.test.mjs"), `${readFileSync(path.join(repository, "tests/a.test.mjs"), "utf8")}// measured\n`);
+  writeFileSync(path.join(repository, "tests/fixtures/value.mjs"), "export const value = 1;\n// helper\n");
+  writeFileSync(path.join(repository, "tests/b.test.mjs"), "// emptied\n");
+  rmSync(path.join(repository, "tests/fixtures/other.mjs"));
+  writeFileSync(path.join(repository, "tests/new.test.mjs"), "// added\n");
+  writeFileSync(path.join(repository, "src/value.mjs"), "export const product = 2;\n");
+};
+const runFix = (args, cwd) => spawnSync(process.execPath, [fileURLToPath(new URL("./fix.mjs", import.meta.url)), ...args], { cwd, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "false", GITHUB_OUTPUT: "" } });
+const scopeFiles = directory => {
+  const reproduction = path.join(directory, "reproduction");
+  mkdirSync(reproduction, { recursive: true });
+  writeFileSync(path.join(reproduction, "measure.json"), `${JSON.stringify({ file: "tests/a.test.mjs", names: ["a"], match: "named", load: false, runs: 5, kind: "sometimes" })}\n`);
+  writeFileSync(path.join(reproduction, "reproduction.json"), `${JSON.stringify({ kind: "sometimes", file: "tests/a.test.mjs", names: ["a"], otherFiles: [] })}\n`);
+  return reproduction;
+};
+
+it("publishes the change without its edits to test code outside the measured scope", () => {
+  const repository = fixtureRepository();
+  const work = realpathSync(mkdtempSync(path.join(tmpdir(), "auto-fix-change-")));
+  try {
+    editOutsideScope(repository);
+    gitIn(repository, "add", "-A");
+    const patch = gitIn(repository, "diff", "--cached", "--binary", "HEAD");
+    gitIn(repository, "reset", "--quiet", "--hard");
+    gitIn(repository, "clean", "-fdq");
+    const agent = path.join(work, "agent");
+    mkdirSync(agent);
+    writeFileSync(path.join(agent, "change.patch"), patch);
+    writeFileSync(path.join(agent, "notes.md"), "## Cause\n");
+    writeFileSync(path.join(agent, "summary.json"), "{}\n");
+    const out = path.join(work, "out");
+    const result = runFix(["change", "--source", "agent", "--model", "claude-opus-5-5", "--agent", agent, "--reproduction", scopeFiles(work), "--cwd", repository, "--out", out], repository);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^discarded=3$/m);
+    assert.deepEqual(changedFiles(readFileSync(path.join(out, "change.patch"), "utf8")), ["src/value.mjs", "tests/a.test.mjs", "tests/fixtures/value.mjs"]);
+    assert.deepEqual(JSON.parse(readFileSync(path.join(out, "scope.json"), "utf8")).discarded, ["tests/b.test.mjs", "tests/fixtures/other.mjs", "tests/new.test.mjs"]);
+    assert.equal(gitIn(repository, "status", "--porcelain"), "");
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it("puts back test code outside the measured scope before it checks the agent's change", () => {
+  const repository = fixtureRepository();
+  const work = realpathSync(mkdtempSync(path.join(tmpdir(), "auto-fix-check-")));
+  try {
+    const base = gitIn(repository, "write-tree").trim();
+    editOutsideScope(repository);
+    const agent = path.join(work, "agent");
+    mkdirSync(agent);
+    const result = runFix(["check", "--round", "1", "--cwd", repository, "--base", base, "--reproduction", scopeFiles(work), "--agent", agent, "--notes", path.join(agent, "notes.md"), "--runner", "ubuntu-latest", "--minutes", "2"], repository);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(path.join(repository, "tests/b.test.mjs"), "utf8"), 'import { it } from "node:test";\nimport assert from "node:assert/strict";\nit("b", () => assert.equal(1, 1));\n');
+    assert.equal(existsSync(path.join(repository, "tests/fixtures/other.mjs")), true);
+    assert.equal(existsSync(path.join(repository, "tests/new.test.mjs")), false);
+    assert.match(readFileSync(path.join(repository, "tests/a.test.mjs"), "utf8"), /\/\/ measured/);
+    assert.match(readFileSync(path.join(repository, "tests/fixtures/value.mjs"), "utf8"), /\/\/ helper/);
+    assert.equal(readFileSync(path.join(repository, "src/value.mjs"), "utf8"), "export const product = 2;\n");
+    const [check] = JSON.parse(readFileSync(path.join(agent, "checks.json"), "utf8"));
+    assert.deepEqual(check.discarded, ["tests/b.test.mjs", "tests/fixtures/other.mjs", "tests/new.test.mjs"]);
+    assert.match(checkLines([check, { round: 2, runs: 5, failed: 0 }]).join("\n"), /^Put back before the check after round 1: 3 test files outside the measured scope: `tests\/b\.test\.mjs`, `tests\/fixtures\/other\.mjs`, `tests\/new\.test\.mjs`$/m);
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it("tells the agent, the reviewer and the record which test files were put back", () => {
+  const discarded = ["tests/b.test.mjs", "a`b.test.mjs"];
+  const feedback = feedbackText({ check: { runs: 5, failed: 1, notRun: 0, cut: 0, failing: { a: 1 }, discarded }, plan: namedPlan, round: 1, notes: "N.md" });
+  assert.match(feedback, /^Before repeating the file, the workflow put back 2 test files you changed outside the test code it measures: `tests\/b\.test\.mjs`, others whose names are not shown\. Only the measured test file, the other test files the logs name and the test helpers they import may change/m);
+  assert.doesNotMatch(feedbackText({ check: { runs: 5, failed: 1, notRun: 0, cut: 0, failing: {} }, plan: namedPlan, round: 1, notes: "N.md" }), /put back/);
+  const body = prBody({ issue: 431, runUrl: "u", source: "agent m", measured: { before: counts(20, 6), after: counts(20, 0) }, decision: { verdict: "verified", required: 10 }, stats: { files: 1 }, fullCheck: "passed", fullCheckWorkflow: "none", discarded });
+  assert.match(body, /Before measuring, the workflow discarded the change's edits to 2 test files outside the test code it measures: `tests\/b\.test\.mjs`, others whose names are not shown\. They are not in this pull request\./);
+  const record = attemptRecord({ runId: 5, runUrl: "u", state: "pr-opened", source: "agent m", reproduction: null, measured: null, decision: null, pr: 9, discarded });
+  assert.match(record, /^Discarded before measuring, test files outside the measured scope: `tests\/b\.test\.mjs`, others whose names are not shown$/m);
 });
 
 it("asks the reviewer to read the test code whenever the change still touches it", () => {
@@ -1068,7 +1215,8 @@ it("treats the agent's files as data: an empty change and an oversized change", 
 
 it("fills every placeholder of the repository's prompt and gives the agent no way to set the measurement", () => {
   const template = readFileSync(new URL("./prompt.md", import.meta.url), "utf8");
-  const text = promptText(template, { workflow: "W", job: "J", logs: "  - a.log", notes: "N.md", file: namedPlan.file, repeated: describePlan(namedPlan), seen: "  - Reproduction: load", earlier: "", forbidden: FORBIDDEN_TEXT });
+  const text = promptText(template, { workflow: "W", job: "J", logs: "  - a.log", notes: "N.md", file: namedPlan.file, repeated: describePlan(namedPlan), seen: "  - Reproduction: load", earlier: "", forbidden: FORBIDDEN_TEXT, others: "`plugin/bin/other.test.mjs`" });
+  assert.match(text, /Test code you may change: the test file above, the other test files the logs name \(`plugin\/bin\/other\.test\.mjs`\), and the test helpers those files import\. The workflow puts back every other change to test code/);
   assert.match(text, /- Do not edit any of these paths: `\.github\/`, `AGENTS\.md`, [^\n]*`package\.json`, [^\n]*`scripts\/test-server-integration\.mjs`, [^\n]*\. They hold the rules/);
   assert.match(text, /  - Reproduction: load\n\nAfter you finish/);
   assert.doesNotMatch(text, /\{\{/);
@@ -1256,7 +1404,7 @@ it("tells the agent what the earlier change left and adds nothing to a first att
   assert.match(earlierText({ earlier: readEarlier({ run: "9" }) }), /- The workflow did not measure that change\n\nThe notes/);
 
   const template = readFileSync(new URL("./prompt.md", import.meta.url), "utf8");
-  const filled = promptText(template, { workflow: "W", job: "J", logs: "", notes: "N.md", file: namedPlan.file, repeated: "", seen: "  - Reproduction: load", earlier: text, forbidden: FORBIDDEN_TEXT });
+  const filled = promptText(template, { workflow: "W", job: "J", logs: "", notes: "N.md", file: namedPlan.file, repeated: "", seen: "  - Reproduction: load", earlier: text, forbidden: FORBIDDEN_TEXT, others: "none" });
   assert.match(filled, /  - Reproduction: load\n\nThis is not the first attempt[^]*Your notes describe the whole change, the earlier part included\.\n\nAfter you finish/);
 });
 

@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,6 +120,47 @@ export function changedFiles(patch) {
 export const forbiddenFiles = files => files.filter(file => FORBIDDEN_PATHS.some(entry => (entry.endsWith("/") ? file.startsWith(entry) : file === entry)));
 export const isTestFile = file => TEST_FILE.test(file);
 export const isTestCode = file => file.includes(".test.") || file.startsWith("tests/") || TEST_DIRECTORY.test(file) || REHEARSAL_SCRIPT.test(file);
+
+const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s*)["'`](\.{1,2}\/[^"'`\s]+)["'`]/gm;
+const IMPORT_SUFFIXES = ["", ".ts", ".tsx", ".mjs", ".js", ".cjs", "/index.ts", "/index.tsx", "/index.mjs", "/index.js"];
+
+export function relativeImports(file, text, exists) {
+  const found = [];
+  for (const match of String(text).matchAll(RELATIVE_IMPORT)) {
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(file), match[1]));
+    if (base.startsWith("../")) continue;
+    const candidates = [...IMPORT_SUFFIXES.map(suffix => base + suffix), ...(/\.js$/.test(base) ? [base.replace(/\.js$/, ".ts"), base.replace(/\.js$/, ".tsx")] : [])];
+    const target = candidates.find(exists);
+    if (target) found.push(target);
+  }
+  return [...new Set(found)];
+}
+
+export function testScope({ changed, plan, otherFiles = [], read }) {
+  const exists = file => read(file) !== null;
+  const allowed = new Set();
+  const queue = [plan.file, ...otherFiles.filter(isTestCode)];
+  while (queue.length) {
+    const file = queue.shift();
+    if (allowed.has(file)) continue;
+    allowed.add(file);
+    const text = read(file);
+    if (text === null) continue;
+    queue.push(...relativeImports(file, text, exists).filter(isTestCode));
+  }
+  const discarded = changed.filter(file => isTestCode(file) && !allowed.has(file) && forbiddenFiles([file]).length === 0);
+  return { allowed: [...allowed].sort(), discarded: [...new Set(discarded)].sort() };
+}
+
+export function withoutFiles(patch, files) {
+  const dropped = new Set(files);
+  if (dropped.size === 0) return String(patch);
+  const sections = String(patch).split(/(?=^diff --git )/m);
+  return sections.filter(section => {
+    const header = /^diff --git a\/(\S+) b\/(\S+)$/m.exec(section.split("\n")[0]);
+    return !header || (!dropped.has(header[1]) && !dropped.has(header[2]));
+  }).join("");
+}
 
 export function changeStats(patch) {
   const files = changedFiles(patch);
@@ -472,9 +513,13 @@ export async function checkChange({ plan, cwd, env, minutes, batch = runBatch, n
 
 export const needsAnotherRound = (check, round) => round < MAX_ROUNDS && (check.failed > 0 || check.notRun > 0 || check.cut > 0);
 
+const discardedText = files => [...files.filter(file => SAFE_PATH.test(file)).map(file => `\`${file}\``), ...(files.some(file => !SAFE_PATH.test(file)) ? ["others whose names are not shown"] : [])].join(", ");
+
 export function feedbackText({ check, plan, round, notes }) {
   const tests = Object.entries(check.failing ?? {}).sort((left, right) => right[1] - left[1]).slice(0, MAX_NAMES);
+  const discarded = check.discarded ?? [];
   return [
+    ...(discarded.length ? [`Before repeating the file, the workflow put back ${discarded.length} test files you changed outside the test code it measures: ${discardedText(discarded)}. Only the measured test file, the other test files the logs name and the test helpers they import may change; the workflow discards any other change to test code before it measures. Fix the failure without those changes.`, ""] : []),
     `The workflow repeated \`${plan.file}\` with your change in the working tree: ${describePlan(plan)}.`,
     "",
     `- Runs that finished: ${check.runs}`,
@@ -531,7 +576,9 @@ export function checkLines(checks) {
   return (Array.isArray(checks) ? checks : []).slice(0, MAX_ROUNDS).flatMap(check => {
     if (!check || typeof check !== "object") return [];
     if (check.changed === false) return [`Check after round ${Number(check.round) || "?"}: nothing to check, the agent changed no file`];
+    const discarded = Array.isArray(check.discarded) ? check.discarded.filter(file => typeof file === "string") : [];
     return [
+      ...(discarded.length ? [`Put back before the check after round ${Number(check.round) || "?"}: ${discarded.length} test files outside the measured scope: ${inert(discardedText(discarded))}`] : []),
       `Check after round ${Number(check.round) || "?"}: ${Number(check.failed) || 0} of ${Number(check.runs) || 0} runs failed${check.notRun ? `, ${Number(check.notRun)} did not run a named test` : ""}${check.cut ? `, ${Number(check.cut)} did not finish` : ""}`,
       ...Object.entries(check.failing ?? {}).slice(0, 5).map(([name, times]) => `  Failed in the check: ${Number(times) || 0} runs, ${inert(oneLine(name)).slice(0, 120)}`),
     ];
@@ -667,7 +714,7 @@ export function earlierLines(earlier, measured) {
   return lines;
 }
 
-export function prBody({ issue, runUrl, source, measured, decision, stats, fullCheck, fullCheckWorkflow, otherTestFiles = [], compared = 0, earlier = null, earlierPr = null, perRunner = [] }) {
+export function prBody({ issue, runUrl, source, measured, decision, stats, fullCheck, fullCheckWorkflow, otherTestFiles = [], compared = 0, earlier = null, earlierPr = null, perRunner = [], discarded = [] }) {
   return [
     `Automatic fix attempt for #${issue}. A person reviews and merges this pull request; the workflow does not merge it.`,
     "",
@@ -699,6 +746,7 @@ export function prBody({ issue, runUrl, source, measured, decision, stats, fullC
     ...(earlier?.after?.failed > 0 ? [`This run continues an earlier attempt whose change still failed ${earlier.after.failed} of ${earlier.after.runs} runs. The passes required are counted from that rate, because fewer runs cannot show that so rare a failure is gone. This change holds the earlier one as well.`, ""] : []),
     ...(earlier && measured.after.failed > 0 && earlierLines(earlier, measured).length > 2 ? ["The runs after this change did not fail less often than after the change of the earlier attempt.", ""] : []),
     ...(stats.testFiles > 0 ? [`This change touches ${stats.testOnly ? "only test code" : "test code as well as product code"}. The measurement does not show the tests still check the same thing: read the changes to test code for emptied test bodies, weaker assertions and longer deadlines.`, ""] : []),
+    ...(discarded.length ? [`Before measuring, the workflow discarded the change's edits to ${discarded.length} test files outside the test code it measures: ${discardedText(discarded)}. They are not in this pull request.`, ""] : []),
     ...(otherTestFiles.length ? [`The measurement repeated one test file. The change also touches ${otherTestFiles.length} other test files, which were not compared: ${[...otherTestFiles.filter(file => SAFE_PATH.test(file)).map(file => `\`${file}\``), ...(otherTestFiles.some(file => !SAFE_PATH.test(file)) ? ["others whose names are not shown"] : [])].join(", ")}.`, ""] : []),
     "The cause and what was repeated are in the issue.",
     "",
@@ -825,7 +873,7 @@ function shownActions(actions) {
   return { text: shown.join("\n"), entries: lines.length };
 }
 
-export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null }) {
+export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null, discarded = [] }) {
   const attemptNumber = Number.isInteger(Number(attempt)) && Number(attempt) > 0 ? Number(attempt) : 1;
   const lines = [
     `Attempt: run ${runId}, attempt ${attemptNumber}`,
@@ -833,6 +881,7 @@ export function attemptRecord({ runId, runUrl, state, source, reproduction, meas
     `End: ${END_STATES[state]}`,
     ...stopLines(stops),
     `Source of the change: ${inert(source)}`,
+    ...(discarded.length ? [`Discarded before measuring, test files outside the measured scope: ${inert(discardedText(discarded))}`] : []),
     ...earlierLines(earlier, measured),
     ...reproductionLines(reproduction),
     `Before the change: ${measured ? `${measured.before.failed} failed of ${measured.before.runs} runs, ${measured.before.original} in a named test` : "not measured"}`,
@@ -1054,17 +1103,74 @@ function readJudged(args) {
   return { measured: { before, after }, decision: { verdict: args.verdict, open: args.open === "true", required: Number(args.required) || 0 } };
 }
 
-function publishChange(out, patch, plan, source) {
-  const stats = changeStats(patch);
-  const planText = `${JSON.stringify(plan)}\n`;
-  mkdirSync(out, { recursive: true });
-  writeFileSync(path.join(out, "change.patch"), patch);
-  writeFileSync(path.join(out, "measure.json"), planText);
-  output({ change: "ready", refused: stats.forbidden.length > 0, source, patch_sha: digestOf(patch), plan_sha: digestOf(planText), runners: measureRunners(plan) });
+const otherFilesOf = dir => {
+  try {
+    const listed = readJson(path.join(dir, "reproduction.json")).otherFiles;
+    return Array.isArray(listed) ? listed.filter(isSafeTestPath) : [];
+  } catch {
+    return [];
+  }
+};
+
+const readIn = cwd => file => {
+  const absolute = path.join(cwd, file);
+  return existsSync(absolute) && !statSync(absolute).isDirectory() ? readFileSync(absolute, "utf8") : null;
+};
+
+function putBackOutsideScope({ cwd, base, plan, otherFiles }) {
+  const changed = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", base], { cwd, encoding: "utf8" }).split("\0").filter(Boolean);
+  const untracked = execFileSync("git", ["ls-files", "--others", "--exclude-standard", "-z"], { cwd, encoding: "utf8" }).split("\0").filter(Boolean);
+  const { discarded } = testScope({ changed: [...changed, ...untracked], plan, otherFiles, read: readIn(cwd) });
+  for (const file of discarded) {
+    let inBase = true;
+    try {
+      execFileSync("git", ["cat-file", "-e", `${base}:${file}`], { cwd, stdio: "ignore" });
+    } catch {
+      inBase = false;
+    }
+    if (inBase) execFileSync("git", ["checkout", base, "--", file], { cwd });
+    else rmSync(path.join(cwd, file), { force: true });
+  }
+  return discarded;
 }
 
+function scopedChange(patch, plan, { cwd, otherFiles }) {
+  if (!cwd || !existsSync(cwd)) return { patch, discarded: [] };
+  try {
+    execFileSync("git", ["apply"], { cwd, input: patch });
+  } catch {
+    return { patch, discarded: [] };
+  }
+  try {
+    const { discarded } = testScope({ changed: changedFiles(patch), plan, otherFiles, read: readIn(cwd) });
+    return { patch: withoutFiles(patch, discarded), discarded };
+  } finally {
+    execFileSync("git", ["apply", "-R"], { cwd, input: patch });
+  }
+}
+
+function publishChange(out, patch, plan, source, scope = {}) {
+  const scoped = scopedChange(patch, plan, scope);
+  const stats = changeStats(scoped.patch);
+  const planText = `${JSON.stringify(plan)}\n`;
+  mkdirSync(out, { recursive: true });
+  writeFileSync(path.join(out, "change.patch"), scoped.patch);
+  writeFileSync(path.join(out, "measure.json"), planText);
+  writeFileSync(path.join(out, "scope.json"), `${JSON.stringify({ discarded: scoped.discarded })}\n`);
+  output({ change: "ready", refused: stats.forbidden.length > 0, source, patch_sha: digestOf(scoped.patch), plan_sha: digestOf(planText), runners: measureRunners(plan), discarded: scoped.discarded.length });
+}
+
+const readDiscarded = dir => {
+  try {
+    const listed = readJson(path.join(dir, "scope.json")).discarded;
+    return Array.isArray(listed) ? listed.filter(file => typeof file === "string").slice(0, 100) : [];
+  } catch {
+    return [];
+  }
+};
+
 function recordExtras(args, pr) {
-  const extras = { attempt: args.attempt };
+  const extras = { attempt: args.attempt, discarded: args.change ? readDiscarded(args.change) : [] };
   try {
     extras.stops = args.stops && existsSync(args.stops) ? readJson(args.stops) : [];
   } catch {
@@ -1273,7 +1379,8 @@ const commands = {
     const earlier = readEarlierDir(args.earlier);
     const kept = name => (earlier && existsSync(path.join(args.earlier, name)) ? path.join(args.earlier, name) : null);
     const failures = earlier ? readdirSync(args.earlier).filter(name => /^failure-\d+\.txt$/.test(name)).sort().map(name => path.join(args.earlier, name)) : [];
-    writeFileSync(args.out, promptText(readFileSync(path.join(here, "prompt.md"), "utf8"), { workflow, job: args.job, logs, notes: args.notes, file: plan.file, repeated: describePlan(plan), seen, earlier: earlierText({ earlier, notes: kept("notes.md"), failures }), forbidden: FORBIDDEN_TEXT }));
+    const others = otherFilesOf(args.reproduction);
+    writeFileSync(args.out, promptText(readFileSync(path.join(here, "prompt.md"), "utf8"), { workflow, job: args.job, logs, notes: args.notes, file: plan.file, repeated: describePlan(plan), seen, earlier: earlierText({ earlier, notes: kept("notes.md"), failures }), forbidden: FORBIDDEN_TEXT, others: others.length ? others.map(file => `\`${file}\``).join(", ") : "none" }));
   },
   forbidden(args) {
     const found = forbiddenFiles(readFileSync(args.files, "utf8").split(/[\0\n]/).map(file => file.trim()).filter(Boolean));
@@ -1293,8 +1400,9 @@ const commands = {
       output({ again: false, session: "" });
       return;
     }
-    const check = await checkChange({ plan, cwd: args.cwd, env: runEnvironment(plan, args.runner), minutes: Number(args.minutes) });
-    writeFileSync(log, `${JSON.stringify([...earlier, { round, runs: check.runs, failed: check.failed, notRun: check.notRun, cut: check.cut, failing: shortNames(check.failing) }])}\n`);
+    const discarded = putBackOutsideScope({ cwd: args.cwd, base: args.base, plan, otherFiles: otherFilesOf(args.reproduction) });
+    const check = { ...(await checkChange({ plan, cwd: args.cwd, env: runEnvironment(plan, args.runner), minutes: Number(args.minutes) })), discarded };
+    writeFileSync(log, `${JSON.stringify([...earlier, { round, runs: check.runs, failed: check.failed, notRun: check.notRun, cut: check.cut, failing: shortNames(check.failing), ...(discarded.length ? { discarded } : {}) }])}\n`);
     console.log(JSON.stringify({ round, ...check }));
     const session = sessionOf(readText(path.join(args.agent, `transcript-${round}.jsonl`)));
     const again = needsAnotherRound(check, round) && session !== null;
@@ -1328,7 +1436,7 @@ const commands = {
   change(args) {
     if (args.source === "prepared") {
       const source = path.join(here, "prepared", args.prepared);
-      publishChange(args.out, readFileSync(path.join(source, "change.patch"), "utf8"), readMeasurePlan(readJson(path.join(source, "measure.json"))), `prepared change ${args.prepared}`);
+      publishChange(args.out, readFileSync(path.join(source, "change.patch"), "utf8"), readMeasurePlan(readJson(path.join(source, "measure.json"))), `prepared change ${args.prepared}`, { cwd: args.cwd, otherFiles: [] });
       return;
     }
     const label = `agent ${args.model}`;
@@ -1345,7 +1453,7 @@ const commands = {
       output({ change: "unchanged", refused: false, source: label });
       return;
     }
-    publishChange(args.out, produced.patch, readMeasurePlan(readJson(path.join(args.reproduction, "measure.json"))), label);
+    publishChange(args.out, produced.patch, readMeasurePlan(readJson(path.join(args.reproduction, "measure.json"))), label, { cwd: args.cwd, otherFiles: otherFilesOf(args.reproduction) });
   },
   async measure(args) {
     const { plan } = readVerified(args);
@@ -1381,7 +1489,7 @@ const commands = {
     const judged = readJudged(args);
     if (!judged) throw new Error("the measured counts are missing");
     const otherTestFiles = changedFiles(patch).filter(file => isTestCode(file) && file !== plan.file);
-    writeFileSync(args.out, prBody({ issue: Number(args.issue), runUrl: args["run-url"], source: args.source, ...judged, stats: changeStats(patch), fullCheck: args["full-check"], fullCheckWorkflow: args.workflow, otherTestFiles, compared: Number(args.compared) || 0, earlier: readEarlierDir(args.earlier), earlierPr: Number(args["earlier-pr"]) || null, perRunner: readPerRunner(args["per-runner"]) }));
+    writeFileSync(args.out, prBody({ issue: Number(args.issue), runUrl: args["run-url"], source: args.source, ...judged, stats: changeStats(patch), fullCheck: args["full-check"], fullCheckWorkflow: args.workflow, otherTestFiles, compared: Number(args.compared) || 0, earlier: readEarlierDir(args.earlier), earlierPr: Number(args["earlier-pr"]) || null, perRunner: readPerRunner(args["per-runner"]), discarded: readDiscarded(args.change) }));
     output({ title: prTitle(Number(args.issue)), product: !changeStats(patch).testOnly });
   },
   record(args) {

@@ -270,6 +270,9 @@ related:
 - 2026-12-07 대화에서 설계(이 문서의 Proposal 1~5절, 이어서 6~10절)를 확정했다. 구현 착수, 실제 모델 연습, 구현 PR
   병합은 각각 따로 승인받는다.
 - 2026-12-07 구현 착수를 승인받았다. 구현은 PR 여러 개로 나눈다. 1단계는 9절(테스트 코드 정의와 리뷰어 안내)이다.
+- 2단계는 1절의 범위와 되돌리기, 4절의 지시문과 기록이다. 범위의 보조 코드는 TypeScript 파서 없이 상대 경로
+  import 문자열로 찾는다(`fix.mjs`는 `npm ci` 없는 `change` 잡에서도 돌기 때문이다). 찾지 못한 보조 코드는 되돌려지는
+  쪽으로 틀린다. 2절의 되돌린 테스트 판정과 그 결과를 쓰는 3절의 회차 조건은 3단계에서 한다.
 
 ## Execution Plan
 
@@ -314,7 +317,8 @@ npm run verify:shared
 
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
-| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (9절) | 1단계 PR: 테스트 코드 정의 통일, 리뷰어 안내 조건 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (9절) | 1단계 PR #584: 테스트 코드 정의 통일, 리뷰어 안내 조건 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절, 3절 되돌리기, 4절) | 2단계 PR: 범위 계산, 범위 밖 테스트 코드 되돌리기, 지시문·피드백·PR 본문·기록 |
 
 ## Risks and Rollback
 

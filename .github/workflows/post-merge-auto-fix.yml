@@ -483,6 +483,12 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/actions/post-merge-auto-fix
+      - name: Check out the code the change applies to, only to read which test helpers the measured tests import
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.base }}
+          persist-credentials: false
+          path: .auto-fix-base
       - uses: actions/download-artifact@v4
         if: needs.plan.outputs.source == 'agent'
         continue-on-error: true
@@ -501,7 +507,7 @@ jobs:
           SOURCE: ${{ needs.plan.outputs.source }}
           PREPARED: ${{ needs.plan.outputs.prepared }}
           MODEL: ${{ needs.plan.outputs.model }}
-        run: node .github/actions/post-merge-auto-fix/fix.mjs change --source "$SOURCE" --prepared "$PREPARED" --model "$MODEL" --agent "$RUNNER_TEMP/auto-fix-agent" --reproduction "$RUNNER_TEMP/auto-fix-reproduction" --out "$RUNNER_TEMP/auto-fix"
+        run: node .github/actions/post-merge-auto-fix/fix.mjs change --source "$SOURCE" --prepared "$PREPARED" --model "$MODEL" --agent "$RUNNER_TEMP/auto-fix-agent" --reproduction "$RUNNER_TEMP/auto-fix-reproduction" --cwd "$GITHUB_WORKSPACE/.auto-fix-base" --out "$RUNNER_TEMP/auto-fix"
       - uses: actions/upload-artifact@v4
         if: steps.change.outputs.change == 'ready'
         with:
