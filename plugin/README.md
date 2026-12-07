@@ -83,7 +83,9 @@ Windows 또는 macOS용으로 제공받은 번들의 압축을 풀고, `.claude-
 owner가 제공한 완전한 검증 skill과 실제 winning loader가 필요하다.
 
 생성기 `node <plugin-root>/bin/harness-init.mjs --root <checkout> --server <base-url> --client codex`
-는 `.codex/agents/*.toml`, `docs/harness/codex-runbook.md`, `codex-package.json`을 만든다.
+는 `.codex/stagekeeper/roles/*.toml`, `docs/harness/codex-runbook.md`, `codex-package.json`을 만든다.
+역할 파일은 Codex가 하위 에이전트 역할로 읽는 `.codex/agents/` 밖에 둔다. 이전 init이 만든
+`.codex/agents/*.toml`은 lock의 hash와 같으면 지우고, 고친 파일은 남긴 채 설치를 pending으로 둔다.
 기본 client는 Claude다. Codex는 `CLAUDE.md`, `.claude/`, `.mcp.json`, `AGENTS.md`를 쓰지 않는다.
 양쪽 init은 공통 lock v1의 상대 client·외부 항목과 수정한 파일의 기존 hash를 보존한다.
 `--dry-run`은 쓰기·guard·등록을 하지 않는다. `files-written`과 MCP 연결, 실제 실행 준비 완료는 별도 상태다.

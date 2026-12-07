@@ -3,7 +3,7 @@ import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -12,7 +12,7 @@ import { RUNTIME_MARKER } from "../lib/execution/client-runtime.mjs";
 import { COMMON_DOCS } from "../lib/templates/codex-bundle.mjs";
 import { deliverable, stubOf } from "../lib/templates/deliver.mjs";
 import { codexRunbookVersion } from "../lib/templates/runbook.mjs";
-import { ROLE_TOOLS, ROLE_FILE_TOOLS, readCodexRole } from "../runtime/codex-agent.mjs";
+import { ROLE_TOOLS, ROLE_FILE_TOOLS, readCodexRole, codexRoleFile, CODEX_ROLE_DIRECTORY, LEGACY_CODEX_ROLE_DIRECTORY } from "../runtime/codex-agent.mjs";
 import { renderTemplate } from "../lib/templates/render.mjs";
 import { hashOf } from "../runtime/templates/install-manifest.mjs";
 import { QA_BROWSER_TOOLS } from "../runtime/qa/config.mjs";
@@ -31,7 +31,7 @@ for (const newline of ["\n", "\r\n"]) it(`generates one-marker Codex role instru
     response.end(request.url.startsWith("/api/templates") ? JSON.stringify(versionedDelivery(deliverable(raw, "max", "codex"), "codex")) : '{"ok":true}');
   });
   const result = await f.run("codex"); assert.equal(result.code, 0, result.output);
-  const rolePath = ".codex/agents/web-dev.toml", roleBody = readFileSync(join(f.root, rolePath), "utf8");
+  const rolePath = codexRoleFile("web-dev"), roleBody = readFileSync(join(f.root, rolePath), "utf8");
   const decoded = readCodexRole(roleBody, "dev", "web-dev");
   assert.equal((decoded.developer_instructions.match(/<!-- harness-runtime:[^>]+ -->/g) ?? []).length, 1);
   assert.match(decoded.developer_instructions, /## step: start\nStub only\./);
@@ -57,6 +57,7 @@ for (const newline of ["\n", "\r\n"]) it(`generates one-marker Codex role instru
   }
   assert.equal(existsSync(join(f.root, "CLAUDE.md")), false);
   assert.equal(existsSync(join(f.root, ".claude")), false);
+  assert.equal(existsSync(join(f.root, LEGACY_CODEX_ROLE_DIRECTORY)), false);
 });
 
 it("rejects a duplicate-marker delivered dev stub before writing roles, runbook, package or lock", async t => {
@@ -115,12 +116,12 @@ for (const dry of [false, true]) it(`Codex ignores a CLAUDE.md directory includi
 for (const order of [["claude", "codex"], ["codex", "claude"]]) it(`initializes ${order.join(" then ")} without damaging the other client or lock`, async t => {
   const f = await fixture(t);
   for (const client of order) { const result = await f.run(client); assert.equal(result.code, 0, result.output); }
-  const claude = readFileSync(join(f.root, ".claude/agents/web-dev.md"), "utf8"), codex = readFileSync(join(f.root, ".codex/agents/web-dev.toml"), "utf8");
+  const claude = readFileSync(join(f.root, ".claude/agents/web-dev.md"), "utf8"), codex = readFileSync(join(f.root, codexRoleFile("web-dev")), "utf8");
   assert.doesNotMatch(claude + codex, /PRIVATE STEP|## step:/);
   const version = codexRunbookVersion(versionedDelivery(deliverable(rows, "max", "codex"), "codex").templates["CODEX.runbook.md"]);
   assert.match(readFileSync(join(f.root, "docs/harness/codex-runbook.md"), "utf8"), new RegExp(version));
   const lock = JSON.parse(readFileSync(join(f.root, "harness.lock.json"), "utf8"));
-  assert.equal(lock.version, 2); assert.equal(lock.clients.claude.state, "ready"); assert.equal(lock.clients.codex.state, "ready"); assert.ok(lock.files[".claude/agents/web-dev.md"]); assert.ok(lock.files[".codex/agents/web-dev.toml"]);
+  assert.equal(lock.version, 2); assert.equal(lock.clients.claude.state, "ready"); assert.equal(lock.clients.codex.state, "ready"); assert.ok(lock.files[".claude/agents/web-dev.md"]); assert.ok(lock.files[codexRoleFile("web-dev")]);
   const originalClaude = readFileSync(join(f.root, "CLAUDE.md"), "utf8");
   writeFileSync(join(f.root, ".mcp.json"), "broken unrelated legacy file");
   assert.equal((await f.run("codex")).code, 0); assert.equal(readFileSync(join(f.root, "CLAUDE.md"), "utf8"), originalClaude); assert.equal(readFileSync(join(f.root, ".mcp.json"), "utf8"), "broken unrelated legacy file");
@@ -141,7 +142,7 @@ for (const newline of ["\n", "\r\n"]) it(`gives only the Claude plan-verifier a 
   assert.equal(claudeTools("plan-verifier"), "Read, Write, Glob, Grep, Bash, Skill, mcp__harness__agent_next, mcp__harness__board_get");
   assert.equal(claudeTools("doc-auditor"), "Read, Glob, Grep, mcp__harness__agent_next, mcp__harness__backlog_list");
   assert.equal(claudeTools("web-dev"), "Read, Glob, Grep, Bash, Write, Edit, MultiEdit, mcp__harness__agent_next, mcp__harness__backlog_get, mcp__harness__board_get, mcp__harness__board_transition, mcp__harness__plan_submit, mcp__harness__report_submit");
-  const codex = readCodexRole(readFileSync(join(f.root, ".codex/agents/plan-verifier.toml"), "utf8"), "plan-verifier", "plan-verifier");
+  const codex = readCodexRole(readFileSync(join(f.root, codexRoleFile("plan-verifier")), "utf8"), "plan-verifier", "plan-verifier");
   assert.equal(codex.sandbox_mode, "read-only");
 });
 
@@ -156,11 +157,84 @@ it("preserves modified Codex file and its prior lock hash, and serializes concur
   const f = await fixture(t);
   const results = await Promise.all([f.run("claude"), f.run("codex")]);
   for (const result of results) assert.equal(result.code, 0, result.output);
-  const file = ".codex/agents/web-dev.toml", previous = JSON.parse(readFileSync(join(f.root, "harness.lock.json"), "utf8")).files[file];
+  const file = codexRoleFile("web-dev"), previous = JSON.parse(readFileSync(join(f.root, "harness.lock.json"), "utf8")).files[file];
   writeFileSync(join(f.root, file), "user changed\n");
   assert.equal((await f.run("codex")).code, 1); assert.equal(readFileSync(join(f.root, file), "utf8"), "user changed\n");
   assert.deepEqual(JSON.parse(readFileSync(join(f.root, "harness.lock.json"), "utf8")).files[file], previous);
   assert.equal(existsSync(join(f.root, "harness.init.guard")), false);
+});
+
+function legacyRoleLayout(root) {
+  const lockPath = join(root, "harness.lock.json"), lock = JSON.parse(readFileSync(lockPath, "utf8")), moved = {};
+  mkdirSync(join(root, LEGACY_CODEX_ROLE_DIRECTORY), { recursive: true });
+  for (const name of Object.keys(lock.files).filter(name => name.startsWith(CODEX_ROLE_DIRECTORY))) {
+    const legacy = LEGACY_CODEX_ROLE_DIRECTORY + name.slice(CODEX_ROLE_DIRECTORY.length);
+    renameSync(join(root, name), join(root, legacy));
+    lock.files[legacy] = lock.files[name]; delete lock.files[name]; moved[name] = legacy;
+  }
+  lock.clients.codex.files = lock.clients.codex.files.map(name => moved[name] ?? name).sort();
+  writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
+  rmSync(join(root, ".codex/stagekeeper"), { recursive: true });
+  return Object.values(moved);
+}
+
+it("moves unmodified legacy Codex role files and leaves files init never recorded", async t => {
+  const f = await fixture(t);
+  assert.equal((await f.run("codex")).code, 0);
+  const legacy = legacyRoleLayout(f.root), own = join(f.root, LEGACY_CODEX_ROLE_DIRECTORY, "own.toml");
+  writeFileSync(own, "owner role\n");
+  const result = await f.run("codex"); assert.equal(result.code, 0, result.output);
+  for (const name of legacy) {
+    assert.match(result.output, new RegExp("^remove: " + name.replaceAll(".", "\\.") + "$", "m"));
+    assert.equal(existsSync(join(f.root, name)), false, name);
+    assert.ok(existsSync(join(f.root, CODEX_ROLE_DIRECTORY + name.slice(LEGACY_CODEX_ROLE_DIRECTORY.length))), name);
+  }
+  assert.equal(readFileSync(own, "utf8"), "owner role\n");
+  const lock = JSON.parse(readFileSync(join(f.root, "harness.lock.json"), "utf8"));
+  assert.deepEqual(Object.keys(lock.files).filter(name => name.startsWith(LEGACY_CODEX_ROLE_DIRECTORY)), []);
+  assert.equal(lock.clients.codex.state, "ready");
+  assert.ok(readInstalledTemplate(f.root, "codex", "web-dev"));
+});
+
+it("removes the legacy Codex role directory once init emptied it", async t => {
+  const f = await fixture(t);
+  assert.equal((await f.run("codex")).code, 0);
+  legacyRoleLayout(f.root);
+  assert.equal((await f.run("codex")).code, 0);
+  assert.equal(existsSync(join(f.root, LEGACY_CODEX_ROLE_DIRECTORY)), false);
+});
+
+it("keeps a modified legacy Codex role file and its lock hash while the installation stays pending", async t => {
+  const f = await fixture(t);
+  assert.equal((await f.run("codex")).code, 0);
+  legacyRoleLayout(f.root);
+  const modified = LEGACY_CODEX_ROLE_DIRECTORY + "web-dev.toml", other = LEGACY_CODEX_ROLE_DIRECTORY + "pm.toml";
+  const previous = JSON.parse(readFileSync(join(f.root, "harness.lock.json"), "utf8")).files[modified];
+  writeFileSync(join(f.root, modified), "owner changed\n");
+  const result = await f.run("codex");
+  assert.equal(result.code, 1, result.output);
+  assert.ok(result.output.includes(`keep(modified): ${modified} — Stagekeeper no longer reads this file; save any changes you need elsewhere, delete it and run init again`), result.output);
+  assert.equal(readFileSync(join(f.root, modified), "utf8"), "owner changed\n");
+  assert.equal(existsSync(join(f.root, other)), false);
+  const lock = JSON.parse(readFileSync(join(f.root, "harness.lock.json"), "utf8"));
+  assert.deepEqual(lock.files[modified], previous);
+  assert.equal(lock.clients.codex.state, "pending");
+  rmSync(join(f.root, modified));
+  const recovered = await f.run("codex"); assert.equal(recovered.code, 0, recovered.output);
+  assert.equal(existsSync(join(f.root, LEGACY_CODEX_ROLE_DIRECTORY)), false);
+  const ready = JSON.parse(readFileSync(join(f.root, "harness.lock.json"), "utf8"));
+  assert.equal(ready.files[modified], undefined); assert.equal(ready.clients.codex.state, "ready");
+});
+
+it("dry-run lists legacy Codex role removals without deleting them", async t => {
+  const f = await fixture(t);
+  assert.equal((await f.run("codex")).code, 0);
+  const legacy = legacyRoleLayout(f.root);
+  const result = await f.run("codex", "--dry-run"); assert.equal(result.code, 0, result.output);
+  for (const name of legacy) {
+    assert.match(result.output, new RegExp("^remove: " + name.replaceAll(".", "\\.") + "$", "m"));
+    assert.ok(existsSync(join(f.root, name)), name);
+  }
 });
 
 it("rejects incomplete verifier resources before generated writes", async t => {
@@ -177,7 +251,7 @@ it("explicit release installation records effective fallback language and preser
   assert.equal(installed.installation.language, "en"); assert.equal(installed.config.language, "ko");
   assert.match(f.requests[0], /lang=ko/); assert.match(f.requests[0], /release=fixture-release/);
   const lock = JSON.parse(readFileSync(join(f.root, "harness.lock.json"), "utf8"));
-  assert.equal(lock.files[".codex/agents/web-dev.toml"].template, "en/agents/dev.md");
+  assert.equal(lock.files[codexRoleFile("web-dev")].template, "en/agents/dev.md");
 });
 
 it("an unchanged v1 Claude block upgrades using the exact baseline render without adopting owner edits", async t => {

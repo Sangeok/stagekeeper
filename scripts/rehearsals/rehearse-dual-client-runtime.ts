@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { validateTestDatabase } from "../lib/test-database.mjs";
 import { parseHarnessConfig } from "../../plugin/runtime/configuration/harness-config.mjs";
+import { CODEX_ROLE_DIRECTORY, codexRoleFile } from "../../plugin/runtime/codex-agent.mjs";
 import { isRunbookVersion } from "../../packages/shared/templates/runbook.mjs";
 
 const REPO = realpathSync(fileURLToPath(new URL("../..", import.meta.url)));
@@ -450,8 +451,8 @@ export async function runCapability(root: string, repoRoot = REPO, runner: Runne
     const skills = path.join(home, "skills/stagekeeper-c0"); mkdirSync(skills, { recursive: true });
     writeFileSync(path.join(skills, "SKILL.md"), "---\nname: stagekeeper-c0\ndescription: Model-free C0 fixture; never a substitute verifier.\n---\n\nRead [fixture](./reference.md).\n");
     writeFileSync(path.join(skills, "reference.md"), "C0 reference fixture.\n");
-    mkdirSync(path.join(checkout, ".codex/agents"), { recursive: true });
-    writeFileSync(path.join(checkout, ".codex/agents/plan-verifier.toml"), "name = \"plan-verifier\"\ndescription = \"C0 verifier fixture\"\ndeveloper_instructions = \"Inspect only the named fixture; report actual denials.\"\nsandbox_mode = \"read-only\"\n[agents]\nenabled = false\n[mcp_servers.harness]\nenabled_tools = [\"project_get\"]\n[mcp_servers.harness_owner]\nenabled = false\n");
+    mkdirSync(path.join(checkout, CODEX_ROLE_DIRECTORY), { recursive: true });
+    writeFileSync(path.join(checkout, codexRoleFile("plan-verifier")), "name = \"plan-verifier\"\ndescription = \"C0 verifier fixture\"\ndeveloper_instructions = \"Inspect only the named fixture; report actual denials.\"\nsandbox_mode = \"read-only\"\n[agents]\nenabled = false\n[mcp_servers.harness]\nenabled_tools = [\"project_get\"]\n[mcp_servers.harness_owner]\nenabled = false\n");
     writeFileSync(path.join(checkout, "harness.json"), JSON.stringify({ version: 1, project: { owner: "fixture", repo: "fixture", branch: "main", slug: "fixture-fixture" }, workspaces: [{ id: "app", path: ".", agent: "dev", verify: ["npm test"] }] }));
     writeFileSync(path.join(checkout, "CLAUDE.md"), "<!-- harness:runbook:start -->\nThis document is runbook version `012345abcdef`.\n<!-- harness:runbook:end -->\n");
     writeFileSync(path.join(checkout, "read-probe.txt"), "C0_READ_PROBE_SUCCESS\n");

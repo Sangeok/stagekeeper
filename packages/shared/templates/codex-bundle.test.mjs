@@ -5,6 +5,7 @@ import { COMMON_DOCS, validateCodexBundle } from "./codex-bundle.mjs";
 import { deliverable } from "./deliver.mjs";
 import { codexRunbookVersion, runbookVersion } from "./runbook.mjs";
 import { hashOf, mergeClientLock } from "../../../plugin/runtime/templates/install-manifest.mjs";
+import { codexRoleFile, LEGACY_CODEX_ROLE_DIRECTORY } from "../../../plugin/runtime/codex-agent.mjs";
 import { limitsFor } from "../plans/limits.mjs";
 import { stubOf } from "./template-boundary.mjs";
 
@@ -50,6 +51,16 @@ it("normalizes only the new Codex hash, preserving legacy raw-hash semantics", (
   assert.notEqual(runbookVersion(lf), runbookVersion(crlf));
   assert.equal(runbookVersion(lf), runbookVersion(crlf.replaceAll("\r\n", "\n")));
   assert.equal(codexRunbookVersion(lf), codexRunbookVersion(crlf)); assert.notEqual(codexRunbookVersion(lf), codexRunbookVersion(lf + "edited"));
+});
+it("owns both the Stagekeeper and the legacy Codex role directories when merging a Codex lock", () => {
+  const legacyKept = LEGACY_CODEX_ROLE_DIRECTORY + "kept.toml", legacyRetired = LEGACY_CODEX_ROLE_DIRECTORY + "retired.toml";
+  const previous = { version: 1, files: { [codexRoleFile("retired")]: { template: "retired", hash: "old" }, [legacyRetired]: { template: "retired", hash: "old" },
+    [legacyKept]: { template: "dev", hash: "owner" }, ".claude/agents/pm.md": { template: "claude", hash: "claude" } } };
+  const targets = { [codexRoleFile("pm")]: { template: "pm", content: "pm" } };
+  const lock = mergeClientLock(previous, targets, { write: [codexRoleFile("pm")], skipModified: [legacyKept] }, "codex");
+  assert.equal(lock.files[codexRoleFile("retired")], undefined); assert.equal(lock.files[legacyRetired], undefined);
+  assert.deepEqual(lock.files[legacyKept], previous.files[legacyKept]);
+  assert.equal(lock.files[codexRoleFile("pm")].hash, hashOf("pm")); assert.deepEqual(lock.files[".claude/agents/pm.md"], previous.files[".claude/agents/pm.md"]);
 });
 it("merges a v1 union lock while preserving foreign/client and skipped hashes", () => {
   const previous = { version: 1, files: { ".claude/agents/web-dev.md": { template: "claude", hash: "old" }, ".codex/agents/retired.toml": { template: "retired", hash: "old" }, "docs/harness/codex-foreign.md": { template: "foreign", hash: "safe" }, "docs/plans/README.md": { template: "shared", hash: "previous" } } };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -9,6 +9,7 @@ import { installReadyFixture } from "../../tests/plugin/template-fixture.mjs";
 import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import { readInstalledTemplate, assertInitSessionQuiescent } from "./template-installation.mjs";
 import { acquireInitGuard } from "./file-ownership.mjs";
+import { codexRoleFile, CODEX_ROLE_DIRECTORY, LEGACY_CODEX_ROLE_DIRECTORY } from "./codex-agent.mjs";
 import { gitRoot, startSession, stateFiles, requestStop, releaseSession } from "./local-session.mjs";
 
 const HOME = isolatedHome();
@@ -34,6 +35,26 @@ it("ready installation validates current bytes and config while preserving user 
   installReadyFixture(root);
   writeFileSync(path.join(root, "harness.json"), readFileSync(path.join(root, "harness.json"), "utf8") + "\n");
   assert.throws(() => readInstalledTemplate(root, "claude"), /Configuration changed/);
+});
+
+it("a ready Codex installation finds roles in the Stagekeeper role directory and sends a legacy layout to init", t => {
+  const root = mkdtempSync(path.join(realpathSync(tmpdir()), "template-installation-codex-"));
+  t.after(() => rmSync(root, { recursive: true }));
+  writeFileSync(path.join(root, "harness.json"), JSON.stringify({ version: 1, project: { owner: "o", repo: "r", branch: "main", slug: "fixture" }, workspaces: [{ id: "app", path: ".", agent: "dev", verify: ["npm test"] }] }));
+  installReadyFixture(root, "codex");
+  assert.ok(readInstalledTemplate(root, "codex", "pm"));
+  const lockPath = path.join(root, "harness.lock.json"), lock = JSON.parse(readFileSync(lockPath, "utf8"));
+  mkdirSync(path.join(root, LEGACY_CODEX_ROLE_DIRECTORY), { recursive: true });
+  const legacy = name => name.startsWith(CODEX_ROLE_DIRECTORY) ? LEGACY_CODEX_ROLE_DIRECTORY + name.slice(CODEX_ROLE_DIRECTORY.length) : name;
+  for (const name of lock.clients.codex.files.filter(name => name.startsWith(CODEX_ROLE_DIRECTORY))) {
+    renameSync(path.join(root, name), path.join(root, legacy(name)));
+    lock.files[legacy(name)] = lock.files[name]; delete lock.files[name];
+  }
+  lock.clients.codex.files = lock.clients.codex.files.map(legacy);
+  writeFileSync(lockPath, JSON.stringify(lock));
+  assert.ok(!lock.clients.codex.files.includes(codexRoleFile("pm")));
+  assert.throws(() => readInstalledTemplate(root, "codex", "pm"), /Codex role files moved; run init before continuing/);
+  assert.throws(() => readInstalledTemplate(root, "codex"), /Codex role files moved; run init before continuing/);
 });
 
 it("the native MCP hook injects verified installation without granting permission or changing receipts and parents", async t => {

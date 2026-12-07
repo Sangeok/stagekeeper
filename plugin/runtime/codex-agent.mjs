@@ -23,6 +23,9 @@ export const ROLE_FILE_TOOLS = {
   "plan-verifier": ["Read", "Glob", "Grep", "Bash", "Skill"], "qa-verifier": ["Read", "Glob", "Grep", "Write"], "impl-verifier": ["Read", "Glob", "Grep", "Bash", "Write"], dev: ["Read", "Glob", "Grep", "Bash", "Write", "Edit", "MultiEdit"],
 };
 const FILE_TOOLS = new Set(Object.values(ROLE_FILE_TOOLS).flat());
+export const CODEX_ROLE_DIRECTORY = ".codex/stagekeeper/roles/";
+export const LEGACY_CODEX_ROLE_DIRECTORY = ".codex/agents/";
+export const codexRoleFile = agent => `${CODEX_ROLE_DIRECTORY}${agent}.toml`;
 
 export function parseRole(body) {
   const front = /^---\r?\n([\s\S]+?)\r?\n---\r?\n/.exec(body);

@@ -7,9 +7,17 @@ import { hashOf } from "./templates/install-manifest.mjs";
 import { TEMPLATE_CONTRACT, TEMPLATE_PROTOCOL } from "../lib/templates/release-contract.mjs";
 import { parseHarnessConfig } from "./configuration/harness-config.mjs";
 import { safeTarget } from "./file-ownership.mjs";
+import { codexRoleFile, LEGACY_CODEX_ROLE_DIRECTORY } from "./codex-agent.mjs";
 import { gitRoot, readState, stateFiles, withGuard } from "./local-session.mjs";
 
 export class TemplateConfigurationChanged extends Error {}
+export class CodexRoleFilesMoved extends Error {
+  constructor() {
+    super("Codex role files moved; run init before continuing");
+    this.name = "CodexRoleFilesMoved";
+    this.code = "codex-role-files-moved";
+  }
+}
 
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const nonempty = value => typeof value === "string" && value.length > 0;
@@ -49,6 +57,7 @@ export function validateInstallationFiles(root, client, lock, state = "ready", a
   const selected = lock?.clients?.[client];
   if (lock?.version !== 2 || !record(selected) || selected.state !== state || !Array.isArray(selected.files) || !selected.files.length
     || new Set(selected.files).size !== selected.files.length || !selected.files.every(nonempty)) throw new Error("Template installation is pending or unavailable; run init before continuing");
+  if (client === "codex" && selected.files.some(name => name.startsWith(LEGACY_CODEX_ROLE_DIRECTORY))) throw new CodexRoleFilesMoved();
   const configText = regularText(root, "harness.json");
   if (installationConfigHash(configText) !== selected.configHash) throw new TemplateConfigurationChanged("Configuration changed after template installation; run init");
   const config = parseHarnessConfig(configText);
@@ -60,7 +69,7 @@ export function validateInstallationFiles(root, client, lock, state = "ready", a
   const tuple = selected.installation;
   if (!record(tuple) || !nonempty(tuple.releaseId) || !nonempty(tuple.language) || tuple.protocol !== TEMPLATE_PROTOCOL || !/^[a-f0-9]{64}$/.test(tuple.clientSurfaceHash ?? "")) throw new Error("A server-approved template installation is required");
   if (agent !== undefined) {
-    if (!/^[a-z][a-z0-9-]*$/.test(agent) || !selected.files.includes(`${client === "codex" ? ".codex" : ".claude"}/agents/${agent}.${client === "codex" ? "toml" : "md"}`)) throw new Error("Role is not part of this ready installation");
+    if (!/^[a-z][a-z0-9-]*$/.test(agent) || !selected.files.includes(client === "codex" ? codexRoleFile(agent) : `.claude/agents/${agent}.md`)) throw new Error("Role is not part of this ready installation");
   }
   if (client === "codex") {
     let metadata;

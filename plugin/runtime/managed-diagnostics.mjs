@@ -46,7 +46,7 @@ function dispatchCounts() {
 
 function failureReason(error, actor) {
   if (error instanceof RoleBriefingInputError) return "invalid-role-briefing";
-  if (["codex-api-login-required", "dispatch-refused", "review-decision-refused", "review-decision-missing", "acceptance-decision-missing"].includes(error?.code)) return error.code;
+  if (["codex-api-login-required", "dispatch-refused", "review-decision-refused", "review-decision-missing", "acceptance-decision-missing", "codex-role-files-moved"].includes(error?.code)) return error.code;
   if (error?.modelMismatch) return "model-mismatch";
   const tool = roleToolDiagnostic(actor, null, error);
   return failures.get(error?.message) ?? (error?.code === "model-unavailable" ? "model-unavailable" : tool.systemCode ?? tool.reason);

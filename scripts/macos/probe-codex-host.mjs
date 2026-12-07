@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AppServer, dispatchFreshRole } from "../../plugin/runtime/codex-thread.mjs";
-import { renderCodexRole, verifierPackage, ROLE_TOOLS } from "../../plugin/runtime/codex-agent.mjs";
+import { CODEX_ROLE_DIRECTORY, codexRoleFile, renderCodexRole, verifierPackage, ROLE_TOOLS } from "../../plugin/runtime/codex-agent.mjs";
 import { gitRoot, readState, releaseSession, requestStop, startSession, stateFiles } from "../../plugin/runtime/local-session.mjs";
 
 if (process.platform !== "darwin") throw new Error("A real macOS host is required");
@@ -16,10 +16,10 @@ execFileSync("git", ["-C", root, "init", "-q"], { stdio: "pipe" });
 const binding = { root, server: "http://127.0.0.1:1", project: "host-probe", configHash: digest("configuration"), tokenHash: digest("probe-token") };
 const files = stateFiles(gitRoot(root).directory), verifier = verifierPackage(fileURLToPath(new URL("../../plugin/skills/reconciling-proposals-with-codebase/", import.meta.url)));
 const role = "plan-verifier", started = await startSession(files, binding, { client: "codex", commit: false, propose: false });
-mkdirSync(path.join(root, ".codex/agents"), { recursive: true }); mkdirSync(path.join(root, "docs/harness"), { recursive: true });
+mkdirSync(path.join(root, CODEX_ROLE_DIRECTORY), { recursive: true }); mkdirSync(path.join(root, "docs/harness"), { recursive: true });
 writeFileSync(path.join(root, "docs/harness/codex-package.json"), JSON.stringify({ verifier }));
 const template = `---\nname: ${role}\ndescription: Native host policy probe\ntools: Read, Glob, Grep, Bash, Skill, ${ROLE_TOOLS[role].map(name => `mcp__harness__${name}`).join(", ")}\n---\n<!-- harness-runtime:harness-runtime-v1 -->\nA policy probe does not start a model.\n`;
-writeFileSync(path.join(root, `.codex/agents/${role}.toml`), renderCodexRole(template, role));
+writeFileSync(path.join(root, codexRoleFile(role)), renderCodexRole(template, role));
 const observations = { platform: process.platform, arch: process.arch, modelStarted: false, effectiveConfig: false, skills: false, thread: false, explicitStepBriefing: false };
 class ProbeCompleted extends Error {}
 try {
