@@ -10,8 +10,8 @@
 
 가장 중요한 원칙은 **문서 생명주기와 테스트 판정을 분리하는 것**이다. 테스트가
 실패했거나 발견 사항이 남았더라도 정한 범위의 실행과 결과 문서화가 끝났다면
-보고서는 `completed/`로 이동한다. 미해결 결함은 proposal, investigation, issue
-또는 후속 테스트 보고서에서 별도로 추적한다.
+보고서는 `completed/`로 이동한다. 미해결 결함은 `docs/bugs/`의 버그 문서에서 추적하고,
+필요한 proposal, issue 또는 후속 테스트 보고서를 그 문서에 연결한다.
 
 ## Directory Structure
 
@@ -50,14 +50,15 @@ docs/test-reports/
 
 - Vitest, Playwright Test 등으로 실행되는 테스트 소스 코드와 fixture
 - 구현 변경 범위와 절차가 중심인 문서: `docs/proposals/`
-- 아직 원인이 확정되지 않은 문제의 가설과 원인 분석: `docs/investigations/`
+- 결함의 증상·원인·수정 기록: `docs/bugs/`
+- 결함이 아닌 문제의 조사: `docs/investigations/`
 - 의존성 변경 문서: `docs/dependencies/`; 아키텍처 결정: `docs/ADR/`
 - 재현에 불필요한 원본 콘솔 덤프, 임시 메모, 대용량 생성 산출물
 - 토큰, 세션, 계정 정보, 개인정보 또는 운영 비밀이 포함된 증거
 
-테스트에서 문제를 발견했다는 이유만으로 보고서를 investigation으로 분류하지
-않는다. 주된 목적이 정해진 기준에 따른 실행과 판정이면 이 디렉터리에 남기고,
-원인 규명이 필요한 발견 사항만 별도 investigation으로 연결한다.
+테스트에서 문제를 발견했다는 이유만으로 보고서를 버그 문서로 분류하지 않는다.
+주된 목적이 정해진 기준에 따른 실행과 판정이면 이 디렉터리에 남기고, 발견한 결함은
+`docs/bugs/`에 문서로 만들어 Findings와 `follow-up`에서 연결한다.
 
 ## Lifecycle Metadata
 
@@ -295,7 +296,7 @@ completed/2026-07-23-trip-v3-admin-playwright-audit-r2.md
 - 전체 `result`가 `fail > blocked > pass` 규칙과 일치함
 - 테스트 데이터 변경·정리와 남은 영향이 기록됨
 - 비밀값과 개인정보가 포함되지 않았음을 실제로 확인함
-- 발견 사항이 적절한 proposal, investigation, issue, PR 또는 후속 테스트로 연결됨
+- 발견 사항이 적절한 버그 문서, proposal, investigation, issue, PR 또는 후속 테스트로 연결됨
 - 실제 모델로 클라이언트를 검증한 인수라면
   [게이트 실행 기록](https://github.com/Sangeok/stagekeeper/issues/319)에 수동 행을 남김. 형식은
   [검증 문서](../architecture/verification.md)의 게이트 기록 설명을 따름. 판정의 단일 기준은 이 보고서의

@@ -1,7 +1,7 @@
 # Stagekeeper 아키텍처
 
 이 디렉터리는 Stagekeeper의 현재 아키텍처와 새 코드가 따라야 할 경계를 정의하는
-source of truth다. 구현 계획은 `docs/proposals/`, 조사 기록은
+source of truth다. 구현 계획은 `docs/proposals/`, 결함 기록은 `docs/bugs/`, 조사 기록은
 `docs/investigations/`, 결정의 배경은 `docs/ADR/`에 둔다. 기본적으로 여기의 규칙은
 **현재 적용할 구조와 규칙**이다. 구현 전 합의가 필요한 전환 계약은 예외적으로
 `status: planned`와 활성화 조건을 명시하여 두며, 현행 규칙을 덮어쓰지 않는다.

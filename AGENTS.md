@@ -15,6 +15,10 @@ document for the area being changed. `docs/architecture/` is the source of truth
 the current repository structure; proposals describe future work and do not override
 accepted architecture unless they explicitly update it.
 
+Record a defect, meaning behavior that differs from what is documented or intended, in
+`docs/bugs/` as described in `docs/bugs/README.md`. When the fix has to define new
+behavior or structure, also write a proposal in `docs/proposals/` and link the two.
+
 For frontend code, follow `docs/architecture/fsd.md`:
 
 - Keep Next.js route entrypoints and framework composition in `src/app` after the
@@ -91,7 +95,8 @@ commits that were already green on `dev`.
   If activation is absent, use status/inspect/migrate preview only. Actual repository
   migration requires the ADOPT handoff; do not silently activate or invoke retired tools.
 - At the start of each independent task, also list the open pull requests
-  (`gh pr list --state open`) and read the proposals in `docs/proposals/active/`.
+  (`gh pr list --state open`) and read the proposals in `docs/proposals/active/` and
+  the bug records in `docs/bugs/active/`.
   Another session or machine may be changing the same files, or may own the decision
   you are about to make.
 - At the start of each independent task, also list the open issues labeled

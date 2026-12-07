@@ -174,6 +174,8 @@ find proposals/completed -type f -name '*.md' -exec grep -Hn '^status: "pending"
 - 단순 회의록, 조사 메모, 임시 작업 로그
 - 제품 요구사항 또는 화면 기획 문서
 - 이미 코드 변경으로 명확히 표현되는 작은 수정 사항
+- 현재 동작이 의도와 다른 결함의 증상·원인·수정 기록: `bugs/`. 결함 수정에 기대 동작이나
+  구조를 새로 정하는 결정이 필요할 때만 proposal을 함께 쓰고, 버그 문서와 서로 연결한다.
 
 ## File Naming
 
