@@ -611,6 +611,7 @@ jobs:
       missing: ${{ steps.decide.outputs.missing }}
       per_runner: ${{ steps.decide.outputs.per_runner }}
       guards: ${{ steps.decide.outputs.guards }}
+      assertions_lost: ${{ steps.decide.outputs.assertions_lost }}
       pushed: ${{ steps.push.outputs.pushed }}
       duplicate: ${{ steps.duplicate.outputs.pr }}
     steps:
@@ -858,6 +859,7 @@ jobs:
           REMAINING: ${{ needs.branch.outputs.remaining }}
           PER_RUNNER: ${{ needs.branch.outputs.per_runner }}
           GUARDS: ${{ needs.branch.outputs.guards }}
+          LOST: ${{ needs.branch.outputs.assertions_lost }}
           MISSING: ${{ needs.branch.outputs.missing }}
           PUSHED: ${{ needs.branch.outputs.pushed }}
           DUPLICATE: ${{ needs.branch.outputs.duplicate }}
@@ -868,5 +870,5 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [[ "$ISSUE" =~ ^[1-9][0-9]*$ ]] || { echo "the issue to write to is not a number"; exit 1; }
-          node .github/actions/post-merge-auto-fix/fix.mjs record --stops "$RUNNER_TEMP/stops.json" --attempt "$GITHUB_RUN_ATTEMPT" --change "$RUNNER_TEMP/auto-fix" --agent "$RUNNER_TEMP/auto-fix-agent" --reproduction "$RUNNER_TEMP/auto-fix-reproduction" --patch-sha "$PATCH_SHA" --plan-sha "$PLAN_SHA" --source "${SOURCE:-$REQUESTED $MODEL}" --requested "$REQUESTED" --model "$MODEL" --workflow "$WORKFLOW" --open-pr "$OPEN_PR" --rehearsal "$REHEARSAL" --changed "$CHANGED" --refused "$REFUSED" --verdict "$VERDICT" --open "$OPEN" --required "$REQUIRED" --compared "$COMPARED" --before "$BEFORE" --after "$AFTER" --remaining "${REMAINING:-{\}}" --missing "${MISSING:-{\}}" --pushed "${PUSHED:-false}" --duplicate "${DUPLICATE:-0}" --full-check "$FULL" --pr "${PR:-0}" --run "$GITHUB_RUN_ID" --run-url "$RUN_URL" --earlier "$RUNNER_TEMP/auto-fix-earlier" --per-runner "${PER_RUNNER:-none}" --guards "${GUARDS:-}" --opened-as "${OPENED_AS:-none}" --try "${TRY:-0}" --out "$RUNNER_TEMP/record.md"
+          node .github/actions/post-merge-auto-fix/fix.mjs record --stops "$RUNNER_TEMP/stops.json" --attempt "$GITHUB_RUN_ATTEMPT" --change "$RUNNER_TEMP/auto-fix" --agent "$RUNNER_TEMP/auto-fix-agent" --reproduction "$RUNNER_TEMP/auto-fix-reproduction" --patch-sha "$PATCH_SHA" --plan-sha "$PLAN_SHA" --source "${SOURCE:-$REQUESTED $MODEL}" --requested "$REQUESTED" --model "$MODEL" --workflow "$WORKFLOW" --open-pr "$OPEN_PR" --rehearsal "$REHEARSAL" --changed "$CHANGED" --refused "$REFUSED" --verdict "$VERDICT" --open "$OPEN" --required "$REQUIRED" --compared "$COMPARED" --before "$BEFORE" --after "$AFTER" --remaining "${REMAINING:-{\}}" --missing "${MISSING:-{\}}" --pushed "${PUSHED:-false}" --duplicate "${DUPLICATE:-0}" --full-check "$FULL" --pr "${PR:-0}" --run "$GITHUB_RUN_ID" --run-url "$RUN_URL" --earlier "$RUNNER_TEMP/auto-fix-earlier" --per-runner "${PER_RUNNER:-none}" --guards "${GUARDS:-}" --lost "${LOST:-[]}" --opened-as "${OPENED_AS:-none}" --try "${TRY:-0}" --out "$RUNNER_TEMP/record.md"
           gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/record.md"

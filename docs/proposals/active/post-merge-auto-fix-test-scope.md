@@ -282,6 +282,15 @@ related:
   - 같은 로그의 다른 파일과 바뀐 보조 코드를 쓰는 파일의 이름 대조도 같은 실행으로 한다(1절 표).
   - 마지막 판정 `breaks-other-tests`는 새 종료 상태 `breaksOtherTests`로 기록되고, 실패 기록 쪽의 다음 시도 결정은
     지금의 `testsDropped`처럼 사람에게 넘어간다(`record.mjs`의 `fixDecision`은 `stillFailing`만 이어 간다).
+- 5단계(8절)에서 정한 값:
+  - 단언 수는 측정 잡이 패치를 적용하기 전에 저장소의 `typescript`를 불러 센다. fix 잡의 확인도 같은 방법으로 세지만
+    에이전트가 `node_modules`를 바꿀 수 있으므로 돌려보내는 데만 쓰고, 판정은 측정 잡의 결과로 한다.
+  - 테스트 이름은 `describe`/`suite` 이름을 ` > `로 이은 것이고, 같은 이름이 또 나오면 ` #2`처럼 번호를 붙인다.
+    이름이 문자열 리터럴이 아닌 테스트와 파싱되지 않는 파일은 세지 않는다.
+  - 단언은 `assert`로 시작하거나 두 번째가 `assert`인 호출(`t.assert.ok`)과 `expect(...)`이고, 같은 파일의 함수는
+    이름으로 불리는 경우만 따라간다. revert 예외(5절)에 든 파일은 세지 않는다.
+  - 마지막 판정은 `assertions-removed`, 종료 상태는 `assertionsRemoved`이며 다음 시도는 사람에게 넘어간다.
+    `not-measured`와 `tests-dropped`가 먼저다.
 
 ## Execution Plan
 
@@ -329,7 +338,8 @@ npm run verify:shared
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (9절) | 1단계 PR #584: 테스트 코드 정의 통일, 리뷰어 안내 조건 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절, 3절 되돌리기, 4절) | 2단계 PR #587: 범위 계산, 범위 밖 테스트 코드 되돌리기, 지시문·피드백·PR 본문·기록 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절 이름 대조, 2절, 3절 회차 조건) | 3단계 PR #590: 다른 시험 파일의 수정 전후 판정, 회차 조건, 마지막 판정 |
-| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (5절) | 4단계 PR: revert 예외. 비교 방법은 버그 문서 `auto-fix-revert-refused-as-tests-dropped.md`의 Fix에 적었다 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (5절) | 4단계 PR #591: revert 예외. 비교 방법은 버그 문서 `auto-fix-revert-refused-as-tests-dropped.md`의 Fix에 적었다 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (8절) | 5단계 PR: 단언 0개 차단. 저장소의 테스트 파일 372개(테스트 2426개)를 파싱 오류 없이 읽었고, 지금 단언 0개로 세는 테스트는 4개다(다른 파일의 도우미로만 검사한다) |
 
 ## Risks and Rollback
 

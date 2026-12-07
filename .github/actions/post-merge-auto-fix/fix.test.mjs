@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { openTranscripts } from "../../../scripts/rehearsals/pipeline/pipeline-smoke-steps.mjs";
 import { isCodeSource, isTestSource, readModuleReferences } from "../../../scripts/lib/shared-module-graph.mjs";
 import {
@@ -46,6 +47,10 @@ import {
   failureExcerpt,
   inheritRun,
   isTestCode,
+  assertionCounts,
+  lostAssertions,
+  assertionDecision,
+  lostList,
   revertOf,
   matchesRevert,
   withoutRevertedDrops,
@@ -472,6 +477,75 @@ it("does not count the tests a revert removes as dropped and says so", () => {
   const record = attemptRecord({ runId: 5, runUrl: "u", state: "opened", source: "agent m", reproduction: null, measured: null, decision: null, pr: 0, revert });
   assert.match(record, /^Reverts the commit of the first failure: aaaaaaaaaaaa, 2 files; tests it removes were not counted as dropped$/m);
   assert.match(reproductionLines({ kind: "always", file: "tests/b.test.mjs", revert: { commit: "b".repeat(40), files: {} } }).join("\n"), /^Reverting the whole commit of the first failure \(bbbbbbbbbbbb\) keeps its changes to test files/m);
+});
+
+it("counts the assertions of each test by name, through helpers of the same file and without literal-only calls", () => {
+  const text = [
+    'import { describe, it, test } from "node:test";',
+    'import assert from "node:assert/strict";',
+    "const check = value => assert.equal(value, 1);",
+    "function nested(value) { check(value); }",
+    'describe("outer", () => {',
+    '  it("direct", () => { assert.equal(f(), 1); });',
+    '  it("helper", () => { nested(f()); });',
+    '  it("context", async t => { t.assert.ok(f()); });',
+    '  it("literal", () => { assert.ok(true); assert.equal(1, 1); });',
+    '  it("expect", () => { expect(f()).toBe(1); });',
+    '  it("direct", () => { assert.strict.equal(g(), 2); });',
+    '  describe.skip("inner", () => { it.only("deep", () => {}); });',
+    "});",
+    'test("top", t => { t.test("sub", () => assert.match(s(), /x/)); });',
+    "it(name, () => assert.ok(f()));",
+  ].join("\n");
+  assert.deepEqual(assertionCounts(text, "x.test.mjs", ts), { "outer > direct": 1, "outer > helper": 1, "outer > context": 1, "outer > literal": 0, "outer > expect": 1, "outer > direct #2": 1, "outer > inner > deep": 0, top: 1, "top > sub": 1 });
+  assert.equal(assertionCounts('it("broken", () => {', "x.test.ts", ts), null);
+  assert.deepEqual(assertionCounts("it('typed', (): void => { assert.ok(<T>(f())); });", "x.test.ts", ts), { typed: 1 });
+});
+
+it("finds the tests whose assertions were all removed by the change", () => {
+  const before = 'it("a", () => { assert.equal(f(), 1); });\nit("b", () => { assert.equal(f(), 1); assert.ok(g()); });\nit("c", () => { assert.ok(true); });\nit("d", () => { assert.ok(f()); });\n';
+  const after = 'it("a", () => { f(); });\nit("b", () => { assert.ok(g()); });\nit("c", () => {});\n';
+  assert.deepEqual(lostAssertions({ files: ["tests/x.test.mjs", "tests/gone.test.mjs"], before: file => (file === "tests/x.test.mjs" ? before : "x"), after: file => (file === "tests/x.test.mjs" ? after : null), ts }), [{ file: "tests/x.test.mjs", test: "a" }]);
+  assert.deepEqual(lostAssertions({ files: ["tests/x.test.mjs"], before: () => before, after: () => 'it("a", () => {', ts }), []);
+});
+
+it("keeps the pull request closed and sends the agent back when a test lost every assertion", () => {
+  const opened = { verdict: "verified", open: true, labels: [], required: 3 };
+  const lost = lostList([{ file: "tests/x.test.mjs", test: "a" }, { file: "../x.test.mjs", test: "b" }, { file: "tests/y.test.mjs", test: 3 }]);
+  assert.deepEqual(lost, [{ file: "tests/x.test.mjs", test: "a" }]);
+  assert.deepEqual(assertionDecision(opened, lost), { verdict: "assertions-removed", open: false, labels: [], required: 3 });
+  assert.deepEqual(assertionDecision(opened, []), opened);
+  assert.equal(assertionDecision({ verdict: "tests-dropped", open: false, labels: [], required: 3 }, lost).verdict, "tests-dropped");
+  assert.equal(endState({ request: { openPr: true }, reproduction: "load", stats: {}, change: "ready", decision: { verdict: "assertions-removed", open: false } }), "assertionsRemoved");
+  const check = { runs: 5, failed: 0, notRun: 0, cut: 0, failing: {}, assertionsLost: lost };
+  assert.equal(needsAnotherRound(check, 1), true);
+  assert.match(feedbackText({ check, plan: namedPlan, round: 1, notes: "N.md" }), /^Your change removed every assertion of these tests: `a` in `tests\/x\.test\.mjs`\. Fix the failure while each test keeps checking what it checked\./m);
+  assert.match(checkLines([{ round: 1, runs: 5, failed: 0, assertionsLost: lost }]).join("\n"), /^  Lost every assertion: tests\/x\.test\.mjs › a$/m);
+  const record = attemptRecord({ runId: 5, runUrl: "u", state: "assertionsRemoved", source: "agent m", reproduction: null, measured: null, decision: null, pr: 0, assertionsLost: lost });
+  assert.match(record, /^Had assertions before the change and none after it: tests\/x\.test\.mjs › a$/m);
+  assert.match(record, /^End: recorded only: a test that had assertions has none after the change$/m);
+});
+
+it("checks the agent's change for tests that lost every assertion", () => {
+  const repository = fixtureRepository();
+  const work = realpathSync(mkdtempSync(path.join(tmpdir(), "auto-fix-assertions-")));
+  try {
+    symlinkSync(path.join(fileURLToPath(new URL("../../../", import.meta.url)), "node_modules"), path.join(repository, "node_modules"), "junction");
+    writeFileSync(path.join(repository, ".gitignore"), "node_modules\n");
+    gitIn(repository, "add", ".gitignore");
+    gitIn(repository, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "ignore");
+    const base = gitIn(repository, "write-tree").trim();
+    writeFileSync(path.join(repository, "tests/a.test.mjs"), 'import { value } from "./fixtures/value.mjs";\nimport { it } from "node:test";\nimport assert from "node:assert/strict";\nit("a", () => value);\n');
+    const agent = path.join(work, "agent");
+    mkdirSync(agent);
+    const result = runFix(["check", "--round", "1", "--cwd", repository, "--base", base, "--reproduction", scopeFiles(work), "--agent", agent, "--notes", path.join(agent, "notes.md"), "--runner", "ubuntu-latest", "--minutes", "2"], repository);
+    assert.equal(result.status, 0, result.stderr);
+    const [check] = JSON.parse(readFileSync(path.join(agent, "checks.json"), "utf8"));
+    assert.deepEqual(check.assertionsLost, [{ file: "tests/a.test.mjs", test: "a" }]);
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 it("tells the agent, the reviewer and the record which test files were put back", () => {
