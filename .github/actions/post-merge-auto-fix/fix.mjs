@@ -36,7 +36,11 @@ export const CHECK_SCRIPTS = Object.freeze([
   "scripts/windows/windows-role-runtime-cache.mjs",
   "tests/server/register-server-only.mjs",
 ]);
-export const FORBIDDEN_PATHS = Object.freeze([...REPOSITORY_RULES, ...CHECK_SETTINGS, ...CHECK_SCRIPTS]);
+export const CHECK_SCRIPT_IMPORTS = Object.freeze([
+  "scripts/lib/shared-module-graph.mjs",
+  "scripts/lib/test-database.mjs",
+]);
+export const FORBIDDEN_PATHS = Object.freeze([...REPOSITORY_RULES, ...CHECK_SETTINGS, ...CHECK_SCRIPTS, ...CHECK_SCRIPT_IMPORTS]);
 export const FORBIDDEN_TEXT = FORBIDDEN_PATHS.map(entry => `\`${entry}\``).join(", ");
 export const RUNNERS = Object.freeze(["windows-2022", "macos-15", "macos-15-intel", "ubuntu-latest"]);
 export const FULL_CHECKS = Object.freeze(["windows-role-runtime", "macos-runtime-contracts", "none"]);

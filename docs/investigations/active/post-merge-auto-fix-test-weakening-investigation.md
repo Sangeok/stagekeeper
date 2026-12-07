@@ -421,8 +421,9 @@ D를 다듬은 과정과 근거:
   반대 방향은 `scripts/rehearsals/` 아래 여러 파일이 걸려 예외 목록이 커지므로 두지 않는다. 그 파일들은
   제품 코드로 세어지고, 그 파일을 고쳐 테스트를 느슨하게 하는 길은 남는다. 모두 독립 검토(2회)의 지적을
   반영했다.
-- 검사 스크립트가 불러오는 모듈이 수정 금지 경로에 없는 결함을
-  `docs/bugs/active/auto-fix-check-script-imports-not-forbidden.md`로 기록했다.
+- `check.yml`의 검사 스크립트가 불러오는 두 모듈이 수정 금지 경로에 없는 결함을
+  `docs/bugs/active/auto-fix-check-script-imports-not-forbidden.md`로 기록했다. 검사 스크립트가 불러오는
+  나머지 비테스트 모듈 18개는 PR #536이 정한 대로 막지 않는다(근거는 그 버그 문서).
 - 핸드북 `docs/handbook/ci/post-merge-auto-fix/test-weakening.html`은 구현 PR에서 갱신한다.
 
 ## Review Checklist

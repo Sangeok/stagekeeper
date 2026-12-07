@@ -6,7 +6,9 @@ import path from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openTranscripts } from "../../../scripts/rehearsals/pipeline/pipeline-smoke-steps.mjs";
+import { isCodeSource, isTestSource, readModuleReferences } from "../../../scripts/lib/shared-module-graph.mjs";
 import {
+  CHECK_SCRIPT_IMPORTS,
   CHECK_SCRIPTS,
   END_STATES,
   FIX_BRANCH_PREFIX,
@@ -154,6 +156,37 @@ it("forbids exactly the files outside .github that a workflow or a composite act
   assert.deepEqual(files.filter(file => !existsSync(new URL(file, repository))), []);
   assert.deepEqual(files, [...CHECK_SCRIPTS].sort());
   assert.deepEqual(forbiddenFiles(files), files);
+});
+
+const localImports = (repository, file) => {
+  const source = readFileSync(new URL(file, repository), "utf8");
+  return readModuleReferences(file, source).references.flatMap(({ specifier }) => {
+    if (!specifier?.startsWith(".")) return [];
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
+    const candidates = [base, base.replace(/\.js$/, ".ts"), ...[".ts", ".mjs", ".js", ".tsx"].map(extension => base + extension), ...["index.ts", "index.mjs"].map(name => `${base}/${name}`)];
+    const found = candidates.find(candidate => isCodeSource(candidate) && existsSync(new URL(candidate, repository)));
+    return found ? [found] : [];
+  });
+};
+
+it("forbids the repository scripts that the check run by every pull request reaches through imports", () => {
+  const repository = new URL("../../../", import.meta.url);
+  const check = readFileSync(new URL("../../workflows/check.yml", import.meta.url), "utf8");
+  const scripts = JSON.parse(readFileSync(new URL("package.json", repository), "utf8")).scripts;
+  const roots = filesRunBy(stepCommands(check), scripts).filter(isCodeSource);
+  assert.ok(roots.includes("scripts/plugin-lib.mjs") && roots.includes("scripts/test-server-integration.mjs"), roots.join(", "));
+  const reached = new Set();
+  const queue = [...roots];
+  while (queue.length) {
+    const file = queue.shift();
+    if (reached.has(file)) continue;
+    reached.add(file);
+    queue.push(...localImports(repository, file).filter(next => next.startsWith("scripts/") || next.startsWith("tests/")));
+  }
+  const unguarded = [...reached].filter(file => !isTestSource(file) && forbiddenFiles([file]).length === 0).sort();
+  assert.deepEqual(unguarded, []);
+  assert.deepEqual(CHECK_SCRIPT_IMPORTS.filter(file => !reached.has(file)), []);
+  assert.deepEqual(forbiddenFiles([...CHECK_SCRIPT_IMPORTS]), [...CHECK_SCRIPT_IMPORTS]);
 });
 
 it("stops the push of a fix branch when a staged file is forbidden", () => {
