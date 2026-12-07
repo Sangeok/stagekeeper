@@ -61,6 +61,9 @@ export const LOAD_MEASURE_RUNNERS = 3;
 export const LOAD_DESIGN_EFFECT = 1.5;
 export const CLEARLY_FEWER = 0.05;
 export const REMAINING_SHARE = 0.25;
+export const GUARD_RUNS = 10;
+export const GUARD_CHECK_RUNS = 3;
+export const MAX_GUARDS = 12;
 export const STEP_ENVIRONMENT = Object.freeze({
   "macos-15": { workflow: "macos-runtime-contracts", env: { STAGEKEEPER_MACOS_RUNTIME_REQUIRED: "1", STAGEKEEPER_RELEASED_READERS: "required" } },
   "macos-15-intel": { workflow: "macos-runtime-contracts", env: { STAGEKEEPER_MACOS_RUNTIME_REQUIRED: "1", STAGEKEEPER_RELEASED_READERS: "required" } },
@@ -150,6 +153,22 @@ export function testScope({ changed, plan, otherFiles = [], read }) {
   }
   const discarded = changed.filter(file => isTestCode(file) && !allowed.has(file) && forbiddenFiles([file]).length === 0);
   return { allowed: [...allowed].sort(), discarded: [...new Set(discarded)].sort() };
+}
+
+export function guardFiles({ plan, otherFiles = [], discarded = [], changed = [], tracked = [], read }) {
+  const exists = file => read(file) !== null;
+  const helpers = changed.filter(file => isTestCode(file) && !isTestFile(file));
+  const users = helpers.length ? tracked.filter(file => isSafeTestPath(file) && relativeImports(file, read(file) ?? "", exists).some(target => helpers.includes(target))) : [];
+  const listed = [...otherFiles, ...discarded.filter(file => isSafeTestPath(file) && exists(file)), ...users].filter(file => isSafeTestPath(file) && file !== plan.file);
+  const unique = [...new Set(listed)];
+  return { files: unique.slice(0, MAX_GUARDS), skipped: unique.slice(MAX_GUARDS) };
+}
+
+export function guardVerdict(guard) {
+  if (!guard || guard.before.runs === 0 || guard.after.runs === 0) return "not-run";
+  if ((guard.missing ?? []).length) return "dropped";
+  const worse = guard.after.failed * guard.before.runs > guard.before.failed * guard.after.runs && chanceOfSoFewFailures(guard.after, guard.before) < CLEARLY_FEWER;
+  return worse ? "worse" : "same";
 }
 
 export function withoutFiles(patch, files) {
@@ -511,14 +530,33 @@ export async function checkChange({ plan, cwd, env, minutes, batch = runBatch, n
   return { runs: totals.runs, failed: totals.failed, notRun: totals.notRun, cut, failing };
 }
 
-export const needsAnotherRound = (check, round) => round < MAX_ROUNDS && (check.failed > 0 || check.notRun > 0 || check.cut > 0);
+export async function checkGuards({ files, cwd, env, deadline, batch = runBatch, now = Date.now }) {
+  const failing = {};
+  for (const file of files) {
+    let failed = 0;
+    let runs = 0;
+    for (let index = 0; index < GUARD_CHECK_RUNS && now() < deadline; index++) {
+      for (const result of await batch({ file, cwd, env, load: false, size: 1, timeoutMs: Math.max(1000, deadline - now()) })) {
+        if (result.timedOut) continue;
+        runs += 1;
+        if (result.failed) failed += 1;
+      }
+    }
+    if (runs === GUARD_CHECK_RUNS && failed === runs) failing[file] = failed;
+  }
+  return failing;
+}
+
+export const needsAnotherRound = (check, round) => round < MAX_ROUNDS && (check.failed > 0 || check.notRun > 0 || check.cut > 0 || Object.keys(check.guardFailures ?? {}).length > 0);
 
 const discardedText = files => [...files.filter(file => SAFE_PATH.test(file)).map(file => `\`${file}\``), ...(files.some(file => !SAFE_PATH.test(file)) ? ["others whose names are not shown"] : [])].join(", ");
 
 export function feedbackText({ check, plan, round, notes }) {
   const tests = Object.entries(check.failing ?? {}).sort((left, right) => right[1] - left[1]).slice(0, MAX_NAMES);
   const discarded = check.discarded ?? [];
+  const broken = Object.keys(check.guardFailures ?? {}).filter(isSafeTestPath);
   return [
+    ...(broken.length ? [`These other test files failed in every one of ${GUARD_CHECK_RUNS} runs with your change: ${broken.map(file => `\`${file}\``).join(", ")}. The workflow also repeats them before and after your change and does not open a pull request when one fails more often after it. Fix the failure without breaking them, and do not change a test file outside the scope to make it pass.`, ""] : []),
     ...(discarded.length ? [`Before repeating the file, the workflow put back ${discarded.length} test files you changed outside the test code it measures: ${discardedText(discarded)}. Only the measured test file, the other test files the logs name and the test helpers they import may change; the workflow discards any other change to test code before it measures. Fix the failure without those changes.`, ""] : []),
     `The workflow repeated \`${plan.file}\` with your change in the working tree: ${describePlan(plan)}.`,
     "",
@@ -579,6 +617,7 @@ export function checkLines(checks) {
     const discarded = Array.isArray(check.discarded) ? check.discarded.filter(file => typeof file === "string") : [];
     return [
       ...(discarded.length ? [`Put back before the check after round ${Number(check.round) || "?"}: ${discarded.length} test files outside the measured scope: ${inert(discardedText(discarded))}`] : []),
+      ...Object.keys(check.guardFailures ?? {}).filter(isSafeTestPath).slice(0, 5).map(file => `  Other test file failed in every check run: ${file}`),
       `Check after round ${Number(check.round) || "?"}: ${Number(check.failed) || 0} of ${Number(check.runs) || 0} runs failed${check.notRun ? `, ${Number(check.notRun)} did not run a named test` : ""}${check.cut ? `, ${Number(check.cut)} did not finish` : ""}`,
       ...Object.entries(check.failing ?? {}).slice(0, 5).map(([name, times]) => `  Failed in the check: ${Number(times) || 0} runs, ${inert(oneLine(name)).slice(0, 120)}`),
     ];
@@ -714,7 +753,8 @@ export function earlierLines(earlier, measured) {
   return lines;
 }
 
-export function prBody({ issue, runUrl, source, measured, decision, stats, fullCheck, fullCheckWorkflow, otherTestFiles = [], compared = 0, earlier = null, earlierPr = null, perRunner = [], discarded = [] }) {
+export function prBody({ issue, runUrl, source, measured, decision, stats, fullCheck, fullCheckWorkflow, otherTestFiles = [], compared = 0, earlier = null, earlierPr = null, perRunner = [], discarded = [], guards = [] }) {
+  const uncompared = otherTestFiles.filter(file => !guards.some(guard => guard.file === file));
   return [
     `Automatic fix attempt for #${issue}. A person reviews and merges this pull request; the workflow does not merge it.`,
     "",
@@ -733,6 +773,7 @@ export function prBody({ issue, runUrl, source, measured, decision, stats, fullC
     `| Runs in which a test named in the failure logs failed | ${measured.before.original} before, ${measured.after.original} after |`,
     `| Passes required after the change | ${decision.required} |`,
     `| Tests compared before and after | ${comparedLine(compared)} |`,
+    `| Other test files repeated before and after | ${guards.length ? guards.map(guardShown).join("; ") : "none"} |`,
     `| Measurement | ${decision.verdict} |`,
     `| Full check | ${fullCheckWorkflow === "none" ? "not run" : `${fullCheckWorkflow}: ${fullCheck}`} |`,
     `| Files changed | ${stats.files} |`,
@@ -747,7 +788,7 @@ export function prBody({ issue, runUrl, source, measured, decision, stats, fullC
     ...(earlier && measured.after.failed > 0 && earlierLines(earlier, measured).length > 2 ? ["The runs after this change did not fail less often than after the change of the earlier attempt.", ""] : []),
     ...(stats.testFiles > 0 ? [`This change touches ${stats.testOnly ? "only test code" : "test code as well as product code"}. The measurement does not show the tests still check the same thing: read the changes to test code for emptied test bodies, weaker assertions and longer deadlines.`, ""] : []),
     ...(discarded.length ? [`Before measuring, the workflow discarded the change's edits to ${discarded.length} test files outside the test code it measures: ${discardedText(discarded)}. They are not in this pull request.`, ""] : []),
-    ...(otherTestFiles.length ? [`The measurement repeated one test file. The change also touches ${otherTestFiles.length} other test files, which were not compared: ${[...otherTestFiles.filter(file => SAFE_PATH.test(file)).map(file => `\`${file}\``), ...(otherTestFiles.some(file => !SAFE_PATH.test(file)) ? ["others whose names are not shown"] : [])].join(", ")}.`, ""] : []),
+    ...(uncompared.length ? [`The measurement repeated one test file. The change also touches ${uncompared.length} other test files, which were not compared: ${[...uncompared.filter(file => SAFE_PATH.test(file)).map(file => `\`${file}\``), ...(uncompared.some(file => !SAFE_PATH.test(file)) ? ["others whose names are not shown"] : [])].join(", ")}.`, ""] : []),
     "The cause and what was repeated are in the issue.",
     "",
   ].join("\n");
@@ -765,6 +806,7 @@ export const END_STATES = Object.freeze({
   recordOnly: "recorded only: the change was not opened as a pull request",
   stillFailing: "recorded only: the failure remained after the change",
   testsDropped: "recorded only: a test that ran before the change did not run after it",
+  breaksOtherTests: "recorded only: another test file failed more often after the change",
   failingUnreproduced: "recorded only: the failure was not seen before the change and a run failed after it",
   fullCheckFailed: "recorded only: the full check failed on the fix branch",
   duplicate: "recorded only: an open pull request already carries the same change",
@@ -785,6 +827,7 @@ export function endState({ request, reproduction, stats, change, decision, pushe
   if (!decision) return "unfinished";
   if (decision.verdict === "still-failing") return "stillFailing";
   if (decision.verdict === "tests-dropped") return "testsDropped";
+  if (decision.verdict === "breaks-other-tests") return "breaksOtherTests";
   if (decision.verdict === "failing-unreproduced") return "failingUnreproduced";
   if (!decision.open) return decision.verdict === "not-measured" ? "unfinished" : "recordOnly";
   if (request?.rehearsal) return "rehearsed";
@@ -873,7 +916,7 @@ function shownActions(actions) {
   return { text: shown.join("\n"), entries: lines.length };
 }
 
-export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null, discarded = [] }) {
+export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null, discarded = [], guards = [] }) {
   const attemptNumber = Number.isInteger(Number(attempt)) && Number(attempt) > 0 ? Number(attempt) : 1;
   const lines = [
     `Attempt: run ${runId}, attempt ${attemptNumber}`,
@@ -890,6 +933,7 @@ export function attemptRecord({ runId, runUrl, state, source, reproduction, meas
     ...Object.entries(remaining ?? {}).map(([name, times]) => `Failed after the change: ${times} runs, ${inert(name)}`),
     ...(measured && decision ? [`Tests compared before and after: ${Number(compared) > 0 ? compared : "none"}`] : []),
     ...Object.entries(missing ?? {}).map(([name, times]) => `Ran before the change and not after it: ${times} passing runs, ${inert(name)}`),
+    ...guards.map(guard => `Other test file repeated before and after: ${inert(guardShown(guard))}`),
     `Full check: ${fullCheckWorkflow && fullCheckWorkflow !== "none" ? `${fullCheckWorkflow}: ${fullCheck ?? "not run"}` : "not run"}`,
     `Pull request: ${pr ? `#${pr}${/^[a-z0-9][a-z0-9-]{0,60}$/.test(String(openedAs ?? "")) ? `, opened as ${openedAs}` : ""}` : duplicateOf ? `none, same change as #${duplicateOf}` : "none"}`,
     `Usage: ${usageLine(agent)}`,
@@ -989,8 +1033,10 @@ export function promptText(template, values) {
   });
 }
 
-export async function measure({ plan, patch, cwd, env, minutes, batch = runBatch, apply = variant => execFileSync("git", ["apply", ...(variant === "before" ? ["-R"] : []), patch], { cwd }), now = Date.now }) {
-  const deadline = now() + minutes * 60 * 1000;
+export async function measure({ plan, patch, cwd, env, minutes, guards: guardList = [], batch = runBatch, apply = variant => execFileSync("git", ["apply", ...(variant === "before" ? ["-R"] : []), patch], { cwd }), now = Date.now }) {
+  const end = now() + minutes * 60 * 1000;
+  const deadline = guardList.length ? now() + minutes * 60 * 1000 * 0.75 : end;
+  let guards = [];
   const totals = { before: emptyCounts(), after: emptyCounts() };
   const remaining = {};
   const log = [];
@@ -1004,14 +1050,16 @@ export async function measure({ plan, patch, cwd, env, minutes, batch = runBatch
   const due = variant => done(variant) < wanted(variant) && !(variant === "after" && totals.after.failed > 0 && done("after") >= floor());
   const executedBefore = [];
   const executedInPasses = [];
+  const switchTo = variant => {
+    if ((variant === "after") === applied) return;
+    apply(variant);
+    applied = variant === "after";
+  };
   try {
     for (let round = 1; now() < deadline && (due("before") || due("after")); round++) {
       for (const variant of round % 2 ? ["before", "after"] : ["after", "before"]) {
         if (!due(variant) || now() >= deadline) continue;
-        if ((variant === "after") !== applied) {
-          apply(variant);
-          applied = variant === "after";
-        }
+        switchTo(variant);
         batches += 1;
         for (const result of await batch({ file: plan.file, cwd, env, load: plan.load, size, timeoutMs: Math.max(1000, deadline - now()) })) {
           const outcome = outcomeOf(result, plan);
@@ -1024,6 +1072,7 @@ export async function measure({ plan, patch, cwd, env, minutes, batch = runBatch
         }
       }
     }
+    if (guardList.length) guards = await measureGuards({ files: guardList, cwd, env, deadline: end, batch, switchTo, now });
   } finally {
     if (applied) apply("before");
   }
@@ -1034,8 +1083,64 @@ export async function measure({ plan, patch, cwd, env, minutes, batch = runBatch
     if (dropped.length) totals.after.dropped += 1;
     for (const name of dropped) missing[name] = (missing[name] ?? 0) + 1;
   }
-  return { ...totals, remaining, missing, compared: expected.size, log, failures };
+  return { ...totals, remaining, missing, compared: expected.size, log, failures, guards };
 }
+
+export async function measureGuards({ files, cwd, env, deadline, batch = runBatch, switchTo, now = Date.now }) {
+  const guards = [];
+  for (const file of files) {
+    const plan = { file, names: [], match: "any" };
+    const totals = { before: emptyCounts(), after: emptyCounts() };
+    const executedBefore = [];
+    const executedInPasses = [];
+    for (let index = 0; index < GUARD_RUNS && now() < deadline; index++) {
+      for (const variant of index % 2 ? ["after", "before"] : ["before", "after"]) {
+        if (now() >= deadline) break;
+        switchTo(variant);
+        for (const result of await batch({ file, cwd, env, load: false, size: 1, timeoutMs: Math.max(1000, deadline - now()) })) {
+          const outcome = outcomeOf(result, plan);
+          count(totals[variant], outcome);
+          if (variant === "before" && outcome !== "cut") executedBefore.push(result.executed);
+          if (variant === "after" && outcome === "passed") executedInPasses.push(result.executed);
+        }
+      }
+    }
+    const expected = testsInEveryRun(executedBefore);
+    const missing = [...new Set(executedInPasses.flatMap(executed => droppedTests(expected, executed)))].slice(0, MAX_NAMES);
+    guards.push({ file, before: totals.before, after: totals.after, missing });
+  }
+  return guards;
+}
+
+export function combineGuards(results) {
+  const byFile = new Map();
+  for (const guard of results.flatMap(result => (Array.isArray(result.guards) ? result.guards : []))) {
+    if (!guard || !isSafeTestPath(guard.file)) continue;
+    const entry = byFile.get(guard.file) ?? { file: guard.file, before: emptyCounts(), after: emptyCounts(), missing: [] };
+    for (const variant of ["before", "after"]) for (const key of Object.keys(entry[variant])) entry[variant][key] += Number(guard[variant]?.[key]) || 0;
+    entry.missing = [...new Set([...entry.missing, ...(Array.isArray(guard.missing) ? guard.missing.filter(name => typeof name === "string") : [])])].slice(0, MAX_NAMES);
+    byFile.set(guard.file, entry);
+  }
+  return [...byFile.values()].map(entry => ({ ...entry, verdict: guardVerdict(entry) }));
+}
+
+export function guardDecision(decision, guards) {
+  if (decision.verdict === "not-measured") return decision;
+  if (guards.some(guard => guard.verdict === "dropped")) return { verdict: "tests-dropped", open: false, labels: [], required: decision.required };
+  if (guards.some(guard => guard.verdict === "worse")) return { verdict: "breaks-other-tests", open: false, labels: [], required: decision.required };
+  return decision;
+}
+
+export const guardsText = guards => guards.map(guard => `${guard.file}:${guard.before.failed}/${guard.before.runs}>${guard.after.failed}/${guard.after.runs}:${guard.verdict}`).join(",");
+
+export function readGuards(text) {
+  return String(text ?? "").split(",").flatMap(entry => {
+    const match = /^([A-Za-z0-9_@][A-Za-z0-9_@.\/-]*):(\d+)\/(\d+)>(\d+)\/(\d+):(same|worse|dropped|not-run)$/.exec(entry);
+    return match && isSafeTestPath(match[1]) ? [{ file: match[1], before: { failed: Number(match[2]), runs: Number(match[3]) }, after: { failed: Number(match[4]), runs: Number(match[5]) }, verdict: match[6] }] : [];
+  }).slice(0, MAX_GUARDS);
+}
+
+const guardShown = guard => `\`${guard.file}\` ${guard.before.failed} of ${guard.before.runs} -> ${guard.after.failed} of ${guard.after.runs}${guard.verdict === "same" ? "" : `, ${guard.verdict === "worse" ? "fails more often after the change" : guard.verdict === "dropped" ? "a test that ran before did not run after" : "not run"}`}`;
 
 export const digestOf = text => createHash("sha256").update(text).digest("hex");
 
@@ -1156,9 +1261,18 @@ function publishChange(out, patch, plan, source, scope = {}) {
   mkdirSync(out, { recursive: true });
   writeFileSync(path.join(out, "change.patch"), scoped.patch);
   writeFileSync(path.join(out, "measure.json"), planText);
-  writeFileSync(path.join(out, "scope.json"), `${JSON.stringify({ discarded: scoped.discarded })}\n`);
+  writeFileSync(path.join(out, "scope.json"), `${JSON.stringify({ discarded: scoped.discarded, otherFiles: scope.otherFiles ?? [] })}\n`);
   output({ change: "ready", refused: stats.forbidden.length > 0, source, patch_sha: digestOf(scoped.patch), plan_sha: digestOf(planText), runners: measureRunners(plan), discarded: scoped.discarded.length });
 }
+
+const readScopeOtherFiles = dir => {
+  try {
+    const listed = readJson(path.join(dir, "scope.json")).otherFiles;
+    return Array.isArray(listed) ? listed.filter(isSafeTestPath).slice(0, 100) : [];
+  } catch {
+    return [];
+  }
+};
 
 const readDiscarded = dir => {
   try {
@@ -1400,9 +1514,17 @@ const commands = {
       output({ again: false, session: "" });
       return;
     }
-    const discarded = putBackOutsideScope({ cwd: args.cwd, base: args.base, plan, otherFiles: otherFilesOf(args.reproduction) });
-    const check = { ...(await checkChange({ plan, cwd: args.cwd, env: runEnvironment(plan, args.runner), minutes: Number(args.minutes) })), discarded };
-    writeFileSync(log, `${JSON.stringify([...earlier, { round, runs: check.runs, failed: check.failed, notRun: check.notRun, cut: check.cut, failing: shortNames(check.failing), ...(discarded.length ? { discarded } : {}) }])}\n`);
+    const otherFiles = otherFilesOf(args.reproduction);
+    const discarded = putBackOutsideScope({ cwd: args.cwd, base: args.base, plan, otherFiles });
+    const env = runEnvironment(plan, args.runner);
+    const started = Date.now();
+    const measured = await checkChange({ plan, cwd: args.cwd, env, minutes: Number(args.minutes) });
+    const changedNow = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", args.base], { cwd: args.cwd, encoding: "utf8" }).split("\0").filter(Boolean);
+    const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: args.cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
+    const selected = guardFiles({ plan, otherFiles, discarded, changed: changedNow, tracked, read: readIn(args.cwd) });
+    const guardFailures = await checkGuards({ files: selected.files, cwd: args.cwd, env, deadline: started + (Number(args.minutes) + 3) * 60 * 1000 });
+    const check = { ...measured, discarded, guardFailures };
+    writeFileSync(log, `${JSON.stringify([...earlier, { round, runs: check.runs, failed: check.failed, notRun: check.notRun, cut: check.cut, failing: shortNames(check.failing), ...(discarded.length ? { discarded } : {}), ...(Object.keys(guardFailures).length ? { guardFailures } : {}) }])}\n`);
     console.log(JSON.stringify({ round, ...check }));
     const session = sessionOf(readText(path.join(args.agent, `transcript-${round}.jsonl`)));
     const again = needsAnotherRound(check, round) && session !== null;
@@ -1459,7 +1581,10 @@ const commands = {
     const { plan } = readVerified(args);
     const patch = path.join(args.change, "change.patch");
     execFileSync("git", ["apply", "--check", patch], { cwd: args.cwd });
-    const result = await measure({ plan, patch, cwd: args.cwd, env: runEnvironment(plan, args.runner), minutes: Number(args.minutes) });
+    const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: args.cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
+    const selected = guardFiles({ plan, otherFiles: readScopeOtherFiles(args.change), discarded: readDiscarded(args.change), changed: changedFiles(readFileSync(patch, "utf8")), tracked, read: readIn(args.cwd) });
+    const result = await measure({ plan, patch, cwd: args.cwd, env: runEnvironment(plan, args.runner), minutes: Number(args.minutes), guards: selected.files });
+    result.guardsSkipped = selected.skipped;
     writeFileSync(args.out, `${JSON.stringify(result)}\n`);
     console.log(JSON.stringify({ before: result.before, after: result.after, compared: result.compared, missing: result.missing }));
     for (const entry of result.log) console.log(JSON.stringify(entry));
@@ -1469,7 +1594,8 @@ const commands = {
     const files = existsSync(args.results) ? readdirSync(args.results, { recursive: true }).filter(name => String(name).endsWith(".json")) : [];
     const results = fromEveryRunner(files.map(String).sort().map(name => readJson(path.join(args.results, name))), plan);
     const measured = combine(results);
-    const decision = judge(measured, { testOnly: changeStats(patch).testOnly, kind: plan.kind, load: plan.load, earlier: readEarlierDir(args.earlier)?.after ?? null });
+    const guards = combineGuards(results);
+    const decision = guardDecision(judge(measured, { testOnly: changeStats(patch).testOnly, kind: plan.kind, load: plan.load, earlier: readEarlierDir(args.earlier)?.after ?? null }), guards);
     const counts = totals => `${totals.runs},${totals.failed},${totals.original}`;
     output({
       open: decision.open,
@@ -1482,6 +1608,7 @@ const commands = {
       missing: JSON.stringify(shortNames(measured.missing)),
       compared: measured.compared,
       per_runner: perRunnerText(results),
+      guards: guardsText(guards),
     });
   },
   body(args) {
@@ -1489,7 +1616,7 @@ const commands = {
     const judged = readJudged(args);
     if (!judged) throw new Error("the measured counts are missing");
     const otherTestFiles = changedFiles(patch).filter(file => isTestCode(file) && file !== plan.file);
-    writeFileSync(args.out, prBody({ issue: Number(args.issue), runUrl: args["run-url"], source: args.source, ...judged, stats: changeStats(patch), fullCheck: args["full-check"], fullCheckWorkflow: args.workflow, otherTestFiles, compared: Number(args.compared) || 0, earlier: readEarlierDir(args.earlier), earlierPr: Number(args["earlier-pr"]) || null, perRunner: readPerRunner(args["per-runner"]), discarded: readDiscarded(args.change) }));
+    writeFileSync(args.out, prBody({ issue: Number(args.issue), runUrl: args["run-url"], source: args.source, ...judged, stats: changeStats(patch), fullCheck: args["full-check"], fullCheckWorkflow: args.workflow, otherTestFiles, compared: Number(args.compared) || 0, earlier: readEarlierDir(args.earlier), earlierPr: Number(args["earlier-pr"]) || null, perRunner: readPerRunner(args["per-runner"]), discarded: readDiscarded(args.change), guards: readGuards(args.guards) }));
     output({ title: prTitle(Number(args.issue)), product: !changeStats(patch).testOnly });
   },
   record(args) {
@@ -1551,7 +1678,7 @@ const commands = {
       fullCheck,
       pr,
     });
-    writeFileSync(args.out, attemptRecord({ runId: args.run, runUrl: args["run-url"], state, source: args.source || "unknown", reproduction, measured: judged?.measured, decision: judged?.decision, fullCheck, fullCheckWorkflow: args.workflow, pr, measuredHow, remaining, missing, compared: Number(args.compared) || 0, duplicateOf, agent, notes, earlier, perRunner: readPerRunner(args["per-runner"]), openedAs: args["opened-as"], sequence: args.try, ...recordExtras(args, pr) }));
+    writeFileSync(args.out, attemptRecord({ runId: args.run, runUrl: args["run-url"], state, source: args.source || "unknown", reproduction, measured: judged?.measured, decision: judged?.decision, fullCheck, fullCheckWorkflow: args.workflow, pr, measuredHow, remaining, missing, compared: Number(args.compared) || 0, duplicateOf, agent, notes, earlier, perRunner: readPerRunner(args["per-runner"]), openedAs: args["opened-as"], sequence: args.try, guards: readGuards(args.guards), ...recordExtras(args, pr) }));
     output({ state });
   },
 };

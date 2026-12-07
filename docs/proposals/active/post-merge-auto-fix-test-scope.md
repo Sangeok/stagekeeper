@@ -273,6 +273,15 @@ related:
 - 2단계는 1절의 범위와 되돌리기, 4절의 지시문과 기록이다. 범위의 보조 코드는 TypeScript 파서 없이 상대 경로
   import 문자열로 찾는다(`fix.mjs`는 `npm ci` 없는 `change` 잡에서도 돌기 때문이다). 찾지 못한 보조 코드는 되돌려지는
   쪽으로 틀린다. 2절의 되돌린 테스트 판정과 그 결과를 쓰는 3절의 회차 조건은 3단계에서 한다.
+- 3단계에서 정한 값과 달라진 점:
+  - 수정 전후 비교는 측정 잡에서만 한다. 다른 시험 파일은 부하 없이 10번씩 번갈아 돌리고, 12개까지만 돈다.
+    판정 기준은 측정 파일의 `CLEARLY_FEWER`(5%)를 반대 방향으로 쓴다.
+  - fix 잡의 확인은 수정 전 결과를 재지 않는다. 작업 트리를 기준 상태로 바꿨다 되돌리는 일이 에이전트의 작업 트리를
+    건드리기 때문이다. 대신 고친 코드로 3번씩 돌려 매번 실패한 파일만 돌려보낸다. 원래부터 가끔 실패하는 파일 때문에
+    회차를 쓰지 않게 하려는 것이고, 판정은 측정 잡이 한다.
+  - 같은 로그의 다른 파일과 바뀐 보조 코드를 쓰는 파일의 이름 대조도 같은 실행으로 한다(1절 표).
+  - 마지막 판정 `breaks-other-tests`는 새 종료 상태 `breaksOtherTests`로 기록되고, 실패 기록 쪽의 다음 시도 결정은
+    지금의 `testsDropped`처럼 사람에게 넘어간다(`record.mjs`의 `fixDecision`은 `stillFailing`만 이어 간다).
 
 ## Execution Plan
 
@@ -318,7 +327,8 @@ npm run verify:shared
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (9절) | 1단계 PR #584: 테스트 코드 정의 통일, 리뷰어 안내 조건 |
-| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절, 3절 되돌리기, 4절) | 2단계 PR: 범위 계산, 범위 밖 테스트 코드 되돌리기, 지시문·피드백·PR 본문·기록 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절, 3절 되돌리기, 4절) | 2단계 PR #587: 범위 계산, 범위 밖 테스트 코드 되돌리기, 지시문·피드백·PR 본문·기록 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절 이름 대조, 2절, 3절 회차 조건) | 3단계 PR: 다른 시험 파일의 수정 전후 판정, 회차 조건, 마지막 판정 |
 
 ## Risks and Rollback
 
