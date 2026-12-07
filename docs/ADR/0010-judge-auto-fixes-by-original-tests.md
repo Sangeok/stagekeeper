@@ -134,7 +134,7 @@ Negative / trade-offs:
 
 - [조사 문서: 결정마다의 근거와 판단 과정](../investigations/active/post-merge-auto-fix-test-weakening-investigation.md)
 - [제안서: 실행 명세](../proposals/active/post-merge-auto-fix-test-scope.md)
-- [검사 스크립트가 불러오는 모듈이 수정 금지 경로에 없는 결함](../bugs/active/auto-fix-check-script-imports-not-forbidden.md)
+- [PR 판정 검사가 불러오는 모듈 두 개가 수정 금지 경로에 없는 결함](../bugs/active/auto-fix-check-script-imports-not-forbidden.md)
 - [revert가 `tests-dropped`로 거절될 수 있는 결함](../bugs/active/auto-fix-revert-refused-as-tests-dropped.md)
 - [SWE-bench 채점 harness](https://www.swebench.com/SWE-bench/api/harness)
 - 재검토 조건: 자동 수정이 테스트 이외의 판정 기준(예: 사람이 쓴 정답 테스트)을 얻게 되면 테스트만 바꾼 수정의
