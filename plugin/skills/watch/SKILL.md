@@ -34,7 +34,7 @@ PowerShell environment variable. Resolve that absolute root, and verify these
 files under it:
 
 - `bin/harness-watch.mjs` and `bin/harness-session.mjs`
-- the modules those two helpers load: `runtime/template-installation.mjs`, `runtime/templates/install-manifest.mjs`, `lib/templates/release-contract.mjs`, `lib/templates/manifest-hash.mjs`, `runtime/local-session.mjs`,
+- the modules those two helpers load: `runtime/template-installation.mjs`, `runtime/templates/install-manifest.mjs`, `runtime/codex-agent.mjs`, `lib/templates/release-contract.mjs`, `lib/templates/manifest-hash.mjs`, `runtime/local-session.mjs`,
   `runtime/mcp-client.mjs`, `runtime/connection.mjs`, `runtime/device-store.mjs`, `runtime/runner-client.mjs`, `runtime/file-ownership.mjs`,
   `runtime/state-diagnostics.mjs`, `runtime/macos-recovery.mjs`, `runtime/macos-runtime.mjs`,
   `runtime/macos/sandbox.mjs`, `runtime/execution/watch.mjs`, `lib/execution/runner-contract.mjs`,

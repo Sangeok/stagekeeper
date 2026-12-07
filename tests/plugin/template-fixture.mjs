@@ -5,6 +5,7 @@ import { hashOf } from "../../plugin/runtime/templates/install-manifest.mjs";
 import { TEMPLATE_CONTRACT, TEMPLATE_PROTOCOL } from "../../packages/shared/templates/release-contract.mjs";
 import { deliverySurfaceHash, manifestHash } from "../../packages/shared/templates/manifest-hash.mjs";
 import { installationConfigHash, managedRunbookBlock } from "../../plugin/runtime/template-installation.mjs";
+import { codexRoleFile } from "../../plugin/runtime/codex-agent.mjs";
 
 export const fixtureInstallation = { releaseId: "fixture-release", language: "en", clientSurfaceHash: "a".repeat(64), protocol: TEMPLATE_PROTOCOL };
 export function versionedDelivery(body, client = "claude") {
@@ -27,7 +28,7 @@ export function installReadyFixture(root, client = "claude") {
   const files = {};
   const names = ["docs/plans/template.md"];
   for (const agent of ["pm", "work-assigner", "work-discoverer", "feature-scout", "doc-auditor", "plan-verifier", "qa-verifier", "impl-verifier", ...(JSON.parse(config).workspaces ?? []).map(ws => ws.agent)]) {
-    names.push(`${client === "claude" ? ".claude" : ".codex"}/agents/${agent}.${client === "claude" ? "md" : "toml"}`);
+    names.push(client === "claude" ? `.claude/agents/${agent}.md` : codexRoleFile(agent));
   }
   for (const name of names) {
     const target = path.join(root, name); mkdirSync(path.dirname(target), { recursive: true });

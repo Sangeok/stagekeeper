@@ -10,15 +10,20 @@ const SERVERS = ["harness", "harness_owner"];
 const SETTLED = new Set(["ready", "failed", "cancelled"]);
 const READY = { harness: "ready", harness_owner: "ready" };
 const REFUSED = { harness: "failed", harness_owner: "failed" };
+const ROLE_WARNING = "Ignoring malformed agent role definition";
 
 function startupWatcher() {
-  const statuses = {};
+  const statuses = {}, roleWarnings = [];
   let resolve;
   const settled = new Promise(done => { resolve = done; });
   const timer = setTimeout(() => resolve({ ...statuses, timedOut: true }), 60000);
   return {
-    settled,
+    settled: settled.then(result => {
+      assert.deepEqual(roleWarnings, [], "Codex read a Stagekeeper role file as a malformed agent role");
+      return result;
+    }),
     observe(message) {
+      if (message?.method && JSON.stringify(message).includes(ROLE_WARNING)) roleWarnings.push(message.method);
       if (message?.method !== "mcpServer/startupStatus/updated" || !SERVERS.includes(message.params?.name)) return;
       statuses[message.params.name] = message.params.status;
       if (SERVERS.every(name => SETTLED.has(statuses[name]))) { clearTimeout(timer); resolve({ ...statuses }); }

@@ -18,6 +18,7 @@ import { confirmCommitHandoff } from "../runtime/commit-handoff.mjs";
 import { recoverMacosCommands } from "../runtime/macos-recovery.mjs";
 import { verifierTarget } from "../runtime/verifier-dispatch.mjs";
 import { verifierWorkflowFile } from "../runtime/report-artifacts.mjs";
+import { CodexRoleFilesMoved } from "../runtime/template-installation.mjs";
 
 export class CodexRoleUnsupported extends Error {
   constructor() {
@@ -66,7 +67,7 @@ export function dispatchBinding(next, workspaces) {
 }
 
 export function codexFailure(error, session = null) {
-  if (error instanceof RoleExecutionUnavailable || error instanceof CodexRoleUnsupported || error instanceof CodexPlatformUnsupported || error instanceof ApprovalServerLeft || error instanceof CodexVersionUnsupported) {
+  if (error instanceof RoleExecutionUnavailable || error instanceof CodexRoleUnsupported || error instanceof CodexPlatformUnsupported || error instanceof ApprovalServerLeft || error instanceof CodexVersionUnsupported || error instanceof CodexRoleFilesMoved) {
     return { event: "error", session, code: error.code, reason: error.message };
   }
   if (error instanceof RolePolicyMismatch) {

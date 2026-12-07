@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { createServer } from "node:http";
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -20,7 +20,7 @@ import { neutralHeadersHelper } from "../runtime/codex-server.mjs";
 import { AppServer, childEnvironment, rolePermissions, roleCommandPath, stageVerifierPackage, boundArguments, inheritedPolicyOverrides, assertRolePolicy, roleBridge, dispatchFreshRole, verifyRoleExecution, RoleExecutionUnavailable } from "../runtime/codex-thread.mjs";
 import { CODEX_UNSUPPORTED_PLATFORM, supportsCodexPlatform } from "../runtime/codex-platform.mjs";
 import { callTool } from "../runtime/mcp-client.mjs";
-import { ROLE_TOOLS, readCodexRole, renderCodexRole, verifierPackage } from "../runtime/codex-agent.mjs";
+import { ROLE_TOOLS, CODEX_ROLE_DIRECTORY, LEGACY_CODEX_ROLE_DIRECTORY, codexRoleFile, readCodexRole, renderCodexRole, verifierPackage } from "../runtime/codex-agent.mjs";
 import { RUNTIME_MARKER } from "../lib/execution/client-runtime.mjs";
 import { QA_BROWSER_TOOLS } from "../runtime/qa/config.mjs";
 import { createRoleFiles } from "../runtime/role-files.mjs";
@@ -116,10 +116,10 @@ it("keeps oversized outcome notes and wrong receipts local and lets the same bou
 async function dispatcherFixture(mode) {
   const f = fixture(), agent = ["cli", "wrapper", "native-provenance", "native-preflight", "native-preflight-stopped", "command-broker", "git-broker"].includes(mode) ? "doc-auditor" : "qa-verifier";
   const started = await startSession(f.files, f.binding, { client: "codex", commit: false, propose: false });
-  mkdirSync(path.join(f.root, ".codex/agents"), { recursive: true }); mkdirSync(path.join(f.root, "docs/harness"), { recursive: true });
+  mkdirSync(path.join(f.root, CODEX_ROLE_DIRECTORY), { recursive: true }); mkdirSync(path.join(f.root, "docs/harness"), { recursive: true });
   const roleTools = [...ROLE_TOOLS[agent].map(name => "mcp__harness__" + name), ...(agent === "qa-verifier" ? QA_BROWSER_TOOLS.map(name => "mcp__harness_qa_browser__" + name) : [])];
   const body = `---\nname: ${agent}\ndescription: Fixture\ntools: ${roleTools.join(", ")}\n---\n${RUNTIME_MARKER}\nUse the current server step.`;
-  writeFileSync(path.join(f.root, `.codex/agents/${agent}.toml`), renderCodexRole(body, agent));
+  writeFileSync(path.join(f.root, codexRoleFile(agent)), renderCodexRole(body, agent));
   const verifier = { path: "fixture/SKILL.md", checksum: "fixture" };
   writeFileSync(path.join(f.root, "docs/harness/codex-package.json"), JSON.stringify({ verifier }));
   const counts = { files: 0, browser: 0, bridge: 0, server: 0, acquired: 0 }; let filesystem, bridge, tools;
@@ -206,6 +206,28 @@ it("reports an owner stop during native preflight as the stop, not as unavailabl
   const stopped = await dispatcherFixture("native-preflight-stopped");
   await assert.rejects(stopped.run(), error => !(error instanceof RoleExecutionUnavailable) && error.message === "Native command owner no longer active");
   assert.equal((await checkSession(stopped.files, stopped.started.session, stopped.binding)).lifecycle, "stopping");
+});
+
+it("a Codex role dispatch in a checkout still on the legacy role layout stops with the init instruction", async t => {
+  const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
+  writeFileSync(path.join(f.root, "harness.json"), JSON.stringify({ version: 1, project: { owner: "o", repo: "r", branch: "main", slug: "fixture" }, workspaces: [{ id: "app", path: ".", agent: "dev", verify: ["npm test"] }] }));
+  installReadyFixture(f.root, "codex");
+  const lockPath = path.join(f.root, "harness.lock.json"), lock = JSON.parse(readFileSync(lockPath, "utf8"));
+  const legacy = name => name.startsWith(CODEX_ROLE_DIRECTORY) ? LEGACY_CODEX_ROLE_DIRECTORY + name.slice(CODEX_ROLE_DIRECTORY.length) : name;
+  mkdirSync(path.join(f.root, LEGACY_CODEX_ROLE_DIRECTORY), { recursive: true });
+  for (const name of lock.clients.codex.files.filter(name => name.startsWith(CODEX_ROLE_DIRECTORY))) {
+    renameSync(path.join(f.root, name), path.join(f.root, legacy(name)));
+    lock.files[legacy(name)] = lock.files[name]; delete lock.files[name];
+  }
+  lock.clients.codex.files = lock.clients.codex.files.map(legacy);
+  writeFileSync(lockPath, JSON.stringify(lock));
+  const started = await startSession(f.files, f.binding, { client: "codex", commit: false, propose: false });
+  const spawned = [];
+  const error = await dispatchFreshRole({ binding: f.binding, token: "hu_fixture", config: { project: { slug: "fixture" }, workspaces: [] } }, f.files, started.session,
+    { agent: "doc-auditor", agentKey: "A", key: "A" }, { spawn: () => { spawned.push("spawn"); throw new Error("spawned"); } }).then(() => null, failure => failure);
+  assert.deepEqual(codexFailure(error, "s"), { event: "error", session: "s", code: "codex-role-files-moved", reason: "Codex role files moved; run init before continuing" });
+  assert.deepEqual(spawned, []);
+  await requestStop(f.files, started.session); assert.equal((await releaseSession(f.files, started.session)).event, "released");
 });
 
 function fixture() {

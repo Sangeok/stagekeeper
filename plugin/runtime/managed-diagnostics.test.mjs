@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import path from "node:path";
 import { createStepDiagnostics, managedWait } from "./managed-diagnostics.mjs";
+import { CodexRoleFilesMoved } from "./template-installation.mjs";
 
 const target = { entry: { runId: "run-1", slotId: "verify" }, role: { client: "claude", model: "opus" }, agent: "plan-verifier" };
 
@@ -63,6 +64,17 @@ test("a role failure before turn acceptance reports its last phase without raw e
   assert.deepEqual(result.dispatch, { received: 1, roleTurnRequests: 1, roleStarts: 0,
     firstStop: { stage: "turn-request", reason: "unclassified" } });
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE_PAYLOAD/);
+});
+
+test("names a legacy Codex role layout as the first stop of a role dispatch", () => {
+  const diagnostics = createStepDiagnostics(target, () => {});
+  const parent = diagnostics.attempt("main-loop", target.role);
+  const receipt = parent.receiveDispatch();
+  const role = diagnostics.attempt("plan-verifier", target.role, receipt);
+  role.sent();
+  role.fail(new CodexRoleFilesMoved());
+  receipt.refused(new CodexRoleFilesMoved());
+  assert.deepEqual(parent.finish("failed").dispatch.firstStop, { stage: "turn-request", reason: "codex-role-files-moved" });
 });
 
 test("ties verifier handoff to the successful prior review of the same commit", () => {

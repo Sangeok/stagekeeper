@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync, unlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseHarnessConfig } from "../runtime/configuration/harness-config.mjs";
 import { parseRepoUrl } from "../lib/github/repo-url.mjs";
@@ -14,7 +14,7 @@ import { validateCodexBundle } from "../lib/templates/codex-bundle.mjs";
 import { syncModelCatalog } from "../runtime/model-catalog.mjs";
 import { MODEL_ROUTING_PROTOCOL } from "../lib/execution/model-selection.mjs";
 import { renderClaudeRole } from "../runtime/claude-agent.mjs";
-import { renderCodexRole, verifierPackage } from "../runtime/codex-agent.mjs";
+import { codexRoleFile, LEGACY_CODEX_ROLE_DIRECTORY, renderCodexRole, verifierPackage } from "../runtime/codex-agent.mjs";
 import { acquireInitGuard, atomicWrite, safeTarget, writeGenerated } from "../runtime/file-ownership.mjs";
 import { resolveConnection, serverUrl } from "../runtime/connection.mjs";
 import { buildReportTable, templateDescription } from "../runtime/templates/metadata.mjs";
@@ -42,6 +42,19 @@ async function responseFailure(res, server) {
   const credential = res.status === 401
     ? " If this project was disconnected, reconnect on the web." : "";
   return `${reason}${reconnect}${credential}`;
+}
+
+function legacyCodexRoles(root, lock) {
+  const found = { remove: [], keep: [], recorded: false };
+  for (const [name, entry] of Object.entries(lock?.files ?? {})) {
+    if (!name.startsWith(LEGACY_CODEX_ROLE_DIRECTORY) || !name.endsWith(".toml")) continue;
+    found.recorded = true;
+    const target = safeTarget(root, name);
+    if (!existsSync(target)) continue;
+    const unchanged = lstatSync(target).isFile() && hashOf(readFileSync(target, "utf8")) === entry?.hash;
+    (unchanged ? found.remove : found.keep).push(name);
+  }
+  return found;
 }
 
 function readJsonObject(path) {
@@ -242,7 +255,7 @@ async function init() {
   };
   const wanted = REPORT_AGENTS;
   const delivered = wanted.filter((a) => agents.includes(a));
-  for (const a of wanted) if (!agents.includes(a)) console.log(`skip(plan): ${CLIENT === "codex" ? ".codex" : ".claude"}/agents/${a}.${CLIENT === "codex" ? "toml" : "md"} (not on the ${plan} plan)`);
+  for (const a of wanted) if (!agents.includes(a)) console.log(`skip(plan): ${CLIENT === "codex" ? codexRoleFile(a) : `.claude/agents/${a}.md`} (not on the ${plan} plan)`);
   const vars = {
     ...buildVars(config, CLIENT),
     ...(installation ? { installation: canonicalJson(installation) } : {}),
@@ -259,11 +272,11 @@ async function init() {
     add(`docs/${d}`, `${lang}/docs/${d}`, renderTemplate(tpl(`docs/${d}`), vars));
   for (const a of delivered) {
     const body = renderTemplate(tpl(`agents/${a}.md`), vars);
-    add(CLIENT === "codex" ? `.codex/agents/${a}.toml` : `.claude/agents/${a}.md`, `${lang}/agents/${a}.md`, CLIENT === "codex" ? renderCodexRole(body, a) : renderClaudeRole(body, a));
+    add(CLIENT === "codex" ? codexRoleFile(a) : `.claude/agents/${a}.md`, `${lang}/agents/${a}.md`, CLIENT === "codex" ? renderCodexRole(body, a) : renderClaudeRole(body, a));
   }
   for (const ws of config.workspaces) {
     const body = renderTemplate(tpl("agents/dev.md"), { ...buildWorkspaceVars(config, ws, CLIENT), ...(installation ? { installation: canonicalJson(installation) } : {}) });
-    add(CLIENT === "codex" ? `.codex/agents/${ws.agent}.toml` : `.claude/agents/${ws.agent}.md`, `${lang}/agents/dev.md`, CLIENT === "codex" ? renderCodexRole(body, "dev") : renderClaudeRole(body, "dev"));
+    add(CLIENT === "codex" ? codexRoleFile(ws.agent) : `.claude/agents/${ws.agent}.md`, `${lang}/agents/dev.md`, CLIENT === "codex" ? renderCodexRole(body, "dev") : renderClaudeRole(body, "dev"));
   }
   if (CLIENT === "codex") {
     add("docs/harness/codex-runbook.md", `${lang}/CODEX.runbook.md`, renderTemplate(tpl("CODEX.runbook.md"), { ...vars, runbook_version: runbookVersionNow }));
@@ -282,9 +295,11 @@ async function init() {
   const lockPath = safeTarget(ROOT, "harness.lock.json");
   const lock = readInstallationLock(ROOT);
   const writes = planWrites({ targets, existing, lock, adopt: ADOPT });
+  const legacyRoles = CLIENT === "codex" ? legacyCodexRoles(ROOT, lock) : { remove: [], keep: [], recorded: false };
 
   for (const p of writes.refuse) console.log(`refuse: ${p}`);
   for (const p of writes.skipModified) console.log(`skip(modified): ${p}`);
+  for (const p of legacyRoles.keep) console.log(`keep(modified): ${p} — Stagekeeper no longer reads this file; save any changes you need elsewhere, delete it and run init again`);
   if (writes.refuse.length) { console.log("Conflicts with existing files. Rerun with --adopt to take them over, or move them out of the way."); process.exitCode = 3; return; }
 
   const runbookBlock = CLIENT === "claude" ? `${RUNBOOK_START}\n${renderTemplate(tpl("CLAUDE.runbook.md"), { ...vars, runbook_version: runbookVersionNow })}\n${RUNBOOK_END}` : "";
@@ -327,7 +342,7 @@ async function init() {
   }
   const mcpContent = stale.length || qaMcp ? JSON.stringify(mcp, null, 2) + "\n" : null;
 
-  const nextLock = mergeClientLock(lock, targets, writes, CLIENT);
+  const nextLock = mergeClientLock(lock, targets, { ...writes, skipModified: [...writes.skipModified, ...legacyRoles.keep] }, CLIENT);
   nextLock.version = 2;
   nextLock.clients = structuredClone(lock?.clients ?? {});
   const sharedChanged = writes.write.some(name => name.startsWith("docs/") && !name.startsWith("docs/harness/") && existing[name] !== targets[name].content);
@@ -359,10 +374,21 @@ async function init() {
       console.log(`note: that entry was also this repository's only record of the server URL — connect this device to it with harness-connect --start --server ${SERVER}`);
     }
   }
+  for (const name of legacyRoles.remove) {
+    console.log(`remove: ${name}`);
+    if (DRY) continue;
+    const target = safeTarget(ROOT, name);
+    if (hashOf(readFileSync(target, "utf8")) !== lock.files[name].hash) throw new Error(`Output changed during init: ${name}`);
+    unlinkSync(target);
+  }
+  if (!DRY && legacyRoles.recorded) {
+    const directory = safeTarget(ROOT, LEGACY_CODEX_ROLE_DIRECTORY.slice(0, -1));
+    if (existsSync(directory) && readdirSync(directory).length === 0) rmdirSync(directory);
+  }
   if (DRY) { console.log("planned: no installation changes"); return; }
   atomicWrite(lockPath, JSON.stringify(nextLock, null, 2) + "\n");
   progress.phase = "files-written";
-  if (writes.skipModified.length) throw new Error("Modified managed files preserved; installation remains pending");
+  if (writes.skipModified.length || legacyRoles.keep.length) throw new Error("Modified managed files preserved; installation remains pending");
   if (!installation) { console.log("preview: offline templates written; server installation remains pending"); return; }
   validateInstallationFiles(ROOT, CLIENT, nextLock, "pending");
   const res = await fetch(`${SERVER}/api/runbook`, {

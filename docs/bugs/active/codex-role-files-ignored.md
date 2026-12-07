@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "investigating"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-07"
@@ -9,11 +9,14 @@ found-in: "539d1fa1 (plugin 0.6.30)"
 owners: ["user:Sangeok"]
 related:
   - "docs/test-reports/completed/2026-12-07-codex-539d1fa-acceptance.md"
+  - "docs/proposals/active/codex-role-files-location.md"
 primary-area: "plugin/codex-role-files"
 observed-environments:
   - "private dev | Codex CLI 0.167.1 | macOS ARM64 전용 러너 | 실제 설치, 모델 eval, 파이프라인"
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션"
-fixed-by: []
+  - "local experiment | Codex CLI 0.174.0, 0.167.1, 임시 CODEX_HOME | macOS ARM64 | 역할 파일 변형 시험"
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/589"
 conclusion-summary: null
 follow-up: []
 ---
@@ -25,8 +28,9 @@ follow-up: []
 init이 저장소에 만드는 Codex 역할 파일 9개를 Codex가 하나도 읽지 않는다. Codex는 세션을 시작할
 때마다 파일마다 "invalid transport" 오류를 낸다. Stagekeeper 실행기는 이 파일을 직접 읽고 서버
 설정을 따로 넘기므로 역할 실행은 영향을 받지 않았다. 2026-10-03부터 있던 결함이고, 비공개 CI도
-이 오류를 출력했지만 판정하는 검사가 없었다. 가장 유력한 원인을 찾았고, 고치는 방향은 결정이
-필요하다.
+이 오류를 출력했지만 판정하는 검사가 없었다. 원인은 실제 Codex로 확인했다. 파일 안의
+`[mcp_servers.*]`에 주소가 없어 Codex가 파일 전체를 버린다. 고칠 방향은 Codex가 찾지 않는 위치로
+옮기는 것으로 정했다([제안서](../../proposals/active/codex-role-files-location.md)).
 
 ## Symptom
 
@@ -56,45 +60,50 @@ init이 저장소에 만드는 Codex 역할 파일 9개를 Codex가 하나도 �
 | 파일을 읽는 곳 | `plugin/runtime/codex-agent.mjs:58-75` | 실행기가 같은 파일을 읽어 역할 정책을 확인하며, 두 섹션을 필수로 요구한다 |
 | 실제 역할 실행 | `plugin/runtime/codex-thread.mjs:364`, `plugin/runtime/codex-server.mjs:64` | 실행기는 `-c mcp_servers={harness={url=…}}`로 전체 서버 설정을 따로 넘긴다 |
 | 파이프라인 결과 | 비공개 CI [47670464095](https://github.com/Sangeok/stagekeeper-codex-ci/actions/runs/47670464095) | 오류가 난 상태에서도 배정부터 인수까지 통과 |
+| Codex 소스 | `openai/codex` `rust-v0.174.0`의 `codex-rs/agent-roles/src/discovery.rs`, `agent_role_config.rs`, `codex-rs/config/src/mcp_types.rs` | 설정 폴더의 `agents/` 아래 `*.toml`을 하위 폴더까지 찾아 역할로 읽는다. 역할 파일은 설정 층으로 해석되고, 주소(`url`)와 명령(`command`)이 모두 없는 `mcp_servers` 항목은 `invalid transport`로 실패해 파일 전체가 버려진다 |
+| 실제 Codex 시험 X1 | 임시 `CODEX_HOME`과 신뢰한 임시 저장소, App Server `thread/start`, 2026-12-07 | Codex 0.174.0과 0.167.1 모두 같은 결과. 지금 형식과 `harness_owner` 섹션만 있는 파일은 경고가 나고, 두 섹션을 뺀 파일과 주소를 넣은 파일은 경고 없이 받아들여진다. 지금 형식 그대로 `.codex/stagekeeper/roles/`에 두면 경고가 없다 |
 
 ## Cause
 
-- Cause: 아직 확정 전. 역할 파일 안의 `[mcp_servers.<이름>]`를 Codex가 완전한 서버 정의로 읽는데,
-  두 섹션에 연결 방식(주소 또는 명령)이 없어 거부한다는 가설이 가장 유력하다.
+- Cause: 확정(X1). Codex는 `.codex/agents/` 아래 파일을 하위 에이전트 역할로 읽고, 파일 안의
+  `[mcp_servers.<이름>]`를 완전한 서버 정의로 해석한다. 두 섹션에 연결 방식(주소 또는 명령)이 없어
+  파일 전체를 거부한다.
 - Introduced: 이 파일 형식은 Codex 어댑터를 넣은 `771fd416`(2026-10-03)부터 같다.
 - Why it was missed: 비공개 CI는 Codex의 시작 오류를 비공개 기록에만 남기고 판정하지 않는다. 역할
   실행은 파일이 아니라 `-c` 재정의로 서버를 받기 때문에 결과에 드러나지 않았다.
 
 | ID | 가설 | 근거 | 확인 방법 | 현재 판단 |
 | --- | --- | --- | --- | --- |
-| H1 | `mcp_servers` 섹션에 연결 방식이 없어 Codex가 역할 파일 전체를 거부한다 | 파일 9개와 오류 9건이 맞고, 두 섹션 모두 주소·명령이 없다. 오류 문구가 transport를 가리킨다 | 두 섹션을 뺀 파일과 주소를 넣은 파일을 각각 Codex 0.174에 읽혀 오류가 사라지는지 본다 | likely |
-| H2 | 다른 필드(`sandbox_mode`, `[agents]`)가 원인이다 | 오류 문구가 transport만 말한다 | H1 확인에서 오류가 남는지 본다 | unverified |
+| H1 | `mcp_servers` 섹션에 연결 방식이 없어 Codex가 역할 파일 전체를 거부한다 | 파일 9개와 오류 9건이 맞고, 두 섹션 모두 주소·명령이 없다. 오류 문구가 transport를 가리킨다 | 두 섹션을 뺀 파일과 주소를 넣은 파일을 각각 Codex 0.174에 읽혀 오류가 사라지는지 본다 | confirmed (X1) |
+| H2 | 다른 필드(`sandbox_mode`, `[agents]`)가 원인이다 | 오류 문구가 transport만 말한다 | H1 확인에서 오류가 남는지 본다 | rejected (X1: 두 섹션만 빼면 경고가 없다) |
 
 ## Fix
 
-- Approach: 결정이 먼저 필요하다. Codex가 이 파일을 역할(하위 에이전트)로 읽어야 하는가?
-  - 읽지 않아야 한다면: Codex가 읽지 않는 위치나 형식으로 옮기고, 실행기의 읽기(`readCodexRole`)를 함께 옮긴다.
-  - 읽어야 한다면: Codex가 받아들이는 형식으로 바꾼다. 다만 역할 안내는 "부모 대화의 하위 에이전트로
-    실행하지 않는다"고 하므로(`codex-agent.mjs:54`), 부모 세션이 이 역할을 하위 에이전트로 부를 수
-    있게 되는 영향을 먼저 검토한다.
-- Alternatives: 오류 출력만 끄는 방법은 찾지 않았다. 찾더라도 원인이 남으므로 고르지 않는다.
-- Affected files: `plugin/runtime/codex-agent.mjs`, init 생성기와 그 시험, 이미 만들어진 파일을
-  옮기는 업데이트 경로, 플러그인 매니페스트 버전
-- Out of scope: Codex의 역할 파일 형식 자체
-- Design change: 결정 결과가 파일 위치나 역할 계약을 바꾸면 proposal을 쓰고 여기에 연결한다.
+- Approach: 역할 파일을 Codex가 찾지 않는 `.codex/stagekeeper/roles/<역할>.toml`로 옮긴다. 형식과 내용은
+  그대로이고, 실행기와 설치 확인이 새 위치를 읽는다. init은 업데이트할 때 수정되지 않은 옛 파일을 지우고,
+  소유자가 고친 옛 파일은 남긴 채 pending으로 멈춘다. 2026-12-07 사용자가 이 방향(Codex가 역할로 읽지
+  않게 옮김)을 골랐다. 자세한 결정은 [제안서](../../proposals/active/codex-role-files-location.md)에 있다.
+- Alternatives: 위치는 두고 Codex가 받아들이는 형식으로 바꾸면 Codex가 9개 역할을 부모 대화의 하위
+  에이전트로 등록한다. 그 하위 에이전트는 사용자 설정의 MCP(소유자 승인 서버 포함)를 물려받고, 역할
+  안내의 "부모 대화의 하위 에이전트로 실행하지 않는다"와 어긋나서 버렸다. 오류 출력만 끄는 방법은
+  찾지 않았다.
+- Affected files: 제안서의 Affected Files
+- Out of scope: Codex의 역할 파일 형식 자체, Claude의 `.claude/agents/`
+- Design change: 있음. 생성 파일 위치가 바뀌므로 제안서 승인이 필요하다.
 
 ## Verification
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| H1 확인 | Codex 0.174 손 확인 | Not verified yet | |
-| init 직후 Codex 세션 시작에 역할 파일 오류가 없다 | 비공개 CI의 Codex 출력 확인 | Not verified yet | |
-| 비공개 CI가 이 오류를 실패로 판정한다 | 비공개 CI 판정 코드와 시험 | Not verified yet | |
-| 기존 저장소를 업데이트해도 오류가 없어진다 | 비공개 CI `init update` | Not verified yet | |
+| H1 확인 | Codex 0.174 손 확인 | Verified | X1 |
+| 업데이트 뒤 경고가 없어진다(로컬) | 현재 `dev` init 뒤 후보 init, Codex 0.174.0·0.167.1 `thread/start` | Verified (로컬) | 제안서 Verification Results: 경고 18건 → 0건 |
+| init 직후 Codex 세션 시작에 역할 파일 오류가 없다 | `shared-distribution-acceptance`(실제 Codex, 모델 없음) | Not verified yet | |
+| 역할 파일 경고가 나면 CI가 실패한다 | `shared-distribution-acceptance`의 `thread/start` 경고 판정 | Not verified yet | |
+| 기존 저장소를 업데이트해도 오류가 없어진다 | `shared-distribution-acceptance`의 이전 판 설치를 후보로 업데이트 | Not verified yet | |
 
-H1이 틀리면 H2를 확인하고, 둘 다 아니면 가설을 다시 세운 뒤 이 표를 고친다.
-
-- Regression test: 생성한 역할 파일을 실제 Codex가 오류 없이 읽는지 비공개 CI에서 판정한다.
+- Regression test: 공개 CI의 `shared-distribution-acceptance`가 Windows·macOS에서 실제 Codex로 init 뒤
+  `thread/start`를 하고, 역할 파일 경고가 하나라도 나면 실패한다. 이전 판으로 만든 설치를 후보로 업데이트한
+  저장소도 같은 판정을 받는다.
 
 ## Resolution
 

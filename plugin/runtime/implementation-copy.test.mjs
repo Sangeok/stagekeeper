@@ -8,6 +8,7 @@ import { prepareImplementationCopy } from "./implementation-copy.mjs";
 import { createRoleFiles } from "./role-files.mjs";
 import { createMacosCommands } from "./macos-commands.mjs";
 import { installedMacosRuntime } from "./macos-runtime.mjs";
+import { CODEX_ROLE_DIRECTORY, codexRoleFile } from "./codex-agent.mjs";
 
 let runtime;
 try { if (process.platform === "darwin") runtime = installedMacosRuntime(); } catch (error) { if (process.env.STAGEKEEPER_MACOS_RUNTIME_REQUIRED === "1") throw error; }
@@ -51,8 +52,8 @@ it("implementation verification observes baseline, assertion failure after rever
   git(["init", "-q"]);
   writeFileSync(path.join(root, "sum.cjs"), "module.exports = (a, b) => a;\n");
   writeFileSync(path.join(root, "package.json"), JSON.stringify({ scripts: { test: "node --test sum.test.cjs" } }));
-  mkdirSync(path.join(root, ".codex/agents"), { recursive: true });
-  writeFileSync(path.join(root, ".codex/agents/fixture.toml"), "managed = true\n");
+  mkdirSync(path.join(root, CODEX_ROLE_DIRECTORY), { recursive: true });
+  writeFileSync(path.join(root, codexRoleFile("fixture")), "managed = true\n");
   git(["add", "."]); git(["commit", "-qm", "baseline"]); const planCommit = git(["rev-parse", "HEAD"]);
   writeFileSync(path.join(root, "sum.cjs"), "module.exports = (a, b) => a + b;\n");
   writeFileSync(path.join(root, "sum.test.cjs"), "require('node:test')('adds numbers',()=>require('node:assert/strict').equal(require('./sum.cjs')(1,2),3));\n");
@@ -66,7 +67,7 @@ it("implementation verification observes baseline, assertion failure after rever
   t.after(() => commands.close());
   const identity = await copy.call({ operation: "identity" });
   assert.deepEqual([identity.head, identity.targetCommit, identity.planCommit, identity.planIsAncestor, identity.copy], [targetCommit, targetCommit, planCommit, true, copy.copy]);
-  assert.equal(identity.scope, "permitted-files"); assert.ok(identity.omitted.includes(".codex/agents/fixture.toml"));
+  assert.equal(identity.scope, "permitted-files"); assert.ok(identity.omitted.includes(codexRoleFile("fixture")));
   assert.equal((await copy.call({ operation: "status" })).output, "");
   assert.equal((await commands.call("role_command_exec", { command: "npm test" })).exitCode, 0);
   const reverted = await copy.call({ operation: "restore", ref: "plan", paths: ["sum.cjs"] });
@@ -77,7 +78,7 @@ it("implementation verification observes baseline, assertion failure after rever
   await copy.call({ operation: "restore", ref: "target", paths: ["sum.cjs"] });
   assert.equal((await commands.call("role_command_exec", { command: "npm test" })).exitCode, 0);
   assert.equal((await copy.call({ operation: "status" })).output, "");
-  assert.ok((await copy.call({ operation: "status" })).omitted.includes(".codex/agents/fixture.toml"));
+  assert.ok((await copy.call({ operation: "status" })).omitted.includes(codexRoleFile("fixture")));
   await assert.rejects(copy.call({ operation: "restore", paths: [path.join(root, "sum.cjs")] }), /copy-relative/);
   await assert.rejects(copy.call({ operation: "show", paths: [".git/config"] }), /credentials/);
   assert.deepEqual(readFileSync(path.join(root, "sum.cjs")), before);

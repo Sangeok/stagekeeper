@@ -15,6 +15,7 @@ import { findRule } from "../../packages/app-core/pipeline/transitions.mjs";
 import type { NextInput } from "../../src/server/agents/contracts";
 import { installationFor, releaseDeliverable } from "../../src/server/templates/api";
 import { readInstalledTemplate } from "../../plugin/runtime/template-installation.mjs";
+import { codexRoleFile } from "../../plugin/runtime/codex-agent.mjs";
 import { claudeFixtureExecutable } from "../plugin/template-fixture.mjs";
 
 it("the pinned private corpus validates and installs through HTTP for each client, plan and complete language", { skip: !process.env.HARNESS_RELEASE_SOURCE, timeout: 60000 }, async t => {
@@ -55,7 +56,7 @@ it("the pinned private corpus validates and installs through HTTP for each clien
       await promisify(execFile)(process.execPath, ["plugin/bin/harness-init.mjs", "--root", root, "--client", client, "--server", `http://127.0.0.1:${address.port}`], { env, timeout: 30000 });
       assert.deepEqual(readInstalledTemplate(root, client).installation, installation);
       assert.equal(reports, 1);
-      const role = readFileSync(path.join(root, client === "claude" ? ".claude/agents/app-dev.md" : ".codex/agents/app-dev.toml"), "utf8");
+      const role = readFileSync(path.join(root, client === "claude" ? ".claude/agents/app-dev.md" : codexRoleFile("app-dev")), "utf8");
       assert.doesNotMatch(role, /^## step:\S/m); assert.match(role, /Template installation contract/);
     } catch { assert.fail(`Private source installation failed for ${client}/${plan}/${language}; private output withheld`); }
     finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); rmSync(root, { recursive: true }); }

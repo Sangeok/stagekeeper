@@ -1,6 +1,7 @@
 import { parseClient } from "../../lib/execution/client-runtime.mjs";
 
 import { COMMON_DOCS } from "../../lib/templates/codex-bundle.mjs";
+import { CODEX_ROLE_DIRECTORY, LEGACY_CODEX_ROLE_DIRECTORY } from "../codex-agent.mjs";
 
 import { createHash } from "node:crypto";
 
@@ -21,7 +22,7 @@ export function planWrites({ targets, existing, lock, adopt }) {
 export function mergeClientLock(previous, targets, writes, client = "claude") {
   client = parseClient(client);
   const shared = new Set(COMMON_DOCS.map(file => file));
-  const owns = path => shared.has(path) || (client === "claude" ? path.startsWith(".claude/agents/") : path.startsWith(".codex/agents/") || ["docs/harness/codex-runbook.md", "docs/harness/codex-package.json"].includes(path));
+  const owns = path => shared.has(path) || (client === "claude" ? path.startsWith(".claude/agents/") : path.startsWith(CODEX_ROLE_DIRECTORY) || path.startsWith(LEGACY_CODEX_ROLE_DIRECTORY) || ["docs/harness/codex-runbook.md", "docs/harness/codex-package.json"].includes(path));
   const files = Object.fromEntries(Object.entries(previous?.files ?? {}).filter(([path]) => !owns(path)));
   for (const path of writes.write) files[path] = { template: targets[path].template, hash: hashOf(targets[path].content) };
   for (const path of writes.skipModified) files[path] = previous.files[path];
