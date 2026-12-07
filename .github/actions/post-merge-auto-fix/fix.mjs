@@ -98,6 +98,8 @@ const RUN_LIMIT_MS = 6 * 60 * 1000;
 const SAFE_PATH = /^[A-Za-z0-9_@][A-Za-z0-9_@.\/-]*$/;
 const PASSES_PER_FAILURE = 3;
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
+const TEST_DIRECTORY = /(?:^|\/)(?:testing|__tests__|fixtures)(?:\/|$)/;
+const REHEARSAL_SCRIPT = /^scripts\/(?:rehearsals|project-ownership|windows)\/rehearse-[^/]+\.(?:ts|mjs)$/;
 const ASSERTION = /\bassert\s*[.(]|\bexpect\s*\(/;
 const SKIP_MARKER = /\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\bskip\s*:\s*(?:true|["'`])/;
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -117,15 +119,17 @@ export function changedFiles(patch) {
 
 export const forbiddenFiles = files => files.filter(file => FORBIDDEN_PATHS.some(entry => (entry.endsWith("/") ? file.startsWith(entry) : file === entry)));
 export const isTestFile = file => TEST_FILE.test(file);
+export const isTestCode = file => file.includes(".test.") || file.startsWith("tests/") || TEST_DIRECTORY.test(file) || REHEARSAL_SCRIPT.test(file);
 
 export function changeStats(patch) {
   const files = changedFiles(patch);
   const body = String(patch).split("\n").filter(line => !line.startsWith("+++") && !line.startsWith("---"));
   const added = body.filter(line => line.startsWith("+"));
   const removed = body.filter(line => line.startsWith("-"));
-  const productFiles = files.filter(file => !isTestFile(file));
+  const productFiles = files.filter(file => !isTestCode(file));
   return {
     files: files.length,
+    testFiles: files.length - productFiles.length,
     addedLines: added.length,
     removedLines: removed.length,
     productFiles: productFiles.length,
@@ -694,7 +698,7 @@ export function prBody({ issue, runUrl, source, measured, decision, stats, fullC
     ...(decision.verdict === "failures-remain" ? ["Runs still failed after the change, in tests the failure logs did not name. They were clearly fewer than before. The names of those tests are in the issue; decide from them whether this change is enough.", ""] : []),
     ...(earlier?.after?.failed > 0 ? [`This run continues an earlier attempt whose change still failed ${earlier.after.failed} of ${earlier.after.runs} runs. The passes required are counted from that rate, because fewer runs cannot show that so rare a failure is gone. This change holds the earlier one as well.`, ""] : []),
     ...(earlier && measured.after.failed > 0 && earlierLines(earlier, measured).length > 2 ? ["The runs after this change did not fail less often than after the change of the earlier attempt.", ""] : []),
-    ...(stats.testOnly ? ["This change touches only test files. The measurement does not show the tests still check the same thing: read the change for emptied test bodies, weaker assertions and longer deadlines.", ""] : []),
+    ...(stats.testFiles > 0 ? [`This change touches ${stats.testOnly ? "only test code" : "test code as well as product code"}. The measurement does not show the tests still check the same thing: read the changes to test code for emptied test bodies, weaker assertions and longer deadlines.`, ""] : []),
     ...(otherTestFiles.length ? [`The measurement repeated one test file. The change also touches ${otherTestFiles.length} other test files, which were not compared: ${[...otherTestFiles.filter(file => SAFE_PATH.test(file)).map(file => `\`${file}\``), ...(otherTestFiles.some(file => !SAFE_PATH.test(file)) ? ["others whose names are not shown"] : [])].join(", ")}.`, ""] : []),
     "The cause and what was repeated are in the issue.",
     "",
@@ -1376,7 +1380,7 @@ const commands = {
     const { patch, plan } = readVerified(args);
     const judged = readJudged(args);
     if (!judged) throw new Error("the measured counts are missing");
-    const otherTestFiles = changedFiles(patch).filter(file => isTestFile(file) && file !== plan.file);
+    const otherTestFiles = changedFiles(patch).filter(file => isTestCode(file) && file !== plan.file);
     writeFileSync(args.out, prBody({ issue: Number(args.issue), runUrl: args["run-url"], source: args.source, ...judged, stats: changeStats(patch), fullCheck: args["full-check"], fullCheckWorkflow: args.workflow, otherTestFiles, compared: Number(args.compared) || 0, earlier: readEarlierDir(args.earlier), earlierPr: Number(args["earlier-pr"]) || null, perRunner: readPerRunner(args["per-runner"]) }));
     output({ title: prTitle(Number(args.issue)), product: !changeStats(patch).testOnly });
   },
