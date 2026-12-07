@@ -60,8 +60,9 @@ export function inheritedPolicyOverrides(config, url, tools, toolTimeoutSec = nu
   const overrides = [];
   const servers = Object.keys(config.mcp_servers ?? {}).filter(name => name !== "harness");
   const disabled = servers.map(name => `${JSON.stringify(name)}={enabled=false}`);
-  const approvedTools = tools.map(name => `${JSON.stringify(name)}={approval_mode="approve"}`).join(",");
-  disabled.push(`harness={url=${JSON.stringify(url)},enabled=true,enabled_tools=${JSON.stringify(tools)},default_tools_approval_mode="prompt",tools={${approvedTools}},bearer_token_env_var="HARNESS_ROLE_CAPABILITY"${toolTimeoutSec === null ? "" : `,tool_timeout_sec=${toolTimeoutSec}`}}`);
+  const inheritedTools = Object.keys(config.mcp_servers?.harness?.tools ?? {}).filter(name => !tools.includes(name));
+  const toolPolicies = [...tools.map(name => `${JSON.stringify(name)}={approval_mode="approve"}`), ...inheritedTools.map(name => `${JSON.stringify(name)}={approval_mode="prompt"}`)].join(",");
+  disabled.push(`harness={url=${JSON.stringify(url)},enabled=true,enabled_tools=${JSON.stringify(tools)},default_tools_approval_mode="prompt",tools={${toolPolicies}},bearer_token_env_var="HARNESS_ROLE_CAPABILITY"${toolTimeoutSec === null ? "" : `,tool_timeout_sec=${toolTimeoutSec}`}}`);
   overrides.push(`mcp_servers={${disabled.join(",")}}`);
   const plugins = Object.keys(config.plugins ?? {});
   if (plugins.length) overrides.push(`plugins={${plugins.map(name => `${JSON.stringify(name)}={enabled=false}`).join(",")}}`);
@@ -82,30 +83,61 @@ export async function requirePromptedApprovals(server, url, cwd) {
   if (!prompted) throw new Error("Approval server registration does not ask before every approval");
 }
 
+const ROLE_POLICY_DIFFERS = "Effective role policy differs; no model turn started";
+
+export class RolePolicyMismatch extends Error {
+  constructor(settings) {
+    super(ROLE_POLICY_DIFFERS);
+    this.name = "RolePolicyMismatch";
+    this.code = "codex-role-policy";
+    this.settings = settings;
+  }
+}
+
 export function assertRolePolicy(config, filesystem, url, agent, nativeFiles = false, nativeCommands = false, nativeGit = false, expectedTools = null, toolTimeoutSec = null) {
+  if (agent === "qa-verifier" && (nativeCommands || nativeGit)) throw new Error(ROLE_POLICY_DIFFERS);
   const permission = config.permissions?.["harness-role"], actualFiles = permission?.filesystem ?? {};
   const paths = Object.fromEntries(Object.entries(actualFiles).filter(([name]) => name !== "glob_scan_max_depth"));
   const tools = expectedTools ?? [...(ROLE_TOOLS[agent] ?? ROLE_TOOLS.dev), ...(nativeFiles ? roleFileToolNames(agent) : []), ...(nativeCommands ? [roleCommandTool.name] : []), ...(nativeGit ? [roleGitTool.name] : []), ...(agent === "qa-verifier" ? QA_BROWSER_TOOLS : [])], harness = config.mcp_servers?.harness;
   const disabled = ["multi_agent", "apps", "hooks", "memories", "goals", "view_image", "request_permissions_tool"];
-  const featuresMatch = () => config.agents?.enabled === false && config.approval_policy === "never" && config.default_permissions === "harness-role"
-    && config.sandbox_mode == null
-    && config.web_search === (["feature-scout", "work-discoverer"].includes(agent) ? "live" : "disabled") && config.project_doc_max_bytes === 0 && config.features?.code_mode?.enabled === false
-    && disabled.every(name => config.features?.[name] === false)
-    && config.features?.shell_tool === (!nativeFiles && !["pm", "work-assigner", "qa-verifier"].includes(agent)) && config.features?.unified_exec === false
-    && !(agent === "qa-verifier" && (nativeCommands || nativeGit));
-  const inheritedToolsDisabled = () => Object.entries(config.mcp_servers ?? {}).every(([name, server]) => name === "harness" || server.enabled === false)
-    && Object.values(config.plugins ?? {}).every(plugin => plugin.enabled === false);
-  const mcpPolicyMatches = () => harness && harness.enabled === true && harness.url === url && isDeepStrictEqual(harness.enabled_tools, tools)
-    && (toolTimeoutSec === null || harness.tool_timeout_sec === toolTimeoutSec)
-    && harness.default_tools_approval_mode === "prompt" && tools.every(name => harness.tools?.[name]?.approval_mode === "approve")
-    && Object.entries(harness.tools ?? {}).every(([name, policy]) => tools.includes(name) || policy.approval_mode !== "approve")
-    && harness.bearer_token_env_var === "HARNESS_ROLE_CAPABILITY" && harness.bearer_token == null
-    && Object.keys(harness.http_headers ?? {}).length === 0 && Object.keys(harness.env_http_headers ?? {}).length === 0;
-  const filesystemPolicyMatches = () => permission?.extends === ":read-only" && permission.workspace_roots == null && isDeepStrictEqual(paths, filesystem)
-    && permission.network?.enabled === false && Object.entries(permission.network ?? {}).every(([name, value]) => name === "enabled" || value == null);
-  const shellEnvironmentMatches = () => config.shell_environment_policy?.inherit === "none" && config.shell_environment_policy?.set?.PATH === roleCommandPath()
-    && Object.entries(config.shell_environment_policy?.set ?? {}).every(([name, value]) => value === (name.toUpperCase() === "PATH" ? roleCommandPath() : ""));
-  if (!featuresMatch() || !inheritedToolsDisabled() || !mcpPolicyMatches() || !filesystemPolicyMatches() || !shellEnvironmentMatches()) {
-    throw new Error("Effective role policy differs; no model turn started");
+  const differs = [];
+  const expect = (setting, matches) => { if (!matches) differs.push(setting); };
+  expect("agents.enabled", config.agents?.enabled === false);
+  expect("approval_policy", config.approval_policy === "never");
+  expect("default_permissions", config.default_permissions === "harness-role");
+  expect("sandbox_mode", config.sandbox_mode == null);
+  expect("web_search", config.web_search === (["feature-scout", "work-discoverer"].includes(agent) ? "live" : "disabled"));
+  expect("project_doc_max_bytes", config.project_doc_max_bytes === 0);
+  expect("features.code_mode.enabled", config.features?.code_mode?.enabled === false);
+  for (const name of disabled) expect(`features.${name}`, config.features?.[name] === false);
+  expect("features.shell_tool", config.features?.shell_tool === (!nativeFiles && !["pm", "work-assigner", "qa-verifier"].includes(agent)));
+  expect("features.unified_exec", config.features?.unified_exec === false);
+  for (const [name, server] of Object.entries(config.mcp_servers ?? {})) if (name !== "harness") expect(`mcp_servers.${name}.enabled`, server?.enabled === false);
+  for (const [name, plugin] of Object.entries(config.plugins ?? {})) expect(`plugins.${name}.enabled`, plugin?.enabled === false);
+  if (!harness) differs.push("mcp_servers.harness");
+  else {
+    expect("mcp_servers.harness.enabled", harness.enabled === true);
+    expect("mcp_servers.harness.url", harness.url === url);
+    expect("mcp_servers.harness.enabled_tools", isDeepStrictEqual(harness.enabled_tools, tools));
+    expect("mcp_servers.harness.tool_timeout_sec", toolTimeoutSec === null || harness.tool_timeout_sec === toolTimeoutSec);
+    expect("mcp_servers.harness.default_tools_approval_mode", harness.default_tools_approval_mode === "prompt");
+    for (const name of tools) expect(`mcp_servers.harness.tools.${name}.approval_mode`, harness.tools?.[name]?.approval_mode === "approve");
+    for (const [name, policy] of Object.entries(harness.tools ?? {})) if (!tools.includes(name)) expect(`mcp_servers.harness.tools.${name}.approval_mode`, policy?.approval_mode !== "approve");
+    expect("mcp_servers.harness.bearer_token_env_var", harness.bearer_token_env_var === "HARNESS_ROLE_CAPABILITY");
+    expect("mcp_servers.harness.bearer_token", harness.bearer_token == null);
+    expect("mcp_servers.harness.http_headers", Object.keys(harness.http_headers ?? {}).length === 0);
+    expect("mcp_servers.harness.env_http_headers", Object.keys(harness.env_http_headers ?? {}).length === 0);
   }
+  if (!permission) differs.push("permissions.harness-role");
+  else {
+    expect("permissions.harness-role.extends", permission.extends === ":read-only");
+    expect("permissions.harness-role.workspace_roots", permission.workspace_roots == null);
+    expect("permissions.harness-role.filesystem", isDeepStrictEqual(paths, filesystem));
+    expect("permissions.harness-role.network.enabled", permission.network?.enabled === false);
+    for (const [name, value] of Object.entries(permission.network ?? {})) if (name !== "enabled") expect(`permissions.harness-role.network.${name}`, value == null);
+  }
+  expect("shell_environment_policy.inherit", config.shell_environment_policy?.inherit === "none");
+  expect("shell_environment_policy.set.PATH", config.shell_environment_policy?.set?.PATH === roleCommandPath());
+  for (const [name, value] of Object.entries(config.shell_environment_policy?.set ?? {})) if (name !== "PATH") expect(`shell_environment_policy.set.${name}`, value === (name.toUpperCase() === "PATH" ? roleCommandPath() : ""));
+  if (differs.length) throw new RolePolicyMismatch(differs);
 }

@@ -101,6 +101,8 @@ filesystem, inherited child-process and network preflight passes. It never enabl
 incompatible root-read shell backend. Snapshot writes are discarded; edit originals through
 guarded file tools and include snapshot hashes/omissions in build and test evidence.
 Do not broaden permissions or start automatic watch to work around this failure.
+If the helper reports `codex-role-policy`, stop and show the owner its reason. It names the Codex
+settings keys that differ from the role policy. Do not edit the owner's Codex configuration yourself.
 
 When the fresh step has `modelTarget`, use the installed launcher task `managed-step` with `--session <owned id> --client codex` and the item key if present. The helper runs the bound main loop and role using the saved model settings, including the plan review and acceptance. Fetch fresh advice after it returns. A model or installation wait applies to that item.
 
