@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "high"
 created-at: "2026-12-07"
@@ -14,7 +14,8 @@ primary-area: "plugin/codex-connect"
 observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션"
   - "local experiment | Codex CLI 0.174.0, 임시 CODEX_HOME | macOS ARM64 | 가짜 MCP 서버"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/582"
 conclusion-summary: null
 follow-up: []
 ---
