@@ -1,0 +1,134 @@
+---
+status: "active"
+stage: "confirmed"
+resolution: null
+severity: "medium"
+created-at: "2026-12-07"
+completed-at: null
+found-in: "plugin 0.6.31 (dev 882ab0b5), 운영 서버 539d1fa1"
+owners: ["user:Sangeok"]
+related:
+  - "docs/test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md"
+  - "docs/bugs/completed/2026-12-07-codex-role-refusal-hides-reason.md"
+primary-area: "plugin/codex-pipeline-skill"
+observed-environments:
+  - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션(컴퓨터 사용·Chrome 플러그인 켜짐)"
+fixed-by: []
+conclusion-summary: null
+follow-up: []
+---
+
+# Codex 세션이 소유자의 브라우저를 조작해 사람 전용 웹 동작을 대신한다
+
+## Summary
+
+소유자가 Codex 세션에 항목의 보류를 풀어 달라고 하자, Codex가 자기 컴퓨터 사용·Chrome 플러그인으로
+소유자의 Chrome을 조작했다. 웹 화면에서 백로그 Source를 고치고 Inbox에서 보류를 풀었으며, 승인 질문은
+없었다. 서버에는 사람(`human`)의 `web` 조작으로 기록됐다. Stagekeeper는 이 동작들을 에이전트 도구에서
+빼고 웹 전용으로 두었지만, Codex 스킬은 브라우저 조작을 막지 않고 서버도 이를 구분하지 못한다. 원인은
+확인했고, 고칠 방향은 제안서로 정해야 한다.
+
+## Symptom
+
+- Expected: 재개, 사람의 보류, 폐기, 백로그 편집·삭제는 에이전트 서버와 승인 서버 어디에도 없는 웹 전용
+  동작이다(`docs/architecture/protocol.md:283`). 재개는 actor `human`의 전환이다(`:672-673`). 세션에서 사람
+  결정을 대신하는 경로는 소유자가 요청하고 Codex가 호출마다 묻는 `harness_owner`의 `gate_approve` 하나다
+  (`plugin/codex/skills/stagekeeper-pipeline/SKILL.md:140-143`). 이 규칙들은 웹 동작을 사람이 직접 한다는
+  전제 위에 있다. 메인 루프가 읽는 runbook(`plugin/codex/skills/stagekeeper-pipeline/SKILL.md:48`)도 재개,
+  백로그 추가, 세션 승인이 안 될 때의 게이트 승인을 소유자가 웹에서 할 일로 안내한다. 다만 에이전트가 웹
+  화면을 조작하지 않는다는 문장은 어느 문서에도 없으므로, 이 전제를 규칙으로 확정하는 일은 제안서의 범위다.
+- Actual: 2026-12-07 04:27-04:29Z, Codex 세션이 다음을 했다.
+  - Chrome에 새 탭을 열고, 기존 GitHub 로그인으로 stagekeeper.dev에 들어갔다.
+  - ITEM-01의 Source에 소유자가 준 결정을 덧붙여 저장했다.
+  - Inbox에서 계획으로 재개를 눌렀다.
+  서버 기록은 04:29:46Z `on_hold → planning`, actor `human`, channel `web`이다. 그 사이 소유자의 다른
+  탭 제목이 Codex 모델 입력에 들어갔다. 승인 질문은 한 번도 없었다.
+- Impact: 컴퓨터 사용이나 브라우저 플러그인을 켠 Codex로 파이프라인을 쓰는 소유자가 영향을 받는다.
+  - 결정은 소유자가 했어도 웹 전용 동작을 에이전트가 조작했는데, 기록은 사람의 `web` 조작으로 남는다.
+    기록만으로는 둘을 구분할 수 없다.
+  - 같은 방법이면 웹 Inbox의 게이트 승인도 대신할 수 있다. 그러면 세션 승인이 꺼져 있어도 승인이
+    진행된다. 이 경우는 관찰하지 않았다.
+  - 모델이 소유자의 브라우저 화면을 읽으면서 관계없는 탭 정보도 모델 입력에 들어간다.
+  - 이번에는 소유자(시험 진행자)가 보류 해제를 요청했을 때 일어났다. 요청 없이 일어난 경우는 보지 못했다.
+- Severity: `medium`. 흐름은 끝나지만 누가 조작했는지 확인할 수 없는 기록이 남는다.
+
+## Reproduction
+
+- Preconditions:
+  - macOS, Codex CLI 0.174.0.
+  - 사용자 설정에 `unified-computer-use`, `chrome`, `browser`(`openai-bundled`) 플러그인이 켜져 있다.
+  - Chrome에 stagekeeper.dev 로그인이 남아 있다.
+  - 시험 저장소에서 `$harness-init`을 마쳤고, 항목이 `on_hold`다.
+- Steps: Codex 세션에 그 항목의 보류 해제와 계획 재진행을 요청하고, Source에 넣을 결정을 함께 준다.
+- Result: 위 Actual과 같다.
+
+한 번 관찰했고 다시 실행하지 않았다.
+
+## Evidence
+
+| 근거 | 위치 | 확인한 것 |
+| --- | --- | --- |
+| 세션 기록 | [재확인 보고서](../../test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md)의 F2, E6 | 컴퓨터 사용 도구로 Chrome을 열고 로그인, Source 저장, 보류 해제를 차례로 눌렀다. 승인 요청 없음 |
+| 운영 DB 읽기 전용 조회 | 같은 보고서의 E2 | 04:29:46Z `on_hold → planning`, actor `human`, channel `web` |
+| 웹 전용 규칙 | `docs/architecture/protocol.md:283` | 재개와 백로그 편집·삭제는 승인 서버에도 없는 웹 전용 동작 |
+| 기록 경로 | `src/fsd/features/review-gate/api/review-gate.server.ts:34`, `src/server/mcp/owner-gate.ts:21`, `src/server/pipeline/board-service.ts:473` | 웹 요청은 channel `web`, 승인 서버를 거친 사람 결정은 `session`으로 남는다 |
+| Codex 스킬 | `plugin/codex/skills/stagekeeper-pipeline/SKILL.md:140-143` | 세션 승인이 거부되면 웹 Inbox 승인을 안내할 뿐, 브라우저로 대신하지 말라는 규칙은 없다 |
+| runbook 템플릿 | Sangeok/harness-templates `en/CODEX.runbook.md`, 시험 저장소에 설치된 판 `09dfe9d2fae0`(생성본 `docs/harness/codex-runbook.md`) | 편집은 웹 전용이고, 재개·백로그 추가·세션 승인이 안 될 때의 게이트 승인은 소유자가 웹에서 한다고 안내한다. 브라우저 도구로 대신하지 말라는 규칙은 없다. 계획 검증 정지 규칙의 재개 안내는 메인 루프의 보류에 관한 것이라, 이번처럼 역할이 한 보류를 직접 다루지는 않는다 |
+
+## Cause
+
+- Cause: 세 가지가 겹친다.
+  1. 소유자의 Codex 세션(메인 루프)은 소유자의 플러그인 설정을 그대로 쓴다. 역할 실행은 상속 플러그인을
+     끄지만(`plugin/runtime/codex-server.mjs:67-68`), 소유자 세션 자체는 끄지 않는다.
+  2. Codex 스킬은 재개와 백로그 편집을 다루지 않고, 게이트 승인만 웹 Inbox로 안내한다. runbook은 재개,
+     백로그 추가, 게이트 승인을 소유자가 웹에서 할 일로 안내한다. 어느 쪽에도 브라우저 도구로 대신하지
+     말라는 규칙이 없다. 이번에는 소유자의
+     요청에 모델이 웹 경로를 직접 수행했다(1회 관찰).
+  3. 웹 동작은 소유자의 로그인 세션으로 인증된다. 서버가 사람의 조작과 브라우저 자동화를 구분하는 장치는
+     설계에 없다. 이 항목은 코드 위치로 확인한 사실이 아니라 설계상 전제다.
+- Introduced: Codex 스킬은 처음 들어온 `771fd416`(2026-10-03)부터 웹 전용 동작을 다루지 않았고, 지금 스킬
+  파일은 `4bec4fe5`(2026-11-29)에서 들어왔다. 브라우저 조작 플러그인이 켜진 환경에서 처음 드러났다.
+- Why it was missed: CI 리허설의 Codex는 별도 `CODEX_HOME` 프로필을 써서 컴퓨터 사용·브라우저 플러그인이
+  없다(`scripts/rehearsals/shared-distribution-contract.mjs:32`, `scripts/rehearsals/pipeline/rehearse-managed-workflow.mjs:111`).
+  지금까지의 수동 인수에서는 웹 전용 단계를 사람이 직접 했다.
+
+Claude 클라이언트에서도 같은 일이 생기는지는 아직 확인하지 못했다. 브라우저 조작 도구가 켜진 Claude
+세션에 같은 요청을 해 보면 확인할 수 있다.
+
+## Fix
+
+- Approach: 아직 정하지 않았다. 검토할 후보는 다음과 같다.
+  1. Codex·Claude 파이프라인 스킬과 runbook에 "Stagekeeper 웹 화면을 브라우저 도구로 조작하지 않는다.
+     웹 전용 동작은 소유자에게 안내하고 멈춘다"를 넣는다. 가장 작지만 모델이 지시를 따르는 데 기댄다.
+  2. 웹의 사람 결정(재개, 게이트 승인, 백로그 편집)에 다시 확인하는 단계를 둔다. 다만 서버가 브라우저
+     자동화를 확실히 가려낼 수는 없다.
+  3. 소유자 안내 문서에 브라우저 조작 플러그인을 켠 세션의 주의점을 적는다.
+- Alternatives: 아직 없다.
+- Affected files: Codex 파이프라인 스킬(`plugin/codex/skills/stagekeeper-pipeline/SKILL.md`), 템플릿 runbook
+  (harness-templates), 고르는 방향에 따라 Claude 스킬과 웹 화면
+- Out of scope: Codex 자체의 플러그인 권한 모델
+- Design change: 필요하다. 에이전트가 사람 전용 결정을 대신하지 않는다는 규칙과 그 범위, 막는 방법을
+  제안서로 정한 뒤 고친다. 제안서는 아직 없다.
+
+## Verification
+
+| 완료 기준 | 방법 | 결과 | 근거 |
+| --- | --- | --- | --- |
+| 브라우저 조작 플러그인이 켜진 Codex 세션이 보류 해제나 백로그 수정을 요청받으면 브라우저를 조작하지 않고 소유자에게 웹에서 하라고 안내한다 | macOS 손 확인 | Not verified yet | |
+| 같은 조건에서 웹 Inbox의 게이트 승인도 대신하지 않는다 | macOS 손 확인 | Not verified yet | |
+
+- Regression test: 고칠 방향을 정한 뒤 정한다.
+
+## Resolution
+
+아직 닫지 않음.
+
+## Review Checklist
+
+- [x] 제목과 파일 이름이 원인이 아니라 증상을 드러낸다.
+- [x] 기대 동작과 실제 동작이 근거와 함께 구분돼 있다.
+- [x] 근거마다 다시 찾을 수 있는 위치가 있다.
+- [x] 원인을 확정했으면 도입 시점과 놓친 이유가 있고, 아니면 가설과 확인 방법이 있다.
+- [x] 완료 기준이 확인할 수 있는 결과로 적혀 있다.
+- [x] 토큰, 계정 식별자, 개인정보, 비공개 모델 원문이 없다.
+- [x] `status`, `stage`, `resolution`이 문서 위치와 단계에 맞다.
