@@ -46,6 +46,16 @@ import {
   failureExcerpt,
   inheritRun,
   isTestCode,
+  guardFiles,
+  guardVerdict,
+  combineGuards,
+  guardDecision,
+  guardsText,
+  readGuards,
+  checkGuards,
+  GUARD_RUNS,
+  GUARD_CHECK_RUNS,
+  MAX_GUARDS,
   relativeImports,
   testScope,
   withoutFiles,
@@ -392,6 +402,86 @@ it("tells the agent, the reviewer and the record which test files were put back"
   assert.match(body, /Before measuring, the workflow discarded the change's edits to 2 test files outside the test code it measures: `tests\/b\.test\.mjs`, others whose names are not shown\. They are not in this pull request\./);
   const record = attemptRecord({ runId: 5, runUrl: "u", state: "pr-opened", source: "agent m", reproduction: null, measured: null, decision: null, pr: 9, discarded });
   assert.match(record, /^Discarded before measuring, test files outside the measured scope: `tests\/b\.test\.mjs`, others whose names are not shown$/m);
+});
+
+it("repeats the other test files of the logs, the put-back tests and the users of a changed helper", () => {
+  const read = treeReader({
+    "tests/a.test.mjs": "",
+    "tests/b.test.mjs": "",
+    "tests/c.test.mjs": "",
+    "tests/user.test.mjs": 'import { value } from "./fixtures/value.mjs";',
+    "tests/other-user.test.mjs": 'import { other } from "./fixtures/other.mjs";',
+    "tests/fixtures/value.mjs": "",
+    "tests/fixtures/other.mjs": "",
+  });
+  const tracked = ["tests/a.test.mjs", "tests/b.test.mjs", "tests/c.test.mjs", "tests/user.test.mjs", "tests/other-user.test.mjs", "tests/fixtures/value.mjs", "tests/fixtures/other.mjs"];
+  const selected = guardFiles({ plan: { file: "tests/a.test.mjs" }, otherFiles: ["tests/b.test.mjs"], discarded: ["tests/c.test.mjs", "tests/new.test.mjs", "tests/fixtures/other.mjs"], changed: ["tests/a.test.mjs", "tests/fixtures/value.mjs", "src/value.mjs"], tracked, read });
+  assert.deepEqual(selected, { files: ["tests/b.test.mjs", "tests/c.test.mjs", "tests/user.test.mjs"], skipped: [] });
+  const many = Array.from({ length: MAX_GUARDS + 2 }, (_, index) => `tests/m${index}.test.mjs`);
+  const capped = guardFiles({ plan: { file: "tests/a.test.mjs" }, otherFiles: many, read: treeReader(Object.fromEntries(many.map(file => [file, ""]))) });
+  assert.deepEqual([capped.files.length, capped.skipped.length], [MAX_GUARDS, 2]);
+});
+
+it("calls another test file worse only when it clearly fails more often after the change", () => {
+  const guard = (before, after, missing = []) => ({ file: "tests/b.test.mjs", before, after, missing });
+  assert.equal(guardVerdict(guard(counts(10, 0), counts(10, 10))), "worse");
+  assert.equal(guardVerdict(guard(counts(10, 0), counts(10, 4))), "worse");
+  assert.equal(guardVerdict(guard(counts(10, 1), counts(10, 2))), "same");
+  assert.equal(guardVerdict(guard(counts(10, 3), counts(10, 3))), "same");
+  assert.equal(guardVerdict(guard(counts(10, 0), counts(10, 0), ["a"])), "dropped");
+  assert.equal(guardVerdict(guard(counts(0, 0), counts(10, 0))), "not-run");
+});
+
+it("repeats the other test files before and after the change once the measured file is done", async () => {
+  const script = scripted({ before: [], after: [] });
+  const guardRuns = [];
+  const batch = script.arguments.batch;
+  const result = await measure({ minutes: 600, ...script.arguments, guards: ["tests/b.test.mjs"], batch: async options => {
+    if (options.file !== "tests/b.test.mjs") return batch(options);
+    const outcome = await batch(options);
+    guardRuns.push(script.order.at(-1).split(":")[0]);
+    return outcome.map(run => (script.order.at(-1).startsWith("after") ? { ...run, failed: true, names: ["b"] } : run));
+  } });
+  assert.equal(result.guards.length, 1);
+  assert.deepEqual([result.guards[0].before.runs, result.guards[0].after.runs, result.guards[0].after.failed], [GUARD_RUNS, GUARD_RUNS, GUARD_RUNS]);
+  assert.equal(guardRuns.filter(variant => variant === "before").length, GUARD_RUNS);
+  assert.equal(script.order.filter(entry => entry.startsWith("apply:")).at(-1), "apply:before");
+  const [combined] = combineGuards([result, result]);
+  assert.deepEqual([combined.before.runs, combined.after.failed, combined.verdict], [2 * GUARD_RUNS, 2 * GUARD_RUNS, "worse"]);
+});
+
+it("keeps the pull request closed when another test file got worse or lost a test", () => {
+  const opened = { verdict: "verified", open: true, labels: [], required: 3 };
+  const guard = verdict => ({ file: "tests/b.test.mjs", before: counts(10, 0), after: counts(10, 0), missing: [], verdict });
+  assert.deepEqual(guardDecision(opened, [guard("same"), guard("not-run")]), opened);
+  assert.deepEqual(guardDecision(opened, [guard("worse")]), { verdict: "breaks-other-tests", open: false, labels: [], required: 3 });
+  assert.deepEqual(guardDecision(opened, [guard("dropped"), guard("worse")]).verdict, "tests-dropped");
+  assert.deepEqual(guardDecision({ verdict: "not-measured", open: false, labels: [], required: 0 }, [guard("worse")]).verdict, "not-measured");
+  assert.equal(endState({ request: { openPr: true }, reproduction: "load", stats: {}, change: "ready", decision: { verdict: "breaks-other-tests", open: false } }), "breaksOtherTests");
+  const guards = [{ file: "tests/b.test.mjs", before: counts(10, 0), after: counts(10, 6), missing: [], verdict: "worse" }, { file: "tests/c.test.mjs", before: counts(10, 1), after: counts(10, 1), missing: [], verdict: "same" }];
+  const text = guardsText(guards);
+  assert.equal(text, "tests/b.test.mjs:0/10>6/10:worse,tests/c.test.mjs:1/10>1/10:same");
+  assert.deepEqual(readGuards(`${text},../x.test.mjs:0/1>0/1:same,junk`).map(guard => guard.file), ["tests/b.test.mjs", "tests/c.test.mjs"]);
+  const record = attemptRecord({ runId: 5, runUrl: "u", state: "breaksOtherTests", source: "agent m", reproduction: null, measured: null, decision: null, pr: 0, guards: readGuards(text) });
+  assert.match(record, /^Other test file repeated before and after: `tests\/b\.test\.mjs` 0 of 10 -> 6 of 10, fails more often after the change$/m);
+  assert.match(record, /^End: recorded only: another test file failed more often after the change$/m);
+  const body = prBody({ issue: 431, runUrl: "u", source: "agent m", measured: { before: counts(20, 6), after: counts(20, 0) }, decision: { verdict: "verified", required: 10 }, stats: { files: 2 }, fullCheck: "passed", fullCheckWorkflow: "none", otherTestFiles: ["tests/c.test.mjs", "tests/d.test.mjs"], guards: readGuards("tests/c.test.mjs:1/10>1/10:same") });
+  assert.match(body, /\| Other test files repeated before and after \| `tests\/c\.test\.mjs` 1 of 10 -> 1 of 10 \|/);
+  assert.match(body, /also touches 1 other test files, which were not compared: `tests\/d\.test\.mjs`\./);
+});
+
+it("sends the agent back when another test file fails in every check run", async () => {
+  let clock = 0;
+  const failing = await checkGuards({ files: ["tests/b.test.mjs", "tests/c.test.mjs"], cwd: ".", env: {}, deadline: 1_000_000, now: () => clock, batch: async ({ file }) => {
+    clock += 1;
+    return [{ ...ranNamed(file === "tests/b.test.mjs" || clock % 2 === 0), names: [] }];
+  } });
+  assert.deepEqual(failing, { "tests/b.test.mjs": GUARD_CHECK_RUNS });
+  const check = { runs: 5, failed: 0, notRun: 0, cut: 0, failing: {}, guardFailures: failing };
+  assert.equal(needsAnotherRound(check, 1), true);
+  assert.equal(needsAnotherRound({ ...check, guardFailures: {} }, 1), false);
+  assert.match(feedbackText({ check, plan: namedPlan, round: 1, notes: "N.md" }), /^These other test files failed in every one of 3 runs with your change: `tests\/b\.test\.mjs`\. The workflow also repeats them before and after your change/m);
+  assert.match(checkLines([{ round: 1, runs: 5, failed: 0, guardFailures: failing }]).join("\n"), /Other test file failed in every check run: tests\/b\.test\.mjs/);
 });
 
 it("asks the reviewer to read the test code whenever the change still touches it", () => {
