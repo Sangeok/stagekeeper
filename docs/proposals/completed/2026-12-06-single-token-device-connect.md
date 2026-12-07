@@ -7,7 +7,7 @@ approved-by: "user"
 approved-at: "2026-12-05"
 approval-scope: "1·2·3단계 구현과 검증. 3단계(옛 토큰 테이블 삭제)는 1·2단계 승격 후 운영 확인을 거쳐 진행한다. 커밋·푸시·PR·병합은 별도 지시."
 completed-at: "2026-12-06"
-verification-summary: "1·2단계는 PR #558·#565로 `dev`에 병합되어 `main` `310b56e7`로 승격했고, 후속 문구·접근성 정리 #569는 `89086a7b`로, 3단계는 PR #571로 `main` `539d1fa1`로 승격했다. 승격마다 client-init-smoke·agent-eval·pipeline-smoke(Windows·macOS)와 공유 배포 인수가 통과했고 pipeline-smoke의 harnessErrors·stepRefusals는 0이었다. 운영에서 브라우저 기기 연결 한 건이 받기까지 끝났고, 3단계 뒤 운영 DB에 `ProjectToken`·`OwnerToken`이 없음을 읽기 전용으로 확인했다. Codex 모델 동작(게이트 기록에 Codex 행 없음)과 Codex 세션 승인의 Windows·macOS 손 인수는 확인하지 않았다."
+verification-summary: "1·2단계는 PR #558·#565로 `dev`에 병합되어 `main` `310b56e7`로 승격했고, 후속 문구·접근성 정리 #569는 `89086a7b`로, 3단계는 PR #571로 `main` `539d1fa1`로 승격했다. 승격마다 client-init-smoke·agent-eval·pipeline-smoke(Windows·macOS)와 공유 배포 인수가 통과했고 pipeline-smoke의 harnessErrors·stepRefusals는 0이었다. 운영에서 브라우저 기기 연결 한 건이 받기까지 끝났고, 3단계 뒤 운영 DB에 `ProjectToken`·`OwnerToken`이 없음을 읽기 전용으로 확인했다. 완료 뒤 2026-12-07에 `539d1fa1`을 macOS의 실제 Codex로 확인했다(`docs/test-reports/completed/2026-12-07-codex-539d1fa-acceptance.md`, 판정 fail). 비공개 Codex CI의 설치·업데이트·파이프라인과 운영 세션 승인은 통과했고, init eval은 평가 시험 코드 결함으로 실패했다. Windows의 Codex 세션 승인은 확인하지 않았다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -416,7 +416,7 @@ npm run build
 - verification-summary: front matter와 같다. 세부 결과는 Verification Results에 있다.
 - implementation PR/commit: 1단계 PR #558(merge `f05669d2`), 2단계 PR #565(merge `310b56e7`), 후속 정리 PR #569(merge `e9432faf`), 3단계 PR #571(merge `539d1fa1`). 템플릿 저장소 `Sangeok/harness-templates` #21·#22는 릴리스 R6(`eb82e1f`)으로 운영에 활성화했다. 운영 `main`은 `539d1fa1`이다.
 - changed files summary: Affected Files 표와 같다. 3단계는 `prisma/schema.prisma`, 마이그레이션 `20261206150000_drop_legacy_tokens`, 공유 배포 인수의 검토 해시, 관련 시험과 문서를 바꿨다.
-- remaining follow-up: Codex 세션 승인의 Windows·macOS 손 인수와 Codex 모델 동작 확인은 하지 않았다. 공개 설치 검사의 템플릿 고정값은 R4(`7b3370fa`)로 두기로 했다. 무인 환경용 연결 경로를 만들 때 승인 허용 기본값을 다시 정한다(Risks).
+- remaining follow-up: macOS의 Codex 세션 승인과 Codex 모델 동작은 완료 뒤 [Codex 539d1fa 인수 보고서](../../test-reports/completed/2026-12-07-codex-539d1fa-acceptance.md)로 확인했다. init eval 실패와 함께 드러난 결함 4건은 그 보고서의 `follow-up`에 있는 버그 문서에서 추적한다. Windows의 Codex 세션 승인은 확인하지 않았다. 공개 설치 검사의 템플릿 고정값은 R4(`7b3370fa`)로 두기로 했다. 무인 환경용 연결 경로를 만들 때 승인 허용 기본값을 다시 정한다(Risks).
 
 닫힘 기록(`status: "closed"`일 때 작성):
 
