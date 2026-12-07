@@ -15,7 +15,8 @@ observed-environments:
   - "private dev | Codex CLI 0.167.1 | macOS ARM64 전용 러너 | 실제 설치, 모델 eval, 파이프라인"
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션"
   - "local experiment | Codex CLI 0.174.0, 0.167.1, 임시 CODEX_HOME | macOS ARM64 | 역할 파일 변형 시험"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/589"
 conclusion-summary: null
 follow-up: []
 ---
