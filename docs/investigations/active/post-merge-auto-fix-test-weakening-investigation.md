@@ -62,7 +62,7 @@ follow-up:
 - 테스트 이름 대조는 TAP 출력에서 `# SKIP`·`# TODO`인 테스트를 실행으로 세지 않는다
   (`fix.mjs:341-353`). 그래서 `t.skip()`, `{ todo: true }`처럼 정규식이 놓치는 형태도
   측정한 파일 안에서는 `tests-dropped`로 걸린다(`fix.mjs:439`, `fix.mjs:565`).
-- 비교 대상은 수정 전 모든 실행에서 돈 테스트뿐이다(`fix.mjs:588`). 불안정한 파일에서
+- 비교 대상은 수정 전 모든 실행에서 돈 테스트뿐이다(`fix.mjs:433-437`의 `testsInEveryRun`). 불안정한 파일에서
   잘못된 `tests-dropped`가 나지 않는다.
 - 테스트 파일 판정은 이름(`.test.*`)으로만 한다(`fix.mjs:96`). `tests/plugin/`,
   `scripts/lib/testing/`, `scripts/pr/testing/`, `scripts/pr/process-usage/testing/`의
@@ -82,7 +82,7 @@ follow-up:
 - 수정 잡은 네 러너 행렬로 정의돼 있지만 실패한 잡의 러너에서만 진행한다
   (`post-merge-auto-fix.yml`의 "Run only on the runner of the failed job" 스텝).
 - `package.json`, `eslint.config.mjs`, `.github/` 등은 이미 수정 금지 경로다
-  (`fix.mjs:10-39`). 테스트 glob이나 CI 설정을 바꿔 테스트를 빼는 길은 막혀 있다.
+  (`fix.mjs:9-38`). 테스트 glob이나 CI 설정을 바꿔 테스트를 빼는 길은 막혀 있다.
 - 병합 후 실패 이슈는 테스트 파일이 아니라 `[post-merge] <워크플로>/<잡>: <스텝>` 단위다.
   자동 수정 PR이 병합된 뒤 같은 실패가 2번 이상 다시 기록되면 자동 수정 전체가 멈춘다
   (`.github/actions/post-merge-failure-record/record.mjs:41`의 `notHeld: 2`, `record.mjs:300`).
@@ -169,7 +169,8 @@ D를 다듬은 과정과 근거:
 1. 테스트 보조 코드도 되돌린다. 보조 코드는 제품 코드로 분류되므로(`fix.mjs:122`) 테스트
    파일만 되돌리면 보조 코드를 통한 약화가 남는다. 목록은 수정 금지 경로처럼 명시 목록으로
    관리한다. 디렉터리 이름으로 정하면 `scripts/rehearsals/support/smoke-server.mjs`처럼 그
-   자체가 검사 대상인 파일이 섞인다.
+   자체가 검사 대상인 파일이 섞인다. (이후 바뀜: 제안서 최종 정리에서 `isTestSource`로 바꿨다. 이유는
+   Follow-up에 있다. `scripts/rehearsals/support/`는 `isTestSource`가 아니어서 위 우려에 걸리지 않는다.)
 2. 측정 파일이 import하는 보조 코드는 되돌리지 않는다. 측정 파일이 실제로 보조 코드를 쓰고,
    그 보조 코드의 수정이 정당한 수정일 수 있다. 대신 같은 보조 코드를 쓰는 다른 테스트 파일을
    이름 대조한다.
@@ -290,7 +291,8 @@ D를 다듬은 과정과 근거:
 
 정한 것:
 
-- 테스트 코드를 "테스트 파일 + 보완1의 보조 코드 목록" 하나로 정의한다.
+- 테스트 코드를 하나로 정의한다. 이 시점에는 "테스트 파일 + 보완1의 보조 코드 목록"으로 적었고, 제안서 최종
+  정리에서 `isTestSource`로 바꿨다(Follow-up).
 - 최종 패치에 테스트 코드 변경이 남아 있으면 안내를 붙인다.
 - 같은 정의를 `testOnly`·`productFiles`, `auto-fix:product-code` 라벨, 4-A·4-B 실행 조건,
   `judge`의 재현을 건너뛴 실행 판정(`fix.mjs:568`)에 쓴다. 마지막은 사람이 수동 실행에서
@@ -383,7 +385,7 @@ D를 다듬은 과정과 근거:
 
 부수로 확인한 사실: 같은 파일에 테스트 코드 판정 `isTestSource`(13행)가 있다. `.test.`,
 `tests/`, `testing/`·`__tests__/`·`fixtures/` 디렉터리, rehearse 스크립트를 테스트 코드로 본다.
-보완1의 보조 코드 목록을 이것으로 대신할 수 있는지는 제안서 최종 정리 때 검토한다.
+보완1의 보조 코드 목록을 이것으로 대신하기로 제안서 최종 정리에서 정했다(Follow-up).
 
 ### 검토하지 않기로 한 것
 
@@ -402,8 +404,25 @@ D를 다듬은 과정과 근거:
 
 - `docs/proposals/active/post-merge-auto-fix-test-scope.md`: 보완1~4 실행 명세
 - `docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md`: revert가 막히는 결함
-- "자동 수정은 에이전트가 고친 테스트를 판정 기준으로 삼지 않는다"는
-  원칙을 ADR로 남긴다.
+- "자동 수정은 에이전트가 고친 테스트를 판정 기준으로 삼지 않는다"는 원칙을
+  `docs/ADR/0010-judge-auto-fixes-by-original-tests.md`로 남겼다.
+- 보조 코드 목록 대신 `isTestSource`를 쓰기로 했다. 처음 목록을 모두 포함하고, 목록이 빠뜨린
+  `src/fsd/shared/lib/testing/`도 잡는다(제안서 1절, 10절). 보완1에서 "디렉터리 이름으로 정하면 섞인다"며
+  명시 목록을 골랐는데, `isTestSource`는 저장소 검사(`verify:shared` 등)가 이미 쓰는 판정이라 아키텍처
+  테스트로 양방향을 지키면 섞임을 잡을 수 있고, 손으로 만든 목록은 실제로 한 디렉터리를 빠뜨렸다.
+  `scripts/rehearsals/support/`는 게이트 하네스와 테스트가 함께 쓰고 `isTestSource`가 아니어서 아키텍처
+  테스트의 예외로 둔다. 자동 수정은 이 파일을 제품 코드로 세므로 라벨과 4-A·4-B가 붙지만, 이 파일을 고쳐
+  테스트를 느슨하게 하는 길은 남는다.
+- 판정 코드는 `fix.mjs`가 기준 커밋의 sparse checkout에서 Node 내장 모듈만으로 돈다는 제약을 지킨다.
+  `isTestSource`는 `fix.mjs`에 같은 규칙을 두고 일치 테스트로 묶는다. 파서가 필요한 분석은 `npm ci`가 있는
+  잡에서 도구 사본을 불러온다(제안서 10절). 4-A 재측정은 측정 파일만이 아니라 테스트 코드 변경 전체를
+  되돌린 상태에서 하고, 테스트 코드 수정을 버릴지는 측정 파일과 같은 로그의 테스트 파일을 함께 보고 정한다
+  (제안서 6절). 아키텍처 테스트는 `isTestSource` 파일이 테스트 코드에서만 import된다는 한 방향만 검사한다.
+  반대 방향은 `scripts/rehearsals/` 아래 여러 파일이 걸려 예외 목록이 커지므로 두지 않는다. 그 파일들은
+  제품 코드로 세어지고, 그 파일을 고쳐 테스트를 느슨하게 하는 길은 남는다. 모두 독립 검토(2회)의 지적을
+  반영했다.
+- 검사 스크립트가 불러오는 모듈이 수정 금지 경로에 없는 결함을
+  `docs/bugs/active/auto-fix-check-script-imports-not-forbidden.md`로 기록했다.
 - 핸드북 `docs/handbook/ci/post-merge-auto-fix/test-weakening.html`은 구현 PR에서 갱신한다.
 
 ## Review Checklist
@@ -416,5 +435,5 @@ D를 다듬은 과정과 근거:
 - [x] 코드로 확인된 사실과 런타임에서 확인해야 하는 사실이 분리되어 있다.
 - [x] 주요 가설마다 ID, 근거, 확인 방법이 있고, 현재 판단은 README의 가설 판단값을 사용했다.
 - [x] Verification 표에 관련 가설 ID, 확인 방법, 판단 기준, 결과, 해석을 기록했다.
-- [x] 후속 조치를 proposal, 버그 문서, ADR 예정으로 연결했다.
+- [x] 후속 조치를 proposal, 버그 문서, ADR(0010)로 연결했다.
 - [ ] 완료 문서라면 `completed-at`, `conclusion-summary`, `follow-up`이 실제 조사 결과와 일치한다.

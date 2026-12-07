@@ -15,6 +15,8 @@ owners: ["user:Sangeok"]
 related:
   - "docs/investigations/active/post-merge-auto-fix-test-weakening-investigation.md"
   - "docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md"
+  - "docs/bugs/active/auto-fix-check-script-imports-not-forbidden.md"
+  - "docs/ADR/0010-judge-auto-fixes-by-original-tests.md"
   - "docs/proposals/active/post-merge-auto-fix-trust.md"
   - "docs/proposals/active/post-merge-auto-fix.md"
 ---
@@ -73,7 +75,7 @@ related:
 
 - `.github/actions/post-merge-auto-fix/`의 범위 계산, 되돌리기, 측정, 루프, 판정, PR 본문, 기록
 - 에이전트 지시문 `prompt.md`
-- 테스트 보조 코드 목록과 그 목록을 지키는 아키텍처 테스트
+- 테스트 코드 판정(`isTestSource`)의 사용과 그 판정을 지키는 아키텍처 테스트
 - revert 예외(`docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md`)
 - 제품 코드를 바꾼 수정의 원래 측정 파일 재측정과 관련 원래 테스트 실행(보완4)
 - 단언이 있던 테스트가 단언 0개가 되는 수정의 차단(보완2)
@@ -97,11 +99,21 @@ related:
 | 그 밖의 테스트 파일과 테스트 보조 코드 | 원래 상태로 되돌림. 새로 추가한 테스트 파일도 버림 |
 
 - PR을 열지 말지는 지금처럼 정식 측정 파일의 판정으로 정한다. 위 표의 검사는 막는 조건만 더한다.
-- 테스트 보조 코드는 `FORBIDDEN_PATHS`처럼 `fix.mjs`의 명시 목록으로 둔다. 시작 목록은
-  `tests/`, `scripts/lib/testing/`, `scripts/pr/testing/`, `scripts/pr/process-usage/testing/`다.
-  `tests/server/register-server-only.mjs`는 이미 수정 금지 경로이므로 그 판정이 먼저다.
-- 아키텍처 테스트로 목록을 양방향으로 지킨다. 목록의 파일은 테스트 파일만 import하고,
-  테스트 파일만 import하는 비테스트 파일은 모두 목록에 있다.
+- 테스트 코드는 저장소의 공통 판정 `isTestSource`(`scripts/lib/shared-module-graph.mjs:13`)로 정한다.
+  `.test.` 파일, `tests/`, 경로 안의 `testing/`·`__tests__/`·`fixtures/`, rehearse 스크립트가 여기에 든다.
+  `verify:shared`, `plugin-lib`, rehearsal 경계 테스트가 이미 이 판정을 쓴다. 처음 계획한 명시 목록
+  (`tests/`, `scripts/lib/testing/`, `scripts/pr/testing/`, `scripts/pr/process-usage/testing/`)은 모두 여기에
+  들고, 목록이 빠뜨린 `src/fsd/shared/lib/testing/`(테스트 파일만 import한다)도 든다. rehearse 스크립트도
+  테스트 코드가 되어 범위 밖이면 되돌린다. 게이트에 쓰는 것 일부는 이미 수정 금지 경로이고, 금지 판정이
+  먼저다. rehearse 스크립트만 바꾼 수정은 `testOnly`가 되어 제품 코드 라벨이 붙지 않는다. 게이트
+  하네스는 제품 동작을 바꾸지 않으므로 맞는 분류로 본다.
+- 아키텍처 테스트로 한 방향을 지킨다. `isTestSource`인 파일은 테스트 코드에서만 import된다. 구현 첫 단계에서
+  지금 코드에 돌려 통과하는지 확인한다.
+- 반대 방향("테스트 코드에서만 import되는 비테스트 파일은 모두 `isTestSource`")은 검사하지 않는다. 지금
+  코드에서 `scripts/rehearsals/support/`, `scripts/rehearsals/client-init/`, `scripts/rehearsals/shared-foreground-*.mjs`,
+  `scripts/rehearsals/client-ci-contract.mjs` 등이 여기에 걸려 예외 목록이 커진다. 이런 파일은 자동 수정에서
+  제품 코드로 세어 라벨과 4-A·4-B가 붙는 쪽으로 틀린다. 이 파일을 고쳐 테스트를 느슨하게 하는 길은 남고,
+  조사 문서에 남긴다.
 - 삭제됐거나 이름이 바뀐 테스트 코드는 원래 경로에 원래 내용으로 복원한다.
 
 ### 2. 되돌린 테스트의 판정
@@ -131,7 +143,7 @@ related:
 
 ### 4. 지시문과 기록
 
-- `prompt.md`에 수정해도 되는 테스트 파일과 보조 코드 목록, 그리고 "그 밖의 테스트 코드
+- `prompt.md`에 수정해도 되는 테스트 파일과 보조 코드, 그리고 "그 밖의 테스트 코드
   변경은 측정 전에 버려진다"를 적는다. 루프 메시지에도 같은 목록을 적는다.
 - 버린 파일 목록을 PR 본문, 이슈 기록, 루프 메시지에 남긴다.
 
@@ -145,13 +157,16 @@ related:
 
 제품 코드까지 바꾼 수정에만 적용한다.
 
-- 수정 후 측정에 더해, 측정 파일만 원래 상태로 되돌리고 제품 코드 수정은 그대로 둔 채 같은
-  방식으로 측정한다.
-- 원래 측정 파일로도 판정 기준을 통과하면 측정 파일 수정을 버리고 제품 코드 수정만 PR에 올린다.
+- 수정 후 측정에 더해, 패치의 테스트 코드 변경(측정 파일, 같은 로그의 테스트 파일, 보조 코드)을 모두
+  원래 상태로 되돌리고 제품 코드 수정만 둔 채 측정 파일과 같은 로그의 테스트 파일을 1절과 같은 방식으로
+  측정한다. 측정 파일만 되돌리면 에이전트가 고친 보조 코드 위에서 판정하게 되기 때문이다.
+- 측정 파일이 판정 기준을 통과하고, 같은 로그의 테스트 파일마다 실패 비율이 패치 전체를 적용했을 때보다
+  높지 않으면 테스트 코드 수정을 버리고 제품 코드 수정만 PR에 올린다. 측정 파일 하나로만 정하면 같은 로그
+  파일에 필요했던 수정을 버려 병합 뒤 같은 잡이 다시 실패할 수 있다(조사 문서 H2).
   버린 사실은 4절의 기록에 남긴다.
-- 원래 측정 파일로는 통과하지 못하면 PR 본문에 "테스트 수정이 판정을 바꿨다"와 원래 측정 파일의
+- 원래 테스트 코드로는 통과하지 못하면 PR 본문에 "테스트 수정이 판정을 바꿨다"와 원래 측정 파일의
   결과를 적는다. PR은 막지 않는다.
-- 측정 파일 수정에 테스트 자체의 불안정을 고친 정당한 부분이 섞였는데 원래 측정 파일이 우연히
+- 테스트 코드 수정에 테스트 자체의 불안정을 고친 정당한 부분이 섞였는데 원래 테스트 코드가 우연히
   기준을 통과하는 경우를 구현 전에 따진다.
 
 ### 7. 바뀐 제품 코드를 쓰는 원래 테스트 (보완4의 4-B)
@@ -184,8 +199,7 @@ related:
 
 ### 9. 테스트 코드의 정의와 리뷰어 안내 (보완3)
 
-- 테스트 코드를 "테스트 파일(`TEST_FILE`) + 1절의 보조 코드 목록"으로 정의하는 함수 하나를 두고 아래에
-  모두 쓴다.
+- 1절의 `isTestSource`를 테스트 코드의 정의로 아래에 모두 쓴다.
   - `changeStats`의 `productFiles`와 `testOnly`, 그리고 이를 따르는 `auto-fix:product-code` 라벨
   - 6절과 7절의 "제품 코드까지 바꾼 수정" 조건
   - `judge`의 재현을 건너뛴 실행 판정(`kind === "skipped" && testOnly`). 보조 코드만 바꾼 수정도 PR을
@@ -196,6 +210,27 @@ related:
 - `isSafeTestPath`는 바꾸지 않는다.
 - 기한·반복 횟수 증가를 찾아 표시하는 장치는 만들지 않는다. 이유는 조사 문서 보완3에 있다.
 
+### 10. 판정 코드의 출처
+
+- 판정에 쓰는 코드는 에이전트의 패치가 바꿀 수 있는 작업 트리에서 불러오지 않는다. `fix.mjs`는 Node 내장
+  모듈만 쓰고, 잡마다 워크플로를 실행한 ref의 `.github/actions` 일부만 sparse checkout해서 실행된다(도구
+  checkout에는 `ref`가 없다). 패치는 기준 커밋 위에 적용되므로 도구와 작업 트리는 다른 커밋일 수 있다. `.auto-fix-tools`에서
+  도는 잡은 reproduce, fix, measure, branch이고(`post-merge-auto-fix.yml:191-196`, `:545`, `:617`), 나머지 잡은
+  루트에 `.github/actions/post-merge-auto-fix`만 받는다(`:105`, `:251`, `:485`, `:701`, `:798`).
+  `npm ci`는 reproduce, fix, measure에만 있다(`:213`, `:318`, `:560`).
+- 그래서 테스트 코드 판정은 `isTestSource`를 불러오지 않고 같은 규칙을 `fix.mjs`에 둔다. 단위 테스트가
+  저장소의 추적 파일 전부에 대해 두 판정이 같은 답을 내는지 검사한다. 이렇게 하면 `decide`(branch 잡),
+  `change` 단계의 거르기(change 잡), PR 본문과 라벨(pull-request 잡)이 추가 파일 없이 같은 정의를 쓴다.
+- TypeScript 파서가 필요한 분석(8절의 단언 수, 7절의 관련 테스트 찾기)은 `npm ci`가 있는 잡에서만 한다.
+  `scripts/lib/shared-module-graph.mjs`를 `.auto-fix-tools` sparse checkout에 더해 그 사본을 불러오고,
+  `typescript`는 기준 커밋의 lockfile로 설치한 `node_modules`에서 찾는다. 패치는 `package.json`과
+  `package-lock.json`을 바꿀 수 없다(수정 금지 경로). 도구 사본과 `typescript`의 커밋이 다를 수 있으므로,
+  파서가 실패하면 그 분석은 "실행되지 않음"으로 기록하고 통과로 보지 않는다. fix 잡의 결과는 루프 피드백에만 쓰고, PR을 열지에
+  쓰는 결과는 measure 잡이 측정 결과와 함께 남긴다.
+- PR을 열지는 에이전트가 없는 branch 잡의 `decide`(`post-merge-auto-fix.yml:638`, `fix.mjs:1351-1356`)가
+  measure 잡의 결과로 정한다. 에이전트는 `Bash`로 러너의 파일을 바꿀 수 있으므로 fix 잡의 `check` 단계
+  결과를 판정으로 쓰지 않는다.
+
 ## Affected Files
 
 | 경로 또는 영역 | 작업 | 판단 근거 | 리스크 |
@@ -204,8 +239,9 @@ related:
 | `.github/actions/post-merge-auto-fix/fix.test.mjs` | update | 위 동작의 단위 테스트 | low |
 | `.github/actions/post-merge-auto-fix/prompt.md` | update | 범위 목록과 버려짐 안내 | low |
 | `.github/workflows/post-merge-auto-fix.yml` | update | 범위와 측정 대상 전달, `change` 단계 거르기 | medium: 수정 금지 경로라 자동 수정은 못 바꾸고 사람의 PR로만 바뀐다 |
+| `.github/workflows/post-merge-auto-fix.yml`의 도구 checkout | update | fix·measure 잡의 `.auto-fix-tools` sparse checkout에 `scripts/lib/shared-module-graph.mjs` 추가, measure 결과에 단언 수와 관련 테스트 판정 추가 | low |
 | `scripts/lib/shared-module-graph.mjs` | update 또는 keep | 관련 테스트 찾기에 `readModuleReferences`를 쓴다. 범위를 넓히는 함수가 필요하면 더한다 | low: 지금 쓰는 곳은 `packages/shared` 경계 검사 |
-| `scripts/checks/` 아래 아키텍처 테스트 | add | 보조 코드 목록 양방향 검사 | low |
+| `scripts/checks/` 아래 아키텍처 테스트 | add | `isTestSource` 양방향 검사 | low |
 | `docs/architecture/verification.md` | update | 자동 수정 동작 설명이 있으면 갱신 | low |
 | `docs/handbook/ci/post-merge-auto-fix/` | update | 테스트 약화 페이지 | low |
 
@@ -220,7 +256,7 @@ related:
 
 확인한 항목:
 
-- [x] 테스트와 스크립트 참조: 보조 코드 목록의 파일을 참조하는 비테스트 파일 0건,
+- [x] 테스트와 스크립트 참조(처음 계획한 네 경로 기준): 그 경로의 파일을 참조하는 비테스트 파일 0건,
   보조 코드끼리의 import 0건(조사 문서)
 - [x] 수정 금지 경로와의 관계: `package.json`, `.github/` 등은 이미 막혀 있다
 - [ ] 런타임 side effect: 되돌리기가 작업 트리를 바꾸므로 에이전트가 같은 파일을 반복해서 고치는지
@@ -230,17 +266,17 @@ related:
 
 승인 메모:
 
-- 2026-12-07 대화에서 설계(이 문서의 Proposal 1~5절, 이어서 6~7절)를 확정했다. 구현 착수, 실제 모델 연습, 구현 PR
+- 2026-12-07 대화에서 설계(이 문서의 Proposal 1~5절, 이어서 6~10절)를 확정했다. 구현 착수, 실제 모델 연습, 구현 PR
   병합은 각각 따로 승인받는다.
 
 ## Execution Plan
 
 1. revert 예외부터 테스트로 재현한다(버그 문서의 확인 항목).
-2. 범위 계산, 보조 코드 목록, 아키텍처 테스트를 추가한다.
+2. 범위 계산, `fix.mjs`의 테스트 코드 판정과 `isTestSource` 일치 테스트, 아키텍처 테스트를 추가한다.
 3. 되돌리기(삭제·이름 변경 포함)와 여러 파일 측정, 판정을 추가한다.
 4. 루프 메시지, 다음 회차 조건, 마지막 판정, 지시문, PR 본문과 기록을 바꾼다.
 5. 원래 측정 파일 재측정(6절)과 관련 원래 테스트 실행(7절)을 추가한다.
-6. 단언 0개 비교(8절)를 추가한다. 테스트 코드 정의와 리뷰어 안내 조건(9절)은 2단계의 보조 코드 목록과
+6. 단언 0개 비교(8절)를 추가한다. 테스트 코드 정의와 리뷰어 안내 조건(9절)은 2단계의 테스트 코드 판정과
    함께 바꾼다.
 7. 준비된 변경(`prepared/`)으로 범위 밖 테스트를 바꾼 수정과 제품 코드를 바꾼 수정을 만들어
    연습 실행한다.
@@ -268,8 +304,8 @@ npm run verify:shared
   리터럴 인자 단언, 원래부터 단언 없는 테스트는 제외)과 돌려보냄, 보조 코드만 바꾼 수정의
   `testOnly`·라벨·4-A·4-B 조건·재현을 건너뛴 실행 판정, 제품 코드와 테스트를 함께 바꾼 수정과 보조
   코드만 바꾼 수정에 붙는 리뷰어 안내.
-- 아키텍처 테스트가 목록 밖 보조 코드를 추가한 경우와 목록 안 파일을 비테스트가 import한
-  경우에 실패한다.
+- `fix.mjs`의 테스트 코드 판정이 추적 파일 전부에서 `isTestSource`와 같다.
+- 아키텍처 테스트가 `isTestSource` 파일을 테스트 코드가 아닌 파일이 import한 경우에 실패한다.
 - 연습 실행에서 범위 밖 테스트 변경이 버려지고 기록에 남는다.
 
 ## Verification Results
@@ -283,7 +319,7 @@ npm run verify:shared
 잔여 리스크:
 
 - 파일로 읽는 테스트 데이터는 측정 파일이 쓰는 것으로 인식되지 않아 되돌려질 수 있다. 정당한
-  수정이 실패하는 쪽이다. 문제가 되면 데이터 디렉터리를 목록에 넣는다.
+  수정이 실패하는 쪽이다. 문제가 되면 그 디렉터리를 `isTestSource`의 규칙 또는 아키텍처 테스트의 예외로 다룬다.
 - 공유 보조 코드를 통한 단언 완화는 잡지 못한다(보완2·3).
 - 관련 테스트는 적게 돌리므로 실패율 1%쯤의 새 간헐 실패는 놓칠 수 있다.
 - `tsx`나 DB가 필요한 관련 테스트는 돌리지 못해 `check.yml`의 한 번 실행에 맡긴다.
