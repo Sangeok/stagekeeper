@@ -112,7 +112,8 @@ main loop나 owner가 실제 허용 범위에서 커밋한다. 명시적 계속 
 ## 역할과 종료
 
 fresh App Server는 부모 대화를 재사용하지 않는다. 정책을 모델 없는 config/read로 검사하고
-상속된 다른 MCP·plugin·shell 설정 값을 차단한 뒤 실제 적용된 설정을 다시 대조한다.
+상속된 다른 MCP·plugin·shell 설정 값과 역할 밖 `harness` 도구의 저장된 허용을 차단한 뒤 실제 적용된 설정을
+다시 대조한다. 대조가 실패하면 다른 설정의 키 이름을 담은 `codex-role-policy`로 중단한다.
 역할 전용 localhost bridge만 child에 공급하며 실제 HARNESS credential은 parent에 남긴다.
 PM은 MCP만 사용한다. scout만 web search를 허용한다. verifier는 저장소 read-only와 검증 scratch
 (qa-verifier는 자기 보고 파일 `docs/agents/qa-verifier/<KEY>.md` 쓰기도),

@@ -996,7 +996,10 @@ npm wrapper는 package identity·entry와 실제 `--version` 응답을 확인한
 Windows는 시스템 디렉터리와 Windows PowerShell 경로다. 사용자 도구 경로·credential 값은 전달하지 않는다.
 named filesystem/network policy와 도구 목록을 확인한다.
 허용된 역할 MCP 도구만 개별 `approval_mode="approve"`로 설정하고 기본값은 `prompt`로 유지한다.
+사용자 설정의 `harness`에 저장된 역할 밖 도구의 개별 허용은 `prompt`로 덮는다.
 owner 도구·권한 상승 요청은 거부한다. legacy sandbox 설정이 named policy와 함께 남아 있으면 실행하지 않는다.
+실제 적용된 설정이 역할 정책과 다르면 모델을 호출하지 않고, 다른 설정의 키 이름(값은 제외)을 담은
+`codex-role-policy`로 실패한다.
 파일 도구가 없는 PM을 제외하고, POSIX는 동일 named policy의 `command/exec`로 고정 marker를 먼저 확인한다.
 POSIX preflight는 `cat` 명령의 경로 해석도 확인해 읽기 도구가 없는 셸에서 모델을 시작하지 않는다.
 실행 불가 시 모델을 호출하지 않고 `codex-role-execution-unavailable`로 실패한다.

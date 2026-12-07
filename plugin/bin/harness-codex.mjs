@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { managedWait, writeManagedDiagnostic } from "../runtime/managed-diagnostics.mjs";
+import { diagnosticIdentifier, managedWait, writeManagedDiagnostic } from "../runtime/managed-diagnostics.mjs";
 import { runManagedPipelineStep } from "../runtime/managed-main-loop.mjs";
 import { modelCaller } from "../runtime/runner-client.mjs";
 import { execFileSync, spawn } from "node:child_process";
@@ -12,7 +12,7 @@ import { CodexPlatformUnsupported, supportsCodexPlatform } from "../runtime/code
 import { installedRoleRuntime } from "../runtime/role-command-backend.mjs";
 import { RUNTIME_PROTOCOL } from "../lib/execution/client-runtime.mjs";
 import { verifierPackage } from "../runtime/codex-agent.mjs";
-import { AppServer, APPROVAL_SERVER, requirePromptedApprovals } from "../runtime/codex-server.mjs";
+import { AppServer, APPROVAL_SERVER, RolePolicyMismatch, requirePromptedApprovals } from "../runtime/codex-server.mjs";
 import { codexModelEnvironment } from "../runtime/model-transport.mjs";
 import { confirmCommitHandoff } from "../runtime/commit-handoff.mjs";
 import { recoverMacosCommands } from "../runtime/macos-recovery.mjs";
@@ -50,6 +50,9 @@ export function dispatchBinding(next, workspaces) {
 export function codexFailure(error, session = null) {
   if (error instanceof RoleExecutionUnavailable || error instanceof CodexRoleUnsupported || error instanceof CodexPlatformUnsupported || error instanceof ApprovalServerLeft) {
     return { event: "error", session, code: error.code, reason: error.message };
+  }
+  if (error instanceof RolePolicyMismatch) {
+    return { event: "error", session, code: error.code, reason: `Codex settings for this role differ from the Stagekeeper role policy in: ${error.settings.map(setting => diagnosticIdentifier(setting) ?? "a setting whose name is not shown").join(", ")}. No model turn started. Change or remove these keys in your Codex config.toml (user or project). If they are not set there, the installed Codex applies Stagekeeper role settings differently and Stagekeeper needs an update. Keep ownership until owned work is quiescent. No completion is claimed.` };
   }
   return { event: "error", session, code: "codex-refused", reason: "Codex configuration, runtime, binding, permission or server check failed. Keep ownership until owned work is quiescent; resolve with $harness-init. No completion is claimed." };
 }
