@@ -22,7 +22,7 @@ observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 세션 승인"
 test-summary: "fail: 539d1fa1(플러그인 0.6.30)의 macOS Codex 인수 — 설치·업데이트·파이프라인·운영 세션 승인은 통과, init eval은 시험 코드 결함으로 2회 FAIL"
 follow-up:
-  - "docs/bugs/active/codex-role-refusal-hides-reason.md"
+  - "docs/bugs/completed/2026-12-07-codex-role-refusal-hides-reason.md"
   - "docs/bugs/active/codex-daemon-mcp-start-fails.md"
   - "docs/bugs/active/codex-role-files-ignored.md"
   - "docs/bugs/active/codex-init-eval-dry-run-helper-misuse.md"
@@ -141,7 +141,7 @@ eval은 시험 코드를 고친 뒤 다시 판정해야 한다. 확인 중에 �
 | F1 | medium | Codex init eval이 모델의 시험 명령 사용 방식 때문에 실패한다. 시험 코드 결함이다(E2) | [버그 문서](../../bugs/active/codex-init-eval-dry-run-helper-misuse.md) | 시험 코드 수정 뒤 비공개 CI eval 단계 재실행 |
 | F2 | high | 기기 연결 전에 떠 있던 Codex 데몬에서는 `harness` MCP가 시작되지 않는다. T5는 `--no-daemon`으로 우회했다(E4) | [버그 문서](../../bugs/active/codex-daemon-mcp-start-fails.md) | 데몬이 떠 있는 Mac에서 고친 안내대로 연결 |
 | F3 | medium | Codex가 init이 만든 역할 파일 9개를 모두 무시한다. 판정에는 영향이 없다(E4) | [버그 문서](../../bugs/active/codex-role-files-ignored.md) | init 직후 Codex 세션 시작 출력 확인 |
-| F4 | high | Codex 역할 실행이 거부 사유 없이 `codex-refused`로 끝난다. T5 진행 중 `harness` 도구 승인 질문에서 잘못 들어간 키 입력이 `board_list`를 "항상 허용"으로 저장해 생겼고, 설정을 지운 뒤 진행했다. `harness` 도구의 질문에는 "항상 허용"이 있고, 승인 서버 `harness_owner`의 질문에는 없다 | [버그 문서](../../bugs/active/codex-role-refusal-hides-reason.md) | 고친 실행기로 재현 조건에서 사유 표시 확인 |
+| F4 | high | Codex 역할 실행이 거부 사유 없이 `codex-refused`로 끝난다. T5 진행 중 `harness` 도구 승인 질문에서 잘못 들어간 키 입력이 `board_list`를 "항상 허용"으로 저장해 생겼고, 설정을 지운 뒤 진행했다. `harness` 도구의 질문에는 "항상 허용"이 있고, 승인 서버 `harness_owner`의 질문에는 없다 | [버그 문서](../../bugs/completed/2026-12-07-codex-role-refusal-hides-reason.md) | 고친 실행기로 재현 조건에서 사유 표시 확인 |
 
 ## Test Data and Cleanup
 

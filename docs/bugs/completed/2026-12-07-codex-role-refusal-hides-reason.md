@@ -1,20 +1,21 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "high"
 created-at: "2026-12-07"
-completed-at: null
+completed-at: "2026-12-07"
 found-in: "539d1fa1 (plugin 0.6.30)"
 owners: ["user:Sangeok"]
 related:
   - "docs/test-reports/completed/2026-12-07-codex-539d1fa-acceptance.md"
+  - "docs/test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md"
 primary-area: "plugin/codex-runtime"
 observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/578"
-conclusion-summary: null
+conclusion-summary: "역할 실행이 역할 밖 harness 도구의 저장된 허용을 prompt로 덮고, 정책 거부를 codex-role-policy 코드와 역할 정책과 다른 설정의 키 이름으로 알리도록 고쳤다(#578, 플러그인 0.6.31). 실제 Codex 세션에서 두 동작을 확인했다."
 follow-up: []
 ---
 
@@ -26,7 +27,8 @@ Codex 사용자 설정에서 `harness` 도구 하나를 "항상 허용"으로 �
 역할은 모두 모델 턴을 시작하기 전에 거부된다. 역할 실행기는 사용자 설정을 덮어쓰지만 역할 밖
 도구의 개별 허용은 덮어쓰지 않아서, 그 허용이 역할 실행에 남고 정책 검사가 거부한다. 포그라운드
 실행기는 거부 사유도 버리고 원인을 알 수 없는 `codex-refused`와 `$harness-init` 안내만 보여 준다.
-두 원인을 실제 Codex 0.174.0으로 확인했고, 수정 PR [#578](https://github.com/Sangeok/stagekeeper/pull/578)이 열려 있다.
+두 원인을 실제 Codex 0.174.0으로 확인하고 [#578](https://github.com/Sangeok/stagekeeper/pull/578)로 고쳤다
+(`dev` `882ab0b5`, 플러그인 0.6.31). 실제 Codex 세션에서 고친 동작을 확인해 닫는다.
 
 ## Symptom
 
@@ -118,15 +120,25 @@ Codex 사용자 설정에서 `harness` 도구 하나를 "항상 허용"으로 �
 | --- | --- | --- | --- |
 | 역할 밖 도구의 "항상 허용"이 역할 실행에서 `prompt`로 덮인다 | 단위 시험 | Pass | `plugin/runtime/codex-server.test.mjs` |
 | 같은 설정에서 실제 Codex의 적용 설정이 정책 검사를 통과한다 | 로컬 확인, Codex CLI 0.174.0, 임시 `CODEX_HOME`, 모델 호출 없음 | Pass | 수정 전 코드는 거부, 수정 후 코드는 통과. 설정이 없는 대조군은 둘 다 통과 |
-| 정책 거부가 `codex-role-policy`와 다른 키 이름으로 나오고 값과 안전하지 않은 이름은 나오지 않는다 | 단위 시험, 같은 로컬 확인(최상위 `sandbox_mode`) | Pass | `plugin/runtime/codex-server.test.mjs`, `plugin/bin/harness-codex.test.mjs`. 실제 Codex에서 `["sandbox_mode"]` |
+| 정책 거부가 `codex-role-policy` 코드와, 역할 정책과 다른 설정의 키 이름으로 나오고 값과 안전하지 않은 이름은 나오지 않는다 | 단위 시험, 같은 로컬 확인(최상위 `sandbox_mode`) | Pass | `plugin/runtime/codex-server.test.mjs`, `plugin/bin/harness-codex.test.mjs`. 실제 Codex에서 `["sandbox_mode"]` |
 | 다른 알 수 없는 오류는 지금처럼 `codex-refused`로 남는다 | 기존 단위 시험 | Pass | `plugin/bin/harness-session.test.mjs:586-590` |
-| 실제 Codex에서 "항상 허용"이 남은 채로 역할 단계가 진행된다 | macOS 손 확인(재인수) | Not verified yet | |
+| 실제 Codex에서 "항상 허용"이 남은 채로 역할 단계가 진행된다 | macOS 손 확인, [재확인 보고서](../../test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md) T1 | Pass | `board_list` 항상 허용을 둔 채 `board_list`가 없는 `app-dev` 계획 역할이 모델 턴을 시작해 항목을 `planning → on_hold`로 보류했다(요구사항이 모호하다는 역할의 판단). 운영 DB 읽기 전용 조회로 actor `agent` 전환을 확인했다 |
+| 실제 Codex 세션에서 정책 거부의 사유가 보인다 | 같은 보고서 T2, 사용자 설정 맨 위에 `sandbox_mode = "workspace-write"`를 둔다 | Pass | 계획 역할이 모델 턴 전에 `codex-role-policy`로 멈췄고, 세션은 `sandbox_mode`가 역할 정책과 달라 중단됐다고 소유자에게 알렸다. 계획서와 커밋은 생기지 않았다 |
 
 - Regression test: 위 단위 시험 4건.
+- 확인 중 발견한 다른 결함: 보류 직후 항목 키로 부른 `pipeline_next`가 계획 실행을 다시 지시했다
+  ([버그 문서](../active/pipeline-next-dispatches-held-item.md)). 두 번째 확인을 준비하며 보류를
+  풀 때 Codex 세션이 소유자의 브라우저를 조작했다
+  ([버그 문서](../active/codex-session-drives-browser-for-owner-actions.md)). 두 결함은 이 문서의
+  완료 기준과 관계가 없다.
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. 수정이 `dev`에 병합됐고 Verification의 완료 기준을 모두 확인했다.
+- Fix: [#578](https://github.com/Sangeok/stagekeeper/pull/578), 병합 커밋 `882ab0b5`
+  (`ea94c5fb` 수정, `7a927f43` 문서 링크)
+- Remaining risk: `main` 승격 전이라 운영 설치본(0.6.30)에는 아직 이 수정이 없다. 확인은 같은 커밋으로
+  만든 설치본으로 했고, 승격 뒤의 운영 설치본은 승격 절차의 Codex 재인수가 확인하므로 따로 추적하지 않는다.
 
 ## Review Checklist
 
