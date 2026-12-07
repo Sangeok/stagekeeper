@@ -1,0 +1,97 @@
+---
+status: "active"
+stage: "investigating"
+resolution: null
+severity: "medium"
+created-at: "2026-12-07"
+completed-at: null
+found-in: "3cd687ed"
+owners: ["user:Sangeok"]
+related:
+  - "docs/investigations/active/post-merge-auto-fix-test-weakening-investigation.md"
+  - "docs/proposals/active/post-merge-auto-fix-test-scope.md"
+primary-area: "ci/post-merge-auto-fix"
+observed-environments:
+  - "코드 읽기 | origin/dev 3cd687ed | 실행으로 재현하지 않음"
+fixed-by: []
+conclusion-summary: null
+follow-up: []
+---
+
+# 자동 수정의 revert가 tests-dropped로 거절될 수 있다
+
+## Summary
+
+자동 수정 지시문은 원인이 된 병합 변경을 revert하라고 한다. 그런데 그 변경이 측정 파일에
+테스트를 추가했다면, revert한 수정은 그 테스트를 빼므로 이름 대조에서 `tests-dropped`로
+판정되고 PR이 열리지 않는다. 코드에서 추론했고 실행으로 재현하지 않았다.
+
+## Symptom
+
+- Expected: 원인 변경을 그대로 되돌린 수정은 측정을 통과하면 PR로 열린다. 근거:
+  `.github/actions/post-merge-auto-fix/prompt.md`의 "When a merged change caused the failure,
+  revert that change instead of working around it."와, 원인 커밋이 측정 파일을 바꿨을 때 붙는
+  "When that merged change caused the failure, revert it first."(`fix.mjs:768`).
+- Actual: 아직 확인하지 못함. 추론상 `tests-dropped`로 끝나고 PR이 열리지 않는다.
+- Impact: 원인 변경이 측정 파일에 테스트를 추가한 경우에만 생긴다. 지시문이 요구하는 가장
+  안전한 수정이 거절된다.
+- Severity: medium. 흐름은 끝나지만 맞는 수정이 거절되고 실패가 사람에게 남는다.
+
+## Reproduction
+
+- Preconditions: 병합된 커밋이 측정 파일에 새 테스트를 추가하고, 그 테스트나 같은 파일의 다른
+  테스트가 실패한다.
+- Steps: 그 커밋을 revert한 패치를 준비된 변경(`prepared/`)으로 만들어 측정한다.
+- Result: 아직 재현하지 못함.
+
+## Evidence
+
+| 근거 | 위치 | 확인한 것 |
+| --- | --- | --- |
+| revert 안내 조건 | `fix.mjs:1236-1244`, `fix.mjs:768` | 첫 실패 커밋이 측정 파일을 바꿨을 때만 안내한다 |
+| 이름 대조 | `fix.mjs:439`, `fix.mjs:565`, `fix.mjs:976-978` | 수정 전 모든 실행에서 돈 테스트가 수정 뒤 빠지면 `tests-dropped` |
+| 수정 전 기준 | `fix.mjs:935` | 수정 전 측정은 패치를 적용하지 않은 기준 커밋, 즉 원인 커밋이 들어간 상태다 |
+
+## Cause
+
+- Cause: 아직 확정 전. 이름 대조는 수정 전에 돈 테스트가 빠지는 것을 모두 약화로 보는데, revert로
+  빠지는 테스트는 약화가 아니라 원인 변경의 일부다.
+- Introduced: 이름 대조가 들어온 커밋 768945a8(PR #457).
+- Why it was missed: 연습 실행과 준비된 변경 가운데 revert한 수정이 없었다.
+
+| ID | 가설 | 근거 | 확인 방법 | 현재 판단 |
+| --- | --- | --- | --- | --- |
+| H1 | 측정 파일에 테스트를 추가한 커밋의 revert는 `tests-dropped`가 된다 | 위 Evidence | 준비된 변경으로 측정하는 단위 테스트 | likely |
+
+## Fix
+
+- Approach: 패치가 첫 실패 커밋의 revert 결과와 같으면 이름 대조와 범위 밖 되돌리기를 적용하지
+  않는다.
+- Alternatives: revert로 빠지는 테스트 이름만 대조에서 빼는 안. 원인 커밋이 추가한 테스트 이름을
+  정확히 구해야 해서 복잡하다.
+- Affected files: `.github/actions/post-merge-auto-fix/fix.mjs`, `fix.test.mjs`
+- Out of scope: revert가 아닌 부분 되돌리기
+- Design change: `docs/proposals/active/post-merge-auto-fix-test-scope.md` 5절
+
+## Verification
+
+| 완료 기준 | 방법 | 결과 | 근거 |
+| --- | --- | --- | --- |
+| H1을 단위 테스트로 재현 | `fix.test.mjs`에 revert 패치 경우 추가 | Not verified yet | 아직 없음 |
+| revert 패치가 `tests-dropped` 없이 판정됨 | 같은 테스트 | Not verified yet | 아직 없음 |
+
+- Regression test: 위 단위 테스트
+
+## Resolution
+
+아직 닫지 않음.
+
+## Review Checklist
+
+- [x] 제목과 파일 이름이 원인이 아니라 증상을 드러낸다.
+- [x] 기대 동작과 실제 동작이 근거와 함께 구분돼 있다.
+- [x] 근거마다 다시 찾을 수 있는 위치가 있다.
+- [x] 원인을 확정하지 못해 가설과 확인 방법을 남겼다.
+- [x] 완료 기준이 확인할 수 있는 결과로 적혀 있다.
+- [x] 토큰, 계정 식별자, 개인정보, 비공개 모델 원문이 없다.
+- [x] `status`, `stage`, `resolution`이 문서 위치와 단계에 맞다.

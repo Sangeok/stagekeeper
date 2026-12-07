@@ -1,0 +1,249 @@
+---
+status: "pending"
+stage: "awaiting-approval"
+proposal-size: "standard"
+created-at: "2026-12-07"
+approved-by: null
+approved-at: null
+approval-scope: null
+completed-at: null
+verification-summary: null
+closed-at: null
+closed-by: null
+closed-reason: null
+owners: ["user:Sangeok"]
+related:
+  - "docs/investigations/active/post-merge-auto-fix-test-weakening-investigation.md"
+  - "docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md"
+  - "docs/proposals/active/post-merge-auto-fix-trust.md"
+  - "docs/proposals/active/post-merge-auto-fix.md"
+---
+
+# 자동 수정이 측정 범위 밖 테스트 코드를 바꾸지 못하게 한다
+
+## Summary
+
+병합 후 실패를 고치는 자동 수정에서, 측정 범위 밖의 테스트 파일과 테스트 보조 코드의 변경을
+원래 상태로 되돌리고 원래 테스트로 판정한다. 같은 실패 로그에 나온 테스트 파일은 범위 안에
+두고 측정 파일과 같은 이름 대조를 한다. 되돌린 테스트가 수정 때문에 더 자주 실패하면 같은
+에이전트 대화로 돌려보내고, 끝까지 남으면 증거를 붙여 PR 없이 기록한다. 결정의 근거는
+`docs/investigations/active/post-merge-auto-fix-test-weakening-investigation.md`의 보완1에 있다.
+
+## Goal
+
+- 측정하지 않은 테스트 코드를 약하게 만든 수정이 자동 수정 PR로 열리지 않게 한다.
+- 필요했던 변경인지를 사람이나 기계가 추측하지 않고, 원래 테스트의 실행 결과로 정한다.
+- 같은 실패 로그에 나온 파일을 함께 고치는 정당한 수정은 지금처럼 허용한다.
+- 작업 유형: 동작 변경(측정 범위, 에이전트 루프, 판정, 지시문, 기록)
+
+## Proposal Size
+
+`proposal-size`: standard
+
+선택 근거:
+
+- `fix.mjs`, `fix.test.mjs`, `prompt.md`, 워크플로, 아키텍처 테스트, 문서까지 5개 이상 파일이
+  바뀐다.
+- 자동 수정의 판정(PR을 열지 말지)이 바뀐다.
+
+## Current State
+
+근거와 위치는 조사 문서의 Known Facts에 있다. 요약:
+
+- 측정과 이름 대조는 실패 로그에서 가장 많이 실패한 테스트 파일 하나에만 한다
+  (`fix.mjs:299-318`, `fix.mjs:439`, `fix.mjs:565`).
+- 다른 테스트 파일이 바뀌면 PR 본문에 이름만 적고 PR을 연다(`fix.mjs:694`, `fix.mjs:1375`).
+- 테스트 보조 코드는 제품 코드로 분류된다(`fix.mjs:96`, `fix.mjs:122`).
+- 에이전트 루프는 측정 파일 하나의 결과만 돌려보낸다(`fix.mjs:448-485`).
+- 지시문은 측정 파일 하나만 알리고 같은 로그의 다른 파일 목록은 비운다(`fix.mjs:1264`).
+
+## Scope
+
+포함 범위:
+
+- `.github/actions/post-merge-auto-fix/`의 범위 계산, 되돌리기, 측정, 루프, 판정, PR 본문, 기록
+- 에이전트 지시문 `prompt.md`
+- 테스트 보조 코드 목록과 그 목록을 지키는 아키텍처 테스트
+- revert 예외(`docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md`)
+
+제외 범위:
+
+- 사람이 만드는 PR과 사용자 세션의 PR
+- 에이전트가 건드리지 않은, 바뀐 제품 코드와 관련된 테스트의 실행(보완4에서 정한다)
+- 단언 완화와 기한 증가의 탐지(보완2·3)
+
+## Proposal
+
+### 1. 범위
+
+| 대상 | 처리 |
+| --- | --- |
+| 정식 측정 파일 | 지금 그대로. 수정 전후 측정, 이름 대조 |
+| 같은 실패 로그에 나온 다른 테스트 파일(`otherFiles`) | 수정 허용. 이름 대조, 실패 비율이 늘지 않아야 함 |
+| 위 파일들이 import하는 테스트 보조 코드 | 수정 허용. 그 보조 코드를 쓰는 다른 테스트 파일은 이름 대조 |
+| 그 밖의 테스트 파일과 테스트 보조 코드 | 원래 상태로 되돌림. 새로 추가한 테스트 파일도 버림 |
+
+- PR을 열지 말지는 지금처럼 정식 측정 파일의 판정으로 정한다. 위 표의 검사는 막는 조건만 더한다.
+- 테스트 보조 코드는 `FORBIDDEN_PATHS`처럼 `fix.mjs`의 명시 목록으로 둔다. 시작 목록은
+  `tests/`, `scripts/lib/testing/`, `scripts/pr/testing/`, `scripts/pr/process-usage/testing/`다.
+  `tests/server/register-server-only.mjs`는 이미 수정 금지 경로이므로 그 판정이 먼저다.
+- 아키텍처 테스트로 목록을 양방향으로 지킨다. 목록의 파일은 테스트 파일만 import하고,
+  테스트 파일만 import하는 비테스트 파일은 모두 목록에 있다.
+- 삭제됐거나 이름이 바뀐 테스트 코드는 원래 경로에 원래 내용으로 복원한다.
+
+### 2. 되돌린 테스트의 판정
+
+되돌린 테스트 파일을 수정 전과 후에 돌린다. 수정 전 결과는 한 번만 재고 회차마다 재사용한다.
+
+| 수정 전 → 수정 후 | 판정 | 처리 |
+| --- | --- | --- |
+| 둘 다 통과 | 버린 변경은 필요 없었음 | 에이전트에게 알림 |
+| 실패 비율이 늘지 않음 | 원래부터 있던 무관한 실패 | 막지 않음. PR 본문과 이슈에 기록 |
+| 실패 비율이 분명히 늘어남 | 수정이 동작을 바꿈 | 루프로 돌려보냄 |
+| skip되거나 실행되지 않음 | 판정 불가 | "실행되지 않음"으로 기록 |
+
+"분명히 늘어남"은 측정 파일의 판정(`judge`, `CLEARLY_FEWER`)과 같은 기준을 반대 방향으로 쓴다.
+
+### 3. 에이전트 루프
+
+- 확인 단계(`checkChange`)에서 범위 밖 테스트 코드를 되돌린 뒤 측정 파일, 같은 로그의 다른
+  파일, 되돌린 테스트, 바뀐 공유 보조 코드를 쓰는 테스트를 돌린다.
+- 메시지(`feedbackText`)에 되돌린 파일, 되돌린 이유(측정 범위 밖 테스트 코드), 판정 결과를
+  적는다. 실패 비율이 늘었으면 "이 테스트를 바꾸지 않고 고쳐라"를 붙인다.
+- 다음 회차 조건(`needsAnotherRound`)에 범위 밖 판정의 "실패 비율이 늘어남"과 이름 대조
+  실패를 더한다. 최대 회차는 3 그대로다.
+- 마지막 회차 뒤에도 실패 비율이 늘어난 테스트가 있으면 새 판정으로 PR을 열지 않는다. 이슈
+  기록에 "이 수정이 `<테스트>`의 기대 동작을 바꾼다"와 수정 전후 횟수, 실패 출력을 남긴다.
+- `change` 단계에서 최종 패치를 한 번 더 걸러 범위 밖 변경이 PR에 들어가지 않게 한다.
+
+### 4. 지시문과 기록
+
+- `prompt.md`에 수정해도 되는 테스트 파일과 보조 코드 목록, 그리고 "그 밖의 테스트 코드
+  변경은 측정 전에 버려진다"를 적는다. 루프 메시지에도 같은 목록을 적는다.
+- 버린 파일 목록을 PR 본문, 이슈 기록, 루프 메시지에 남긴다.
+
+### 5. revert 예외
+
+패치가 첫 실패 커밋의 revert 결과(병합 커밋은 `first^1` 기준)와 같으면 되돌리기와
+`tests-dropped`를 적용하지 않는다. 비교 방법(문서처럼 테스트와 무관한 파일이 섞인 경우)은
+구현에서 정하고 버그 문서에 남긴다.
+
+## Affected Files
+
+| 경로 또는 영역 | 작업 | 판단 근거 | 리스크 |
+| --- | --- | --- | --- |
+| `.github/actions/post-merge-auto-fix/fix.mjs` | update | 범위 계산, 되돌리기, 여러 파일 측정, 판정, 루프 메시지, PR 본문, 기록 | medium: 판정이 바뀌므로 PR이 열리는 경우가 줄 수 있다 |
+| `.github/actions/post-merge-auto-fix/fix.test.mjs` | update | 위 동작의 단위 테스트 | low |
+| `.github/actions/post-merge-auto-fix/prompt.md` | update | 범위 목록과 버려짐 안내 | low |
+| `.github/workflows/post-merge-auto-fix.yml` | update | 범위와 측정 대상 전달, `change` 단계 거르기 | medium: 수정 금지 경로라 자동 수정은 못 바꾸고 사람의 PR로만 바뀐다 |
+| `scripts/checks/` 아래 아키텍처 테스트 | add | 보조 코드 목록 양방향 검사 | low |
+| `docs/architecture/verification.md` | update | 자동 수정 동작 설명이 있으면 갱신 | low |
+| `docs/handbook/ci/post-merge-auto-fix/` | update | 테스트 약화 페이지 | low |
+
+## Safety Analysis
+
+- 판정은 막는 쪽으로만 바뀐다. 범위 밖 변경을 버리면 정당한 수정이 실패할 수는 있어도 약화된
+  수정이 새로 통과하지는 않는다.
+- 같은 로그의 다른 파일을 범위 안에 두므로, 지금 열리는 정당한 다중 파일 수정은 계속 열린다.
+- 측정 시간이 늘어난다. 추가 파일은 "나빠지지 않음"만 확인하므로 실행 횟수를 적게 잡고, 기존
+  측정 시간 예산 안에서 정한다.
+
+확인한 항목:
+
+- [x] 테스트와 스크립트 참조: 보조 코드 목록의 파일을 참조하는 비테스트 파일 0건,
+  보조 코드끼리의 import 0건(조사 문서)
+- [x] 수정 금지 경로와의 관계: `package.json`, `.github/` 등은 이미 막혀 있다
+- [ ] 런타임 side effect: 되돌리기가 작업 트리를 바꾸므로 에이전트가 같은 파일을 반복해서 고치는지
+  연습 실행으로 확인한다
+
+## Approval
+
+승인 메모:
+
+- 2026-12-07 대화에서 설계(이 문서의 Proposal)를 확정했다. 구현 착수, 실제 모델 연습, 구현 PR
+  병합은 각각 따로 승인받는다.
+
+## Execution Plan
+
+1. revert 예외부터 테스트로 재현한다(버그 문서의 확인 항목).
+2. 범위 계산, 보조 코드 목록, 아키텍처 테스트를 추가한다.
+3. 되돌리기(삭제·이름 변경 포함)와 여러 파일 측정, 판정을 추가한다.
+4. 루프 메시지, 다음 회차 조건, 마지막 판정, 지시문, PR 본문과 기록을 바꾼다.
+5. 준비된 변경(`prepared/`)으로 범위 밖 테스트를 바꾼 수정을 만들어 연습 실행한다.
+6. 핸드북과 `docs/architecture/verification.md`를 갱신한다.
+
+## Verification Plan
+
+실행할 검증:
+
+```bash
+node --test .github/actions/post-merge-auto-fix/fix.test.mjs
+npm run test:architecture
+npm run lint
+npm run verify:fsd
+npm run verify:server
+npm run verify:shared
+```
+
+검증 기준:
+
+- 단위 테스트가 다음을 다룬다: 범위 표의 네 경우, 삭제와 이름 변경 복원, 판정 표의 네 경우,
+  루프 메시지 내용, 마지막 판정, revert 예외, 새로 추가한 테스트 파일 버림.
+- 아키텍처 테스트가 목록 밖 보조 코드를 추가한 경우와 목록 안 파일을 비테스트가 import한
+  경우에 실패한다.
+- 연습 실행에서 범위 밖 테스트 변경이 버려지고 기록에 남는다.
+
+## Verification Results
+
+| 명령 | 결과 | 비고 |
+| --- | --- | --- |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Not run yet | 구현 전 |
+
+## Risks and Rollback
+
+잔여 리스크:
+
+- 파일로 읽는 테스트 데이터는 측정 파일이 쓰는 것으로 인식되지 않아 되돌려질 수 있다. 정당한
+  수정이 실패하는 쪽이다. 문제가 되면 데이터 디렉터리를 목록에 넣는다.
+- 공유 보조 코드를 통한 단언 완화는 잡지 못한다(보완2·3).
+- 다른 테스트를 깨뜨린 PR이 `check.yml`에서야 드러나는 문제는 보완4에서 정한다.
+
+롤백 방법:
+
+- 구현 PR을 revert한다. 상태 저장이나 데이터 변경이 없다.
+
+## Completion or Closure Notes
+
+완료 기록(`status: "completed"`일 때 작성):
+
+- completed-at: TBD
+- verification-summary: TBD
+- implementation PR/commit: TBD
+- changed files summary: TBD
+- remaining follow-up: TBD
+
+닫힘 기록(`status: "closed"`일 때 작성):
+
+- closed-at: TBD
+- closed-by: TBD
+- closed-reason: TBD
+- close summary: TBD
+- remaining follow-up: TBD
+
+## Review Checklist
+
+- [x] 모든 `{placeholder}`를 처리했다.
+- [x] `status`는 `pending`을 사용했다.
+- [x] 문서 위치와 `status`가 일치한다.
+- [x] `stage`는 pending 문서에서만 사용했다.
+- [x] `stage`가 `approved`가 아니므로 승인 값은 비어 있다.
+- [x] `proposal-size`는 standard다.
+- [x] 승인 기록은 front matter를 단일 기준으로 쓰고, 본문에는 메모만 적었다.
+- [x] 변경 범위와 제외 범위가 명확하다.
+- [x] 영향 파일별 작업과 판단 근거가 적혀 있다.
+- [x] 안전성 분석에서 필요한 항목을 확인했다.
+- [x] 검증 명령과 성공 기준이 적혀 있다.
+- [ ] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
+- [x] 잔여 리스크를 명시했다.
+- [ ] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 갱신되어 있다.
+- [ ] 닫힌 문서라면 `closed-at`, `closed-by`, `closed-reason`, Completion or Closure Notes가 일치한다.
