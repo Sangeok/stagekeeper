@@ -8,8 +8,8 @@ completed-at: "2026-12-08"
 found-in: "3cd687ed"
 owners: ["user:Sangeok"]
 related:
-  - "docs/investigations/active/post-merge-auto-fix-test-weakening-investigation.md"
-  - "docs/proposals/active/post-merge-auto-fix-test-scope.md"
+  - "docs/investigations/completed/2026-12-08-post-merge-auto-fix-test-weakening-investigation.md"
+  - "docs/proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md"
 primary-area: "ci/post-merge-auto-fix"
 observed-environments:
   - "코드 읽기 | origin/dev 3cd687ed | 실행으로 재현하지 않음"
@@ -72,7 +72,7 @@ follow-up: []
   정확히 구해야 해서 복잡하다.
 - Affected files: `.github/actions/post-merge-auto-fix/fix.mjs`, `fix.test.mjs`
 - Out of scope: revert가 아닌 부분 되돌리기
-- Design change: `docs/proposals/active/post-merge-auto-fix-test-scope.md` 5절
+- Design change: `docs/proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md` 5절
 - 비교 방법(구현에서 정함):
   - 재현 잡이 첫 실패 커밋을 기준 트리에 되돌린 결과를 임시 인덱스로 만들고, 바뀌는 파일마다 결과 내용의
     blob id(지워지는 파일은 null)를 `reproduction.json`의 `revert`에 적는다. 병합 커밋은 `first^1`과의

@@ -1,11 +1,11 @@
 ---
-status: "active"
+status: "completed"
 created-at: "2026-12-07"
-completed-at: null
+completed-at: "2026-12-08"
 owners: ["user:Sangeok"]
 related:
   - "docs/proposals/active/post-merge-auto-fix-trust.md"
-  - "docs/proposals/active/post-merge-auto-fix-test-scope.md"
+  - "docs/proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md"
   - "docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md"
   - "docs/test-reports/active/auto-fix-model-practice-report.md"
   - "https://www.swebench.com/SWE-bench/api/harness"
@@ -18,9 +18,9 @@ observed-environments:
   - "origin/dev 3cd687ed의 .github/actions/post-merge-auto-fix, .github/workflows/post-merge-auto-fix.yml, .github/actions/post-merge-failure-record"
   - "실제 모델 연습 실행 45754119274, 45757859106의 auto-fix-change 아티팩트(2026-11-26)"
   - "공개 자료: SWE-bench 채점 harness, arXiv 2503.15223, arXiv 2510.20270(ImpossibleBench), Apache TVM CI, Testomatio check-tests, eslint-plugin-jest, StrykerJS"
-conclusion-summary: null
+conclusion-summary: "테스트 약화 보완 네 가지를 결정해 제안서로 옮겼고, 2026-12-08에 모두 구현하고 연습 실행으로 확인했다."
 follow-up:
-  - "docs/proposals/active/post-merge-auto-fix-test-scope.md"
+  - "docs/proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md"
 ---
 
 # 병합 후 자동 수정의 테스트 약화 대응 검토
@@ -190,7 +190,7 @@ D를 다듬은 과정과 근거:
 8. 삭제와 이름 변경도 원래 경로로 복원한다. `.test`를 뺀 이름 변경은 glob에서 빠져 테스트가
    통째로 사라진다.
 
-확정한 내용은 `docs/proposals/active/post-merge-auto-fix-test-scope.md`에 있다.
+확정한 내용은 `docs/proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md`에 있다.
 
 남는 한계:
 
@@ -397,12 +397,13 @@ D를 다듬은 과정과 근거:
 ## Conclusion
 
 - Current conclusion: 보완1~4를 모두 결정했다. 보완3은 표시 장치 대신 리뷰어 안내의 빈틈을 메운다.
-- Remaining uncertainty: 실제 실패에서 범위 밖 테스트 코드 변경이 얼마나 나오는지, revert가
-  실제로 막히는지.
+  2026-12-08에 모두 구현했고 revert 결함도 고쳤다(제안서 Completion Notes).
+- Remaining uncertainty: 실제 실패에서 범위 밖 테스트 코드 변경이 얼마나 나오는지는 아직 모른다.
+  연습 실행의 opus 수정(47965467738)은 측정 파일의 보조 함수만 바꿔 범위 밖 변경이 없었다.
 
 ## Follow-up Actions
 
-- `docs/proposals/active/post-merge-auto-fix-test-scope.md`: 보완1~4 실행 명세
+- `docs/proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md`: 보완1~4 실행 명세
 - `docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md`: revert가 막히는 결함
 - "자동 수정은 에이전트가 고친 테스트를 판정 기준으로 삼지 않는다"는 원칙을
   `docs/ADR/0010-judge-auto-fixes-by-original-tests.md`로 남겼다.
@@ -424,7 +425,7 @@ D를 다듬은 과정과 근거:
 - `check.yml`의 검사 스크립트가 불러오는 두 모듈이 수정 금지 경로에 없는 결함을
   `docs/bugs/completed/2026-12-08-auto-fix-check-script-imports-not-forbidden.md`로 기록했다. 검사 스크립트가 불러오는
   나머지 비테스트 모듈 18개는 PR #536이 정한 대로 막지 않는다(근거는 그 버그 문서).
-- 핸드북 `docs/handbook/ci/post-merge-auto-fix/test-weakening.html`은 구현 PR에서 갱신한다.
+- 핸드북 `docs/handbook/ci/post-merge-auto-fix/`의 두 페이지는 PR #598에서 구현과 연습 실행 결과로 갱신했다.
 
 ## Review Checklist
 
@@ -437,4 +438,4 @@ D를 다듬은 과정과 근거:
 - [x] 주요 가설마다 ID, 근거, 확인 방법이 있고, 현재 판단은 README의 가설 판단값을 사용했다.
 - [x] Verification 표에 관련 가설 ID, 확인 방법, 판단 기준, 결과, 해석을 기록했다.
 - [x] 후속 조치를 proposal, 버그 문서, ADR(0010)로 연결했다.
-- [ ] 완료 문서라면 `completed-at`, `conclusion-summary`, `follow-up`이 실제 조사 결과와 일치한다.
+- [x] 완료 문서라면 `completed-at`, `conclusion-summary`, `follow-up`이 실제 조사 결과와 일치한다.

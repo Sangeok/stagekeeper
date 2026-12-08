@@ -8,7 +8,7 @@ completed-at: "2026-12-08"
 found-in: "3cd687ed"
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/post-merge-auto-fix-test-scope.md"
+  - "docs/proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md"
   - "docs/ADR/0010-judge-auto-fixes-by-original-tests.md"
 primary-area: "ci/post-merge-auto-fix"
 observed-environments:

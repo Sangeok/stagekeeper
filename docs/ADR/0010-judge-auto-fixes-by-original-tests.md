@@ -132,8 +132,8 @@ Negative / trade-offs:
 
 ## More Information
 
-- [조사 문서: 결정마다의 근거와 판단 과정](../investigations/active/post-merge-auto-fix-test-weakening-investigation.md)
-- [제안서: 실행 명세](../proposals/active/post-merge-auto-fix-test-scope.md)
+- [조사 문서: 결정마다의 근거와 판단 과정](../investigations/completed/2026-12-08-post-merge-auto-fix-test-weakening-investigation.md)
+- [제안서: 실행 명세](../proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md)
 - [PR 판정 검사가 불러오는 모듈 두 개가 수정 금지 경로에 없는 결함](../bugs/completed/2026-12-08-auto-fix-check-script-imports-not-forbidden.md)
 - [revert가 `tests-dropped`로 거절될 수 있는 결함](../bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md)
 - [SWE-bench 채점 harness](https://www.swebench.com/SWE-bench/api/harness)
