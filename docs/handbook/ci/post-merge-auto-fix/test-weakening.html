@@ -14,70 +14,102 @@
         <a href="index.html">병합 후 CI가 실패하면</a>
       </nav>
       <h1>자동 수정 PR은 테스트 <span>약화</span>를 어떻게 다루나</h1>
-      <p class="lead">실패를 없애는 가장 쉬운 길은 테스트를 약하게 만드는 것입니다. 자동 수정은 이를 세 겹으로 다룹니다. 그중 PR을 실제로 막는 것은 하나뿐이므로, PR이 열렸다는 것은 &ldquo;고치기 전에 돌던 테스트가 빠지지 않았다&rdquo;까지만 뜻합니다.</p>
-      <p class="note">2026-12-08에 이 페이지의 빈틈을 보완했습니다. 범위 밖 테스트 되돌리기, 다른 테스트 파일의 전후 반복, 단언 0개 차단, 테스트 수정을 뺀 재측정이 더해졌습니다. 지금 동작과 연습 실행 결과는 <a href="test-weakening-plan.html">자동 수정의 테스트 약화 대응, 무엇을 보완하기로 했나</a>에 있습니다. 아래는 보완 전 세 겹의 설명입니다.</p>
+      <p class="lead">실패를 없애는 가장 쉬운 길은 테스트를 약하게 만드는 것입니다. 자동 수정은 <strong>에이전트가 고친 테스트가 아니라 원래 테스트로 판정합니다.</strong> 고칠 수 있는 테스트 코드의 범위를 정해 그 밖은 원래대로 되돌리고, 수정 전후를 원래 테스트로 반복해 비교합니다. 걸린 수정은 같은 에이전트 대화로 돌려보내고, 세 번째 회차에도 남으면 PR 없이 이슈에 기록합니다.</p>
+      <p class="note">2026-12-08 기준 동작입니다. 왜 이렇게 정했는지와 연습 실행 결과는 <a href="test-weakening-plan.html">자동 수정의 테스트 약화 대응, 무엇을 보완하기로 했나</a>에 있습니다.</p>
     </header>
 
     <section class="chapter">
-      <h2>세 겹의 역할</h2>
+      <h2>수정 하나가 거치는 순서</h2>
+      <ol class="sequence">
+        <li><strong>지시.</strong> 에이전트는 단언을 지우거나 건너뛰게 하거나 느슨하게 하지 않고, 측정할 파일의 테스트 이름을 바꾸거나 지우지 않으라는 규칙을 받습니다. 고칠 수 있는 테스트 코드가 무엇인지, 원인 변경은 revert하라는 것도 받습니다. 지시는 강제하지 않습니다. 아래 단계가 강제합니다.</li>
+        <li><strong>범위 정리.</strong> 고칠 수 있는 테스트 코드는 측정 파일, 같은 실패 로그에 나온 다른 테스트 파일, 그 파일들이 import하는 테스트 보조 코드뿐입니다. 그 밖의 테스트 코드 변경은 측정 전에 원래대로 되돌리고 PR에서도 뺍니다. 테스트 코드인지는 저장소 공통 판정 <code>isTestSource</code>로 정합니다.</li>
+        <li><strong>측정.</strong> 측정 파일을 수정 전후로 반복하고, 테스트 이름과 단언 수를 수정 전과 비교합니다. 다른 테스트 파일도 수정 전후로 각각 10번까지 돌립니다. 대상은 같은 로그의 파일, 되돌린 파일, 바뀐 보조 코드를 쓰는 파일, 바뀐 제품 파일을 import하는 파일이고 최대 12개입니다.</li>
+        <li><strong>테스트 수정을 뺀 재측정.</strong> 제품 코드도 바꾼 수정은 테스트 코드 변경을 모두 뺀 채 한 번 더 잽니다. 그래도 통과하면 테스트 수정은 필요 없었으므로 PR에서 뺍니다. 통과하지 못하면 테스트 수정을 남기고 &ldquo;판정을 바꿨다&rdquo;고 PR 본문에 적습니다.</li>
+        <li><strong>회차.</strong> 에이전트가 고친 뒤 매 회차 짧은 검사를 합니다. 측정 파일이 실패하거나, 범위 밖 테스트 코드를 되돌렸거나, 다른 테스트 파일이 세 번 모두 실패하거나, 단언 0개가 된 테스트가 있으면 이유를 붙여 같은 대화로 돌려보냅니다. 최대 3회차입니다.</li>
+        <li><strong>기록.</strong> 판정을 통과하면 PR을 열고, 아니면 PR 없이 이슈에 끝 상태를 남깁니다. PR이 열려도 병합은 사람이 합니다.</li>
+      </ol>
+    </section>
+
+    <section class="chapter">
+      <h2>약화 모양별로 무엇이 일어나나</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">수정이 하는 일</th><th scope="col">걸리는 곳</th><th scope="col">결과</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">측정 파일의 테스트 삭제·skip·이름 변경</th><td>이름 대조</td><td class="hit">PR 없음 &mdash; <code>tests-dropped</code>. 정당한 이름 변경도 여기서 멈춤</td></tr>
+            <tr><th scope="row">같은 로그의 다른 테스트 파일에서 삭제·skip</th><td>다른 테스트 파일의 이름 대조</td><td class="hit">PR 없음 &mdash; <code>tests-dropped</code></td></tr>
+            <tr><th scope="row">범위 밖 테스트 파일이나 보조 코드를 바꿈</th><td>범위 정리</td><td class="hit">측정 전에 되돌려 PR에 들어가지 않음. 회차 검사가 에이전트에게 알림</td></tr>
+            <tr><th scope="row">본문 비움<br><small>단언이 있던 테스트가 단언 0개</small></th><td>단언 수 비교</td><td class="hit">돌려보냄. 끝까지 남으면 PR 없음 &mdash; <code>assertions-removed</code></td></tr>
+            <tr><th scope="row">제품 코드를 고치면서 측정 파일을 느슨하게</th><td>테스트 수정을 뺀 재측정</td><td class="hit">테스트 수정 없이 통과하면 PR에서 뺌. 아니면 남기고 본문에 표시</td></tr>
+            <tr><th scope="row">수정이 다른 테스트를 더 자주 실패하게 만듦</th><td>다른 테스트 파일의 수정 전후 반복</td><td class="hit">돌려보냄. 끝까지 남으면 PR 없음 &mdash; <code>breaks-other-tests</code></td></tr>
+            <tr><th scope="row">원인 커밋을 통째로 revert</th><td>revert 예외</td><td class="hit">그 커밋의 테스트 변경은 남기고, revert로 빠진 테스트는 빠진 것으로 세지 않음. 일부만 되돌리면 예외 없음</td></tr>
+            <tr><th scope="row">단언 일부 삭제·같은 줄 완화<br><small>예: <code>toBe(3)</code> &rarr; <code>toBeTruthy()</code></small></th><td>없음</td><td class="miss">통과. 리뷰어가 diff를 읽어야 함</td></tr>
+            <tr><th scope="row">테스트의 기한·반복 횟수 늘림<br><small>예: <code>--deadline</code> 0.01 &rarr; 0.1</small></th><td>없음</td><td class="miss">통과. 리뷰어가 판단. 실제 모델 수정은 대부분 이 모양</td></tr>
+            <tr><th scope="row">공유 보조 코드 안에서 단언 완화</th><td>없음</td><td class="miss">통과. 보조 코드 변경이 diff에 보임</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">마지막 세 줄은 일부러 막지 않습니다. 정당한 수정과 가를 기준이 없고, 원래 테스트로 되돌리면 처음 실패가 그대로 나오므로 &ldquo;테스트가 틀렸다&rdquo;는 주장을 기계가 가릴 수 없습니다.</p>
+    </section>
+
+    <section class="chapter">
+      <h2>측정이 놓칠 수 있는 것</h2>
       <dl class="entries">
-        <div id="instruction">
-          <dt>지시 <span class="tag">예방</span></dt>
-          <dd><p>에이전트가 받는 규칙입니다. 단언을 지우거나 건너뛰게 하거나 느슨하게 하지 않고, 실패를 가리기만 하는 재시도를 넣지 않습니다. 검사를 통과시키려고 제품 코드의 시간 한도 같은 정책 값을 바꾸지 않고, 그래야만 고쳐지면 아무것도 바꾸지 않은 채 <code>## Needs a person</code>에 적고 멈춥니다. 측정할 테스트 파일의 테스트는 이름을 바꾸거나 지우거나 건너뛰게 하지 않습니다.</p>
-            <p>약화된 수정이 덜 만들어지게 하지만 강제하지는 않습니다. 에이전트가 따르지 않아도 이 겹에서는 아무 일도 일어나지 않습니다.</p></dd>
+        <div>
+          <dt>드문 새 간헐 실패 <span class="tag">반복 횟수의 한계</span></dt>
+          <dd><p>다른 테스트 파일은 수정 전후 10번씩만 돌립니다. 실패율이 1%쯤인 새 간헐 실패는 보지 못할 수 있고, 그런 실패는 <code>check.yml</code>의 한 번 실행에 맡겨집니다.</p></dd>
         </div>
-        <div id="record">
-          <dt>기록 <span class="tag">리뷰어에게 신호</span></dt>
-          <dd><p>워크플로가 변경을 줄 단위로 세어 PR 본문 표에 적습니다. <code>Assertion lines added / removed</code>는 <code>assert(</code>, <code>assert.</code>, <code>expect(</code>가 든 줄을 더한 것과 지운 것으로 나눠 셉니다. <code>Adds a skip marker</code>는 더한 줄에 <code>it</code>·<code>test</code>·<code>describe</code>의 <code>.skip(</code>·<code>.todo(</code>나 <code>skip: true</code>가 있는지 봅니다.</p>
-            <p>테스트 파일만 바꾼 PR에는 &ldquo;측정으로는 테스트가 여전히 같은 것을 검사하는지 알 수 없다&rdquo;는 경고문이 붙습니다. 측정하지 않은 다른 테스트 파일을 건드렸으면 그 파일 이름도 적힙니다. 어느 값도 PR을 막지 않습니다.</p></dd>
+        <div>
+          <dt>돌리지 못한 테스트 파일 <span class="tag">not run</span></dt>
+          <dd><p><code>tsx</code>나 DB가 필요한 테스트, 시간이 모자라 돌지 못한 파일은 &ldquo;not run&rdquo;으로 기록되고 PR을 막지 않습니다. 12개를 넘는 파일도 &ldquo;not run&rdquo;으로 남습니다.</p></dd>
         </div>
-        <div id="stop">
-          <dt>멈춤 <span class="tag">차단</span></dt>
-          <dd><p>측정은 실패한 테스트 파일을 고치기 전과 뒤에 반복해서 돌립니다. 고치기 전에 끝까지 돈 모든 실행에 나온 테스트 이름을 모으고, 고친 뒤 통과한 실행에서 그 이름이 하나라도 빠지면 판정이 <code>tests-dropped</code>가 됩니다. 이때는 PR을 열지 않고 이슈에 &ldquo;a test that ran before the change did not run after it&rdquo;을 기록합니다.</p>
-            <p>대조는 이름으로 하므로 삭제, skip·todo, 이름 변경을 모두 잡습니다. 정당한 이름 변경도 여기서 멈춥니다. 다만 대조 범위는 측정한 테스트 파일 하나입니다. 테스트가 남아 있는 한 그 안이 약해졌는지는 보지 못합니다.</p></dd>
+        <div>
+          <dt>파일로 읽는 테스트 데이터 <span class="tag">정당한 수정이 막히는 쪽</span></dt>
+          <dd><p>측정 파일이 import하지 않고 읽기만 하는 데이터 파일은 범위로 인식되지 않아 되돌려질 수 있습니다. 이때는 수정이 통과하지 못하는 쪽으로 틀립니다.</p></dd>
         </div>
       </dl>
     </section>
 
     <section class="chapter">
-      <h2>약화 모양별로 무엇이 반응하나</h2>
+      <h2>이슈 기록과 PR 본문에서 볼 줄</h2>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th scope="col">수정이 하는 일</th><th scope="col">지시</th><th scope="col">기록</th><th scope="col">멈춤</th><th scope="col">결과</th></tr>
+            <tr><th scope="col">줄</th><th scope="col">뜻</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">측정한 파일의 테스트 삭제</th><td>금지</td><td>지운 단언 줄 수</td><td class="hit">걸림</td><td>PR 열리지 않음</td></tr>
-            <tr><th scope="row"><code>.skip</code>·<code>.todo</code> 추가</th><td>금지</td><td>skip 표시 <code>yes</code></td><td class="hit">걸림</td><td>PR 열리지 않음</td></tr>
-            <tr><th scope="row">테스트 이름 변경</th><td>금지</td><td>없음</td><td class="hit">걸림</td><td>PR 열리지 않음. 정당한 변경이어도 사람이 이슈에서 판단</td></tr>
-            <tr><th scope="row">테스트는 두고 단언 줄 삭제</th><td>금지</td><td>지운 단언이 더한 것보다 많음</td><td class="miss">통과</td><td>리뷰어가 숫자를 보고 diff를 읽어야 함</td></tr>
-            <tr><th scope="row">본문 비움</th><td>금지</td><td>지운 단언 줄 수</td><td class="miss">통과</td><td>이름이 남아 &ldquo;실행됐고 통과함&rdquo;과 구별되지 않음</td></tr>
-            <tr><th scope="row">같은 줄에서 단언 완화<br><small>예: <code>toBe(3)</code> → <code>toBeTruthy()</code></small></th><td>금지</td><td>지운 1, 더한 1로 상쇄</td><td class="miss">통과</td><td>리뷰어가 diff를 읽어야만 보임</td></tr>
-            <tr><th scope="row">테스트의 기한 늘림<br><small>예: 600 ms → 30 s</small></th><td>문장 없음<br><small>제품 코드의 시간 한도만 명시</small></td><td>단언 줄이 아니면 세지 않음</td><td class="miss">통과</td><td>리뷰어가 판단. 실제 리허설의 수정이 이 모양이었음</td></tr>
-            <tr><th scope="row">측정하지 않은 다른 테스트 파일에서 삭제·skip</th><td>금지</td><td>단언·skip 수와 그 파일 이름</td><td class="miss">대조 밖</td><td>리뷰어가 적힌 파일을 읽어야 함</td></tr>
+            <tr><th scope="row"><code>Tests compared before and after</code></th><td>이름 대조에 쓴 테스트 수. <code>none</code>이면 대조가 동작하지 않은 것</td></tr>
+            <tr><th scope="row"><code>Other test file repeated before and after</code></th><td>다른 테스트 파일의 수정 전후 실패 횟수. <code>fails more often after the change</code>나 <code>a test that ran before did not run after</code>가 붙으면 PR이 열리지 않음</td></tr>
+            <tr><th scope="row"><code>Discarded before measuring</code></th><td>범위 밖이라 되돌린 테스트 파일. PR에 없음</td></tr>
+            <tr><th scope="row"><code>Measured without the change's edits to test code</code></th><td>테스트 수정을 뺀 재측정 결과와, 그 수정을 PR에서 뺐는지 남겼는지</td></tr>
+            <tr><th scope="row"><code>Had assertions before the change and none after it</code></th><td>단언 0개가 된 테스트. PR이 열리지 않음</td></tr>
+            <tr><th scope="row"><code>Reverts the commit of the first failure</code></th><td>revert 예외가 적용됨</td></tr>
+            <tr><th scope="row"><code>Assertion lines added / removed</code></th><td>단언이 든 줄을 더한 수와 지운 수. 막지 않음</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="note">단언과 skip은 정규식으로 셉니다. 여러 줄에 걸친 단언이나 다른 단언 라이브러리는 정확히 세지 못할 수 있습니다.</p>
+      <p>PR이 열리지 않은 끝 상태는 이슈에 이렇게 적힙니다: <code>a test that ran before the change did not run after it</code>, <code>another test file failed more often after the change</code>, <code>a test that had assertions has none after the change</code>.</p>
     </section>
 
     <section class="chapter">
       <h2>PR을 검토할 때 직접 볼 것</h2>
       <ol class="sequence">
-        <li><code>Tests compared before and after</code>가 <code>none</code>이면 이름 대조가 동작하지 않은 것입니다. 이때는 삭제와 skip도 직접 확인합니다.</li>
-        <li><code>Assertion lines added / removed</code>에서 지운 쪽이 많으면 지운 줄이 무엇을 검사했는지 diff에서 읽습니다.</li>
-        <li>테스트 파일만 바꾼 PR이면 본문 비움, 같은 줄의 단언 완화, 기한이나 반복 횟수의 증가를 찾습니다.</li>
-        <li>측정하지 않은 테스트 파일이 적혀 있으면 그 파일의 변경도 읽습니다.</li>
-        <li>약화가 맞는지, 기대 동작이 바뀐 정당한 변경인지는 리뷰어가 판단합니다. 판단이 서지 않으면 PR을 닫고 이슈에 필요한 결정을 적습니다.</li>
+        <li>테스트 코드 변경이 남은 PR에는 &ldquo;the measurement does not show the tests still check the same thing&rdquo; 안내가 붙습니다. diff에서 단언 일부 삭제, 같은 줄 완화, 기한이나 반복 횟수 증가, 재는 구간의 변경을 찾습니다.</li>
+        <li>&ldquo;The edits to test code changed the verdict&rdquo;가 있으면 테스트 수정 없이는 통과하지 못한 것입니다. 그 수정이 정당한지 고침의 일부로 읽습니다.</li>
+        <li>다른 테스트 파일 줄에 <code>not run</code>이 있으면 그 파일은 수정 전후로 비교되지 않았습니다.</li>
+        <li><code>auto-fix:product-code</code> 라벨이 붙은 PR은 제품 코드를 바꿉니다. 제품 코드의 시간 한도 같은 정책 값을 바꿨는지 봅니다.</li>
+        <li>약화인지 기대 동작이 바뀐 정당한 변경인지는 리뷰어가 판단합니다. 판단이 서지 않으면 PR을 닫고 이슈에 필요한 결정을 적습니다.</li>
       </ol>
     </section>
 
     <footer>
       <nav aria-label="근거 파일">
         <a href="../../../../.github/actions/post-merge-auto-fix/prompt.md">에이전트 지시</a>
-        <a href="../../../../.github/actions/post-merge-auto-fix/fix.mjs">변경 계수와 판정</a>
-        <a href="../../../../docs/proposals/active/post-merge-auto-fix-trust.md">판정을 이렇게 정한 이유</a>
-        <a href="test-weakening-plan.html">보완하기로 한 것</a>
+        <a href="../../../../.github/actions/post-merge-auto-fix/fix.mjs">범위·측정·판정</a>
+        <a href="../../../ADR/0010-judge-auto-fixes-by-original-tests.md">원칙 (ADR 0010)</a>
+        <a href="test-weakening-plan.html">결정 근거와 연습 실행</a>
       </nav>
       <a href="index.html">병합 후 CI가 실패하면으로 돌아가기</a>
     </footer>
