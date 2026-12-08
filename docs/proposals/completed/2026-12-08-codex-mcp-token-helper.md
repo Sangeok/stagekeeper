@@ -1,19 +1,20 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-07"
 approved-by: "user"
 approved-at: "2026-12-07"
 approval-scope: "결정 1~8의 구현, 영향 파일 표의 변경, Verification Plan의 검증. 커밋·푸시·PR·병합은 별도 지시."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-08"
+verification-summary: "#582로 `dev`에 병합해 `main` `1647ee60`으로 승격했다. 단위·전체 시험, 공개 CI `shared-distribution-acceptance`의 Windows·macOS·macOS Intel 다리(저장된 연결로 두 서버 ready, macOS는 토큰 없이 먼저 띄운 데몬도 ready, 다른 서버는 failed), 임시 `CODEX_HOME`의 재연결 확인과 운영 재인수(`docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md`)를 통과했다. 운영에서는 기기 연결 전부터 떠 있던 데몬에 재시작 없이 두 서버가 붙었고, 파이프라인과 세션 승인은 in-process 세션에서 확인했다. 데몬 세션에서 모델이 도는 파이프라인은 돌리지 않았다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: ["user:Sangeok"]
 related:
-  - "docs/bugs/active/codex-daemon-mcp-start-fails.md"
+  - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
+  - "docs/bugs/completed/2026-12-08-codex-daemon-mcp-start-fails.md"
   - "docs/proposals/completed/2026-12-06-single-token-device-connect.md"
   - "docs/test-reports/completed/2026-12-07-codex-539d1fa-acceptance.md"
   - "docs/architecture/protocol.md"
@@ -26,7 +27,7 @@ related:
 
 Codex는 `harness`·`harness_owner` MCP 서버의 토큰을 환경 변수 `HARNESS_TOKEN`에서 읽는다. 관리형 데몬
 모드에서는 데몬 프로세스의 환경만 읽기 때문에, 기기를 연결하기 전에 시작된 데몬에서는 두 서버가 시작되지
-않는다([버그 문서](../../bugs/active/codex-daemon-mcp-start-fails.md)). 이 제안은 등록의
+않는다([버그 문서](../../bugs/completed/2026-12-08-codex-daemon-mcp-start-fails.md)). 이 제안은 등록의
 `bearer_token_env_var`를 Codex의 `http_headers_helper`로 바꾼다. helper는 연결마다 기기 저장소에서 토큰을
 읽고, 저장된 서버가 등록 주소와 같을 때만 `Authorization` 헤더를 낸다. 토큰이 기기에 저장돼 있으면 데몬을
 쓰든 안 쓰든 같게 동작한다. init 뒤나 기기를 다시 연결한 뒤에도 Codex나 데몬을 다시 시작할 필요가 없다.
@@ -297,14 +298,18 @@ npm run docs:check
 | `npm run verify:fsd`·`verify:server`·`verify:shared`·`test:architecture` | Passed | `test:architecture` 597개 중 실패 0. 첫 실행에서 `scripts/pr`의 시간 민감 시험 2개가 실패했고, 따로 돌리면 통과했으며 전체 재실행도 통과했다 |
 | `npm run verify:plugin-version` | Passed | `dev` 0.6.31, `main` 0.6.30 |
 | 실제 Codex macOS, 로컬 | Passed | Codex 0.174.0과 CI 고정판 0.167.1, 임시 `CODEX_HOME`과 가짜 MCP 서버로 `shared-codex-mcp.mjs` 실행: 데몬 없는 App Server와 토큰 없이 띄운 데몬 모두 두 서버 ready, 저장된 서버가 다르면 두 서버 failed |
-| 실제 Codex Windows·macOS CI(`shared-distribution-acceptance`) | Not run yet | PR에서 실행 |
+| 실제 Codex Windows·macOS CI(`shared-distribution-acceptance`) | Passed | PR #582의 [47792680501](https://github.com/Sangeok/stagekeeper/actions/runs/47792680501)과 `1647ee60`의 [47964090613](https://github.com/Sangeok/stagekeeper/actions/runs/47964090613). `1647ee60` 실행의 세 다리에서 저장된 연결로 두 서버 ready, 다른 서버는 failed. macOS 두 다리는 토큰 없이 먼저 띄운 데몬도 ready |
+| 임시 `CODEX_HOME` 재연결(macOS, 손) | Passed | Codex 0.174.0, 가짜 MCP 서버. 등록을 그대로 두고 기기 저장소의 토큰만 바꾸자 다음 세션의 요청이 모두 새 토큰이었다 |
+| 운영(macOS, 손) | 부분 통과 | [재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md): 기기 연결 전부터 떠 있던 데몬에 재시작 없이 새 세션의 두 서버가 붙었다(T3). 파이프라인과 세션 승인은 in-process 세션에서 통과했다(T4). 세션마다 브라우저 도구를 끄는 설정 덮기를 주면 Codex가 데몬에 붙지 않아, 데몬 세션의 모델 파이프라인은 돌리지 않았다(T6) |
 
 ## Risks and Rollback
 
 잔여 리스크:
 
-- Windows에서 `cmd`·PowerShell helper가 실제로 동작하는지는 아직 확인하지 않았다. PowerShell 시작 시간이 helper
-  제한 10초 안에 드는지도 함께 본다. Windows Codex에 관리형 데몬이 있는지도 확인하지 않았다.
+- Windows의 helper는 모델 없는 CI(Windows Server 2022)에서 동작했다. 실제 Windows 세션과 느린 기기에서 PowerShell
+  시작 시간이 helper 제한 10초 안에 드는지는 보지 않았다. Windows Codex에 관리형 데몬이 있는지도 확인하지 않았다.
+- 데몬에 붙은 세션에서 모델이 도는 파이프라인은 돌리지 않았다. 데몬과 in-process는 MCP 연결을 맺는 프로세스만
+  다르고, 연결 뒤 도구 호출은 같은 서버로 간다.
 - 환경 변수로만 토큰을 주던 Codex 사용자는 기기 연결을 한 번 해야 한다.
 - Codex가 helper 계약(실행 셸, 출력 형식, bearer 우선순위)을 바꾸면 등록이 깨질 수 있다. CI의 Codex 고정 버전을
   올릴 때 공유 배포 리허설이 잡는다.
@@ -319,11 +324,11 @@ npm run docs:check
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-08
+- verification-summary: front matter와 같다. 세부 결과는 Verification Results에 있다.
+- implementation PR/commit: [#582](https://github.com/Sangeok/stagekeeper/pull/582)(병합 `2687f208`). `main` `1647ee60`으로 승격했다.
+- changed files summary: 변경 파일은 구현 PR에 있다. 설계 범위는 Affected Files 표다.
+- remaining follow-up: 없음. 남은 확인은 Risks and Rollback에 있다.
 
 닫힘 기록(`status: "closed"`일 때 작성):
 

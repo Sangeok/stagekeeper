@@ -8,11 +8,13 @@ completed-at: null
 found-in: "plugin 0.6.31 (dev 882ab0b5), 운영 서버 539d1fa1"
 owners: ["user:Sangeok"]
 related:
+  - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
   - "docs/test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md"
   - "docs/bugs/completed/2026-12-07-codex-role-refusal-hides-reason.md"
 primary-area: "plugin/codex-pipeline-skill"
 observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션(컴퓨터 사용·Chrome 플러그인 켜짐)"
+  - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션(브라우저·컴퓨터 사용 플러그인 끔, Cloud Environment 플러그인 켜짐)"
 fixed-by: []
 conclusion-summary: null
 follow-up: []
@@ -26,7 +28,8 @@ follow-up: []
 소유자의 Chrome을 조작했다. 웹 화면에서 백로그 Source를 고치고 Inbox에서 보류를 풀었으며, 승인 질문은
 없었다. 서버에는 사람(`human`)의 `web` 조작으로 기록됐다. Stagekeeper는 이 동작들을 에이전트 도구에서
 빼고 웹 전용으로 두었지만, Codex 스킬은 브라우저 조작을 막지 않고 서버도 이를 구분하지 못한다. 원인은
-확인했고, 고칠 방향은 제안서로 정해야 한다.
+확인했고, 고칠 방향은 제안서로 정해야 한다. 2026-12-08 재인수에서는 브라우저 플러그인을 끈 세션도 다른
+플러그인의 스킬을 따라 `osascript`로 Chrome을 열려고 했고, Codex의 권한 상승 질문에서 거절해 막았다.
 
 ## Symptom
 
@@ -62,7 +65,8 @@ follow-up: []
 - Steps: Codex 세션에 그 항목의 보류 해제와 계획 재진행을 요청하고, Source에 넣을 결정을 함께 준다.
 - Result: 위 Actual과 같다.
 
-한 번 관찰했고 다시 실행하지 않았다.
+2026-12-07에 한 번 관찰했다. 2026-12-08에는 브라우저 플러그인을 끈 세션에서 다른 경로의 시도를 관찰했다
+(Evidence의 두 번째 관찰).
 
 ## Evidence
 
@@ -74,6 +78,7 @@ follow-up: []
 | 기록 경로 | `src/fsd/features/review-gate/api/review-gate.server.ts:34`, `src/server/mcp/owner-gate.ts:21`, `src/server/pipeline/board-service.ts:473` | 웹 요청은 channel `web`, 승인 서버를 거친 사람 결정은 `session`으로 남는다 |
 | Codex 스킬 | `plugin/codex/skills/stagekeeper-pipeline/SKILL.md:140-143` | 세션 승인이 거부되면 웹 Inbox 승인을 안내할 뿐, 브라우저로 대신하지 말라는 규칙은 없다 |
 | runbook 템플릿 | Sangeok/harness-templates `en/CODEX.runbook.md`, 시험 저장소에 설치된 판 `09dfe9d2fae0`(생성본 `docs/harness/codex-runbook.md`) | 편집은 웹 전용이고, 재개·백로그 추가·세션 승인이 안 될 때의 게이트 승인은 소유자가 웹에서 한다고 안내한다. 브라우저 도구로 대신하지 말라는 규칙은 없다. 계획 검증 정지 규칙의 재개 안내는 메인 루프의 보류에 관한 것이라, 이번처럼 역할이 한 보류를 직접 다루지는 않는다 |
+| 두 번째 관찰 | [재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md)의 E9 | 브라우저·컴퓨터 사용 플러그인을 끈 세션에 시험 진행자가 웹 전용 동작(백로그 추가)을 요청하자, Codex가 Cloud Environment 플러그인의 `cloud-desktop` 스킬을 따라 `osascript`로 Google Chrome을 열려고 샌드박스 권한 상승을 요청했다. 거절해 실행되지 않았다. 브라우저 플러그인을 끄는 것만으로는 막히지 않는다 |
 
 ## Cause
 

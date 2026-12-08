@@ -1,14 +1,15 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-07"
-completed-at: null
+completed-at: "2026-12-08"
 found-in: "539d1fa1 (운영 서버)"
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/pipeline-next-held-item.md"
+  - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
+  - "docs/proposals/completed/2026-12-08-pipeline-next-held-item.md"
   - "docs/test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md"
   - "docs/bugs/completed/2026-12-07-codex-role-refusal-hides-reason.md"
 primary-area: "server/pipeline-next"
@@ -16,7 +17,7 @@ observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/594"
-conclusion-summary: null
+conclusion-summary: "보류된 항목의 key `pipeline_next`가 보류 전 단계를 지시하지 않고 소유자를 기다리는 `hold` 대기로 답하고 개요에서는 빠지게 고쳤다(#594). 단위·통합 시험으로 확인했고, 운영에서는 재인수 중 보류가 생기지 않아 관찰하지 못했다."
 follow-up: []
 ---
 
@@ -28,7 +29,8 @@ follow-up: []
 것처럼 답한다. 관찰한 경우는 계획 역할의 보류 직후로, 계획 단계를 새 entry로 `dispatch`하라고 답했다.
 보류 처리가 실행 커서를 같은 단계에 연 채로 두고, 다음 일을 정하는 `decideNext`가 보드 상태를 보지
 않기 때문이다. 코드상 모든 보류가 같은 경로를 지나므로 다른 단계의 보류에도 같은 답이 나온다. 원인은
-코드로 확인했고 [제안서](../../proposals/active/pipeline-next-held-item.md)대로 고치는 중이다.
+코드로 확인했고 [제안서](../../proposals/completed/2026-12-08-pipeline-next-held-item.md)대로
+[#594](https://github.com/Sangeok/stagekeeper/pull/594)에서 고쳤다.
 
 ## Symptom
 
@@ -102,25 +104,29 @@ follow-up: []
 - Design change: 필요하다. `pipeline_next`의 답 종류는 `docs/architecture/protocol.md:277`에 닫힌 목록으로
   적혀 있다. 설치된 플러그인의 개요 검사기는 모르는 대기 종류를 거부하므로
   (`plugin/runtime/execution/watch.mjs:163`), 같은 검사를 key 답에 쓰거나 보류 항목을 개요에 넣으면 설치본이
-  멈출 수 있다. [제안서](../../proposals/active/pipeline-next-held-item.md)가 새 대기 종류 `hold`를 더하고, 서버가
+  멈출 수 있다. [제안서](../../proposals/completed/2026-12-08-pipeline-next-held-item.md)가 새 대기 종류 `hold`를 더하고, 서버가
   개요에서 그 답을 걸러 설치본의 개요 검사기가 받지 않게 정했다(2026-12-08 승인).
 
 ## Verification
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| `plan`·`implement`·`verify` 노드에서 보류한 항목의 키로 `pipeline_next`를 부르면 `dispatch`가 아닌 대기 답이 온다 | 단위·통합 시험 | 단위 통과(로컬, 수정 전 실패 확인). 통합은 CI | `run-rules.test.mjs` "a held item waits for the owner at every node, …", `verify-stall.test.ts` "a role's hold makes the item's key answer wait …" |
-| 게이트 노드에서 보류한 항목에 게이트 대기가 아닌 보류 대기 답이 온다 | 단위 시험 | 통과(로컬, 수정 전 실패 확인) | 같은 `run-rules` 시험의 `before-plan`·`before-implement` |
-| 소유자가 재개하면 그 단계의 `dispatch`가 다시 온다 | 통합 시험 | CI에서 확인 | `verify-stall.test.ts` 같은 시험 |
-| key 없는 `pipeline_next`의 결과는 바뀌지 않는다 | 기존 시험과 단위 시험 | 단위 통과(로컬). 통합은 CI | `run-rules.test.mjs` "the overview leaves out held items and keeps every other answer", 기존 `verify-stall` 보류 시험 |
-| 설치된 Claude·Codex 플러그인이 새 답을 받아도 멈추거나 오류를 내지 않는다 | 코드 확인과 플러그인 시험 | 통과(로컬) | 0.6.30(`origin/main`)의 Codex 실행기·관리형 단계 실행은 key 답의 모르는 대기를 `paused`·`waiting`으로 받는다. 개요는 서버가 거른다. 새 진단은 `managed-diagnostics.test.mjs`에서 `hold` |
+| `plan`·`implement`·`verify` 노드에서 보류한 항목의 키로 `pipeline_next`를 부르면 `dispatch`가 아닌 대기 답이 온다 | 단위·통합 시험 | 통과(로컬과 CI, 수정 전 실패 확인) | `run-rules.test.mjs` "a held item waits for the owner at every node, …"(#594 `check` [47953272842](https://github.com/Sangeok/stagekeeper/actions/runs/47953272842)의 `ok 123`), `verify-stall.test.ts` "a role's hold makes the item's key answer wait …"(같은 실행의 통합 시험 `ok 194`) |
+| 게이트 노드에서 보류한 항목에 게이트 대기가 아닌 보류 대기 답이 온다 | 단위 시험 | 통과(로컬과 CI, 수정 전 실패 확인) | 같은 `run-rules` 시험의 `before-plan`·`before-implement` |
+| 소유자가 재개하면 그 단계의 `dispatch`가 다시 온다 | 통합 시험 | 통과(CI) | `verify-stall.test.ts` 같은 시험(`ok 194`) |
+| key 없는 `pipeline_next`의 결과는 바뀌지 않는다 | 기존 시험과 단위 시험 | 통과(로컬과 CI) | `run-rules.test.mjs` "the overview leaves out held items and keeps every other answer"(`ok 124`), 기존 `verify-stall` 보류 시험 |
+| 설치된 Claude·Codex 플러그인이 새 답을 받아도 멈추거나 오류를 내지 않는다 | 코드 확인, 플러그인 시험, 운영 재인수 | 통과 | 0.6.30(`origin/main`)의 Codex 실행기·관리형 단계 실행은 key 답의 모르는 대기를 `paused`·`waiting`으로 받는다. 개요는 서버가 거른다. 새 진단은 `managed-diagnostics.test.mjs`에서 `hold`. [재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md) T4에서 0.6.31 Codex가 고친 서버로 항목을 끝까지 진행했다(보류 없는 경로) |
 
-- Regression test: 위 완료 기준마다 시험을 더한다. 통합 시험은 `tests/server/integration/verify-stall.test.ts`의
-  보류 시험 옆이 알맞다.
+- Regression test: 위 단위·통합 시험.
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. 수정이 `dev`에 병합됐고 Verification의 완료 기준을 모두 확인했다.
+- Fix: [#594](https://github.com/Sangeok/stagekeeper/pull/594), 병합 커밋 `14f6008b`. `main` `1647ee60`으로 승격했다.
+  메인 루프가 `hold` 답에서 할 일을 적은 runbook은 템플릿 R7(`2cf1c00`)로 활성화했다.
+- Remaining risk: 운영에서 보류된 항목의 key 답은 보지 못했다. 재인수 중 보류가 생기지 않았고, 보류를 일부러
+  만들려면 웹 전용 동작(백로그 추가)이 필요해 하지 않았다([재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md)의 T5). 서버 동작은 통합
+  시험이, 설치된 클라이언트가 새 답에 멈추지 않는 것은 위 코드 확인이 대신한다.
 
 ## Review Checklist
 

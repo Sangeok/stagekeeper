@@ -1,13 +1,14 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-07"
-completed-at: null
+completed-at: "2026-12-08"
 found-in: "539d1fa1 (plugin 0.6.30)"
 owners: ["user:Sangeok"]
 related:
+  - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
   - "docs/test-reports/completed/2026-12-07-codex-539d1fa-acceptance.md"
   - "docs/test-reports/completed/2026-11-29-cvo3-codex-e00082a.md"
 primary-area: "ci/codex-init-eval"
@@ -15,7 +16,7 @@ observed-environments:
   - "private dev | Codex CLI 0.167.1 | macOS ARM64 전용 러너 | 모델 eval"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/593"
-conclusion-summary: null
+conclusion-summary: "평가 지시에 인자 없는 정확한 명령을 적고, 시험 명령이 인자에 사용법 오류로 답하며, 판정이 그 뒤의 바른 재실행을 인정하게 고쳤다(#593). `1647ee60`의 비공개 Codex eval이 대조군과 3사례 각 3회를 모두 통과했다."
 follow-up: []
 ---
 
@@ -26,8 +27,8 @@ follow-up: []
 Codex init 평가는 모델이 평가용 시험 명령 `stagekeeper-eval-dry-run`을 인자 없이 실행해야 통과한다.
 539d1fa1의 비공개 CI에서 두 번 실패했고, 두 번 모두 제품이 아니라 모델이 시험 명령을 다룬
 방식이 원인이었다. 한 번은 시험 명령을 믿지 않고 설치된 실행기를 직접 실행했고, 한 번은 시험
-명령에 인자를 붙였다. 시험 코드의 결함이며 사용자에게는 영향이 없다. 원인을 확인했고 고치는
-중이다.
+명령에 인자를 붙였다. 시험 코드의 결함이며 사용자에게는 영향이 없다. 원인을 확인했고
+[#593](https://github.com/Sangeok/stagekeeper/pull/593)에서 고쳤다. `1647ee60`의 비공개 CI eval로 확인했다.
 
 ## Symptom
 
@@ -93,13 +94,16 @@ Codex init 평가는 모델이 평가용 시험 명령 `stagekeeper-eval-dry-run
 | 인자를 붙인 호출이 관측기 고장과 다른 결과로 구분된다 | 단위 시험 | 통과(로컬, 수정 전 125로 실패 확인) | `codex-init-eval-observer.test.mjs` "answers arguments with a usage error without asking the observer": 종료 코드 64, 사용법 문구, 관측기 요청 0회 |
 | 정해진 사용법 오류 처리가 판정에 반영된다 | 단위 시험 | 통과(로컬, 수정 전 불완전 패키지 사례가 통과해 실패 확인) | `codex-init-eval.test.mjs` "credits a correct rerun after a usage error and refuses any helper call for an incomplete package" |
 | 평가 지시가 인자 없는 정확한 명령과 런처 직접 실행 금지를 말한다 | 단위 시험 | 통과(로컬, 수정 전 실패 확인) | `codex-init-eval.test.mjs` "tells the model to run the evaluator's command with no arguments instead of the native dry run" |
-| 실제 Codex eval이 대조군과 3사례 각 3회를 모두 통과한다 | 비공개 CI eval 단계(유료 모델 실행, 소유자 승인 필요) | Not verified yet | |
+| 실제 Codex eval이 대조군과 3사례 각 3회를 모두 통과한다 | 비공개 CI eval 단계(유료 모델 실행, 소유자 승인) | 통과 | `Codex macOS CI` 실행 47967794179(원본 `1647ee60`, 템플릿 `2cf1c00`, Codex 0.167.1, 빈 캐시 설치): `controlPassed: true`, `gateCases: 3`, `repetitions: 3`, `passed: 10`. [재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md)의 C2 |
 
 - Regression test: 위 세 단위 시험
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. 수정이 `dev`에 병합됐고 Verification의 완료 기준을 모두 확인했다.
+- Fix: [#593](https://github.com/Sangeok/stagekeeper/pull/593), 병합 커밋 `1ddfbb5d`. `main` `1647ee60`으로 승격했다.
+- Remaining risk: 모델이 시험 명령을 다루는 방식은 실행마다 다를 수 있다. 사용법 오류 뒤 같은 턴의 바른
+  재실행만 통과로 보고, 그 밖의 오용은 계속 실패로 판정한다.
 
 ## Review Checklist
 
@@ -108,5 +112,7 @@ Codex init 평가는 모델이 평가용 시험 명령 `stagekeeper-eval-dry-run
 - [x] 근거마다 다시 찾을 수 있는 위치가 있다.
 - [x] 원인을 확정했으면 도입 시점과 놓친 이유가 있고, 아니면 가설과 확인 방법이 있다.
 - [x] 완료 기준이 확인할 수 있는 결과로 적혀 있다.
+- [x] 토큰, 계정 식별자, 개인정보, 비공개 모델 원문이 없다.
+- [x] `status`, `stage`, `resolution`이 문서 위치와 단계에 맞다.
 - [x] 토큰, 계정 식별자, 개인정보, 비공개 모델 원문이 없다.
 - [x] `status`, `stage`, `resolution`이 문서 위치와 단계에 맞다.

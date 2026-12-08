@@ -127,7 +127,7 @@ Codex 사용자 설정에서 `harness` 도구 하나를 "항상 허용"으로 �
 
 - Regression test: 위 단위 시험 4건.
 - 확인 중 발견한 다른 결함: 보류 직후 항목 키로 부른 `pipeline_next`가 계획 실행을 다시 지시했다
-  ([버그 문서](../active/pipeline-next-dispatches-held-item.md)). 두 번째 확인을 준비하며 보류를
+  ([버그 문서](2026-12-08-pipeline-next-dispatches-held-item.md)). 두 번째 확인을 준비하며 보류를
   풀 때 Codex 세션이 소유자의 브라우저를 조작했다
   ([버그 문서](../active/codex-session-drives-browser-for-owner-actions.md)). 두 결함은 이 문서의
   완료 기준과 관계가 없다.

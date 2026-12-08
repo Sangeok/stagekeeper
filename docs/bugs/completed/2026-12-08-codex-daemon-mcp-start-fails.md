@@ -1,22 +1,23 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "high"
 created-at: "2026-12-07"
-completed-at: null
+completed-at: "2026-12-08"
 found-in: "539d1fa1 (plugin 0.6.30)"
 owners: ["user:Sangeok"]
 related:
+  - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
   - "docs/test-reports/completed/2026-12-07-codex-539d1fa-acceptance.md"
-  - "docs/proposals/active/codex-mcp-token-helper.md"
+  - "docs/proposals/completed/2026-12-08-codex-mcp-token-helper.md"
 primary-area: "plugin/codex-connect"
 observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션"
   - "local experiment | Codex CLI 0.174.0, 임시 CODEX_HOME | macOS ARM64 | 가짜 MCP 서버"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/582"
-conclusion-summary: null
+conclusion-summary: "Codex MCP 등록이 토큰을 환경 변수 대신 `http_headers_helper`로 연결마다 기기 저장소에서 읽게 고쳤다(#582, 플러그인 0.6.31). 운영 재인수에서 기기 연결 전부터 떠 있던 데몬을 다시 시작하지 않고 새 세션에 두 서버가 붙는 것을 확인했다."
 follow-up: []
 ---
 
@@ -28,8 +29,8 @@ Codex 0.174는 새 터미널에서 연 세션도 이미 떠 있는 관리형 데
 맺는다. Stagekeeper는 기기 토큰을 환경 변수 `HARNESS_TOKEN`으로 MCP 서버에 넘기는데, 데몬은 자기가 시작될
 때의 환경에서만 이 변수를 읽는다. 그래서 기기 연결 전에 시작된 데몬에서는 `harness`와 `harness_owner`가
 모두 시작되지 않는다. 임시 Codex로 원인을 확인했다. 데몬을 다시 시작하는 안내로는 Codex가 업데이트될 때마다
-다시 깨지므로, 토큰 전달 방식을 바꾸는 [제안서](../../proposals/active/codex-mcp-token-helper.md)로 고친다.
-수정 PR은 아직 없다.
+다시 깨지므로, 토큰 전달 방식을 바꾸는 [제안서](../../proposals/completed/2026-12-08-codex-mcp-token-helper.md)대로
+[#582](https://github.com/Sangeok/stagekeeper/pull/582)에서 고쳤고, `1647ee60` 운영 재인수에서 데몬을 다시 시작하지 않고 확인했다.
 
 ## Symptom
 
@@ -92,32 +93,37 @@ Codex 0.174는 새 터미널에서 연 세션도 이미 떠 있는 관리형 데
 
 ## Fix
 
-- Approach: [제안서](../../proposals/active/codex-mcp-token-helper.md)대로 Codex MCP 등록이 토큰을 환경 변수가
+- Approach: [제안서](../../proposals/completed/2026-12-08-codex-mcp-token-helper.md)대로 Codex MCP 등록이 토큰을 환경 변수가
   아니라 Codex의 `http_headers_helper`로 받게 한다. helper 명령은 연결마다 기기 저장소에서 토큰을 읽고, 저장된
   서버가 등록 주소와 같을 때만 `Authorization` 헤더를 낸다.
 - Alternatives: 데몬 재시작 안내, stdio 중계기, 설정 파일에 토큰 값 저장, 환경 변수와 helper 동시 등록,
   helper에 환경 변수 전달. 버리는 이유는 제안서의 Approaches에 있다.
 - Affected files: 제안서의 Affected Files
 - Out of scope: Codex 데몬 자체의 동작 변경, Claude Code 등록 방식
-- Design change: 있음. Codex에서 환경 변수로만 준 토큰은 MCP 연결에 쓰이지 않게 된다. 제안서 승인이 필요하다.
+- Design change: 있음. Codex에서 환경 변수로만 준 토큰은 MCP 연결에 쓰이지 않게 된다. 제안서는 2026-12-07에 승인됐다.
 
 ## Verification
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| 기기 연결 전에 시작된 데몬이 남은 Mac에서 init 뒤 새 Codex 세션의 `harness`·`harness_owner`가 데몬 재시작 없이 붙는다 | macOS 실제 Codex, 운영 서버 | Not verified yet | |
-| 데몬 없이 연 Codex(`--no-daemon`)에서도 같다 | macOS 실제 Codex | Verified (로컬) | Codex 0.174.0·0.167.1, 임시 `CODEX_HOME`과 가짜 MCP 서버: 데몬 없는 App Server와 토큰 없이 띄운 데몬 모두 저장된 토큰으로 두 서버가 시작됐고, 저장된 서버가 다르면 토큰 없이 요청해 실패했다 |
-| Windows의 Codex에서 두 서버가 붙는다 | Windows 실제 Codex 또는 CI | Not verified yet | |
-| 기기를 다시 연결하면 다음 세션부터 새 토큰을 쓴다 | macOS 실제 Codex | Not verified yet | |
-| 등록과 출력에 토큰 값이 없고, 역할 실행은 소유자 토큰을 쓰지 않는다 | 단위 시험 | Not verified yet | |
+| 기기 연결 전에 시작된 데몬이 남은 Mac에서 init 뒤 새 Codex 세션의 `harness`·`harness_owner`가 데몬 재시작 없이 붙는다 | macOS 실제 Codex 0.174.0, 운영 서버 | Verified | [재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md) T3: 2026-12-04에 시작해 기기 연결 뒤에도 다시 시작하지 않은 데몬에 새 터미널의 `codex`가 붙었다. `harness` 도구 16개와 `harness_owner` 도구 1개가 연결됐고 시작 경고는 없었다 |
+| 데몬 없이 연 Codex(`--no-daemon`)에서도 같다 | macOS 실제 Codex, 공개 CI | Verified | 로컬: Codex 0.174.0·0.167.1, 임시 `CODEX_HOME`과 가짜 MCP 서버로 데몬 없는 App Server와 토큰 없이 띄운 데몬 모두 저장된 토큰으로 두 서버가 시작됐고, 저장된 서버가 다르면 토큰 없이 요청해 실패했다. 공개 CI `shared-distribution-acceptance` [47964090613](https://github.com/Sangeok/stagekeeper/actions/runs/47964090613)(`1647ee60`)의 세 다리에서 저장된 연결로 두 서버 ready, 다른 서버는 failed. 운영 재인수의 in-process 세션(T4)도 두 서버로 파이프라인을 끝냈다 |
+| Windows의 Codex에서 두 서버가 붙는다 | 공개 CI(Windows Server 2022, Codex 0.167.1, 모델 없음) | Verified (CI) | 같은 실행의 Windows 다리: 저장된 연결로 두 서버 ready, 다른 서버는 failed. Windows의 실제 세션은 보지 않았다 |
+| 기기를 다시 연결하면 다음 세션부터 새 토큰을 쓴다 | macOS 실제 Codex 0.174.0, 임시 HOME·`CODEX_HOME`, 가짜 MCP 서버 | Verified (로컬) | 0.6.31 설치물의 등록 코드로 토큰 A를 저장·등록하고 세션을 연 뒤, 등록은 그대로 두고 기기 저장소만 토큰 B로 바꿨다. 다음 세션에서도 두 서버가 ready였고, 서버가 받은 요청은 첫 세션 6건이 모두 토큰 A, 둘째 세션 6건이 모두 토큰 B였다 |
+| 등록과 출력에 토큰 값이 없고, 역할 실행은 소유자 토큰을 쓰지 않는다 | 단위 시험 | Verified | `plugin/bin/harness-codex.test.mjs` "replaces both Stagekeeper registrations with a helper that reads the stored connection …", `plugin/runtime/codex-server.test.mjs` "replaces the owner's stored-connection helper with one that sends no header in every managed Codex process". #582의 `check`에서 통과 |
 
-- Regression test: 등록 모양과 역할 설정의 helper 덮기는 단위 시험으로 막는다. 실제 Codex로 MCP가 붙는지는
-  모델 없이 확인할 수 있으므로(X4) Windows·macOS의 `shared-distribution-acceptance`에서 확인하고, macOS에서는
-  토큰 없는 데몬을 먼저 띄운 경로도 확인한다(제안서 Verification Plan).
+- Regression test: 등록 모양과 역할 설정의 helper 덮기는 단위 시험이 막는다. 실제 Codex로 두 서버가 붙는지는
+  Windows·macOS의 `shared-distribution-acceptance`(`codex-mcp-uses-stored-connection`)가 막고, macOS에서는
+  토큰 없이 먼저 띄운 데몬 경로도 확인한다.
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. 수정이 `dev`에 병합됐고 Verification의 완료 기준을 모두 확인했다.
+- Fix: [#582](https://github.com/Sangeok/stagekeeper/pull/582), 병합 커밋 `2687f208`. `main` `1647ee60`으로 승격했다.
+- Remaining risk: 데몬에 붙은 세션에서 모델이 도는 파이프라인은 돌리지 않았다. 세션마다 브라우저 도구를 끄는
+  설정 덮기를 주면 Codex가 데몬 대신 세션 안의 App Server를 쓰기 때문이다([재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md)의 T6).
+  데몬과 in-process는 MCP 연결을 맺는 프로세스만 다르고, 연결 뒤 도구 호출은 같은 서버로 간다. Windows는 모델
+  없는 CI로만 확인했고, Windows Codex에 관리형 데몬이 있는지는 확인하지 않았다.
 
 ## Review Checklist
 

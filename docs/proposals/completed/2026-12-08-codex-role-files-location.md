@@ -1,19 +1,20 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-07"
 approved-by: "user"
 approved-at: "2026-12-07"
 approval-scope: "결정 1~8의 구현, 영향 파일 표의 변경, Verification Plan의 검증. 커밋·푸시·PR·병합은 별도 지시."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-08"
+verification-summary: "#589로 `dev`에 병합해 `main` `1647ee60`으로 승격했고, 역할 정의 문구는 템플릿 R7(`2cf1c00`)로 활성화했다. 단위·전체 시험, 로컬 실제 Codex 업데이트 확인, 공개 CI `shared-distribution-acceptance`의 Windows·macOS·macOS Intel 다리(이전 판 설치를 후보로 업데이트한 뒤 `thread/start` 역할 파일 경고 0건)와 운영 재인수(`docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md`, 업데이트 뒤 경고 9건 → 0건, 역할 실행 4회 거부 0)를 통과했다. 새로 설치한 저장소의 `thread/start` 판정은 계획과 달리 CI에 넣지 않았다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: ["user:Sangeok"]
 related:
-  - "docs/bugs/active/codex-role-files-ignored.md"
+  - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
+  - "docs/bugs/completed/2026-12-08-codex-role-files-ignored.md"
   - "docs/test-reports/completed/2026-12-07-codex-539d1fa-acceptance.md"
   - "docs/proposals/completed/2026-10-04-codex-dual-client-support.md"
 ---
@@ -24,7 +25,7 @@ related:
 
 init은 Codex 역할 정의를 `.codex/agents/<역할>.toml`에 만든다. Codex는 이 폴더를 하위 에이전트 역할로
 자동으로 읽는데, 파일 안의 `[mcp_servers.*]`에 주소가 없어 9개를 모두 "invalid transport"로 버리고 세션마다
-경고를 낸다([버그 문서](../../bugs/active/codex-role-files-ignored.md)). Stagekeeper 실행기는 이 파일을 직접
+경고를 낸다([버그 문서](../../bugs/completed/2026-12-08-codex-role-files-ignored.md)). Stagekeeper 실행기는 이 파일을 직접
 읽고 설정을 `-c`로 따로 넘기므로 Codex의 자동 읽기는 쓰이지 않는다. 이 제안은 파일을 형식 그대로
 `.codex/stagekeeper/roles/<역할>.toml`로 옮긴다. Codex는 이 위치를 읽지 않고, `.codex` 아래라서 역할
 샌드박스의 보호는 지금과 같다. init은 업데이트할 때 수정되지 않은 옛 파일을 지우고, 소유자가 고친 옛 파일은
@@ -248,12 +249,14 @@ npm run verify:plugin-version
 | 로컬 고친 옛 파일(같은 조건) | Pass | 종료 1, `keep(modified):` 1줄, pending, 그 파일만 남는다(Codex 경고 2건 유지). 그 파일을 지우고 init하면 ready가 되고 옛 폴더도 지워진다. 이 확인에서 빈 옛 폴더가 남는 것을 찾아, 잠금에 옛 항목이 있던 실행이면 비었을 때 폴더를 지우게 고쳤다 |
 | 실행기의 새 경로 읽기(`scripts/macos/probe-codex-host.mjs`, 가짜 HOME) | 부분 | 역할 파일 읽기와 해석은 통과. 그 뒤 CI에서만 만드는 macOS 런타임이 로컬에 없어 멈췄다. 이 스크립트와 `rehearse-codex-macos.mjs`는 공개 workflow가 실행하지 않는다. 실제 역할 실행은 비공개 Codex CI의 pipeline 단계(승격을 막지 않음)와 재인수에서 확인한다 |
 | init을 다시 하지 않은 저장소 | Pass | 처음 구현은 역할 이름이 있을 때만 옛 배치를 잡아, 세션 준비와 `pipeline_next`를 지나 역할 실행에서야 멈췄고 그것도 안내 대신 ENOENT였다(실패 시험으로 재현). 고친 뒤 역할 이름 없는 설치 확인에서도 `codex-role-files-moved`로 멈추고, 역할 실행도 프로세스 없이 같은 코드로 멈춘다. 백그라운드 진단의 첫 멈춤 이유도 같은 코드다. 로컬에서는 macOS 런타임이 없어 `prepare`를 끝까지 돌리지 못했고, 시작 순서는 코드(`harness-codex.mjs`의 `connectionInput`이 첫 확인)로 확인했다 |
-| 실제 Codex macOS·Windows CI(`shared-distribution-acceptance`) | Not run yet | PR에서 실행 |
+| 실제 Codex macOS·Windows CI(`shared-distribution-acceptance`) | Pass | PR #589의 [47849874721](https://github.com/Sangeok/stagekeeper/actions/runs/47849874721)과 `1647ee60`의 [47964090613](https://github.com/Sangeok/stagekeeper/actions/runs/47964090613). `1647ee60` 실행의 세 다리에서 이전 판 설치를 후보로 업데이트하자 옛 폴더와 잠금의 옛 항목이 없어지고 `thread/start` 역할 파일 경고가 0건이었다. 계획과 달리 새로 설치한 저장소에는 경고 판정을 넣지 않았다. 새 설치의 위치는 단위 시험이 막는다 |
+| 운영 재인수(macOS, Codex 0.174.0) | Pass | [재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md) T1·T2·T4: 0.6.30으로 만든 시험 저장소를 업데이트하자 옛 파일 9개가 지워지고 새 위치에 9개가 생겼으며, 세션 시작 경고가 9건에서 0건이 됐다. 새 위치의 역할 파일로 역할 실행 4회가 거부 없이 끝났다 |
 
 ## Risks and Rollback
 
 잔여 리스크:
 
+- 공개 CI는 새로 설치한 저장소의 `thread/start` 경고를 판정하지 않는다. 새 설치의 위치는 단위 시험만 막는다.
 - Codex가 역할 검색 위치를 `.codex/agents/` 밖으로 넓히면 다시 읽힐 수 있다. 공개 CI의 경고 판정이 Codex 고정판을
   올릴 때 잡는다.
 - 여러 기기에서 같은 저장소를 쓰면서 한 기기만 플러그인을 올리면, 예전 플러그인 기기의 역할 실행이 멈춘다.
@@ -268,11 +271,11 @@ npm run verify:plugin-version
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-08
+- verification-summary: front matter와 같다. 세부 결과는 Verification Results에 있다.
+- implementation PR/commit: [#589](https://github.com/Sangeok/stagekeeper/pull/589)(병합 `5028b196`). `main` `1647ee60`으로 승격했다. 템플릿 저장소의 역할 정의 문구는 R7(`2cf1c00`)로 활성화했다.
+- changed files summary: 변경 파일은 구현 PR에 있다. 설계 범위는 Affected Files 표다.
+- remaining follow-up: 없음. 남은 확인은 Risks and Rollback에 있다.
 
 닫힘 기록(`status: "closed"`일 때 작성):
 
