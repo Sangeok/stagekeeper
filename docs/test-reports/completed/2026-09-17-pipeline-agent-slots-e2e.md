@@ -151,15 +151,15 @@ gate/판정과 민감정보를 수동 검사했다.
 | ID | 종류 | 정제한 증거 및 보존 위치 |
 | --- | --- | --- |
 | V1 | browser/API/read-back | 최종 driver result: PASS, E01–E14 및 E05a/E12a/E12b 총 17행 모두 PASS; pageErrors=[] / httpFailures=[]; 원본 result.json은 Temp |
-| V2 | UI | [반복 슬롯 저장 후](../assets/2026-09-17-pipeline-agent-slots-e2e/pipeline-repeat-slots.png) |
-| V3 | UI | [검증된 계획 Inbox](../assets/2026-09-17-pipeline-agent-slots-e2e/inbox-verified-plan.png) |
-| V4 | UI | [구현 구간 실행 중](../assets/2026-09-17-pipeline-agent-slots-e2e/implementation-span-running.png) |
-| V5 | UI | [인수 gate 도달](../assets/2026-09-17-pipeline-agent-slots-e2e/inbox-before-acceptance.png) |
-| V6 | UI | [인수 완료](../assets/2026-09-17-pipeline-agent-slots-e2e/item-accepted.png) |
-| V7 | UI | [재개 후](../assets/2026-09-17-pipeline-agent-slots-e2e/item-reopened.png) |
-| V8 | UI | [게이트 없는 새 항목](../assets/2026-09-17-pipeline-agent-slots-e2e/backlog-ungated-planning.png) |
+| V2 | UI | [반복 슬롯 저장 후](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-17-pipeline-agent-slots-e2e/pipeline-repeat-slots.png) |
+| V3 | UI | [검증된 계획 Inbox](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-17-pipeline-agent-slots-e2e/inbox-verified-plan.png) |
+| V4 | UI | [구현 구간 실행 중](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-17-pipeline-agent-slots-e2e/implementation-span-running.png) |
+| V5 | UI | [인수 gate 도달](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-17-pipeline-agent-slots-e2e/inbox-before-acceptance.png) |
+| V6 | UI | [인수 완료](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-17-pipeline-agent-slots-e2e/item-accepted.png) |
+| V7 | UI | [재개 후](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-17-pipeline-agent-slots-e2e/item-reopened.png) |
+| V8 | UI | [게이트 없는 새 항목](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-17-pipeline-agent-slots-e2e/backlog-ungated-planning.png) |
 | V9 | read-back | 일반 DB 18개 테이블 각각의 count 전후 동일: migration 13, Template 10, 나머지 0. 임시 DB DROP 성공 |
-| V10 | UI/runtime | [입력 오류 후 값 초기화](../assets/2026-09-17-pipeline-agent-slots-e2e/backlog-validation-reset.png) 및 [수정 전 승인 오류](../assets/2026-09-17-pipeline-agent-slots-e2e/plan-approval-timeout.png) |
+| V10 | UI/runtime | [입력 오류 후 값 초기화](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-17-pipeline-agent-slots-e2e/backlog-validation-reset.png) 및 [수정 전 승인 오류](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-17-pipeline-agent-slots-e2e/plan-approval-timeout.png) |
 | V11 | commands | 본문 C1–C4의 exit/count 결과; 원본 수정 후 검사 로그는 Temp |
 
 pageerror/HTTP 5xx 수집은 owner의 주 페이지와 오래된 두 번째 탭에 연결했고,

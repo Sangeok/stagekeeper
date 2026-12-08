@@ -140,9 +140,10 @@ MUST 등 필수 요구사항에는 최소 하나의 `required` 실행 항목을 
 - Existing failures versus new failures: TODO
 - Sensitive-data review: TODO: 실제 확인 후 "없음" 또는 제거·조치 내용을 기록
 
-원본 trace, HAR, 인증 state와 대용량 로그는 기본적으로 commit하지 않습니다.
-장기 보존할 정제된 파일은 README의 `assets/<completed-report-stem>/` 규칙을
-따릅니다.
+스크린샷과 영상은 commit하지 않고 이 보고서를 추가하는 PR 본문에 첨부한 뒤, 보존
+위치에 첨부 URL과 PR 번호를 적습니다. 원본 trace, HAR, 인증 state와 대용량 로그도
+기본적으로 commit하지 않습니다. 장기 보존할 정제된 글 형식 파일은 README의
+`assets/<completed-report-stem>/` 규칙을 따릅니다.
 
 ## Findings and Follow-up
 

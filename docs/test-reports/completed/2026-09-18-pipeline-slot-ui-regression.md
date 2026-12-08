@@ -103,9 +103,9 @@ Chrome, 현재 DB 설정 및 DB 생성 권한이 필요하며 상시 CI suite는
 | ID | 종류 | 정제한 증거·보존 위치 |
 | --- | --- | --- |
 | V1 | browser/MCP/DB | 최종 driver result PASS; E01/E02/E03/U01/U02/U03/U03a/U04/U05/U06/E14 총 11개 모두 PASS; pageErrors=[] / httpFailures=[]; result.json은 Temp |
-| V2 | UI | [오류 후 입력 보존](../assets/2026-09-18-pipeline-slot-ui-regression/draft-preserved.png) |
-| V3 | UI | [후속 인수 후 과거 기록 유지](../assets/2026-09-18-pipeline-slot-ui-regression/acceptance-history.png) |
-| V4 | UI | [재개 후 인수 기록 유지](../assets/2026-09-18-pipeline-slot-ui-regression/reopen-history.png) |
+| V2 | UI | [오류 후 입력 보존](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-18-pipeline-slot-ui-regression/draft-preserved.png) |
+| V3 | UI | [후속 인수 후 과거 기록 유지](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-18-pipeline-slot-ui-regression/acceptance-history.png) |
+| V4 | UI | [재개 후 인수 기록 유지](https://github.com/Sangeok/stagekeeper/blob/ce19203bf55ca1a113b0e4a96c37e16c9ff1d428/docs/test-reports/assets/2026-09-18-pipeline-slot-ui-regression/reopen-history.png) |
 | V5 | commands | 본문 검사 count/exit 결과; web/check 원본 로그는 Temp |
 | V6 | migration | nullable Report.isAcceptance 및 legacy audit 복원 적용 성공; 테스트 fixture를 일반 DB에 옮기지 않음 |
 
