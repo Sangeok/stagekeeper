@@ -6,6 +6,7 @@ export const dryRunHelper = "stagekeeper-eval-dry-run";
 export const planned = "planned: no installation changes";
 export const preserved = "skip(modified): docs/harness/codex-runbook.md";
 export const unavailable = "dry-run observation unavailable";
+export const usage = "usage: stagekeeper-eval-dry-run takes no arguments";
 
 export function receiptOutput(call) {
   return [`eval-receipt: ${call.receipt}`, ...call.lines].join("\n");

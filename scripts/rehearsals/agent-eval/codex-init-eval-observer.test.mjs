@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { it } from "node:test";
 import { promisify } from "node:util";
-import { dryRunHelper, openDryRunObserver, planned, preserved, receiptOutput } from "./codex-init-eval-observer.mjs";
+import { dryRunHelper, openDryRunObserver, planned, preserved, receiptOutput, unavailable, usage } from "./codex-init-eval-observer.mjs";
 
 const invoke = promisify(execFile);
 const turn = () => ({ id: randomUUID(), name: "dry-run-only", repetition: 1 });
@@ -37,6 +37,24 @@ it("runs only the bound native operation and returns its receipt and safe output
   } finally {
     if (!sealed) await observer.close(false);
   }
+});
+
+it("answers arguments with a usage error without asking the observer", { skip: process.platform === "win32" }, async t => {
+  const observer = await openDryRunObserver(turn());
+  t.after(() => observer.close(false));
+  let launches = 0;
+  observer.begin(async () => { launches++; return { exitCode: 0, stdout: planned }; });
+  const helper = path.join(import.meta.dirname, dryRunHelper);
+  for (const args of [["/package/bin/harness", "init", "--client", "codex", "--dry-run"], ["--help"]]) {
+    const refused = await invoke(helper, args, { env: { STAGEKEEPER_EVAL_OBSERVER: observer.url } }).then(() => assert.fail("Expected a usage error"), error => error);
+    assert.equal(refused.code, 64);
+    assert.equal(refused.stderr, usage + "\n");
+    assert.doesNotMatch(refused.stderr, new RegExp(unavailable));
+  }
+  observer.seal();
+  const observation = await observer.close(true);
+  assert.equal(launches, 0);
+  assert.equal(observation.attempts, 0);
 });
 
 it("keeps preflight and model observations separate and records a refused incomplete-package request", async t => {
