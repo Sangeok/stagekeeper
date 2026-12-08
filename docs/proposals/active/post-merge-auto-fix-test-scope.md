@@ -357,7 +357,12 @@ npm run verify:shared
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절, 3절 되돌리기, 4절) | 2단계 PR #587: 범위 계산, 범위 밖 테스트 코드 되돌리기, 지시문·피드백·PR 본문·기록 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절 이름 대조, 2절, 3절 회차 조건) | 3단계 PR #590: 다른 시험 파일의 수정 전후 판정, 회차 조건, 마지막 판정 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (5절) | 4단계 PR #591: revert 예외. 비교 방법은 버그 문서 `auto-fix-revert-refused-as-tests-dropped.md`의 Fix에 적었다 |
-| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (6절) | 7단계 PR: 4-A. 테스트 수정을 뺀 제품 코드만으로 다시 재고, 통과하면 테스트 수정을 PR에서 뺀다 |
+| 연습 실행 47959705934 (`pr-path`, ubuntu) | Passed | 3/3 → 0/3 verified, 테스트만 바꾼 변경이라 4-A 재측정 없음 |
+| 연습 실행 47962220932 (`product-path`, ubuntu, 기준 `ff66268d`) | Passed | 3/3 → 0/3 verified. 4-B 다른 파일 0/10 → 0/10, 4-A 테스트 수정을 빼도 0/3이라 PR에서 뺌 |
+| 연습 실행 47961438167 (`harness-watch-final`, macos-15-intel, 기준 `d3ea655b`) | Passed(동작) | 14/60 → 2/60 still-failing, 이름 대조 43개. 최신 dev에는 이 변경이 적용되지 않아(47959689495) 적용되는 마지막 커밋에서 돌림 |
+| 연습 실행 47965467738 (opus 에이전트, macos-15-intel, 기준 `d3ea655b`) | Passed(동작) | 24/60 → 15/60 still-failing, 0.63 USD. 보조 함수 기한만 바꿈, 단언 변경 없음, revert 안내 기록됨 |
+| 준비된 변경 `product-path` | 추가 | 연습 실행용. 기준 커밋 태그 `auto-fix-practice/product-path-base`(dev 위에 실패하는 테스트를 더한 커밋, 병합하지 않음)에 `commit` 입력으로 적용해 6·7절 경로를 모델 없이 돈다 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (6절) | 7단계 PR #596: 4-A. 테스트 수정을 뺀 제품 코드만으로 다시 재고, 통과하면 테스트 수정을 PR에서 뺀다 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (7절) | 6단계 PR #595: 4-B. 바뀐 제품 파일을 import하는 테스트 파일을 다른 시험 파일 목록 끝에 더한다 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (8절) | 5단계 PR #592: 단언 0개 차단. 저장소의 테스트 파일 372개(테스트 2426개)를 파싱 오류 없이 읽었고, 지금 단언 0개로 세는 테스트는 4개다(다른 파일의 도우미로만 검사한다) |
 
