@@ -373,7 +373,7 @@ export async function gather(api, { repository, since, until, fix = false }) {
   const pulls = new Map();
   const pullOf = async sha => {
     if (!pulls.has(sha)) {
-      const [pull] = await api("GET", `${base}/commits/${sha}/pulls`);
+      const pull = (await api("GET", `${base}/commits/${sha}/pulls`)).find(found => found.merged_at && found.merge_commit_sha === sha);
       pulls.set(sha, pull ? { number: pull.number, title: pull.title, files: (await pages(api, `${base}/pulls/${pull.number}/files`)).map(file => file.filename) } : null);
     }
     return pulls.get(sha);
