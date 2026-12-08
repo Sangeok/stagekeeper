@@ -269,7 +269,7 @@ it("records runtime state corruption and preserves the unreadable ownership", as
   assert.equal(started.event.event, "started");
   await f.waitFor(() => f.status()?.state === "idle");
   const body = '{"token":"SECRET_RUNTIME_STATE_CANARY",';
-  writeFileSync(f.lockPath, body);
+  await withGuard(stateFiles(f.directory), () => writeFileSync(f.lockPath, body));
   await f.waitFor(() => f.status()?.stopReason === "unsettled");
   await f.waitFor(() => !alive(f.status().pid));
   try {
