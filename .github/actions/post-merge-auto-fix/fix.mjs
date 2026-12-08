@@ -89,6 +89,19 @@ export const MAX_RECORD = 60000;
 export const MAX_SHOWN_CHANGE = 20000;
 export const MAX_ACTIONS = 120;
 export const MAX_ACTION_LENGTH = 200;
+export const BLOCKED_HOSTS = Object.freeze(["github.com", "api.github.com", "raw.githubusercontent.com", "codeload.github.com", "objects.githubusercontent.com", "gist.github.com", "gist.githubusercontent.com", "uploads.github.com"]);
+export const MAX_NETWORK_SHOWN = 5;
+const HOSTS_MARK = "# stagekeeper auto-fix: closed to the agent";
+const NETWORK_TOOLS = new Set(["WebFetch", "WebSearch"]);
+const NETWORK_COMMANDS = [
+  /(^|[\s;&|(`])(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|nc|ncat|telnet|ssh|scp|sftp)(\s|$)/i,
+  /(^|[\s;&|(`])gh\s+\S/,
+  /\bgit\s+(-C\s+\S+\s+)?(fetch|clone|pull|push|ls-remote|remote\s+(add|set-url)|submodule)\b/,
+  /https?:\/\/[^\s'"]*(github\.com|githubusercontent\.com)/i,
+  /(\/etc\/hosts|drivers[\\/]+etc[\\/]+hosts)/i,
+  /\b(node|deno|bun)\s+(-e|--eval|-p|--print)\b.*\b(fetch|https?\.(get|request)|net\.connect|dns\.)/,
+  /\bpython3?\s+-c\b.*\b(urllib|requests|http\.client|socket)\b/,
+];
 const MAX_STOPS = 6;
 const MAX_REASONS = 3;
 const MAX_REASON_LENGTH = 300;
@@ -1020,6 +1033,7 @@ export const END_STATES = Object.freeze({
   unhandled: "recorded only: the logs name no test this workflow can repeat, so no agent was called",
   noChange: "recorded only: the agent proposed no change",
   nothingAdded: "recorded only: the agent added nothing to the change of the earlier run",
+  networkUsed: "recorded only: the agent reached for the network, so its change was not measured",
   noOutput: "did not finish: the agent job produced no usable output",
   recordOnly: "recorded only: the change was not opened as a pull request",
   stillFailing: "recorded only: the failure remained after the change",
@@ -1040,6 +1054,7 @@ export function endState({ request, reproduction, stats, change, decision, pushe
   if (change === "none") return "noOutput";
   if (change === "empty") return "noChange";
   if (change === "unchanged") return "nothingAdded";
+  if (change === "network") return "networkUsed";
   if (stats?.forbidden?.length) return "refused";
   if (pr) return "opened";
   if (duplicateOf) return "duplicate";
@@ -1162,6 +1177,7 @@ export function attemptRecord({ runId, runUrl, state, source, reproduction, meas
     `Pull request: ${pr ? `#${pr}${/^[a-z0-9][a-z0-9-]{0,60}$/.test(String(openedAs ?? "")) ? `, opened as ${openedAs}` : ""}` : duplicateOf ? `none, same change as #${duplicateOf}` : "none"}`,
     `Usage: ${usageLine(agent)}`,
     ...agentLine(agent),
+    ...(Array.isArray(agent?.networkUse) ? agent.networkUse.slice(0, MAX_NETWORK_SHOWN).map(entry => `Network use by the agent: ${inert(oneLine(entry)).slice(0, MAX_ACTION_LENGTH)}`) : []),
     ...checkLines(checks),
     `Measured: ${measuredHow ? inert(measuredHow) : "nothing"}`,
   ];
@@ -1186,6 +1202,45 @@ export function attemptRecord({ runId, runUrl, state, source, reproduction, meas
 }
 
 export const stripAnsi = text => String(text).replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
+
+export function hostsText(text, block) {
+  const eol = /\r\n/.test(String(text)) ? "\r\n" : "\n";
+  const kept = String(text).split(/\r?\n/).filter(line => !line.endsWith(HOSTS_MARK));
+  while (kept.length && kept.at(-1) === "") kept.pop();
+  const added = block ? BLOCKED_HOSTS.flatMap(host => [`0.0.0.0 ${host} ${HOSTS_MARK}`, `:: ${host} ${HOSTS_MARK}`]) : [];
+  return `${[...kept, ...added].join(eol)}${eol}`;
+}
+
+export function networkUse(commands) {
+  return commands.filter(entry => {
+    const [tool, ...rest] = String(entry).split("\t");
+    return NETWORK_TOOLS.has(tool) || (tool === "Bash" && NETWORK_COMMANDS.some(pattern => pattern.test(rest.join("\t"))));
+  });
+}
+
+export function unreproducedText(file) {
+  return [
+    "",
+    "",
+    "The workflow did not repeat this failure before calling you, so its measurement cannot show that your change removes it. It can only show that the change breaks nothing it repeats. Show the mechanism instead:",
+    "",
+    "- Under `## Cause`, name the code and the log lines that support the cause, and say how sure you are.",
+    `- When you can, add a test to \`${file}\` that fails every time without your fix and passes with it. Name it under a heading \`## Mechanism test\`. When you cannot, write \`none\` there and say what the next failure should record to settle the cause.`,
+  ].join("\n");
+}
+
+export async function reachableHosts(hosts, { attempt = host => fetch(`https://${host}/`, { redirect: "manual", signal: AbortSignal.timeout(10000) }) } = {}) {
+  const reached = [];
+  for (const host of hosts) {
+    try {
+      await attempt(host);
+      reached.push(host);
+    } catch (error) {
+      if (error?.name === "TimeoutError" || error?.name === "AbortError") reached.push(host);
+    }
+  }
+  return reached;
+}
 
 export function readTranscript(text) {
   const events = String(text).split("\n").flatMap(line => {
@@ -1845,6 +1900,15 @@ const commands = {
     }
     output({ kind, proceed: RUNNABLE_KINDS.includes(kind) });
   },
+  hosts(args) {
+    writeFileSync(args.file, hostsText(readText(args.file), args.block === "true"));
+    console.log(`${args.block === "true" ? "closed" : "opened"} in ${args.file}: ${BLOCKED_HOSTS.join(", ")}`);
+  },
+  async closed() {
+    const reached = await reachableHosts(BLOCKED_HOSTS);
+    if (reached.length) throw new Error(`the agent could still reach ${reached.join(", ")}`);
+    console.log(`closed to the agent: ${BLOCKED_HOSTS.join(", ")}`);
+  },
   prompt(args) {
     const logs = readFileSync(path.join(args.logs, "logs.txt"), "utf8").trim().split("\n").map(file => `  - ${file}`).join("\n");
     const workflow = args.workflow === "none" ? "the workflow named in the logs" : `.github/workflows/${args.workflow}.yml`;
@@ -1855,7 +1919,7 @@ const commands = {
     const kept = name => (earlier && existsSync(path.join(args.earlier, name)) ? path.join(args.earlier, name) : null);
     const failures = earlier ? readdirSync(args.earlier).filter(name => /^failure-\d+\.txt$/.test(name)).sort().map(name => path.join(args.earlier, name)) : [];
     const others = otherFilesOf(args.reproduction);
-    writeFileSync(args.out, promptText(readFileSync(path.join(here, "prompt.md"), "utf8"), { workflow, job: args.job, logs, notes: args.notes, file: plan.file, repeated: describePlan(plan), seen, earlier: earlierText({ earlier, notes: kept("notes.md"), failures }), forbidden: FORBIDDEN_TEXT, others: others.length ? others.map(file => `\`${file}\``).join(", ") : "none" }));
+    writeFileSync(args.out, promptText(readFileSync(path.join(here, "prompt.md"), "utf8"), { workflow, job: args.job, logs, notes: args.notes, file: plan.file, repeated: describePlan(plan), seen, earlier: earlierText({ earlier, notes: kept("notes.md"), failures }), unreproduced: plan.kind === "skipped" ? unreproducedText(plan.file) : "", forbidden: FORBIDDEN_TEXT, others: others.length ? others.map(file => `\`${file}\``).join(", ") : "none" }));
   },
   forbidden(args) {
     const found = forbiddenFiles(readFileSync(args.files, "utf8").split(/[\0\n]/).map(file => file.trim()).filter(Boolean));
@@ -1911,7 +1975,7 @@ const commands = {
       "commands.txt": `${used.join("\n")}\n`,
       "actions.txt": `${actions.join("\n")}\n`,
       "checks.json": checks,
-      "summary.json": `${JSON.stringify({ ...summary, seconds: Number(args.seconds) || null, requestedModel: args.model, ...(added === null ? {} : { addedToEarlier: added }) })}\n`,
+      "summary.json": `${JSON.stringify({ ...summary, seconds: Number(args.seconds) || null, requestedModel: args.model, networkUse: networkUse(used), ...(added === null ? {} : { addedToEarlier: added }) })}\n`,
     };
     if (leaks([...Object.values(files), ...Object.values(transcripts)], [process.env.CLAUDE_CODE_OAUTH_TOKEN, process.env.TRANSCRIPT_KEY])) throw new Error("a secret appears in the agent's output; nothing is published");
     mkdirSync(args.out, { recursive: true });
@@ -1928,6 +1992,10 @@ const commands = {
     const label = `agent ${args.model}`;
     if (!existsSync(path.join(args.agent, "summary.json"))) {
       output({ change: "none", refused: false, source: label });
+      return;
+    }
+    if ((readJson(path.join(args.agent, "summary.json")).networkUse ?? []).length > 0) {
+      output({ change: "network", refused: false, source: label });
       return;
     }
     const produced = readAgentOutput({ patch: readText(path.join(args.agent, "change.patch")), notes: readText(path.join(args.agent, "notes.md")) });
@@ -2040,7 +2108,7 @@ const commands = {
       } catch {
         summary = {};
       }
-      agent = { model: args.model, seconds: Number(summary.seconds), costUsd: Number(summary.costUsd ?? NaN), turns: Number(summary.turns ?? NaN), toolUses: Number(summary.toolUses ?? NaN), endReason: summary.endReason ?? null, finished: summary.finished, rounds: Number(summary.rounds ?? NaN) };
+      agent = { model: args.model, seconds: Number(summary.seconds), costUsd: Number(summary.costUsd ?? NaN), turns: Number(summary.turns ?? NaN), toolUses: Number(summary.toolUses ?? NaN), endReason: summary.endReason ?? null, finished: summary.finished, rounds: Number(summary.rounds ?? NaN), networkUse: Array.isArray(summary.networkUse) ? summary.networkUse.map(String) : [] };
       notes = readText(path.join(args.agent, "notes.md"));
     }
     const judged = readJudged(args);

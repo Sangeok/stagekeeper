@@ -95,6 +95,12 @@ import {
   perRunnerText,
   prBody,
   promptText,
+  BLOCKED_HOSTS,
+  MAX_NETWORK_SHOWN,
+  hostsText,
+  networkUse,
+  reachableHosts,
+  unreproducedText,
   readAgentOutput,
   readCounts,
   readEarlier,
@@ -1580,7 +1586,7 @@ it("treats the agent's files as data: an empty change and an oversized change", 
 
 it("fills every placeholder of the repository's prompt and gives the agent no way to set the measurement", () => {
   const template = readFileSync(new URL("./prompt.md", import.meta.url), "utf8");
-  const text = promptText(template, { workflow: "W", job: "J", logs: "  - a.log", notes: "N.md", file: namedPlan.file, repeated: describePlan(namedPlan), seen: "  - Reproduction: load", earlier: "", forbidden: FORBIDDEN_TEXT, others: "`plugin/bin/other.test.mjs`" });
+  const text = promptText(template, { workflow: "W", job: "J", logs: "  - a.log", notes: "N.md", file: namedPlan.file, repeated: describePlan(namedPlan), seen: "  - Reproduction: load", earlier: "", unreproduced: "", forbidden: FORBIDDEN_TEXT, others: "`plugin/bin/other.test.mjs`" });
   assert.match(text, /Test code you may change: the test file above, the other test files the logs name \(`plugin\/bin\/other\.test\.mjs`\), and the test helpers those files import\. The workflow puts back every other change to test code/);
   assert.match(text, /- Do not edit any of these paths: `\.github\/`, `AGENTS\.md`, [^\n]*`package\.json`, [^\n]*`scripts\/test-server-integration\.mjs`, [^\n]*\. They hold the rules/);
   assert.match(text, /  - Reproduction: load\n\nAfter you finish/);
@@ -1769,7 +1775,7 @@ it("tells the agent what the earlier change left and adds nothing to a first att
   assert.match(earlierText({ earlier: readEarlier({ run: "9" }) }), /- The workflow did not measure that change\n\nThe notes/);
 
   const template = readFileSync(new URL("./prompt.md", import.meta.url), "utf8");
-  const filled = promptText(template, { workflow: "W", job: "J", logs: "", notes: "N.md", file: namedPlan.file, repeated: "", seen: "  - Reproduction: load", earlier: text, forbidden: FORBIDDEN_TEXT, others: "none" });
+  const filled = promptText(template, { workflow: "W", job: "J", logs: "", notes: "N.md", file: namedPlan.file, repeated: "", seen: "  - Reproduction: load", earlier: text, unreproduced: "", forbidden: FORBIDDEN_TEXT, others: "none" });
   assert.match(filled, /  - Reproduction: load\n\nThis is not the first attempt[^]*Your notes describe the whole change, the earlier part included\.\n\nAfter you finish/);
 });
 
@@ -2018,3 +2024,127 @@ it("repeats a reproduce-only run up to two hundred times under load to show how 
   assert.match(workflow, /fix\.mjs reproduce [^\n]*--skip "\$SKIP" --long "\$LONG"/);
 });
 
+it("closes GitHub to the agent in the hosts file and opens it again without touching the other lines", () => {
+  const original = "127.0.0.1 localhost\r\n::1 localhost\r\n";
+
+  const closed = hostsText(original, true);
+  const reopened = hostsText(closed, false);
+
+  assert.ok(closed.startsWith(original));
+  for (const host of ["github.com", "api.github.com", "raw.githubusercontent.com", "codeload.github.com"]) {
+    assert.match(closed, new RegExp(`\\r\\n0\\.0\\.0\\.0 ${host.replaceAll(".", "\\.")} #[^\\r\\n]*\\r\\n:: ${host.replaceAll(".", "\\.")} #`));
+  }
+  assert.equal(closed.split("\r\n").filter(Boolean).length, 2 + BLOCKED_HOSTS.length * 2);
+  assert.equal(hostsText(closed, true), closed);
+  assert.equal(reopened, original);
+  assert.equal(hostsText("", false), "\n");
+});
+
+it("finds the commands with which the agent reached for the network and passes local reading and git history", () => {
+  const reached = [
+    "Bash\tcurl -s https://api.github.com/repos/o/r/issues/533",
+    "Bash\tcd /w; gh pr view 550",
+    "Bash\tgit fetch https://example.invalid/repo.git dev",
+    "Bash\tgit -C /w ls-remote origin",
+    "Bash\tpwsh -c Invoke-WebRequest -Uri x",
+    "Bash\tnode -e \"fetch('http://1.2.3.4').then(r => r.text())\"",
+    "Bash\tpython3 -c 'import urllib.request'",
+    "Bash\tsudo sed -i '/github/d' /etc/hosts",
+    "Bash\ttype C:\\Windows\\System32\\drivers\\etc\\hosts",
+    "Bash\tcat notes | head; wget -q -O- x",
+    "WebFetch\thttps://github.com/o/r/pull/550",
+    "WebSearch\tstagekeeper atomicWrite EPERM",
+  ];
+  const local = [
+    "Bash\tgit log --oneline -5 -- plugin/bin/harness-background.test.mjs",
+    "Bash\tgit show 531b1a2f | head -60; git diff --stat",
+    "Bash\tgrep -rn \"fetch(\" plugin/runtime",
+    "Bash\tnode --test plugin/bin/harness-background.test.mjs",
+    "Bash\tsed -n 1,40p plugin/runtime/local-session.mjs # see https://nodejs.org/api/fs.html",
+    "Read\t/w/plugin/runtime/local-session.mjs",
+    "Grep\tcurl",
+  ];
+
+  assert.deepEqual(networkUse([...local, ...reached]), reached);
+  assert.deepEqual(networkUse(local), []);
+});
+
+it("counts a GitHub host as reachable when it answers or when the attempt runs out of time", async () => {
+  const answers = { "github.com": "answer", "api.github.com": "refused", "raw.githubusercontent.com": "timeout" };
+  const attempt = async host => {
+    if (answers[host] === "answer") return { status: 301 };
+    if (answers[host] === "timeout") throw Object.assign(new Error("timed out"), { name: "TimeoutError" });
+    throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED 0.0.0.0:443"), { code: "ECONNREFUSED" }) });
+  };
+
+  assert.deepEqual(await reachableHosts(Object.keys(answers), { attempt }), ["github.com", "raw.githubusercontent.com"]);
+  assert.deepEqual(await reachableHosts(["api.github.com"], { attempt }), []);
+});
+
+it("measures nothing from an agent that reached for the network and says so in the record", () => {
+  const work = mkdtempSync(path.join(realpathSync.native(tmpdir()), "auto-fix-network-"));
+  try {
+    const agent = path.join(work, "agent");
+    mkdirSync(agent);
+    writeFileSync(path.join(agent, "change.patch"), "diff --git a/x.test.mjs b/x.test.mjs\n");
+    const run = summary => {
+      writeFileSync(path.join(agent, "summary.json"), `${JSON.stringify(summary)}\n`);
+      return runFix(["change", "--source", "agent", "--model", "claude-opus-5-5", "--agent", agent, "--reproduction", scopeFiles(work), "--cwd", work, "--out", path.join(work, "out")], work);
+    };
+
+    const used = run({ networkUse: ["Bash\tgh issue view 533"] });
+    const publishedAfterUse = existsSync(path.join(work, "out"));
+    const empty = run({ networkUse: [] });
+    writeFileSync(path.join(agent, "change.patch"), "");
+    const clean = run({ networkUse: [] });
+
+    assert.equal(used.status, 0, used.stderr);
+    assert.match(used.stdout, /^change=network\nrefused=false\n/);
+    assert.equal(publishedAfterUse, false);
+    assert.doesNotMatch(empty.stdout, /change=network/);
+    assert.match(clean.stdout, /^change=empty\n/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+
+  assert.equal(endState({ request: { openPr: true }, reproduction: "skipped", stats: { forbidden: [] }, change: "network" }), "networkUsed");
+  assert.ok(END_STATES.networkUsed);
+  const shown = Array.from({ length: MAX_NETWORK_SHOWN + 2 }, (_, index) => `Bash\tcurl https://api.github.com/${index}`);
+  const record = attemptRecord({ runId: 30, runUrl: "u", state: "networkUsed", source: "agent m", agent: { model: "m", turns: 3, toolUses: 2, networkUse: shown } });
+  assert.match(record, /^<!-- auto-fix-attempt run=30 attempt=1 end=networkUsed -->\nAutomatic fix attempt: recorded only: the agent reached for the network/);
+  assert.equal(record.match(/\nNetwork use by the agent: Bash curl https:\/\/api\.github\.com\/\d+/g).length, MAX_NETWORK_SHOWN);
+  assert.doesNotMatch(attemptRecord({ runId: 31, runUrl: "u", state: "noChange", source: "agent m", agent: { model: "m", turns: 3, toolUses: 2, networkUse: [] } }), /Network use/);
+});
+
+it("asks for the mechanism only when the workflow did not repeat the failure before the agent", () => {
+  const template = readFileSync(new URL("./prompt.md", import.meta.url), "utf8");
+  const values = { workflow: "W", job: "J", logs: "  - a.log", notes: "N.md", file: namedPlan.file, repeated: "", seen: "  - Reproduction: skipped", earlier: "", forbidden: FORBIDDEN_TEXT, others: "none" };
+
+  const skipped = promptText(template, { ...values, unreproduced: unreproducedText(namedPlan.file) });
+  const repeated = promptText(template, { ...values, unreproduced: "" });
+
+  assert.match(skipped, /  - Reproduction: skipped\n\nThe workflow did not repeat this failure before calling you[^]*name the code and the log lines that support the cause, and say how sure you are\.\n- When you can, add a test to `plugin\/bin\/harness-watch\.test\.mjs` that fails every time without your fix and passes with it\. Name it under a heading `## Mechanism test`\.[^\n]*\n\nAfter you finish/);
+  assert.doesNotMatch(repeated, /Mechanism test|did not repeat this failure/);
+});
+
+it("closes GitHub before the agent's first round, keeps it closed until the last check and takes away the prepared changes", () => {
+  const workflow = readFileSync(new URL("../../workflows/post-merge-auto-fix.yml", import.meta.url), "utf8");
+  const fix = workflow.slice(workflow.indexOf("\n  fix:\n"), workflow.indexOf("\n  change:\n"));
+  const steps = fix.split("\n      - ").slice(1);
+  const at = predicate => steps.findIndex(predicate);
+  const isolate = at(step => step.includes("id: isolate\n"));
+  const reopen = at(step => step.startsWith("name: Open GitHub again after the agent\n"));
+  const agents = steps.map((step, index) => (/claude --print/.test(step) ? index : -1)).filter(index => index >= 0);
+  const checks = steps.map((step, index) => (/fix\.mjs check --round/.test(step) ? index : -1)).filter(index => index >= 0);
+  const collect = at(step => step.includes("id: collect\n"));
+
+  assert.equal(agents.length, MAX_ROUNDS);
+  assert.ok(isolate >= 0 && isolate < agents[0]);
+  assert.ok(reopen > Math.max(...agents, ...checks) && reopen < collect);
+  assert.match(steps[isolate], /rm -rf \.auto-fix-tools\/\.github\/actions\/post-merge-auto-fix\/prepared\n/);
+  assert.ok(steps[isolate].indexOf("--block true") < steps[isolate].indexOf('node "$tools" closed'));
+  assert.equal(steps[isolate].match(/hosts --file \S+ --block true/g).length, 3);
+  assert.match(steps[reopen], /^name: Open GitHub again after the agent\n        if: always\(\) && steps\.isolate\.outcome != 'skipped'\n/);
+  assert.equal(steps[reopen].match(/hosts --file \S+ --block false/g).length, 3);
+  assert.match(steps[agents[0]], /\n        if: steps\.gate\.outputs\.run == 'true'\n/);
+});

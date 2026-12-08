@@ -367,6 +367,28 @@ jobs:
           else
             cp "$RUNNER_TEMP/auto-fix-input/base-tree" "$RUNNER_TEMP/auto-fix-input/start-tree"
           fi
+      - name: Close GitHub to the agent and take away the prepared changes
+        id: isolate
+        if: steps.gate.outputs.run == 'true'
+        shell: bash
+        run: |
+          rm -rf .auto-fix-tools/.github/actions/post-merge-auto-fix/prepared
+          tools=.auto-fix-tools/.github/actions/post-merge-auto-fix/fix.mjs
+          case "$RUNNER_OS" in
+            Windows)
+              node "$tools" hosts --file 'C:\Windows\System32\drivers\etc\hosts' --block true
+              MSYS_NO_PATHCONV=1 ipconfig.exe /flushdns > /dev/null
+              ;;
+            macOS)
+              sudo "$(command -v node)" "$tools" hosts --file /etc/hosts --block true
+              sudo dscacheutil -flushcache
+              sudo killall -HUP mDNSResponder
+              ;;
+            *)
+              sudo "$(command -v node)" "$tools" hosts --file /etc/hosts --block true
+              ;;
+          esac
+          node "$tools" closed
       - name: Run the agent
         id: agent1
         if: steps.gate.outputs.run == 'true'
@@ -447,6 +469,25 @@ jobs:
         env:
           RUNNER_NAME: ${{ matrix.runner }}
         run: node .auto-fix-tools/.github/actions/post-merge-auto-fix/fix.mjs check --round 3 --cwd "$GITHUB_WORKSPACE" --base "$(cat "$RUNNER_TEMP/auto-fix-input/start-tree")" --reproduction "$RUNNER_TEMP/auto-fix-reproduction" --agent "$RUNNER_TEMP/auto-fix-agent" --notes "$RUNNER_TEMP/auto-fix-agent/notes.md" --runner "$RUNNER_NAME" --minutes 15
+      - name: Open GitHub again after the agent
+        if: always() && steps.isolate.outcome != 'skipped'
+        shell: bash
+        run: |
+          tools=.auto-fix-tools/.github/actions/post-merge-auto-fix/fix.mjs
+          case "$RUNNER_OS" in
+            Windows)
+              node "$tools" hosts --file 'C:\Windows\System32\drivers\etc\hosts' --block false
+              MSYS_NO_PATHCONV=1 ipconfig.exe /flushdns > /dev/null
+              ;;
+            macOS)
+              sudo "$(command -v node)" "$tools" hosts --file /etc/hosts --block false
+              sudo dscacheutil -flushcache
+              sudo killall -HUP mDNSResponder
+              ;;
+            *)
+              sudo "$(command -v node)" "$tools" hosts --file /etc/hosts --block false
+              ;;
+          esac
       - name: Collect the output and stop when a secret is in it
         id: collect
         if: always() && steps.gate.outputs.run == 'true' && steps.agent1.outcome != 'skipped'
