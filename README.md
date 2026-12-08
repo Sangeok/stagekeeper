@@ -121,7 +121,11 @@ records validation, and performs acceptance. Agents don't dispatch each other.
   `HARNESS_TOKEN` and call the approval server directly; your client asks before each command.
   A process running as you can also read the saved token (`~/.stagekeeper/env` on macOS and
   Linux, your user environment variables on Windows). Turn session approvals off for a device
-  that should not approve.
+  that should not approve. A session that can drive your browser or desktop (browser,
+  computer-use or desktop-control tools, AppleScript) can also try to do what you do on the
+  website, and Stagekeeper can't tell those clicks from yours. Stagekeeper's instructions tell
+  the session never to do that; when a session asks to use such a tool or command for
+  Stagekeeper, decline.
 - **No pass without a record.** A validation is recorded only after a `plan-verifier` pass is
   on the ledger for the latest plan submission, and an implementation report only after a
   verify step. **Approve implementation** approves the recorded plan commit; edits made

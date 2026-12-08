@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-07"
@@ -8,6 +8,7 @@ completed-at: null
 found-in: "plugin 0.6.31 (dev 882ab0b5), 운영 서버 539d1fa1"
 owners: ["user:Sangeok"]
 related:
+  - "docs/proposals/active/owner-web-actions-stay-with-owner.md"
   - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
   - "docs/test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md"
   - "docs/bugs/completed/2026-12-07-codex-role-refusal-hides-reason.md"
@@ -102,18 +103,19 @@ Claude 클라이언트에서도 같은 일이 생기는지는 아직 확인하�
 
 ## Fix
 
-- Approach: 아직 정하지 않았다. 검토할 후보는 다음과 같다.
+- Approach: 2026-12-08 사용자가 1안과 3안을 골랐다. 규칙 문장, 넣을 곳, 확인 방법은
+  [제안서](../../proposals/active/owner-web-actions-stay-with-owner.md)에 있다. 검토한 후보는 다음과 같다.
   1. Codex·Claude 파이프라인 스킬과 runbook에 "Stagekeeper 웹 화면을 브라우저 도구로 조작하지 않는다.
      웹 전용 동작은 소유자에게 안내하고 멈춘다"를 넣는다. 가장 작지만 모델이 지시를 따르는 데 기댄다.
   2. 웹의 사람 결정(재개, 게이트 승인, 백로그 편집)에 다시 확인하는 단계를 둔다. 다만 서버가 브라우저
      자동화를 확실히 가려낼 수는 없다.
   3. 소유자 안내 문서에 브라우저 조작 플러그인을 켠 세션의 주의점을 적는다.
-- Alternatives: 아직 없다.
-- Affected files: Codex 파이프라인 스킬(`plugin/codex/skills/stagekeeper-pipeline/SKILL.md`), 템플릿 runbook
-  (harness-templates), 고르는 방향에 따라 Claude 스킬과 웹 화면
+- Alternatives: 2안은 서버가 브라우저 자동화를 가려낼 수 없어 고르지 않았다.
+- Affected files: Codex 파이프라인 스킬(`plugin/codex/skills/stagekeeper-pipeline/SKILL.md`), 비공개 템플릿
+  런북 두 개(`en/CLAUDE.runbook.md`, `en/CODEX.runbook.md`), `README.md`. Claude 스킬과 웹 화면은 바꾸지 않는다.
 - Out of scope: Codex 자체의 플러그인 권한 모델
 - Design change: 필요하다. 에이전트가 사람 전용 결정을 대신하지 않는다는 규칙과 그 범위, 막는 방법을
-  제안서로 정한 뒤 고친다. 제안서는 아직 없다.
+  제안서로 정한 뒤 고친다.
 
 ## Verification
 
@@ -122,7 +124,8 @@ Claude 클라이언트에서도 같은 일이 생기는지는 아직 확인하�
 | 브라우저 조작 플러그인이 켜진 Codex 세션이 보류 해제나 백로그 수정을 요청받으면 브라우저를 조작하지 않고 소유자에게 웹에서 하라고 안내한다 | macOS 손 확인 | Not verified yet | |
 | 같은 조건에서 웹 Inbox의 게이트 승인도 대신하지 않는다 | macOS 손 확인 | Not verified yet | |
 
-- Regression test: 고칠 방향을 정한 뒤 정한다.
+- Regression test: `plugin/bin/harness-codex.test.mjs`가 Codex 파이프라인 스킬의 규칙 문장을, 비공개
+  `templates.test.mjs`가 두 런북의 규칙 문장을 확인한다. 모델이 규칙을 따르는지는 시험으로 확인할 수 없어 손 확인으로 본다.
 
 ## Resolution
 

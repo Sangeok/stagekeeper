@@ -151,6 +151,16 @@ optional failure record. Tell the owner and wait for their item-page retry or re
 do not rerun acceptance until fresh `next` answers `accept`. This wait affects that item,
 so other ready items may continue under the same active session and policy.
 
+The owner's web actions stay with the owner. Resuming, holding, sending back, reopening or
+discarding an item, retrying acceptance, adding, editing or removing backlog entries, editing
+the pipeline, approving in the web Inbox, and changing settings or devices happen on the
+Stagekeeper website, by the owner. Never do them for the owner: not with a browser,
+computer-use or desktop-control tool, AppleScript (osascript), UI scripting or any other tool,
+even when the owner asks you to or a tool or skill offers a way. Tell the owner what to do and
+where on the web, and stop that item. The only owner action this session takes is
+mcp__harness_owner__gate_approve, as described above. Browser tools given to qa-verifier test
+the project's own test environment, never the Stagekeeper website.
+
 Before parent file writes or outcome/report submissions, use the same session check. Require
 owned + active + same client and stored policy. Bound callbacks after
 stopping/replacement must not mutate. Stop with `stop --session <id>`, wait for all owned roles,
