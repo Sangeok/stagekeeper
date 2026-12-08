@@ -14,7 +14,8 @@ related:
 primary-area: "server/pipeline-next"
 observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/594"
 conclusion-summary: null
 follow-up: []
 ---
