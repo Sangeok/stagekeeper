@@ -1,19 +1,19 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-07"
 approved-by: "user:Sangeok"
 approved-at: "2026-12-07"
 approval-scope: "구현 착수(Proposal 1~10절). 실제 모델 연습과 구현 PR 병합은 따로 승인"
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-08"
+verification-summary: "보완1~4를 PR #584·#587·#590·#591·#592·#595·#596으로 구현했고, 단위 시험과 #430의 연습 실행 4건(모델 없음 3, opus 1)으로 확인했다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: ["user:Sangeok"]
 related:
-  - "docs/investigations/active/post-merge-auto-fix-test-weakening-investigation.md"
+  - "docs/investigations/completed/2026-12-08-post-merge-auto-fix-test-weakening-investigation.md"
   - "docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md"
   - "docs/bugs/completed/2026-12-08-auto-fix-check-script-imports-not-forbidden.md"
   - "docs/ADR/0010-judge-auto-fixes-by-original-tests.md"
@@ -32,7 +32,7 @@ related:
 수정은 측정 파일을 원래 버전으로 한 번 더 측정하고, 바뀐 제품 파일을 쓰는 원래 테스트도 수정
 전후로 돌린다. 단언이 있던 테스트가 단언 0개가 되면 같은 대화로 돌려보낸다. 테스트 보조 코드도 테스트 코드로
 세고, 테스트 코드 변경이 남은 PR에는 모두 리뷰어 안내를 붙인다. 결정의 근거는
-`docs/investigations/active/post-merge-auto-fix-test-weakening-investigation.md`의 보완1~4에 있다.
+`docs/investigations/completed/2026-12-08-post-merge-auto-fix-test-weakening-investigation.md`의 보완1~4에 있다.
 
 ## Goal
 
@@ -384,11 +384,11 @@ npm run verify:shared
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-08
+- verification-summary: 보완1~4를 PR #584·#587·#590·#591·#592·#595·#596으로 구현했고, 단위 시험과 #430의 연습 실행 4건(모델 없음 3, opus 1)으로 확인했다. 실행 결과는 Verification Results 표에 있다.
+- implementation PR/commit: #584(863d70bd), #587(20d13655), #590(e6d78bb7), #591(81a9ef61), #592(1f790411), #595(f0f09cba), #596(1647ee60). 연습용 준비된 변경과 문서는 #598(b69d71f3), 결함 문서 마감은 #600(c592453d).
+- changed files summary: `.github/actions/post-merge-auto-fix/`의 `fix.mjs`·`fix.test.mjs`·`prompt.md`·`prepared/product-path/`, `.github/workflows/post-merge-auto-fix.yml`, `docs/architecture/verification.md`, 핸드북 `docs/handbook/ci/post-merge-auto-fix/`의 테스트 약화 페이지 두 개.
+- remaining follow-up: 범위 밖 테스트 되돌리기, 단언 0개 차단, 다른 테스트를 깨뜨리는 수정의 차단, 실제 모델이 고른 revert는 실제 실행에서 아직 나오지 않았다. 단위 시험으로만 확인했으므로, 실제 post-merge 실패에서 처음 나올 때 이슈 기록과 PR 본문이 이 문서대로인지 확인한다. 준비된 변경 `harness-watch-final`은 최신 dev에 적용되지 않으므로 `commit=d3ea655b`로 돌린다.
 
 닫힘 기록(`status: "closed"`일 때 작성):
 
@@ -401,17 +401,17 @@ npm run verify:shared
 ## Review Checklist
 
 - [x] 모든 `{placeholder}`를 처리했다.
-- [x] `status`는 `pending`을 사용했다.
+- [x] `status`는 `completed`를 사용했다.
 - [x] 문서 위치와 `status`가 일치한다.
-- [x] `stage`는 pending 문서에서만 사용했다.
-- [x] `stage`가 `approved`가 아니므로 승인 값은 비어 있다.
+- [x] `stage`는 pending 문서에서만 사용했다(완료 문서라 `null`).
+- [x] 승인 값은 front matter에 남겼다.
 - [x] `proposal-size`는 standard다.
 - [x] 승인 기록은 front matter를 단일 기준으로 쓰고, 본문에는 메모만 적었다.
 - [x] 변경 범위와 제외 범위가 명확하다.
 - [x] 영향 파일별 작업과 판단 근거가 적혀 있다.
 - [x] 안전성 분석에서 필요한 항목을 확인했다.
 - [x] 검증 명령과 성공 기준이 적혀 있다.
-- [ ] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
+- [x] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다(47959689495는 준비된 변경이 최신 dev에 적용되지 않은 것으로 기록).
 - [x] 잔여 리스크를 명시했다.
-- [ ] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 갱신되어 있다.
+- [x] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 갱신되어 있다.
 - [ ] 닫힌 문서라면 `closed-at`, `closed-by`, `closed-reason`, Completion or Closure Notes가 일치한다.
