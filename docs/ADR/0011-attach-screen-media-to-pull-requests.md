@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: "2026-12-08"
 applies-to: ["pull request bodies", "docs/test-reports", "AGENTS.md", ".github/pull_request_template.md", "scripts/checks/verify-media.mjs"]
 decision-makers: ["repository maintainer"]
@@ -86,7 +86,7 @@ Chosen option: "사진과 영상을 PR 본문에 첨부하고 저장소에는 �
 ### Acceptance
 
 저장소 maintainer가 2026-12-06부터 2026-12-08까지 Claude Code 대화에서 항목마다 결정하고 2026-12-08 진행을
-지시했다. 이 ADR을 추가하는 PR에 같은 내용을 적는다. PR이 승인되면 `status`를 `accepted`로 바꾼다.
+지시했다. 이 ADR을 추가하는 PR(#597)에 같은 내용을 적었고, maintainer가 2026-12-08 병합을 승인해 `accepted`로 바꿨다.
 
 ### Consequences
 
