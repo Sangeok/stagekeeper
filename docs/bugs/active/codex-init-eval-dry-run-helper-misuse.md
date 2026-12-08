@@ -13,7 +13,8 @@ related:
 primary-area: "ci/codex-init-eval"
 observed-environments:
   - "private dev | Codex CLI 0.167.1 | macOS ARM64 전용 러너 | 모델 eval"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/593"
 conclusion-summary: null
 follow-up: []
 ---
