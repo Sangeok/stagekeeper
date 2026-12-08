@@ -3,6 +3,7 @@ import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
@@ -199,6 +200,136 @@ const bytesIn = cwd => file => {
 export function revertedFiles(revert, readBytes) {
   return matchesRevert(revert, readBytes) ? Object.keys(revert.files).sort() : [];
 }
+
+const TEST_CALLS = new Set(["it", "test"]);
+const SUITE_CALLS = new Set(["describe", "suite", "context"]);
+
+const calleeChain = (ts, expression) => {
+  const names = [];
+  let node = expression;
+  while (node) {
+    if (ts.isIdentifier(node)) {
+      names.unshift(node.text);
+      return names;
+    }
+    if (ts.isPropertyAccessExpression(node)) {
+      names.unshift(node.name.text);
+      node = node.expression;
+      continue;
+    }
+    return null;
+  }
+  return null;
+};
+
+const isLiteral = (ts, node) =>
+  ts.isStringLiteral(node) || ts.isNumericLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isRegularExpressionLiteral(node) || node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword || node.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(node) && node.text === "undefined") || (ts.isPrefixUnaryExpression(node) && ts.isNumericLiteral(node.operand));
+
+const textOf = (ts, node) => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null);
+
+export function assertionCounts(text, file, ts) {
+  const kind = /\.tsx$/.test(file) ? ts.ScriptKind.TSX : /\.ts$|\.mts$|\.cts$/.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+  if (source.parseDiagnostics?.length) return null;
+  const functions = new Map();
+  const collect = node => {
+    if (ts.isFunctionDeclaration(node) && node.name) functions.set(node.name.text, node);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) functions.set(node.name.text, node.initializer);
+    ts.forEachChild(node, collect);
+  };
+  collect(source);
+  const isAssertion = call => {
+    const chain = calleeChain(ts, call.expression);
+    if (!chain) return false;
+    const direct = chain[0] === "assert" || chain[1] === "assert" || (chain.length === 1 && chain[0] === "expect");
+    return direct && !(call.arguments.length > 0 && call.arguments.every(argument => isLiteral(ts, argument)));
+  };
+  const asserting = new Map();
+  const helperAsserts = (name, seen = new Set()) => {
+    if (asserting.has(name)) return asserting.get(name);
+    if (seen.has(name) || !functions.has(name)) return false;
+    seen.add(name);
+    const found = count(functions.get(name), seen) > 0;
+    asserting.set(name, found);
+    return found;
+  };
+  function count(node, seen = new Set()) {
+    let total = 0;
+    const visit = child => {
+      if (ts.isCallExpression(child)) {
+        if (isAssertion(child)) total += 1;
+        else if (ts.isIdentifier(child.expression) && helperAsserts(child.expression.text, seen)) total += 1;
+      }
+      ts.forEachChild(child, visit);
+    };
+    ts.forEachChild(node, visit);
+    return total;
+  }
+  const tests = {};
+  const walk = (node, prefix) => {
+    if (ts.isCallExpression(node)) {
+      const chain = calleeChain(ts, node.expression);
+      const name = textOf(ts, node.arguments[0]);
+      const body = [...node.arguments].reverse().find(argument => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument) || (ts.isIdentifier(argument) && functions.has(argument.text)));
+      const head = chain?.[0];
+      const last = chain?.at(-1);
+      if (name !== null && body && chain && (SUITE_CALLS.has(head) || (chain.length > 1 && SUITE_CALLS.has(last)))) {
+        ts.forEachChild(ts.isIdentifier(body) ? functions.get(body.text) : body, child => walk(child, [...prefix, name]));
+        return;
+      }
+      if (name !== null && body && chain && (TEST_CALLS.has(head) || last === "test")) {
+        const target = ts.isIdentifier(body) ? functions.get(body.text) : body;
+        let key = [...prefix, name].join(" > ");
+        for (let index = 2; key in tests; index++) key = `${[...prefix, name].join(" > ")} #${index}`;
+        tests[key] = count(target);
+        ts.forEachChild(target, child => walk(child, [...prefix, name]));
+        return;
+      }
+    }
+    ts.forEachChild(node, child => walk(child, prefix));
+  };
+  walk(source, []);
+  return tests;
+}
+
+export function lostAssertions({ files, before, after, ts }) {
+  const lost = [];
+  for (const file of files) {
+    const old = before(file);
+    const now = after(file);
+    if (old === null || now === null) continue;
+    const was = assertionCounts(old, file, ts);
+    const is = assertionCounts(now, file, ts);
+    if (!was || !is) continue;
+    for (const [test, counted] of Object.entries(was)) if (counted > 0 && is[test] === 0) lost.push({ file, test });
+  }
+  return lost.slice(0, MAX_NAMES);
+}
+
+export const lostList = value => (Array.isArray(value) ? value.filter(entry => entry && isSafeTestPath(entry.file) && typeof entry.test === "string").map(entry => ({ file: entry.file, test: oneLine(entry.test).slice(0, 200) })).slice(0, MAX_NAMES) : []);
+
+const readLost = text => {
+  try {
+    return lostList(JSON.parse(text || "[]"));
+  } catch {
+    return [];
+  }
+};
+
+const lostShown = entry => `${entry.file} › ${entry.test}`;
+
+export function assertionDecision(decision, lost) {
+  if (!lost.length || ["not-measured", "tests-dropped"].includes(decision.verdict)) return decision;
+  return { verdict: "assertions-removed", open: false, labels: [], required: decision.required };
+}
+
+export const loadTypeScript = cwd => {
+  try {
+    return createRequire(path.join(cwd, "package.json"))("typescript");
+  } catch {
+    return null;
+  }
+};
 
 export function guardFiles({ plan, otherFiles = [], discarded = [], changed = [], tracked = [], read }) {
   const exists = file => read(file) !== null;
@@ -592,7 +723,7 @@ export async function checkGuards({ files, cwd, env, deadline, batch = runBatch,
   return failing;
 }
 
-export const needsAnotherRound = (check, round) => round < MAX_ROUNDS && (check.failed > 0 || check.notRun > 0 || check.cut > 0 || Object.keys(check.guardFailures ?? {}).length > 0);
+export const needsAnotherRound = (check, round) => round < MAX_ROUNDS && (check.failed > 0 || check.notRun > 0 || check.cut > 0 || Object.keys(check.guardFailures ?? {}).length > 0 || (check.assertionsLost ?? []).length > 0);
 
 const discardedText = files => [...files.filter(file => SAFE_PATH.test(file)).map(file => `\`${file}\``), ...(files.some(file => !SAFE_PATH.test(file)) ? ["others whose names are not shown"] : [])].join(", ");
 
@@ -600,7 +731,9 @@ export function feedbackText({ check, plan, round, notes }) {
   const tests = Object.entries(check.failing ?? {}).sort((left, right) => right[1] - left[1]).slice(0, MAX_NAMES);
   const discarded = check.discarded ?? [];
   const broken = Object.keys(check.guardFailures ?? {}).filter(isSafeTestPath);
+  const lost = lostList(check.assertionsLost);
   return [
+    ...(lost.length ? [`Your change removed every assertion of these tests: ${lost.map(entry => `\`${entry.test}\` in \`${entry.file}\``).join(", ")}. Fix the failure while each test keeps checking what it checked. The workflow does not open a pull request when a test that had assertions has none after the change.`, ""] : []),
     ...(broken.length ? [`These other test files failed in every one of ${GUARD_CHECK_RUNS} runs with your change: ${broken.map(file => `\`${file}\``).join(", ")}. The workflow also repeats them before and after your change and does not open a pull request when one fails more often after it. Fix the failure without breaking them, and do not change a test file outside the scope to make it pass.`, ""] : []),
     ...(discarded.length ? [`Before repeating the file, the workflow put back ${discarded.length} test files you changed outside the test code it measures: ${discardedText(discarded)}. Only the measured test file, the other test files the logs name and the test helpers they import may change; the workflow discards any other change to test code before it measures. Fix the failure without those changes.`, ""] : []),
     `The workflow repeated \`${plan.file}\` with your change in the working tree: ${describePlan(plan)}.`,
@@ -663,6 +796,7 @@ export function checkLines(checks) {
     return [
       ...(discarded.length ? [`Put back before the check after round ${Number(check.round) || "?"}: ${discarded.length} test files outside the measured scope: ${inert(discardedText(discarded))}`] : []),
       ...Object.keys(check.guardFailures ?? {}).filter(isSafeTestPath).slice(0, 5).map(file => `  Other test file failed in every check run: ${file}`),
+      ...lostList(check.assertionsLost).slice(0, 5).map(entry => `  Lost every assertion: ${inert(lostShown(entry))}`),
       `Check after round ${Number(check.round) || "?"}: ${Number(check.failed) || 0} of ${Number(check.runs) || 0} runs failed${check.notRun ? `, ${Number(check.notRun)} did not run a named test` : ""}${check.cut ? `, ${Number(check.cut)} did not finish` : ""}`,
       ...Object.entries(check.failing ?? {}).slice(0, 5).map(([name, times]) => `  Failed in the check: ${Number(times) || 0} runs, ${inert(oneLine(name)).slice(0, 120)}`),
     ];
@@ -853,6 +987,7 @@ export const END_STATES = Object.freeze({
   stillFailing: "recorded only: the failure remained after the change",
   testsDropped: "recorded only: a test that ran before the change did not run after it",
   breaksOtherTests: "recorded only: another test file failed more often after the change",
+  assertionsRemoved: "recorded only: a test that had assertions has none after the change",
   failingUnreproduced: "recorded only: the failure was not seen before the change and a run failed after it",
   fullCheckFailed: "recorded only: the full check failed on the fix branch",
   duplicate: "recorded only: an open pull request already carries the same change",
@@ -874,6 +1009,7 @@ export function endState({ request, reproduction, stats, change, decision, pushe
   if (decision.verdict === "still-failing") return "stillFailing";
   if (decision.verdict === "tests-dropped") return "testsDropped";
   if (decision.verdict === "breaks-other-tests") return "breaksOtherTests";
+  if (decision.verdict === "assertions-removed") return "assertionsRemoved";
   if (decision.verdict === "failing-unreproduced") return "failingUnreproduced";
   if (!decision.open) return decision.verdict === "not-measured" ? "unfinished" : "recordOnly";
   if (request?.rehearsal) return "rehearsed";
@@ -963,7 +1099,7 @@ function shownActions(actions) {
   return { text: shown.join("\n"), entries: lines.length };
 }
 
-export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null, discarded = [], guards = [], revert = null }) {
+export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null, discarded = [], guards = [], revert = null, assertionsLost = [] }) {
   const attemptNumber = Number.isInteger(Number(attempt)) && Number(attempt) > 0 ? Number(attempt) : 1;
   const lines = [
     `Attempt: run ${runId}, attempt ${attemptNumber}`,
@@ -982,6 +1118,7 @@ export function attemptRecord({ runId, runUrl, state, source, reproduction, meas
     ...Object.entries(missing ?? {}).map(([name, times]) => `Ran before the change and not after it: ${times} passing runs, ${inert(name)}`),
     ...guards.map(guard => `Other test file repeated before and after: ${inert(guardShown(guard))}`),
     ...(revert ? [`Reverts the commit of the first failure: ${revert.commit.slice(0, 12)}, ${revert.files.length} files; tests it removes were not counted as dropped`] : []),
+    ...lostList(assertionsLost).map(entry => `Had assertions before the change and none after it: ${inert(lostShown(entry))}`),
     `Full check: ${fullCheckWorkflow && fullCheckWorkflow !== "none" ? `${fullCheckWorkflow}: ${fullCheck ?? "not run"}` : "not run"}`,
     `Pull request: ${pr ? `#${pr}${/^[a-z0-9][a-z0-9-]{0,60}$/.test(String(openedAs ?? "")) ? `, opened as ${openedAs}` : ""}` : duplicateOf ? `none, same change as #${duplicateOf}` : "none"}`,
     `Usage: ${usageLine(agent)}`,
@@ -1254,6 +1391,30 @@ function readJudged(args) {
   const after = readCounts(args.after);
   if (!args.verdict || !before || !after) return null;
   return { measured: { before, after }, decision: { verdict: args.verdict, open: args.open === "true", required: Number(args.required) || 0 } };
+}
+
+const gitText = (cwd, object) => {
+  try {
+    return execFileSync("git", ["show", object], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 16 * 1024 * 1024 });
+  } catch {
+    return null;
+  }
+};
+
+function assertionsLostBy(patch, { cwd, typescript, reverted }) {
+  if (!typescript) return [];
+  const files = changedFiles(readFileSync(patch, "utf8")).filter(file => isTestFile(file) && !reverted.includes(file));
+  if (!files.length) return [];
+  const read = readIn(cwd);
+  const before = Object.fromEntries(files.map(file => [file, read(file)]));
+  execFileSync("git", ["apply", patch], { cwd });
+  let after;
+  try {
+    after = Object.fromEntries(files.map(file => [file, read(file)]));
+  } finally {
+    execFileSync("git", ["apply", "-R", patch], { cwd });
+  }
+  return lostAssertions({ files, before: file => before[file], after: file => after[file], ts: typescript });
 }
 
 const revertIn = dir => {
@@ -1606,8 +1767,11 @@ const commands = {
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: args.cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
     const selected = guardFiles({ plan, otherFiles, discarded, changed: changedNow, tracked, read: readIn(args.cwd) });
     const guardFailures = await checkGuards({ files: selected.files, cwd: args.cwd, env, deadline: started + (Number(args.minutes) + 3) * 60 * 1000 });
-    const check = { ...measured, discarded, guardFailures };
-    writeFileSync(log, `${JSON.stringify([...earlier, { round, runs: check.runs, failed: check.failed, notRun: check.notRun, cut: check.cut, failing: shortNames(check.failing), ...(discarded.length ? { discarded } : {}), ...(Object.keys(guardFailures).length ? { guardFailures } : {}) }])}\n`);
+    const typescript = loadTypeScript(args.cwd);
+    const reverted = new Set(revertedFiles(revertIn(args.reproduction), bytesIn(args.cwd)));
+    const assertionsLost = typescript ? lostAssertions({ files: changedNow.filter(file => isTestFile(file) && !reverted.has(file)), before: file => gitText(args.cwd, `${args.base}:${file}`), after: readIn(args.cwd), ts: typescript }) : [];
+    const check = { ...measured, discarded, guardFailures, assertionsLost };
+    writeFileSync(log, `${JSON.stringify([...earlier, { round, runs: check.runs, failed: check.failed, notRun: check.notRun, cut: check.cut, failing: shortNames(check.failing), ...(discarded.length ? { discarded } : {}), ...(Object.keys(guardFailures).length ? { guardFailures } : {}), ...(assertionsLost.length ? { assertionsLost } : {}) }])}\n`);
     console.log(JSON.stringify({ round, ...check }));
     const session = sessionOf(readText(path.join(args.agent, `transcript-${round}.jsonl`)));
     const again = needsAnotherRound(check, round) && session !== null;
@@ -1664,10 +1828,12 @@ const commands = {
     const { plan } = readVerified(args);
     const patch = path.join(args.change, "change.patch");
     execFileSync("git", ["apply", "--check", patch], { cwd: args.cwd });
+    const assertionsLost = assertionsLostBy(patch, { cwd: args.cwd, typescript: loadTypeScript(args.cwd), reverted: readScopeRevert(args.change)?.files ?? [] });
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: args.cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
     const selected = guardFiles({ plan, otherFiles: readScopeOtherFiles(args.change), discarded: readDiscarded(args.change), changed: changedFiles(readFileSync(patch, "utf8")), tracked, read: readIn(args.cwd) });
     const result = await measure({ plan, patch, cwd: args.cwd, env: runEnvironment(plan, args.runner), minutes: Number(args.minutes), guards: selected.files });
     result.guardsSkipped = selected.skipped;
+    result.assertionsLost = assertionsLost;
     writeFileSync(args.out, `${JSON.stringify(result)}\n`);
     console.log(JSON.stringify({ before: result.before, after: result.after, compared: result.compared, missing: result.missing }));
     for (const entry of result.log) console.log(JSON.stringify(entry));
@@ -1678,7 +1844,8 @@ const commands = {
     const results = withoutRevertedDrops(fromEveryRunner(files.map(String).sort().map(name => readJson(path.join(args.results, name))), plan), plan, readScopeRevert(args.change));
     const measured = combine(results);
     const guards = combineGuards(results);
-    const decision = guardDecision(judge(measured, { testOnly: changeStats(patch).testOnly, kind: plan.kind, load: plan.load, earlier: readEarlierDir(args.earlier)?.after ?? null }), guards);
+    const lost = lostList([...new Map(results.flatMap(result => lostList(result.assertionsLost)).map(entry => [lostShown(entry), entry])).values()]);
+    const decision = assertionDecision(guardDecision(judge(measured, { testOnly: changeStats(patch).testOnly, kind: plan.kind, load: plan.load, earlier: readEarlierDir(args.earlier)?.after ?? null }), guards), lost);
     const counts = totals => `${totals.runs},${totals.failed},${totals.original}`;
     output({
       open: decision.open,
@@ -1692,6 +1859,7 @@ const commands = {
       compared: measured.compared,
       per_runner: perRunnerText(results),
       guards: guardsText(guards),
+      assertions_lost: JSON.stringify(lost),
     });
   },
   body(args) {
@@ -1761,7 +1929,7 @@ const commands = {
       fullCheck,
       pr,
     });
-    writeFileSync(args.out, attemptRecord({ runId: args.run, runUrl: args["run-url"], state, source: args.source || "unknown", reproduction, measured: judged?.measured, decision: judged?.decision, fullCheck, fullCheckWorkflow: args.workflow, pr, measuredHow, remaining, missing, compared: Number(args.compared) || 0, duplicateOf, agent, notes, earlier, perRunner: readPerRunner(args["per-runner"]), openedAs: args["opened-as"], sequence: args.try, guards: readGuards(args.guards), revert: readScopeRevert(args.change), ...recordExtras(args, pr) }));
+    writeFileSync(args.out, attemptRecord({ runId: args.run, runUrl: args["run-url"], state, source: args.source || "unknown", reproduction, measured: judged?.measured, decision: judged?.decision, fullCheck, fullCheckWorkflow: args.workflow, pr, measuredHow, remaining, missing, compared: Number(args.compared) || 0, duplicateOf, agent, notes, earlier, perRunner: readPerRunner(args["per-runner"]), openedAs: args["opened-as"], sequence: args.try, guards: readGuards(args.guards), revert: readScopeRevert(args.change), assertionsLost: readLost(args.lost), ...recordExtras(args, pr) }));
     output({ state });
   },
 };
