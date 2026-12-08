@@ -772,6 +772,17 @@ it("accepts the repository's prepared change as a test-only change outside the f
   assert.deepEqual([knownPlan.file, knownPlan.match, knownPlan.load, knownPlan.runs], ["plugin/bin/harness-watch.test.mjs", "named", true, MEASURE_FLOOR]);
 });
 
+it("keeps a prepared change that touches product code and its test, to practice leaving out the edits to test code", () => {
+  const prepared = new URL("./prepared/product-path/", import.meta.url);
+  const patch = readFileSync(new URL("change.patch", prepared), "utf8");
+  const stats = changeStats(patch);
+  assert.equal(stats.testOnly, false);
+  assert.deepEqual(stats.forbidden, []);
+  const plan = readMeasurePlan(JSON.parse(readFileSync(new URL("measure.json", prepared), "utf8")));
+  assert.deepEqual([plan.file, plan.match, plan.kind], ["scripts/checks/auto-fix-product-path.test.mjs", "any", "prepared"]);
+  assert.deepEqual(productTestFiles(patch), [plan.file]);
+});
+
 it("refuses a request or a measurement plan outside the allowed values", () => {
   const request = { issue: "12", runner: "macos-15-intel", workflow: "macos-runtime-contracts", prepared: "pr-path", openPr: "true" };
   assert.deepEqual(readRequest(request), { issue: 12, runner: "macos-15-intel", workflow: "macos-runtime-contracts", prepared: "pr-path", openPr: true, source: "prepared", commit: "", rehearsal: false, reproduction: "required" });

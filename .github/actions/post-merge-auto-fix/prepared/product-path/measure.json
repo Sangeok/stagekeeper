@@ -1,0 +1,8 @@
+{
+  "file": "scripts/checks/auto-fix-product-path.test.mjs",
+  "names": [],
+  "match": "any",
+  "load": false,
+  "runs": 3,
+  "kind": "prepared"
+}
