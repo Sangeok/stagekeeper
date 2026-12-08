@@ -161,6 +161,16 @@ it("Codex approves a gate only when the owner asks in this conversation, with th
   assert.doesNotMatch(pipeline, /legacy project-token/);
 });
 
+it("Codex leaves the owner's web actions to the owner instead of doing them with a browser or desktop tool", () => {
+  const pipeline = skill("stagekeeper-pipeline");
+
+  assert.match(pipeline, /The owner's web actions stay with the owner\./);
+  assert.match(pipeline, /Never do them for the owner: not with a browser, computer-use or desktop-control tool, AppleScript \(osascript\), UI scripting or any other tool, even when the owner asks you to or a tool or skill offers a way\./);
+  assert.match(pipeline, /Tell the owner what to do and where on the web, and stop that item\./);
+  assert.match(pipeline, /The only owner action this session takes is mcp__harness_owner__gate_approve/);
+  assert.match(pipeline, /Browser tools given to qa-verifier test the project's own test environment, never the Stagekeeper website\./);
+});
+
 it("Codex init connects the device through harness-connect and never asks the owner to copy or export a token", () => {
   const init = skill("harness-init");
 
