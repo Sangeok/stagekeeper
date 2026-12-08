@@ -17,6 +17,7 @@ export const CHECK_SCRIPTS = Object.freeze([
   "scripts/checks/verify-docs.mjs",
   "scripts/checks/verify-fsd-boundaries.mjs",
   "scripts/checks/verify-media.mjs",
+  "scripts/checks/verify-pr-screens.mjs",
   "scripts/checks/verify-server-boundaries.mjs",
   "scripts/checks/verify-shared-boundaries.mjs",
   "scripts/checks/verify-skills.mjs",

@@ -95,18 +95,29 @@ the repository. Why it is shaped this way: `docs/ADR/0012-verify-screen-changes-
 ## Screenshots and recordings
 
 Write a pull request body by `.github/pull_request_template.md`. When a change alters
-what a screen shows or how it behaves, attach before and after screenshots, or a short
-recording, to its Screens section with `gh pr create --attach` or `gh pr edit --attach`
-(gh 2.99.0 or later), or drag the files into the body in the browser. A test report
-links its images the same way, by the attachment URL in its Evidence Registry.
+what a screen shows or how it behaves, put before and after screenshots, or a short
+recording, in its Screens section. Write `![before](./before.png)` there in the body
+file and pass the same file with `gh pr create --attach` or `gh pr edit --attach`
+(gh 2.99.0 or later): gh puts the upload where the reference is and appends an
+unreferenced attachment to the end of the body. In the browser, drag the files into the
+body. A test report links its images the same way, by the attachment URL in its
+Evidence Registry.
 
 - Never commit images or videos. `npm run verify:media`, part of `npm run check`,
   fails on one outside `public/` and the Next.js metadata images in `src/app/`.
 - Keep captures outside the repository. Capture fixture data only, never a real
   account, token or personal data.
-- When a screen cannot be captured, write the reason in the Screens section.
+- When a screen cannot be captured, write `Not captured: <reason>` in the Screens
+  section. When nothing on screen changes, write `No screen change: <reason>`.
+- A pull request that changes a non-test file in `src/fsd` or in `src/app` outside
+  `src/app/api` needs an attachment or one of those two lines in its body. The
+  `pr-screens` workflow checks it and sets the commit status `screens`; while that
+  status is not successful, `npm run pr -- complete` does not merge. Editing the body
+  runs the check again. To check a body before opening the pull request, run
+  `node scripts/checks/verify-pr-screens.mjs --body <body file> --files <file of changed paths>`.
 - The evidence behind these rules is in
-  `docs/ADR/0011-attach-screen-media-to-pull-requests.md`.
+  `docs/ADR/0011-attach-screen-media-to-pull-requests.md` and
+  `docs/ADR/0013-check-screen-evidence-with-a-commit-status.md`.
 
 ## Branching and pull requests
 
