@@ -9,6 +9,8 @@ const target = { entry: { runId: "run-1", slotId: "verify" }, role: { client: "c
 test("represents owner approval as a human wait and a missing model as a client wait", () => {
   const approval = managedWait({ action: "wait", on: "gate", node: "before-implement" });
   assert.deepEqual([approval.actor, approval.client, approval.slot, approval.reason, approval.turn], ["human", null, "before-implement", "owner-approval", "not-requested"]);
+  const held = managedWait({ action: "wait", on: "hold", node: "plan", reason: "on hold — only the owner resumes it, on the web" });
+  assert.deepEqual([held.slot, held.reason, held.outcome], ["plan", "hold", "waiting"]);
   const waiting = managedWait({ modelTarget: { ...target, wait: { state: "installation" } } });
   assert.deepEqual([waiting.slot, waiting.actor, waiting.client, waiting.reason], ["verify", "plan-verifier", "claude", "model-catalog"]);
 });

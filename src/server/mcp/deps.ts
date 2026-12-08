@@ -13,7 +13,7 @@ import { readProjectAccess } from "@/server/projects/api";
 import { createBoardService } from "@/server/pipeline/api";
 import { RUNBOOK_STALE_NOTE } from "@/server/pipeline/api";
 import { assignmentContext } from "@/server/pipeline/api";
-import { headFor, nextFor } from "@/server/pipeline/api";
+import { headFor, listedInOverview, nextFor } from "@/server/pipeline/api";
 import { runbookStale, resolveCodexBundle } from "@/server/templates/api";
 import { checkCodexRunbook } from "@/server/templates/api";
 import { codexHandoffView } from "@/server/pipeline/api";
@@ -104,7 +104,7 @@ export function createToolDeps(prisma: PrismaClient): ToolDeps {
       const keys = [...new Set([...open.map((r) => r.backlogItem.key), ...(await board.walkingKeys(projectId))])];
       const items = [];
       for (const key of keys) {
-        const step = await itemNext(key); if (step) items.push(step);
+        const step = await itemNext(key); if (step && listedInOverview(step)) items.push(step);
       }
       const pending = await readModelAdvice(prisma, projectId, undefined, client, model?.control.host);
       let rawHead;

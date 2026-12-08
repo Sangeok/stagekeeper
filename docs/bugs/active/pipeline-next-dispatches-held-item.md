@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-07"
@@ -8,6 +8,7 @@ completed-at: null
 found-in: "539d1fa1 (운영 서버)"
 owners: ["user:Sangeok"]
 related:
+  - "docs/proposals/active/pipeline-next-held-item.md"
   - "docs/test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md"
   - "docs/bugs/completed/2026-12-07-codex-role-refusal-hides-reason.md"
 primary-area: "server/pipeline-next"
@@ -26,7 +27,7 @@ follow-up: []
 것처럼 답한다. 관찰한 경우는 계획 역할의 보류 직후로, 계획 단계를 새 entry로 `dispatch`하라고 답했다.
 보류 처리가 실행 커서를 같은 단계에 연 채로 두고, 다음 일을 정하는 `decideNext`가 보드 상태를 보지
 않기 때문이다. 코드상 모든 보류가 같은 경로를 지나므로 다른 단계의 보류에도 같은 답이 나온다. 원인은
-코드로 확인했고 수정 PR은 아직 없다.
+코드로 확인했고 [제안서](../../proposals/active/pipeline-next-held-item.md)대로 고치는 중이다.
 
 ## Symptom
 
@@ -100,18 +101,18 @@ follow-up: []
 - Design change: 필요하다. `pipeline_next`의 답 종류는 `docs/architecture/protocol.md:277`에 닫힌 목록으로
   적혀 있다. 설치된 플러그인의 개요 검사기는 모르는 대기 종류를 거부하므로
   (`plugin/runtime/execution/watch.mjs:163`), 같은 검사를 key 답에 쓰거나 보류 항목을 개요에 넣으면 설치본이
-  멈출 수 있다. 새 대기 종류를 더할지 기존 답으로 표현할지와 설치본 호환을 제안서로 정한 뒤 고친다.
-  제안서는 아직 없다.
+  멈출 수 있다. [제안서](../../proposals/active/pipeline-next-held-item.md)가 새 대기 종류 `hold`를 더하고, 서버가
+  개요에서 그 답을 걸러 설치본의 개요 검사기가 받지 않게 정했다(2026-12-08 승인).
 
 ## Verification
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| `plan`·`implement`·`verify` 노드에서 보류한 항목의 키로 `pipeline_next`를 부르면 `dispatch`가 아닌 대기 답이 온다 | 단위·통합 시험 | Not verified yet | |
-| 게이트 노드에서 보류한 항목에 게이트 대기가 아닌 보류 대기 답이 온다 | 단위·통합 시험 | Not verified yet | |
-| 소유자가 재개하면 그 단계의 `dispatch`가 다시 온다 | 통합 시험 | Not verified yet | |
-| key 없는 `pipeline_next`의 결과는 바뀌지 않는다 | 기존 시험 | Not verified yet | |
-| 설치된 Claude·Codex 플러그인이 새 답을 받아도 멈추거나 오류를 내지 않는다 | 플러그인 시험 | Not verified yet | |
+| `plan`·`implement`·`verify` 노드에서 보류한 항목의 키로 `pipeline_next`를 부르면 `dispatch`가 아닌 대기 답이 온다 | 단위·통합 시험 | 단위 통과(로컬, 수정 전 실패 확인). 통합은 CI | `run-rules.test.mjs` "a held item waits for the owner at every node, …", `verify-stall.test.ts` "a role's hold makes the item's key answer wait …" |
+| 게이트 노드에서 보류한 항목에 게이트 대기가 아닌 보류 대기 답이 온다 | 단위 시험 | 통과(로컬, 수정 전 실패 확인) | 같은 `run-rules` 시험의 `before-plan`·`before-implement` |
+| 소유자가 재개하면 그 단계의 `dispatch`가 다시 온다 | 통합 시험 | CI에서 확인 | `verify-stall.test.ts` 같은 시험 |
+| key 없는 `pipeline_next`의 결과는 바뀌지 않는다 | 기존 시험과 단위 시험 | 단위 통과(로컬). 통합은 CI | `run-rules.test.mjs` "the overview leaves out held items and keeps every other answer", 기존 `verify-stall` 보류 시험 |
+| 설치된 Claude·Codex 플러그인이 새 답을 받아도 멈추거나 오류를 내지 않는다 | 코드 확인과 플러그인 시험 | 통과(로컬) | 0.6.30(`origin/main`)의 Codex 실행기·관리형 단계 실행은 key 답의 모르는 대기를 `paused`·`waiting`으로 받는다. 개요는 서버가 거른다. 새 진단은 `managed-diagnostics.test.mjs`에서 `hold` |
 
 - Regression test: 위 완료 기준마다 시험을 더한다. 통합 시험은 `tests/server/integration/verify-stall.test.ts`의
   보류 시험 옆이 알맞다.

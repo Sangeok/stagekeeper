@@ -3,6 +3,8 @@ import { boundaryOf, gateId, isGateId } from "@harness/app-core/pipeline/pipelin
 import { canDiscard, canPropose, canRecordValidation, checkText, findRule, isOpen } from "@harness/app-core/pipeline/transitions.mjs";
 import type { RuleKind } from "@harness/app-core/pipeline/transitions.mjs";
 
+export const ON_HOLD_REASON = "on hold — only the owner resumes it, on the web";
+
 export type Actor = "human" | "agent" | "pipeline";
 export type Decision<T> = { ok: true; value: T } | { ok: false; reason: string };
 
@@ -21,7 +23,7 @@ export type ProposeInput = {
 export function decidePropose(i: ProposeInput): Decision<null> {
   if (!i.backlogExists) return { ok: false, reason: "no such backlog item (or removed)" };
   if (i.hasOpenRow) return { ok: false, reason: "already open" };
-  if (i.onHold) return { ok: false, reason: "on hold — only the owner resumes it, on the web" };
+  if (i.onHold) return { ok: false, reason: ON_HOLD_REASON };
   if (!canPropose(i.openCount)) return { ok: false, reason: `open items: ${i.openCount} (max 2)` };
   if (!i.roster.includes(i.agent)) return { ok: false, reason: `agent not in roster: ${i.agent}` };
   const bad = checkText("reason", i.reason);

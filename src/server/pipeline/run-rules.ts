@@ -3,6 +3,7 @@ import type { AgentExecutionContext } from "./contracts";
 import type { TemplateMetadata } from "./template-selection";
 import { dispatcherFor, slotAgent, boundaryOf, isGateId, AUTO_SCOUT_DISABLED_REASON, AUTO_PROPOSE_DISABLED_REASON } from "@harness/app-core/pipeline/pipeline.mjs";
 import { canPropose } from "@harness/app-core/pipeline/transitions.mjs";
+import { ON_HOLD_REASON } from "./board-rules";
 
 import type { PipelineEntry, GateEntry } from "./run-service";
 import type { UsageLimitFailure } from "@/server/result";
@@ -30,6 +31,7 @@ type PipelineNextResult =
   | { key: string; node: string; version: number; action: "wait"; on: "qa"; note: string; path: string; commit: string; resume: { agent: "qa-verifier"; key: string; format: string | null; entry?: PipelineEntry; agentRunId?: string } }
   | { key: string; node: string; version: number; action: "wait"; on: "impl-verify"; note: string; path: string; commit: string; resume: { agent: "impl-verifier"; key: string; format: string | null; entry?: PipelineEntry; agentRunId?: string } }
   | { key: string; node: string; version: number; action: "wait"; on: "cap"; reason: string; code: "USAGE_LIMIT_REACHED"; resetAt: string }
+  | { key: string; node: string | null; version: number; action: "wait"; on: "hold"; reason: string }
   | { key: string; node: string; version: number; action: "accept"; hint: string }
   | { key: string; node: string | null; version: number; action: "done" };
 
@@ -81,8 +83,11 @@ export const HINT: Record<string, string> = {
 
 export const handoffIsLive = (steppedAt: Date, itemUpdatedAt: Date): boolean => steppedAt.getTime() > itemUpdatedAt.getTime();
 
+export const listedInOverview = (next: { action: string; on?: string }): boolean => !(next.action === "wait" && next.on === "hold");
+
 export function decideNext(i: PipelineNextInput): PipelineNext {
   const { key, version } = i;
+  if (i.status === "on_hold") return { key, node: i.node, version, action: "wait", on: "hold", reason: ON_HOLD_REASON };
   if (i.node === null) return { key, node: null, version, action: "done" };
   const node = i.node;
   if (isGateId(node)) return { key, node, version, action: "wait", on: "gate", gate: node, boundary: boundaryOf(node), planCommit: i.planCommit, format: i.format ?? null, ...(i.entry ? { gateEntry: { runId: i.entry.runId, entryId: i.entry.entryId } } : {}) };
