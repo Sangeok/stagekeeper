@@ -39,6 +39,7 @@ ADR은 결정이 *왜* 내려졌는지, 어떤 대안을 비교했는지, 어떤
 | [0008](0008-separate-shared-module-distribution.md) | 공유 코드의 소유권과 플러그인 배포 범위 분리 | accepted |
 | [0009](0009-separate-pr-merge-and-worktree-cleanup.md) | Use Separate Success Criteria for PR Merges and Local Worktree Cleanup | proposed |
 | [0010](0010-judge-auto-fixes-by-original-tests.md) | 자동 수정은 에이전트가 고친 테스트를 판정 기준으로 삼지 않는다 | proposed |
+| [0012](0012-verify-screen-changes-with-a-project-skill.md) | 화면 변경은 저장소의 verify-stagekeeper 스킬로 앱을 띄워 확인한다 | proposed |
 
 0008은 MIGRATE에서 활성화한 현재 경계다. 0005·0007은 역사로 보존하며 0008이 대체한다.
 

@@ -69,6 +69,19 @@ test, and build commands before completing a code change. Do not suppress an
 architecture error without documenting and approving the exception in
 `docs/architecture/verification.md`.
 
+## Checking screen changes
+
+To see a screen change working in the real app, follow the `verify-stagekeeper` skill in
+`.claude/skills/verify-stagekeeper/`; Codex reads the pointer in `.agents/skills/verify-stagekeeper/`.
+It launches the app with demo data (`npm run app:verify`), drives it and keeps the evidence outside
+the repository. Why it is shaped this way: `docs/ADR/0012-verify-screen-changes-with-a-project-skill.md`.
+
+- Write corrections to these steps only in `.claude/skills/verify-stagekeeper/`. This instruction
+  takes precedence over any default that writes them to `.claude/skills/verify/` or to a
+  subdirectory's `.claude/skills/`; do not create those.
+- Keep skill folders directly in `.claude/skills/` and `.agents/skills/` at the repository root.
+  `npm run verify:skills`, part of `npm run check`, fails on any other location.
+
 ## Code comments
 
 - Do not add explanatory code comments, prose-only JSDoc, or test narration unless

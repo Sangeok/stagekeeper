@@ -1,0 +1,82 @@
+import { randomUUID } from "node:crypto";
+import type { Prisma } from "../../src/generated/prisma/client";
+import { withPrisma } from "../lib/prisma";
+
+export const DEMO = { login: "demo-owner", slug: "demo", name: "Demo shop", repoOwner: "demo-org", repo: "demo-shop" } as const;
+
+const PLAN_COMMIT = "4f6c2a9e8b1d3c5f7a9e0b2d4c6f8a1e3b5d7c9f";
+const MINUTE = 60_000;
+
+type Step = { from: string | null; to: string | null; actor: "human" | "agent"; note?: string };
+
+async function item(tx: Prisma.TransactionClient, projectId: string, userId: string, spec: {
+  key: string; title: string; status?: string; steps?: Step[]; removed?: boolean;
+  board?: Partial<Prisma.BoardItemUncheckedCreateInput>; run?: { versionId: string; node: string; closed?: boolean };
+}) {
+  const backlog = await tx.backlogItem.create({ data: {
+    projectId, key: spec.key, title: spec.title, area: "web", source: "web",
+    ...(spec.removed ? { removedAt: new Date(), removedReason: "done" } : {}),
+  } });
+  if (!spec.status) return null;
+  const started = Date.now() - 90 * MINUTE;
+  const board = await tx.boardItem.create({ data: {
+    projectId, backlogItemId: backlog.id, agent: "dev", status: spec.status, reason: "Demo data", proposedOn: new Date(started), ...spec.board,
+  } });
+  for (const [index, step] of (spec.steps ?? []).entries()) {
+    await tx.transitionEvent.create({ data: {
+      boardItemId: board.id, ...step, actorId: step.actor === "human" ? userId : "demo-agent", channel: step.actor === "human" ? "web" : null,
+      at: new Date(started + (index + 1) * 10 * MINUTE),
+    } });
+  }
+  if (spec.run) {
+    const run = await tx.pipelineRun.create({ data: {
+      boardItemId: board.id, versionId: spec.run.versionId, node: spec.run.node, entryId: randomUUID(), startedBy: userId,
+      closedAt: spec.run.closed ? new Date() : null,
+    } });
+    await tx.boardItem.update({ where: { id: board.id }, data: { currentRunId: run.id } });
+  }
+  return board;
+}
+
+export async function seedDemo(connectionString: string) {
+  return withPrisma(db => db.$transaction(async tx => {
+    const user = await tx.user.create({ data: { login: DEMO.login, githubId: -1 } });
+    await tx.subscription.create({ data: { userId: user.id, plan: "pro" } });
+    const project = await tx.project.create({ data: {
+      slug: DEMO.slug, name: DEMO.name, repoOwner: DEMO.repoOwner, repo: DEMO.repo, branch: "main", language: "en", ownerUserId: user.id,
+    } });
+    await tx.workspace.create({ data: { projectId: project.id, wsId: "app", path: ".", agent: "dev", verify: ["npm test"], readOnly: [] } });
+    const pipelineId = `default_${project.id}`;
+    const nodes = ["plan", "implement", "accept"], gates = ["before-implement"];
+    await tx.pipeline.create({ data: {
+      id: pipelineId, projectId: project.id, name: "Default", createdBy: user.id,
+      definitions: { create: { version: 1, steps: nodes, gates, createdBy: user.id } },
+    } });
+    await tx.project.update({ where: { id: project.id }, data: { defaultPipelineId: pipelineId } });
+    const version = await tx.pipelineVersion.create({ data: { projectId: project.id, pipelineId, version: 1, nodes, gates, format: "slots-v1", createdBy: user.id } });
+
+    await item(tx, project.id, user.id, { key: "K-1", title: "Show order totals in the cart", status: "on_hold", steps: [
+      { from: null, to: "proposed", actor: "human" }, { from: "proposed", to: "planning", actor: "human" }, { from: "planning", to: "on_hold", actor: "human", note: "hold" },
+    ] });
+    await item(tx, project.id, user.id, { key: "K-2", title: "Add search to the catalog", status: "in_review",
+      board: { planPath: "docs/plans/K-2.md", planCommit: PLAN_COMMIT, validation: "pass" },
+      run: { versionId: version.id, node: "before-implement" },
+      steps: [{ from: null, to: "proposed", actor: "human" }, { from: "proposed", to: "planning", actor: "human" }, { from: "planning", to: "in_review", actor: "agent" }] });
+    await item(tx, project.id, user.id, { key: "K-3", title: "Fix rounding at checkout", status: "implementing",
+      board: { planPath: "docs/plans/K-3.md", planCommit: PLAN_COMMIT, validation: "pass" },
+      run: { versionId: version.id, node: "implement" },
+      steps: [{ from: null, to: "proposed", actor: "human" }, { from: "proposed", to: "planning", actor: "human" }, { from: "planning", to: "in_review", actor: "agent" }, { from: "in_review", to: "implementing", actor: "human" }] });
+    const failed = await item(tx, project.id, user.id, { key: "K-4", title: "Email a receipt after purchase", status: "done", removed: true,
+      board: { planPath: "docs/plans/K-4.md", planCommit: PLAN_COMMIT, validation: "pass" },
+      run: { versionId: version.id, node: "accept" },
+      steps: [{ from: null, to: "proposed", actor: "human" }, { from: "proposed", to: "planning", actor: "human" }, { from: "planning", to: "in_review", actor: "agent" }, { from: "in_review", to: "implementing", actor: "human" }, { from: "implementing", to: "done", actor: "agent" }, { from: "done", to: "done", actor: "agent", note: "acceptance-failed" }] });
+    await tx.acceptanceFailure.create({ data: { boardItemId: failed!.id, checks: [2], note: "The receipt email is not sent when the cart has a discount.", actorId: "demo-agent" } });
+    await item(tx, project.id, user.id, { key: "K-5", title: "Show stock levels on product pages", status: "done", removed: true,
+      board: { planPath: "docs/plans/K-5.md", planCommit: PLAN_COMMIT, validation: "pass", acceptedAt: new Date() },
+      run: { versionId: version.id, node: "accept", closed: true },
+      steps: [{ from: null, to: "proposed", actor: "human" }, { from: "proposed", to: "planning", actor: "human" }, { from: "planning", to: "in_review", actor: "agent" }, { from: "in_review", to: "implementing", actor: "human" }, { from: "implementing", to: "done", actor: "agent" }] });
+    await item(tx, project.id, user.id, { key: "K-6", title: "Fix broken footer links", status: "proposed", steps: [{ from: null, to: "proposed", actor: "human" }] });
+    await item(tx, project.id, user.id, { key: "K-7", title: "Dark mode for the order history" });
+    return { userId: user.id, projectId: project.id };
+  }, { timeout: 30_000 }), connectionString);
+}
