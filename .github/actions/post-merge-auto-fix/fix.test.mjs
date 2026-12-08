@@ -47,6 +47,10 @@ import {
   failureExcerpt,
   inheritRun,
   isTestCode,
+  aliasesOf,
+  moduleImports,
+  productUsers,
+  MAX_GUARD_LIST,
   assertionCounts,
   lostAssertions,
   assertionDecision,
@@ -575,6 +579,31 @@ it("repeats the other test files of the logs, the put-back tests and the users o
   const many = Array.from({ length: MAX_GUARDS + 2 }, (_, index) => `tests/m${index}.test.mjs`);
   const capped = guardFiles({ plan: { file: "tests/a.test.mjs" }, otherFiles: many, read: treeReader(Object.fromEntries(many.map(file => [file, ""]))) });
   assert.deepEqual([capped.files.length, capped.skipped.length], [MAX_GUARDS, 2]);
+});
+
+it("finds the test files that import a changed product file through a relative path or a path alias", () => {
+  const aliases = aliasesOf(JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"], "@harness/shared/*": ["./packages/shared/*"], "exact": ["./x.ts"] } } }));
+  assert.deepEqual(aliases, [["@/", "src/"], ["@harness/shared/", "packages/shared/"]]);
+  assert.deepEqual(aliasesOf("{ not json"), []);
+  const read = treeReader({
+    "src/server/rule.ts": "",
+    "src/server/view.mjs": "",
+    "packages/shared/render.mjs": "",
+    "src/server/rule.test.ts": 'import { rule } from "./rule";',
+    "tests/server/rule-alias.test.ts": 'import { rule } from "@/server/rule.js";',
+    "tests/server/view.test.mjs": 'const view = await import("../../src/server/view.mjs");',
+    "packages/shared/render.test.mjs": 'import { render } from "@harness/shared/render.mjs";',
+    "tests/server/other.test.ts": 'import { other } from "@/server/other";\nimport x from "node:fs";',
+    "tests/server/fixtures/uses-rule.mjs": 'import { rule } from "../../../src/server/rule";',
+  });
+  assert.deepEqual(moduleImports("tests/server/rule-alias.test.ts", read("tests/server/rule-alias.test.ts"), file => read(file) !== null, aliases), ["src/server/rule.ts"]);
+  const tracked = ["src/server/rule.ts", "src/server/view.mjs", "packages/shared/render.mjs", "src/server/rule.test.ts", "tests/server/rule-alias.test.ts", "tests/server/view.test.mjs", "packages/shared/render.test.mjs", "tests/server/other.test.ts", "tests/server/fixtures/uses-rule.mjs"];
+  assert.deepEqual(productUsers({ changed: ["src/server/rule.ts", "src/server/view.mjs", "docs/x.md", "tests/server/other.test.ts"], tracked, read, aliases }), ["src/server/rule.test.ts", "tests/server/rule-alias.test.ts", "tests/server/view.test.mjs"]);
+  assert.deepEqual(productUsers({ changed: ["src/server/rule.test.ts"], tracked, read, aliases }), []);
+  const selected = guardFiles({ plan: { file: "src/server/rule.test.ts" }, otherFiles: ["packages/shared/render.test.mjs"], changed: ["src/server/rule.ts"], tracked, read, aliases });
+  assert.deepEqual(selected.files, ["packages/shared/render.test.mjs", "tests/server/rule-alias.test.ts"]);
+  const many = Array.from({ length: MAX_GUARD_LIST + 5 }, (_, index) => `tests/m${index}.test.mjs:0/0>0/0:not-run`).join(",");
+  assert.equal(readGuards(many).length, MAX_GUARD_LIST);
 });
 
 it("calls another test file worse only when it clearly fails more often after the change", () => {
