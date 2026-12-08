@@ -14,8 +14,8 @@ closed-reason: null
 owners: ["user:Sangeok"]
 related:
   - "docs/investigations/active/post-merge-auto-fix-test-weakening-investigation.md"
-  - "docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md"
-  - "docs/bugs/active/auto-fix-check-script-imports-not-forbidden.md"
+  - "docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md"
+  - "docs/bugs/completed/2026-12-08-auto-fix-check-script-imports-not-forbidden.md"
   - "docs/ADR/0010-judge-auto-fixes-by-original-tests.md"
   - "docs/proposals/active/post-merge-auto-fix-trust.md"
   - "docs/proposals/active/post-merge-auto-fix.md"
@@ -76,7 +76,7 @@ related:
 - `.github/actions/post-merge-auto-fix/`의 범위 계산, 되돌리기, 측정, 루프, 판정, PR 본문, 기록
 - 에이전트 지시문 `prompt.md`
 - 테스트 코드 판정(`isTestSource`)의 사용과 그 판정을 지키는 아키텍처 테스트
-- revert 예외(`docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md`)
+- revert 예외(`docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md`)
 - 제품 코드를 바꾼 수정의 원래 측정 파일 재측정과 관련 원래 테스트 실행(보완4)
 - 단언이 있던 테스트가 단언 0개가 되는 수정의 차단(보완2)
 - 테스트 코드 정의의 통일과 리뷰어 안내 조건(보완3)

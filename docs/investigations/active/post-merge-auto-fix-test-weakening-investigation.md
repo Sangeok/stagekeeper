@@ -6,7 +6,7 @@ owners: ["user:Sangeok"]
 related:
   - "docs/proposals/active/post-merge-auto-fix-trust.md"
   - "docs/proposals/active/post-merge-auto-fix-test-scope.md"
-  - "docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md"
+  - "docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md"
   - "docs/test-reports/active/auto-fix-model-practice-report.md"
   - "https://www.swebench.com/SWE-bench/api/harness"
   - "https://arxiv.org/abs/2503.15223"
@@ -124,7 +124,7 @@ follow-up:
 - 실제 실패에서 에이전트가 측정 범위 밖 테스트 코드를 바꾸는 빈도. 실제 실패로 열린 자동
   수정 PR이 아직 없다.
 - revert가 `tests-dropped`에 막히는 경우가 실제로 나는지. 코드로 추론했고 실행으로 확인하지
-  않았다(`docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md`).
+  않았다(`docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md`).
 
 ## Hypotheses
 
@@ -403,7 +403,7 @@ D를 다듬은 과정과 근거:
 ## Follow-up Actions
 
 - `docs/proposals/active/post-merge-auto-fix-test-scope.md`: 보완1~4 실행 명세
-- `docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md`: revert가 막히는 결함
+- `docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md`: revert가 막히는 결함
 - "자동 수정은 에이전트가 고친 테스트를 판정 기준으로 삼지 않는다"는 원칙을
   `docs/ADR/0010-judge-auto-fixes-by-original-tests.md`로 남겼다.
 - 보조 코드 목록 대신 `isTestSource`를 쓰기로 했다. 처음 목록을 모두 포함하고, 목록이 빠뜨린
@@ -422,7 +422,7 @@ D를 다듬은 과정과 근거:
   제품 코드로 세어지고, 그 파일을 고쳐 테스트를 느슨하게 하는 길은 남는다. 모두 독립 검토(2회)의 지적을
   반영했다.
 - `check.yml`의 검사 스크립트가 불러오는 두 모듈이 수정 금지 경로에 없는 결함을
-  `docs/bugs/active/auto-fix-check-script-imports-not-forbidden.md`로 기록했다. 검사 스크립트가 불러오는
+  `docs/bugs/completed/2026-12-08-auto-fix-check-script-imports-not-forbidden.md`로 기록했다. 검사 스크립트가 불러오는
   나머지 비테스트 모듈 18개는 PR #536이 정한 대로 막지 않는다(근거는 그 버그 문서).
 - 핸드북 `docs/handbook/ci/post-merge-auto-fix/test-weakening.html`은 구현 PR에서 갱신한다.
 
