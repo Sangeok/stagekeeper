@@ -47,6 +47,12 @@ import {
   failureExcerpt,
   inheritRun,
   isTestCode,
+  measureProduct,
+  combineProduct,
+  productOnly,
+  productTestFiles,
+  productText,
+  readProduct,
   aliasesOf,
   moduleImports,
   productUsers,
@@ -217,7 +223,7 @@ it("forbids the repository scripts that the check run by every pull request reac
 
 it("stops the push of a fix branch when a staged file is forbidden", () => {
   const workflow = readFileSync(new URL("../../workflows/post-merge-auto-fix.yml", import.meta.url), "utf8");
-  assert.match(workflow, /git apply --index "\$RUNNER_TEMP\/auto-fix\/change\.patch"\n {10}git diff --cached --name-only --no-renames -z > "\$RUNNER_TEMP\/staged-files"\n {10}node \.auto-fix-tools\/\.github\/actions\/post-merge-auto-fix\/fix\.mjs forbidden --files "\$RUNNER_TEMP\/staged-files"\n {10}git -c user\.name=/);
+  assert.match(workflow, /git apply --index "\$RUNNER_TEMP\/auto-fix\/pushed\.patch"\n {10}git diff --cached --name-only --no-renames -z > "\$RUNNER_TEMP\/staged-files"\n {10}node \.auto-fix-tools\/\.github\/actions\/post-merge-auto-fix\/fix\.mjs forbidden --files "\$RUNNER_TEMP\/staged-files"\n {10}git -c user\.name=/);
   const directory = mkdtempSync(path.join(tmpdir(), "auto-fix-forbidden-"));
   try {
     const staged = path.join(directory, "staged-files");
@@ -604,6 +610,80 @@ it("finds the test files that import a changed product file through a relative p
   assert.deepEqual(selected.files, ["packages/shared/render.test.mjs", "tests/server/rule-alias.test.ts"]);
   const many = Array.from({ length: MAX_GUARD_LIST + 5 }, (_, index) => `tests/m${index}.test.mjs:0/0>0/0:not-run`).join(",");
   assert.equal(readGuards(many).length, MAX_GUARD_LIST);
+});
+
+it("measures the change without its edits to test code after the other files, and leaves the tree as it was", async () => {
+  const script = scripted({ before: [], after: [] });
+  const order = script.order;
+  let productOn = false;
+  const result = await measure({ minutes: 600, ...script.arguments, guards: ["tests/b.test.mjs"], product: { apply: on => { productOn = on; order.push(`product:${on}`); }, others: ["tests/b.test.mjs"] }, batch: async options => {
+    const outcome = await script.arguments.batch(options);
+    return productOn && options.file === namedPlan.file ? outcome.map(run => ({ ...run, failed: false })) : outcome;
+  } });
+  const productStart = order.indexOf("product:true");
+  assert.ok(productStart > order.lastIndexOf("apply:after") || order.lastIndexOf("apply:before") < productStart);
+  assert.equal(order.at(-1), "product:false");
+  assert.equal(result.product.after.runs, result.after.runs);
+  assert.deepEqual(result.product.others.map(other => [other.file, other.after.runs]), [["tests/b.test.mjs", GUARD_RUNS]]);
+  const stops = await measureProduct({ plan: namedPlan, product: { apply: () => {}, others: [] }, cwd: ".", env: {}, deadline: Number.MAX_SAFE_INTEGER, wanted: 20, floor: 5, batch: async () => [ranNamed(true, namedPlan.names)] });
+  assert.equal(stops.after.runs, 5);
+});
+
+it("leaves out the edits to test code when the product code alone passes as well", () => {
+  const patch = `${patchOf("src/server/rule.ts")}${patchOf("tests/a.test.mjs")}${patchOf("tests/fixtures/value.mjs")}${patchOf("tests/b.test.mjs")}`;
+  assert.deepEqual(productTestFiles(patch, ["tests/b.test.mjs"]), ["tests/a.test.mjs", "tests/fixtures/value.mjs"]);
+  assert.deepEqual(productTestFiles(patchOf("tests/a.test.mjs"), []), []);
+  const combined = combineProduct([{ product: { after: counts(10, 0), others: [{ file: "tests/c.test.mjs", after: counts(10, 1) }] } }, { product: { after: counts(10, 0), others: [{ file: "tests/c.test.mjs", after: counts(10, 0) }] } }, {}]);
+  assert.deepEqual([combined.after.runs, combined.others[0].after.failed], [20, 1]);
+  assert.equal(combineProduct([{}]), null);
+  const measured = { before: counts(20, 6), after: counts(20, 0) };
+  const decision = { verdict: "verified", open: true, labels: [], required: 10 };
+  const options = { testOnly: false, kind: "sometimes", load: false, earlier: null };
+  const guards = [{ file: "tests/c.test.mjs", before: counts(10, 1), after: counts(10, 1) }];
+  const passing = { after: counts(20, 0), others: [{ file: "tests/c.test.mjs", after: counts(10, 1) }] };
+  assert.equal(productOnly({ measured, decision, product: passing, guards, options }).keep, true);
+  assert.equal(productOnly({ measured, decision, product: { ...passing, after: counts(20, 6) }, guards, options }).keep, false);
+  assert.equal(productOnly({ measured, decision, product: { ...passing, after: counts(5, 0) }, guards, options }).keep, false);
+  const worse = productOnly({ measured, decision, product: { ...passing, others: [{ file: "tests/c.test.mjs", after: counts(10, 2) }] }, guards, options });
+  assert.deepEqual([worse.keep, worse.worseOthers], [false, ["tests/c.test.mjs"]]);
+  assert.equal(productOnly({ measured, decision: { ...decision, open: false }, product: passing, guards, options }).checked, false);
+  assert.equal(productText(worse), "changed:0/20:tests/c.test.mjs");
+  assert.deepEqual(readProduct("kept:0/20:"), { keep: true, after: { failed: 0, runs: 20 }, worseOthers: [] });
+  assert.equal(readProduct("junk"), null);
+  const body = prBody({ issue: 431, runUrl: "u", source: "agent m", measured, decision, stats: { files: 1 }, fullCheck: "passed", fullCheckWorkflow: "none", product: readProduct("kept:0/20:"), trimmed: ["tests/a.test.mjs"] });
+  assert.match(body, /^The workflow also measured the change without its edits to test code, and the measured file passed without them \(0 of 20 runs failed\)\. This pull request leaves out those edits to 1 test files: `tests\/a\.test\.mjs`\.$/m);
+  assert.match(prBody({ issue: 431, runUrl: "u", source: "agent m", measured, decision, stats: { files: 2 }, fullCheck: "passed", fullCheckWorkflow: "none", product: readProduct("changed:6/20:tests/c.test.mjs") }), /^The edits to test code changed the verdict: without them the measured file failed 6 of 20 runs; these test files of the same failure failed more often without them: `tests\/c\.test\.mjs`\. Read them as part of the fix\.$/m);
+  const record = attemptRecord({ runId: 5, runUrl: "u", state: "opened", source: "agent m", reproduction: null, measured: null, decision: null, pr: 0, product: readProduct("kept:0/20:") });
+  assert.match(record, /^Measured without the change's edits to test code: 0 of 20 runs failed, so the pull request leaves them out$/m);
+});
+
+it("writes the patch to push without the edits to test code when the decision leaves them out", () => {
+  const work = realpathSync(mkdtempSync(path.join(tmpdir(), "auto-fix-decide-")));
+  try {
+    const change = path.join(work, "change");
+    const results = path.join(work, "results");
+    mkdirSync(change);
+    mkdirSync(path.join(results, "auto-fix-measure-ubuntu-latest"), { recursive: true });
+    const patch = `${patchOf("src/server/rule.ts")}${patchOf("tests/a.test.mjs")}`;
+    const plan = `${JSON.stringify({ ...namedPlan, load: false, runs: 5, kind: "sometimes" })}\n`;
+    writeFileSync(path.join(change, "change.patch"), patch);
+    writeFileSync(path.join(change, "measure.json"), plan);
+    const result = product => ({ before: counts(20, 6), after: counts(20, 0), remaining: {}, missing: {}, compared: 1, log: [], failures: [], guards: [], product });
+    const decide = product => {
+      writeFileSync(path.join(results, "auto-fix-measure-ubuntu-latest", "result.json"), JSON.stringify(result(product)));
+      const run = runFix(["decide", "--change", change, "--patch-sha", digestOf(patch), "--plan-sha", digestOf(plan), "--results", results, "--earlier", path.join(work, "none")], work);
+      assert.equal(run.status, 0, run.stderr);
+      return { stdout: run.stdout, pushed: readFileSync(path.join(change, "pushed.patch"), "utf8") };
+    };
+    const kept = decide({ after: counts(20, 0), others: [] });
+    assert.match(kept.stdout, /^product=kept:0\/20:$/m);
+    assert.deepEqual(changedFiles(kept.pushed), ["src/server/rule.ts"]);
+    const changed = decide({ after: counts(20, 6), others: [] });
+    assert.match(changed.stdout, /^product=changed:6\/20:$/m);
+    assert.equal(changed.pushed, patch);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 it("calls another test file worse only when it clearly fails more often after the change", () => {

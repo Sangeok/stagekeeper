@@ -967,7 +967,7 @@ export function earlierLines(earlier, measured) {
   return lines;
 }
 
-export function prBody({ issue, runUrl, source, measured, decision, stats, fullCheck, fullCheckWorkflow, otherTestFiles = [], compared = 0, earlier = null, earlierPr = null, perRunner = [], discarded = [], guards = [], revert = null }) {
+export function prBody({ issue, runUrl, source, measured, decision, stats, fullCheck, fullCheckWorkflow, otherTestFiles = [], compared = 0, earlier = null, earlierPr = null, perRunner = [], discarded = [], guards = [], revert = null, product = null, trimmed = [] }) {
   const uncompared = otherTestFiles.filter(file => !guards.some(guard => guard.file === file));
   return [
     `Automatic fix attempt for #${issue}. A person reviews and merges this pull request; the workflow does not merge it.`,
@@ -1002,6 +1002,7 @@ export function prBody({ issue, runUrl, source, measured, decision, stats, fullC
     ...(earlier && measured.after.failed > 0 && earlierLines(earlier, measured).length > 2 ? ["The runs after this change did not fail less often than after the change of the earlier attempt.", ""] : []),
     ...(stats.testFiles > 0 ? [`This change touches ${stats.testOnly ? "only test code" : "test code as well as product code"}. The measurement does not show the tests still check the same thing: read the changes to test code for emptied test bodies, weaker assertions and longer deadlines.`, ""] : []),
     ...revertNote(revert),
+    ...productNote(product, trimmed),
     ...(discarded.length ? [`Before measuring, the workflow discarded the change's edits to ${discarded.length} test files outside the test code it measures: ${discardedText(discarded)}. They are not in this pull request.`, ""] : []),
     ...(uncompared.length ? [`The measurement repeated one test file. The change also touches ${uncompared.length} other test files, which were not compared: ${[...uncompared.filter(file => SAFE_PATH.test(file)).map(file => `\`${file}\``), ...(uncompared.some(file => !SAFE_PATH.test(file)) ? ["others whose names are not shown"] : [])].join(", ")}.`, ""] : []),
     "The cause and what was repeated are in the issue.",
@@ -1134,7 +1135,7 @@ function shownActions(actions) {
   return { text: shown.join("\n"), entries: lines.length };
 }
 
-export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null, discarded = [], guards = [], revert = null, assertionsLost = [] }) {
+export function attemptRecord({ runId, runUrl, state, source, reproduction, measured, decision, fullCheck, fullCheckWorkflow, pr, measuredHow, remaining, missing, compared, duplicateOf, agent, notes, attempt, stops, actions, change, checks, earlier = null, perRunner = [], openedAs = null, sequence = null, discarded = [], guards = [], revert = null, assertionsLost = [], product = null }) {
   const attemptNumber = Number.isInteger(Number(attempt)) && Number(attempt) > 0 ? Number(attempt) : 1;
   const lines = [
     `Attempt: run ${runId}, attempt ${attemptNumber}`,
@@ -1153,6 +1154,7 @@ export function attemptRecord({ runId, runUrl, state, source, reproduction, meas
     ...Object.entries(missing ?? {}).map(([name, times]) => `Ran before the change and not after it: ${times} passing runs, ${inert(name)}`),
     ...guards.map(guard => `Other test file repeated before and after: ${inert(guardShown(guard))}`),
     ...(revert ? [`Reverts the commit of the first failure: ${revert.commit.slice(0, 12)}, ${revert.files.length} files; tests it removes were not counted as dropped`] : []),
+    ...(product ? [product.keep ? `Measured without the change's edits to test code: ${product.after.failed} of ${product.after.runs} runs failed, so the pull request leaves them out` : `Measured without the change's edits to test code: ${product.after.failed} of ${product.after.runs} runs failed${product.worseOthers.length ? `; failed more often without them: ${inert(product.worseOthers.join(", "))}` : ""}, so they stay`] : []),
     ...lostList(assertionsLost).map(entry => `Had assertions before the change and none after it: ${inert(lostShown(entry))}`),
     `Full check: ${fullCheckWorkflow && fullCheckWorkflow !== "none" ? `${fullCheckWorkflow}: ${fullCheck ?? "not run"}` : "not run"}`,
     `Pull request: ${pr ? `#${pr}${/^[a-z0-9][a-z0-9-]{0,60}$/.test(String(openedAs ?? "")) ? `, opened as ${openedAs}` : ""}` : duplicateOf ? `none, same change as #${duplicateOf}` : "none"}`,
@@ -1253,10 +1255,13 @@ export function promptText(template, values) {
   });
 }
 
-export async function measure({ plan, patch, cwd, env, minutes, guards: guardList = [], batch = runBatch, apply = variant => execFileSync("git", ["apply", ...(variant === "before" ? ["-R"] : []), patch], { cwd }), now = Date.now }) {
-  const end = now() + minutes * 60 * 1000;
-  const deadline = guardList.length ? now() + minutes * 60 * 1000 * 0.75 : end;
+export async function measure({ plan, patch, cwd, env, minutes, guards: guardList = [], product = null, batch = runBatch, apply = variant => execFileSync("git", ["apply", ...(variant === "before" ? ["-R"] : []), patch], { cwd }), now = Date.now }) {
+  const start = now();
+  const end = start + minutes * 60 * 1000;
+  const deadline = start + minutes * 60 * 1000 * (product ? 0.6 : guardList.length ? 0.75 : 1);
+  const guardsEnd = product ? start + minutes * 60 * 1000 * 0.85 : end;
   let guards = [];
+  let productResult = null;
   const totals = { before: emptyCounts(), after: emptyCounts() };
   const remaining = {};
   const log = [];
@@ -1292,7 +1297,11 @@ export async function measure({ plan, patch, cwd, env, minutes, guards: guardLis
         }
       }
     }
-    if (guardList.length) guards = await measureGuards({ files: guardList, cwd, env, deadline: end, batch, switchTo, now });
+    if (guardList.length) guards = await measureGuards({ files: guardList, cwd, env, deadline: guardsEnd, batch, switchTo, now });
+    if (product) {
+      switchTo("before");
+      productResult = await measureProduct({ plan, product, cwd, env, deadline: end, batch, now, wanted: wanted("after"), floor: floor(), size });
+    }
   } finally {
     if (applied) apply("before");
   }
@@ -1303,8 +1312,79 @@ export async function measure({ plan, patch, cwd, env, minutes, guards: guardLis
     if (dropped.length) totals.after.dropped += 1;
     for (const name of dropped) missing[name] = (missing[name] ?? 0) + 1;
   }
-  return { ...totals, remaining, missing, compared: expected.size, log, failures, guards };
+  return { ...totals, remaining, missing, compared: expected.size, log, failures, guards, ...(productResult ? { product: productResult } : {}) };
 }
+
+export async function measureProduct({ plan, product, cwd, env, deadline, batch = runBatch, now = Date.now, wanted, floor, size = 1 }) {
+  const after = emptyCounts();
+  const others = [];
+  product.apply(true);
+  try {
+    while (now() < deadline && after.runs + after.notRun < wanted && !(after.failed > 0 && after.runs + after.notRun >= floor)) {
+      for (const result of await batch({ file: plan.file, cwd, env, load: plan.load, size, timeoutMs: Math.max(1000, deadline - now()) })) count(after, outcomeOf(result, plan));
+    }
+    for (const file of product.others) {
+      const counts = emptyCounts();
+      for (let index = 0; index < GUARD_RUNS && now() < deadline; index++) {
+        for (const result of await batch({ file, cwd, env, load: false, size: 1, timeoutMs: Math.max(1000, deadline - now()) })) count(counts, outcomeOf(result, { file, names: [], match: "any" }));
+      }
+      others.push({ file, after: counts });
+    }
+  } finally {
+    product.apply(false);
+  }
+  return { after, others };
+}
+
+export function combineProduct(results) {
+  const measured = results.map(result => result.product).filter(product => product && typeof product === "object");
+  if (!measured.length) return null;
+  const after = emptyCounts();
+  const others = new Map();
+  for (const product of measured) {
+    for (const key of Object.keys(after)) after[key] += Number(product.after?.[key]) || 0;
+    for (const other of Array.isArray(product.others) ? product.others : []) {
+      if (!other || !isSafeTestPath(other.file)) continue;
+      const entry = others.get(other.file) ?? emptyCounts();
+      for (const key of Object.keys(entry)) entry[key] += Number(other.after?.[key]) || 0;
+      others.set(other.file, entry);
+    }
+  }
+  return { after, others: [...others].map(([file, counts]) => ({ file, after: counts })) };
+}
+
+const OPEN_RANK = { verified: 3, "under-verified": 2, "failures-remain": 1 };
+
+export function productOnly({ measured, decision, product, guards, options }) {
+  if (!decision.open || !product || product.after.runs === 0) return { keep: false, checked: false };
+  const alone = judge({ before: measured.before, after: product.after }, options);
+  const measuredHolds = alone.open && (OPEN_RANK[alone.verdict] ?? 0) >= (OPEN_RANK[decision.verdict] ?? 0) && (OPEN_RANK[alone.verdict] ?? 0) > 0;
+  const worseOthers = product.others.filter(other => {
+    const full = guards.find(guard => guard.file === other.file);
+    return !full || other.after.runs === 0 || full.after.runs === 0 || other.after.failed * full.after.runs > full.after.failed * other.after.runs;
+  }).map(other => other.file);
+  return { keep: measuredHolds && worseOthers.length === 0, checked: true, after: product.after, worseOthers };
+}
+
+export const productText = result => (result?.checked ? `${result.keep ? "kept" : "changed"}:${result.after.failed}/${result.after.runs}:${result.worseOthers.join(";")}` : "");
+
+export function readProduct(text) {
+  const match = /^(kept|changed):(\d+)\/(\d+):([^\s]*)$/.exec(String(text ?? ""));
+  if (!match) return null;
+  return { keep: match[1] === "kept", after: { failed: Number(match[2]), runs: Number(match[3]) }, worseOthers: match[4] ? match[4].split(";").filter(isSafeTestPath).slice(0, MAX_GUARDS) : [] };
+}
+
+export function productTestFiles(patch, reverted = []) {
+  if (changeStats(patch).testOnly) return [];
+  return changedFiles(patch).filter(file => isTestCode(file) && !reverted.includes(file) && forbiddenFiles([file]).length === 0);
+}
+
+const productNote = (product, trimmed) => {
+  if (!product) return [];
+  if (product.keep) return [`The workflow also measured the change without its edits to test code, and the measured file passed without them (${product.after.failed} of ${product.after.runs} runs failed). This pull request leaves out those edits to ${trimmed.length} test files: ${discardedText(trimmed)}.`, ""];
+  const reasons = [`without them the measured file failed ${product.after.failed} of ${product.after.runs} runs`, ...(product.worseOthers.length ? [`these test files of the same failure failed more often without them: ${discardedText(product.worseOthers)}`] : [])];
+  return [`The edits to test code changed the verdict: ${reasons.join("; ")}. Read them as part of the fix.`, ""];
+};
 
 export async function measureGuards({ files, cwd, env, deadline, batch = runBatch, switchTo, now = Date.now }) {
   const guards = [];
@@ -1866,7 +1946,15 @@ const commands = {
     const assertionsLost = assertionsLostBy(patch, { cwd: args.cwd, typescript: loadTypeScript(args.cwd), reverted: readScopeRevert(args.change)?.files ?? [] });
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: args.cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
     const selected = guardFiles({ plan, otherFiles: readScopeOtherFiles(args.change), discarded: readDiscarded(args.change), changed: changedFiles(readFileSync(patch, "utf8")), tracked, read: readIn(args.cwd), aliases: aliasesOf(readIn(args.cwd)("tsconfig.json") ?? "") });
-    const result = await measure({ plan, patch, cwd: args.cwd, env: runEnvironment(plan, args.runner), minutes: Number(args.minutes), guards: selected.files });
+    const patchText = readFileSync(patch, "utf8");
+    const testFiles = productTestFiles(patchText, readScopeRevert(args.change)?.files ?? []);
+    let product = null;
+    if (testFiles.length) {
+      const productPatch = path.join(mkdtempSync(path.join(os.tmpdir(), "auto-fix-product-")), "product.patch");
+      writeFileSync(productPatch, withoutFiles(patchText, testFiles));
+      product = { apply: on => execFileSync("git", ["apply", ...(on ? [] : ["-R"]), productPatch], { cwd: args.cwd }), others: readScopeOtherFiles(args.change).filter(file => readIn(args.cwd)(file) !== null) };
+    }
+    const result = await measure({ plan, patch, cwd: args.cwd, env: runEnvironment(plan, args.runner), minutes: Number(args.minutes), guards: selected.files, product });
     result.guards = [...result.guards, ...selected.skipped.slice(0, MAX_GUARD_LIST - selected.files.length).map(file => ({ file, before: emptyCounts(), after: emptyCounts(), missing: [] }))];
     result.assertionsLost = assertionsLost;
     writeFileSync(args.out, `${JSON.stringify(result)}\n`);
@@ -1880,7 +1968,12 @@ const commands = {
     const measured = combine(results);
     const guards = combineGuards(results);
     const lost = lostList([...new Map(results.flatMap(result => lostList(result.assertionsLost)).map(entry => [lostShown(entry), entry])).values()]);
-    const decision = assertionDecision(guardDecision(judge(measured, { testOnly: changeStats(patch).testOnly, kind: plan.kind, load: plan.load, earlier: readEarlierDir(args.earlier)?.after ?? null }), guards), lost);
+    const options = { testOnly: changeStats(patch).testOnly, kind: plan.kind, load: plan.load, earlier: readEarlierDir(args.earlier)?.after ?? null };
+    const decision = assertionDecision(guardDecision(judge(measured, options), guards), lost);
+    const testFiles = productTestFiles(patch, readScopeRevert(args.change)?.files ?? []);
+    const product = testFiles.length ? productOnly({ measured, decision, product: combineProduct(results), guards, options }) : null;
+    const trimmed = product?.keep ? testFiles : [];
+    writeFileSync(path.join(args.change, "pushed.patch"), trimmed.length ? withoutFiles(patch, trimmed) : patch);
     const counts = totals => `${totals.runs},${totals.failed},${totals.original}`;
     output({
       open: decision.open,
@@ -1895,14 +1988,19 @@ const commands = {
       per_runner: perRunnerText(results),
       guards: guardsText(guards),
       assertions_lost: JSON.stringify(lost),
+      product: productText(product),
     });
   },
   body(args) {
-    const { patch, plan } = readVerified(args);
+    const verified = readVerified(args);
+    const product = readProduct(args.product);
+    const trimmed = product?.keep ? productTestFiles(verified.patch, readScopeRevert(args.change)?.files ?? []) : [];
+    const patch = trimmed.length ? withoutFiles(verified.patch, trimmed) : verified.patch;
+    const { plan } = verified;
     const judged = readJudged(args);
     if (!judged) throw new Error("the measured counts are missing");
     const otherTestFiles = changedFiles(patch).filter(file => isTestCode(file) && file !== plan.file);
-    writeFileSync(args.out, prBody({ issue: Number(args.issue), runUrl: args["run-url"], source: args.source, ...judged, stats: changeStats(patch), fullCheck: args["full-check"], fullCheckWorkflow: args.workflow, otherTestFiles, compared: Number(args.compared) || 0, earlier: readEarlierDir(args.earlier), earlierPr: Number(args["earlier-pr"]) || null, perRunner: readPerRunner(args["per-runner"]), discarded: readDiscarded(args.change), guards: readGuards(args.guards), revert: readScopeRevert(args.change) }));
+    writeFileSync(args.out, prBody({ issue: Number(args.issue), runUrl: args["run-url"], source: args.source, ...judged, stats: changeStats(patch), fullCheck: args["full-check"], fullCheckWorkflow: args.workflow, otherTestFiles, compared: Number(args.compared) || 0, earlier: readEarlierDir(args.earlier), earlierPr: Number(args["earlier-pr"]) || null, perRunner: readPerRunner(args["per-runner"]), discarded: readDiscarded(args.change), guards: readGuards(args.guards), revert: readScopeRevert(args.change), product, trimmed }));
     output({ title: prTitle(Number(args.issue)), product: !changeStats(patch).testOnly });
   },
   record(args) {
@@ -1964,7 +2062,7 @@ const commands = {
       fullCheck,
       pr,
     });
-    writeFileSync(args.out, attemptRecord({ runId: args.run, runUrl: args["run-url"], state, source: args.source || "unknown", reproduction, measured: judged?.measured, decision: judged?.decision, fullCheck, fullCheckWorkflow: args.workflow, pr, measuredHow, remaining, missing, compared: Number(args.compared) || 0, duplicateOf, agent, notes, earlier, perRunner: readPerRunner(args["per-runner"]), openedAs: args["opened-as"], sequence: args.try, guards: readGuards(args.guards), revert: readScopeRevert(args.change), assertionsLost: readLost(args.lost), ...recordExtras(args, pr) }));
+    writeFileSync(args.out, attemptRecord({ runId: args.run, runUrl: args["run-url"], state, source: args.source || "unknown", reproduction, measured: judged?.measured, decision: judged?.decision, fullCheck, fullCheckWorkflow: args.workflow, pr, measuredHow, remaining, missing, compared: Number(args.compared) || 0, duplicateOf, agent, notes, earlier, perRunner: readPerRunner(args["per-runner"]), openedAs: args["opened-as"], sequence: args.try, guards: readGuards(args.guards), revert: readScopeRevert(args.change), assertionsLost: readLost(args.lost), product: readProduct(args.product), ...recordExtras(args, pr) }));
     output({ state });
   },
 };
