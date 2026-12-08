@@ -140,6 +140,40 @@ export function relativeImports(file, text, exists) {
   return [...new Set(found)];
 }
 
+const MODULE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s*)["'`]([^"'`\s]+)["'`]/gm;
+const CODE_FILE = /\.(?:[cm]?[jt]s|jsx|tsx)$/;
+export const MAX_GUARD_LIST = 40;
+
+export function aliasesOf(text) {
+  try {
+    const paths = JSON.parse(text).compilerOptions?.paths ?? {};
+    return Object.entries(paths).flatMap(([from, to]) => (from.endsWith("/*") && Array.isArray(to) && typeof to[0] === "string" && to[0].endsWith("/*") ? [[from.slice(0, -1), path.posix.normalize(to[0].slice(0, -1))]] : []));
+  } catch {
+    return [];
+  }
+}
+
+export function moduleImports(file, text, exists, aliases = []) {
+  const found = [];
+  for (const match of String(text).matchAll(MODULE_IMPORT)) {
+    const specifier = match[1];
+    const alias = aliases.find(([prefix]) => specifier.startsWith(prefix));
+    const base = specifier.startsWith("./") || specifier.startsWith("../") ? path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier)) : alias ? path.posix.normalize(path.posix.join(alias[1], specifier.slice(alias[0].length))) : null;
+    if (!base || base.startsWith("../")) continue;
+    const candidates = [...IMPORT_SUFFIXES.map(suffix => base + suffix), ...(/\.js$/.test(base) ? [base.replace(/\.js$/, ".ts"), base.replace(/\.js$/, ".tsx")] : [])];
+    const target = candidates.find(exists);
+    if (target) found.push(target);
+  }
+  return [...new Set(found)];
+}
+
+export function productUsers({ changed, tracked, read, aliases = [] }) {
+  const products = changed.filter(file => CODE_FILE.test(file) && !isTestCode(file));
+  if (!products.length) return [];
+  const exists = file => read(file) !== null;
+  return tracked.filter(file => isTestFile(file) && isSafeTestPath(file) && moduleImports(file, read(file) ?? "", exists, aliases).some(target => products.includes(target)));
+}
+
 export function testScope({ changed, plan, otherFiles = [], reverted = [], read }) {
   const exists = file => read(file) !== null;
   const allowed = new Set(reverted);
@@ -331,11 +365,12 @@ export const loadTypeScript = cwd => {
   }
 };
 
-export function guardFiles({ plan, otherFiles = [], discarded = [], changed = [], tracked = [], read }) {
+export function guardFiles({ plan, otherFiles = [], discarded = [], changed = [], tracked = [], read, aliases = [] }) {
   const exists = file => read(file) !== null;
   const helpers = changed.filter(file => isTestCode(file) && !isTestFile(file));
   const users = helpers.length ? tracked.filter(file => isSafeTestPath(file) && relativeImports(file, read(file) ?? "", exists).some(target => helpers.includes(target))) : [];
-  const listed = [...otherFiles, ...discarded.filter(file => isSafeTestPath(file) && exists(file)), ...users].filter(file => isSafeTestPath(file) && file !== plan.file);
+  const related = productUsers({ changed, tracked, read, aliases });
+  const listed = [...otherFiles, ...discarded.filter(file => isSafeTestPath(file) && exists(file)), ...users, ...related].filter(file => isSafeTestPath(file) && file !== plan.file);
   const unique = [...new Set(listed)];
   return { files: unique.slice(0, MAX_GUARDS), skipped: unique.slice(MAX_GUARDS) };
 }
@@ -1322,7 +1357,7 @@ export function readGuards(text) {
   return String(text ?? "").split(",").flatMap(entry => {
     const match = /^([A-Za-z0-9_@][A-Za-z0-9_@.\/-]*):(\d+)\/(\d+)>(\d+)\/(\d+):(same|worse|dropped|not-run)$/.exec(entry);
     return match && isSafeTestPath(match[1]) ? [{ file: match[1], before: { failed: Number(match[2]), runs: Number(match[3]) }, after: { failed: Number(match[4]), runs: Number(match[5]) }, verdict: match[6] }] : [];
-  }).slice(0, MAX_GUARDS);
+  }).slice(0, MAX_GUARD_LIST);
 }
 
 const guardShown = guard => `\`${guard.file}\` ${guard.before.failed} of ${guard.before.runs} -> ${guard.after.failed} of ${guard.after.runs}${guard.verdict === "same" ? "" : `, ${guard.verdict === "worse" ? "fails more often after the change" : guard.verdict === "dropped" ? "a test that ran before did not run after" : "not run"}`}`;
@@ -1765,7 +1800,7 @@ const commands = {
     const measured = await checkChange({ plan, cwd: args.cwd, env, minutes: Number(args.minutes) });
     const changedNow = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", args.base], { cwd: args.cwd, encoding: "utf8" }).split("\0").filter(Boolean);
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: args.cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
-    const selected = guardFiles({ plan, otherFiles, discarded, changed: changedNow, tracked, read: readIn(args.cwd) });
+    const selected = guardFiles({ plan, otherFiles, discarded, changed: changedNow, tracked, read: readIn(args.cwd), aliases: aliasesOf(readIn(args.cwd)("tsconfig.json") ?? "") });
     const guardFailures = await checkGuards({ files: selected.files, cwd: args.cwd, env, deadline: started + (Number(args.minutes) + 3) * 60 * 1000 });
     const typescript = loadTypeScript(args.cwd);
     const reverted = new Set(revertedFiles(revertIn(args.reproduction), bytesIn(args.cwd)));
@@ -1830,9 +1865,9 @@ const commands = {
     execFileSync("git", ["apply", "--check", patch], { cwd: args.cwd });
     const assertionsLost = assertionsLostBy(patch, { cwd: args.cwd, typescript: loadTypeScript(args.cwd), reverted: readScopeRevert(args.change)?.files ?? [] });
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: args.cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
-    const selected = guardFiles({ plan, otherFiles: readScopeOtherFiles(args.change), discarded: readDiscarded(args.change), changed: changedFiles(readFileSync(patch, "utf8")), tracked, read: readIn(args.cwd) });
+    const selected = guardFiles({ plan, otherFiles: readScopeOtherFiles(args.change), discarded: readDiscarded(args.change), changed: changedFiles(readFileSync(patch, "utf8")), tracked, read: readIn(args.cwd), aliases: aliasesOf(readIn(args.cwd)("tsconfig.json") ?? "") });
     const result = await measure({ plan, patch, cwd: args.cwd, env: runEnvironment(plan, args.runner), minutes: Number(args.minutes), guards: selected.files });
-    result.guardsSkipped = selected.skipped;
+    result.guards = [...result.guards, ...selected.skipped.slice(0, MAX_GUARD_LIST - selected.files.length).map(file => ({ file, before: emptyCounts(), after: emptyCounts(), missing: [] }))];
     result.assertionsLost = assertionsLost;
     writeFileSync(args.out, `${JSON.stringify(result)}\n`);
     console.log(JSON.stringify({ before: result.before, after: result.after, compared: result.compared, missing: result.missing }));

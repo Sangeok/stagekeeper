@@ -291,6 +291,12 @@ related:
     이름으로 불리는 경우만 따라간다. revert 예외(5절)에 든 파일은 세지 않는다.
   - 마지막 판정은 `assertions-removed`, 종료 상태는 `assertionsRemoved`이며 다음 시도는 사람에게 넘어간다.
     `not-measured`와 `tests-dropped`가 먼저다.
+- 6단계(7절, 4-B)에서 정한 값:
+  - import는 `readModuleReferences` 대신 1절의 정규식 읽기를 `tsconfig.json`의 경로 별칭(`@/` 등)까지 넓혀 읽는다.
+    같은 문자열 경로의 정적 import, 동적 `import()`, `require`를 잡고, 대상 파일을 고르는 측정 잡에서 TypeScript 없이
+    돈다. 간접 import는 따라가지 않는다.
+  - 찾은 파일은 2절의 다른 시험 파일 목록 끝(같은 로그 파일, 되돌린 테스트, 보조 코드를 쓰는 테스트 다음)에 붙고,
+    같은 12개 한도와 판정·루프를 쓴다. 한도를 넘는 파일은 "not run"으로 PR 본문과 기록에 남기고 `check.yml`에 맡긴다.
 
 ## Execution Plan
 
@@ -339,7 +345,8 @@ npm run verify:shared
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절, 3절 되돌리기, 4절) | 2단계 PR #587: 범위 계산, 범위 밖 테스트 코드 되돌리기, 지시문·피드백·PR 본문·기록 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절 이름 대조, 2절, 3절 회차 조건) | 3단계 PR #590: 다른 시험 파일의 수정 전후 판정, 회차 조건, 마지막 판정 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (5절) | 4단계 PR #591: revert 예외. 비교 방법은 버그 문서 `auto-fix-revert-refused-as-tests-dropped.md`의 Fix에 적었다 |
-| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (8절) | 5단계 PR: 단언 0개 차단. 저장소의 테스트 파일 372개(테스트 2426개)를 파싱 오류 없이 읽었고, 지금 단언 0개로 세는 테스트는 4개다(다른 파일의 도우미로만 검사한다) |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (7절) | 6단계 PR: 4-B. 바뀐 제품 파일을 import하는 테스트 파일을 다른 시험 파일 목록 끝에 더한다 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (8절) | 5단계 PR #592: 단언 0개 차단. 저장소의 테스트 파일 372개(테스트 2426개)를 파싱 오류 없이 읽었고, 지금 단언 0개로 세는 테스트는 4개다(다른 파일의 도우미로만 검사한다) |
 
 ## Risks and Rollback
 
