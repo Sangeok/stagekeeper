@@ -1,6 +1,6 @@
 ---
-status: "proposed"
-date: "2026-12-08"
+status: "accepted"
+date: "2026-12-09"
 applies-to: [".github/workflows/pr-screens.yml", "scripts/checks/verify-pr-screens.mjs", ".github/pull_request_template.md", "AGENTS.md", ".claude/skills/verify-stagekeeper/SKILL.md"]
 decision-makers: ["repository maintainer"]
 consulted: []
@@ -89,7 +89,7 @@ Chosen option: "판정 스크립트가 바뀐 파일과 본문을 보고, 결과
 
 ### Acceptance
 
-이 ADR을 추가하는 PR에 같은 내용을 적는다. maintainer가 병합을 승인하면 `accepted`로 바꾼다.
+이 ADR을 추가하는 PR(#609)에 같은 내용을 적었고, maintainer가 2026-12-09 병합을 승인해 `accepted`로 바꿨다.
 
 ### Consequences
 
