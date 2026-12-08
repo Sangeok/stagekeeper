@@ -40,7 +40,7 @@ ADR은 결정이 *왜* 내려졌는지, 어떤 대안을 비교했는지, 어떤
 | [0009](0009-separate-pr-merge-and-worktree-cleanup.md) | Use Separate Success Criteria for PR Merges and Local Worktree Cleanup | proposed |
 | [0010](0010-judge-auto-fixes-by-original-tests.md) | 자동 수정은 에이전트가 고친 테스트를 판정 기준으로 삼지 않는다 | proposed |
 | [0011](0011-attach-screen-media-to-pull-requests.md) | 화면 사진과 영상은 저장소에 커밋하지 않고 PR에 첨부한다 | accepted |
-| [0012](0012-verify-screen-changes-with-a-project-skill.md) | 화면 변경은 저장소의 verify-stagekeeper 스킬로 앱을 띄워 확인한다 | proposed |
+| [0012](0012-verify-screen-changes-with-a-project-skill.md) | 화면 변경은 저장소의 verify-stagekeeper 스킬로 앱을 띄워 확인한다 | accepted |
 
 0008은 MIGRATE에서 활성화한 현재 경계다. 0005·0007은 역사로 보존하며 0008이 대체한다.
 

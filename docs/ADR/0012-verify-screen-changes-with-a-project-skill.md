@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: "2026-12-08"
 applies-to: [".claude/skills/verify-stagekeeper/", ".agents/skills/verify-stagekeeper/", "scripts/verify/", "scripts/checks/verify-skills.mjs", "AGENTS.md", "package.json"]
 decision-makers: ["repository maintainer"]
@@ -112,7 +112,8 @@ Claude Code의 기록 동작, 설치 환경, 문구 잠금과 부딪치는 부�
 ### Acceptance
 
 저장소 maintainer가 2026-12-06부터 2026-12-08까지 Claude Code 대화에서 13-1부터 13-5까지 항목마다 결정하고
-2026-12-08 진행을 지시했다. 이 ADR을 추가하는 PR에 같은 내용을 적는다. PR이 승인되면 `status`를 `accepted`로 바꾼다.
+2026-12-08 진행을 지시했다. 이 ADR을 추가하는 PR(#599)에 같은 내용을 적었고, maintainer가 2026-12-08 병합을 승인해
+`accepted`로 바꿨다.
 
 ### Consequences
 
