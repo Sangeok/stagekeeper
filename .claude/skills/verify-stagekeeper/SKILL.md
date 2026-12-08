@@ -100,10 +100,11 @@ the repository and survives cleanup.
   the item page, another tab, or the database. Keep the accessibility snapshot text with each
   screenshot.
 - Write a short note per feature in the evidence folder: what you did, what you saw, what you re-read.
-- Claude's Playwright MCP saves files only inside the session's checkout, into `.playwright-mcp/`
-  (ignored by git). Move the files you keep into the evidence folder right away. Never save images in
-  a tracked path; `npm run verify:media` fails on images outside `public/` and the app's metadata
-  images.
+- Claude's Playwright MCP writes screenshots only inside the session's checkout, relative to its root.
+  Pass `filename: ".playwright-mcp/<name>.png"` (that folder is ignored by git) and move the file into
+  the evidence folder right away. A bare file name lands in the checkout root as an untracked file,
+  and `npm run verify:media` fails on it there: it reads untracked files too and accepts images only in
+  `public/` and the app's metadata images.
 - Attach the before and after images to the pull request's **Screens** section as AGENTS.md
   ("Screenshots and recordings") describes. In the **Verification** section, list what you drove and
   what you did not verify.
