@@ -185,7 +185,7 @@ it("gathers only failed runs and only this action's own issues, and reads the fi
     "GET /repos/owner/name/actions/runs/3/attempts/1/jobs": { jobs: [{ name: "check (test)", conclusion: "failure", html_url: "u", steps: [{ name: "Run tests", conclusion: "failure" }] }] },
     "GET /repos/owner/name/actions/runs/3/attempts/1": { conclusion: "failure" },
     "GET /repos/owner/name/actions/runs/": { jobs: [{ name: "check (test)", conclusion: "failure", html_url: "u", steps: [{ name: "Run tests", conclusion: "failure" }] }] },
-    "GET /repos/owner/name/commits/": [{ number: 7, title: "Change something" }],
+    "GET /repos/owner/name/commits/": [{ number: 7, title: "Change something", merged_at: "2026-11-20T00:59:00Z", merge_commit_sha: SHA }],
     "GET /repos/owner/name/pulls/7/files": [{ filename: "a.md" }],
     "GET /repos/owner/name/issues?state=all": [
       { number: 10, title: "[post-merge] check/check (test): Run tests", state: "open", body: "x", labels: [{ name: "post-merge:rerun-passed" }], user: { login: "github-actions[bot]" } },
@@ -200,6 +200,26 @@ it("gathers only failed runs and only this action's own issues, and reads the fi
   assert.deepEqual(snapshot.issues, [{ number: 10, title: "[post-merge] check/check (test): Run tests", state: "open", body: "x", labels: ["post-merge:rerun-passed"], comments: ["kept"] }]);
   assert.deepEqual(snapshot.latest, [{ workflowName: "check", branch: "dev", runId: 3, jobs: [{ name: "check (test)", conclusion: "failure" }] }]);
   assert.ok(api.calls.every(call => call.method === "GET"));
+});
+
+it("names the pull request that merged the commit, not an open one GitHub lists with it", async () => {
+  const failedRun = { id: 2, name: "check", head_sha: SHA, run_attempt: 1, status: "completed", conclusion: "failure", html_url: "https://example.test/run/2", created_at: "2026-12-08T04:05:05Z" };
+  const routes = associated => fakeApi({
+    "GET /repos/owner/name/actions/workflows/check.yml/runs?branch=dev": { workflow_runs: [failedRun] },
+    "GET /repos/owner/name/actions/workflows/": { workflow_runs: [] },
+    "GET /repos/owner/name/actions/runs/": { jobs: [{ name: "check (test)", conclusion: "failure", html_url: "u", steps: [{ name: "Run tests", conclusion: "failure" }] }] },
+    "GET /repos/owner/name/commits/": associated,
+    "GET /repos/owner/name/pulls/600/files": [{ filename: "docs/a.md" }],
+    "GET /repos/owner/name/issues?state=all": [],
+  });
+  const open = { number: 599, title: "Still open", merged_at: null, merge_commit_sha: "b".repeat(40) };
+  const merged = { number: 600, title: "Merged this commit", merged_at: "2026-12-08T04:05:02Z", merge_commit_sha: SHA };
+  const api = routes([open, merged]);
+  const snapshot = await gather(api, { repository: "owner/name", since: "2026-12-08T00:00:00.000Z" });
+  assert.deepEqual(snapshot.runs[0].pull, { number: 600, title: "Merged this commit", files: ["docs/a.md"] });
+  assert.equal(api.calls.some(call => call.path.includes("/pulls/599")), false);
+  const alone = await gather(routes([open]), { repository: "owner/name", since: "2026-12-08T00:00:00.000Z" });
+  assert.equal(alone.runs[0].pull, null);
 });
 
 it("applies each action through its own endpoint and reports a failed one without stopping", async () => {
