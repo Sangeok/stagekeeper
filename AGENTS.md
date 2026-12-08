@@ -69,6 +69,16 @@ test, and build commands before completing a code change. Do not suppress an
 architecture error without documenting and approving the exception in
 `docs/architecture/verification.md`.
 
+## Code comments
+
+- Do not add explanatory code comments, prose-only JSDoc, or test narration unless
+  the user explicitly requests comments. Express intent through names, types, and
+  code structure.
+- Preserve functional metadata such as required JSDoc type annotations, compiler
+  and tool directives, shebangs, generated markers, and license notices. Add such
+  metadata only when required by the code or an existing repository contract.
+- Keep removal of existing comments within the user's requested task scope.
+
 ## Checking screen changes
 
 To see a screen change working in the real app, follow the `verify-stagekeeper` skill in
@@ -81,16 +91,6 @@ the repository. Why it is shaped this way: `docs/ADR/0012-verify-screen-changes-
   subdirectory's `.claude/skills/`; do not create those.
 - Keep skill folders directly in `.claude/skills/` and `.agents/skills/` at the repository root.
   `npm run verify:skills`, part of `npm run check`, fails on any other location.
-
-## Code comments
-
-- Do not add explanatory code comments, prose-only JSDoc, or test narration unless
-  the user explicitly requests comments. Express intent through names, types, and
-  code structure.
-- Preserve functional metadata such as required JSDoc type annotations, compiler
-  and tool directives, shebangs, generated markers, and license notices. Add such
-  metadata only when required by the code or an existing repository contract.
-- Keep removal of existing comments within the user's requested task scope.
 
 ## Screenshots and recordings
 
