@@ -3,11 +3,14 @@
 ## Screens
 
 <!--
-When the change alters what a screen shows or how it behaves, attach before and after
-screenshots, or a short recording, here. Use gh pr create --attach or gh pr edit --attach
-(gh 2.99.0 or later), or drag the files into this box in the browser. Do not commit them.
-Capture fixture data only. If a screen could not be captured, write why.
-Otherwise write "No screen change."
+When the change alters what a screen shows or how it behaves, put before and after
+screenshots, or a short recording, here. Write `![before](./before.png)` in this section of
+the body file and pass the same file with gh pr create --attach or gh pr edit --attach
+(gh 2.99.0 or later); without that reference gh appends the file to the end of the body.
+In the browser, drag the files into this box. Do not commit them. Capture fixture data only.
+If a screen could not be captured, write "Not captured: <reason>".
+If nothing on screen changes, write "No screen change: <reason>".
+The pr-screens check needs one of these when src/fsd or src/app (outside src/app/api) changes.
 -->
 
 ## Verification

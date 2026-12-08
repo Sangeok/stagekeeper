@@ -105,9 +105,11 @@ the repository and survives cleanup.
   the evidence folder right away. A bare file name lands in the checkout root as an untracked file,
   and `npm run verify:media` fails on it there: it reads untracked files too and accepts images only in
   `public/` and the app's metadata images.
-- Attach the before and after images to the pull request's **Screens** section as AGENTS.md
-  ("Screenshots and recordings") describes. In the **Verification** section, list what you drove and
-  what you did not verify.
+- Put the before and after images in the pull request's **Screens** section as AGENTS.md
+  ("Screenshots and recordings") describes: write the body file in the evidence folder, reference each
+  image there as `![before](./before.png)`, and pass the same files with `--attach`. A screen you could
+  not capture gets `Not captured: <reason>` instead. In the **Verification** section, list what you
+  drove and what you did not verify.
 
 ## Cleanup
 
