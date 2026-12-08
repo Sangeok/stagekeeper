@@ -79,6 +79,19 @@ architecture error without documenting and approving the exception in
   metadata only when required by the code or an existing repository contract.
 - Keep removal of existing comments within the user's requested task scope.
 
+## Checking screen changes
+
+To see a screen change working in the real app, follow the `verify-stagekeeper` skill in
+`.claude/skills/verify-stagekeeper/`; Codex reads the pointer in `.agents/skills/verify-stagekeeper/`.
+It launches the app with demo data (`npm run app:verify`), drives it and keeps the evidence outside
+the repository. Why it is shaped this way: `docs/ADR/0012-verify-screen-changes-with-a-project-skill.md`.
+
+- Write corrections to these steps only in `.claude/skills/verify-stagekeeper/`. This instruction
+  takes precedence over any default that writes them to `.claude/skills/verify/` or to a
+  subdirectory's `.claude/skills/`; do not create those.
+- Keep skill folders directly in `.claude/skills/` and `.agents/skills/` at the repository root.
+  `npm run verify:skills`, part of `npm run check`, fails on any other location.
+
 ## Screenshots and recordings
 
 Write a pull request body by `.github/pull_request_template.md`. When a change alters

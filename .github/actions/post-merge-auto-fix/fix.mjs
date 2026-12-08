@@ -19,6 +19,7 @@ export const CHECK_SCRIPTS = Object.freeze([
   "scripts/checks/verify-media.mjs",
   "scripts/checks/verify-server-boundaries.mjs",
   "scripts/checks/verify-shared-boundaries.mjs",
+  "scripts/checks/verify-skills.mjs",
   "scripts/macos/build-runtime.mjs",
   "scripts/macos/probe-coalition-access.mjs",
   "scripts/macos/probe-descendant-ownership.mjs",

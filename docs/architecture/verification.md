@@ -1,6 +1,7 @@
 # 아키텍처 검증
 
 PR·push·예약 실행 조건과 승격 전에 확인할 결과는 [GitHub Actions 워크플로 실행 시점](../../.github/workflows/README.md)을 참고한다.
+화면 변경을 실제 앱에서 띄우고 조작해 확인하는 방법은 [verify-stagekeeper 스킬](../../.claude/skills/verify-stagekeeper/SKILL.md)에 있다.
 
 ## 자동 검사
 
@@ -367,6 +368,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | FSD·서버 시험, 빌드와 빌드 산출물 검사, DB 통합 시험 | 공통 | | | `check/common`, `check/server` | | |
 | 제품 코드 시험 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `npm test`의 대상 묶음. 출시 이력을 읽는 시험이 건너뛰지 않도록 `fetch-depth: 0`과 `STAGEKEEPER_RELEASED_READERS: required`도 있어야 한다 |
 | smoke 서버 소유권·생명주기 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test scripts/rehearsals/support/smoke-server.test.mjs`로 실제 자식·IPC·loopback·종료를 검증한다 |
+| 앱 검증 보조 스크립트 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test "scripts/verify/*.test.mjs"`로 실행별 경로 제한, 실행 표시가 있는 프로세스와 그 자식만 정지, 직렬 DB 프록시의 동시 연결·transaction, run token이 있어야 하는 제어 포트 정지를 검증한다 |
 | Windows 역할 런타임 | 단일 OS | `windows-role-runtime/native-runtime` | | | | Windows에만 있는 구현이다(전용 Node 빌드, 격리된 역할 명령) |
 | macOS 런타임 계약 | 단일 OS | | `macos-runtime-contracts/contracts` | | | macOS에만 있는 구현이다(Seatbelt, launchd, 후손 프로세스 추적) |
 | 설치와 init | OS별 | `client-init-smoke/claude` | `client-init-smoke/claude` | | | `scripts/rehearsals/rehearse-client-init-smoke.ts` |
@@ -769,6 +771,7 @@ private CI는 [`Sangeok/stagekeeper-codex-ci`](https://github.com/Sangeok/stagek
 | `rehearsals/client-init/` | Claude 설치·연결·update 및 init 인자 계약. CLI의 타입·구현을 역참조하지 않음 |
 | `rehearsals/pipeline/` | 파이프라인 결과 판정과 전사 봉인·복원 |
 | `rehearsals/agent-eval/` | Codex init 평가와 Claude 평가 결과 요약 |
+| `verify/` | 화면 확인용 앱 실행(임시 DB·데모 데이터·production 서버)·점검·정리와 테스트 |
 | `lib/` | 여러 책임이 실제 공유하는 Prisma 연결 등 |
 
 테스트는 도구 옆에 두며, 한 책임의 보조 모듈이나 복구 SQL을 공용 `lib/`로 분산하지 않는다.
@@ -809,6 +812,8 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `checks/verify-docs.mjs`, `checks/verify-docs.test.mjs` | `npm run docs:check`, `npm run check`; `test:scripts` | CI마다 | `docs/test-reports`의 front matter 규칙([보고서 README](../test-reports/README.md)의 Validation 절)과 추적 중인 모든 Markdown 본문의 상대 링크가 추적 파일·디렉터리를 가리키는지 검사한다. 대소문자를 구분하며 외부 URL·anchor는 검사하지 않는다 |
 | `checks/verify-media.mjs`, `checks/verify-media.test.mjs` | `npm run verify:media`, `npm run check`; `test:scripts`, `test:architecture` | CI마다 | 추적 중인 파일과 무시되지 않은 미추적 파일에서 이미지·영상(png, jpg, jpeg, gif, webp, avif, mp4, webm, mov)을 찾으면 경로와 함께 실패한다. `public/`과 `src/app/`의 Next.js 메타데이터 이미지(icon, apple-icon, opengraph-image, twitter-image)는 예외다. 화면 사진과 영상은 PR에 첨부한다([ADR-0011](../ADR/0011-attach-screen-media-to-pull-requests.md)). 파일 목록만 읽는다 |
 | `checks/verify-ci-coverage.mjs`, `checks/verify-ci-coverage.test.mjs` | `npm run verify:ci-coverage`, `npm run check`; `test:scripts` | CI마다 | `.github/workflows/`의 job과 위 [CI 검사의 OS 범위](#ci-검사의-os-범위) 표를 대조한다. 표에 없는 job, 지원 OS의 job이나 확인 문자열이 없는 "OS별" 검사, 이유 없는 "단일 OS" 검사, 낡은 "미충족" 칸, gate job의 출력과 다른 `record` job의 `legs`에서 실패한다. 읽지 못하는 모양의 workflow도 실패로 처리한다. 파일을 읽기만 한다 |
+| `checks/verify-skills.mjs`, `checks/verify-skills.test.mjs` | `npm run verify:skills`, `npm run check`; `test:scripts` | CI마다 | 추적 중이거나 무시되지 않은 파일에서 저장소 루트가 아닌 곳의 `.claude/skills/`·`.agents/skills/`와 루트의 `.claude/skills/verify/`를 찾으면 실패한다. 화면 확인 절차가 [`verify-stagekeeper`](../../.claude/skills/verify-stagekeeper/SKILL.md) 한 벌로 남게 한다. 파일을 읽기만 한다 |
+| `verify/stagekeeper.ts`와 `verify/`의 보조 모듈, `verify/*.test.mjs` | `npm run app:verify -- launch [--reuse-build]`, `doctor`, `cleanup`; 테스트는 `test:scripts`, `test:architecture`, 위 표의 "앱 검증 보조 스크립트" 행 | 화면 변경을 실제 앱에서 확인할 때 수동; 테스트는 CI마다 | `@prisma/dev`(PGlite)를 실행별 임시 HOME의 자식 프로세스로 띄우고 `stagekeeper_test_<run>`을 만들어 migration·데모 데이터를 넣은 뒤 production build를 `127.0.0.1`에서 실행한다. 자식은 run token이 있어야 응답하는 loopback 제어 포트를 열고, cleanup은 그 포트나 실행 표시가 있는 명령줄로 확인한 프로세스만 정지한다. 증거는 저장소 밖 OS 임시 폴더에 남는다. 절차는 [verify-stagekeeper 스킬](../../.claude/skills/verify-stagekeeper/SKILL.md), 결정은 [ADR-0012](../ADR/0012-verify-screen-changes-with-a-project-skill.md) |
 | `checks/find-green-dev-commit.mjs`, `checks/find-green-dev-commit.test.mjs` | `npm run find:green-dev [-- --limit <수> --json]`; `test:scripts`, `test:architecture` | 승격 전, 요청 시 | `git fetch origin` 뒤에 실행한다. `origin/dev`의 first-parent 커밋을 최신부터 읽어 `check`, `windows-role-runtime`, `macos-runtime-contracts`의 push 실행이 모두 성공한 가장 최근 커밋의 전체 SHA를 출력하고, 그보다 뒤의 커밋과 각 상태(failed, pending, missing)를 함께 출력한다. 다시 실행해 통과했으면 통과로 본다. 읽기만 하며 브랜치나 태그를 만들지 않는다. 토큰은 `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` 순으로 쓴다. 찾지 못하면 1로 끝난다 |
 | `checks/verify-plugin-version.mjs`, `checks/verify-plugin-version.test.mjs` | `npm run verify:plugin-version [-- --base <ref> --head <ref>]`; `test:scripts` | `main` 승격 직전 | `origin`의 `main`·`dev`를 fetch한 뒤 기본값 `origin/main`→`origin/dev` 사이에서 출하 대상 `plugin/` 파일(Windows 패키지와 같은 기준: `plugin/templates/`·`plugin/evals/`·`*.test.mjs` 제외)이 바뀌었으면 두 plugin manifest의 판이 같고 둘 다 base보다 높은지 검사한다. dev CI에는 넣지 않는다. 판은 배포 때 올리므로 dev는 이 검사에서 실패하는 상태일 수 있다 |
 | `tests/server/register-server-only.mjs` | `npm run test:server:bootstrap` | CI마다, 서버 변경 시 로컬 | server-only marker만 대체하며 일반 React를 유지하는 교차 모듈 테스트 |

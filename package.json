@@ -13,12 +13,14 @@
     "docs:check": "node scripts/checks/verify-docs.mjs",
     "verify:media": "node scripts/checks/verify-media.mjs",
     "verify:ci-coverage": "node scripts/checks/verify-ci-coverage.mjs",
+    "verify:skills": "node scripts/checks/verify-skills.mjs",
     "find:green-dev": "node scripts/checks/find-green-dev-commit.mjs",
     "pr": "node scripts/pr/index.mjs",
+    "app:verify": "node --import tsx scripts/verify/stagekeeper.ts",
     "github:maintenance": "node --conditions=react-server --import tsx scripts/maintain-github-connections.ts",
     "test:architecture": "node --test \"scripts/**/*.test.mjs\" \".github/actions/gate-record/record.test.mjs\" \".github/actions/post-merge-failure-record/record.test.mjs\" \".github/actions/post-merge-auto-fix/fix.test.mjs\"",
     "test:scripts": "node --import tsx --test \"scripts/**/*.test.mjs\" \"scripts/**/*.test.ts\" \".github/actions/gate-record/record.test.mjs\" \".github/actions/post-merge-failure-record/record.test.mjs\" \".github/actions/post-merge-auto-fix/fix.test.mjs\"",
-    "check": "node scripts/plugin-lib.mjs --check && npm run lint && npm run docs:check && npm run verify:media && npm run verify:ci-coverage && next typegen && tsc --noEmit && npm run test:scripts",
+    "check": "node scripts/plugin-lib.mjs --check && npm run lint && npm run docs:check && npm run verify:media && npm run verify:ci-coverage && npm run verify:skills && next typegen && tsc --noEmit && npm run test:scripts",
     "test": "node --test \"packages/shared/**/*.test.mjs\" \"packages/app-core/**/*.test.mjs\" \"plugin/bin/*.test.mjs\" \"plugin/runtime/**/*.test.mjs\"",
     "test:fsd": "node --import tsx --test \"src/fsd/**/*.test.mjs\" \"src/fsd/**/*.test.ts\"",
     "test:templates": "node --import tsx --test \"plugin/templates/*.test.mjs\"",
@@ -57,6 +59,7 @@
     "zod": "^4.5.2"
   },
   "devDependencies": {
+    "@prisma/dev": "0.24.17",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
