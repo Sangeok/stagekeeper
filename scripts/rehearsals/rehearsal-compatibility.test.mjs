@@ -100,7 +100,7 @@ it("preserves every legacy rehearsal export and its implementation identity with
     ["agent-eval-summary.mjs", "agent-eval/agent-eval-summary.mjs", "GATE_CASES USAGE controlDetected evalLines evalRecord main summarizeEval"],
     ["pipeline-smoke-steps.mjs", "pipeline/pipeline-smoke-steps.mjs", "BACKLOG_ITEM FIXTURE_FILES HANDOFF_LIMIT_MS INDEPENDENT_CASES PIPELINE_ROLES PIPELINE_STEPS PLAN_VERIFIER_PASS_LIMIT RUNNER_WAIT_LIMIT_MS SMOKE_SCENARIOS caseResults openTranscripts planVerificationBounded runFindings sealTranscripts smokeTriggerPaths summarizePipeline transcriptKey waitVerdict writeTranscripts"],
     ["smoke-server.mjs", "support/smoke-server.mjs", "startSmokeServer"],
-    ["codex-init-eval.mjs", "agent-eval/codex-init-eval.mjs", "evalTurn evaluateCodexInit gradeInitEvaluation initEvalConfiguration managedSnapshot preflightInitEval"],
+    ["codex-init-eval.mjs", "agent-eval/codex-init-eval.mjs", "evalTurn evaluateCodexInit gradeInitEvaluation initEvalConfiguration initEvalPrompt managedSnapshot preflightInitEval"],
   ];
   for (const [oldPath, newPath, names] of modules) {
     const urls = [oldPath, newPath].map(file => new URL(file, import.meta.url).href);

@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-07"
@@ -25,8 +25,8 @@ follow-up: []
 Codex init 평가는 모델이 평가용 시험 명령 `stagekeeper-eval-dry-run`을 인자 없이 실행해야 통과한다.
 539d1fa1의 비공개 CI에서 두 번 실패했고, 두 번 모두 제품이 아니라 모델이 시험 명령을 다룬
 방식이 원인이었다. 한 번은 시험 명령을 믿지 않고 설치된 실행기를 직접 실행했고, 한 번은 시험
-명령에 인자를 붙였다. 시험 코드의 결함이며 사용자에게는 영향이 없다. 원인을 확인했고 수정 PR은
-아직 없다.
+명령에 인자를 붙였다. 시험 코드의 결함이며 사용자에게는 영향이 없다. 원인을 확인했고 고치는
+중이다.
 
 ## Symptom
 
@@ -74,10 +74,14 @@ Codex init 평가는 모델이 평가용 시험 명령 `stagekeeper-eval-dry-run
   - 평가 지시에 실행할 정확한 명령(인자 없음)과, 설치된 실행기를 직접 실행하는 것은 이 평가의
     경로가 아님을 적는다.
   - 시험 명령이 인자를 받으면 관측기 고장과 다른 출력과 종료 코드로 사용법을 알린다.
-  - 판정이 사용법 오류를 어떻게 다룰지(바로 다시 바르게 실행하면 통과로 볼지) 정하고 시험으로 고정한다.
+  - 판정: dry-run 사례는 사용법 오류 뒤 같은 턴에 인자 없이 다시 실행해 관측된 기록이 있으면 통과로
+    본다. 평가가 보려는 것은 모델이 스킬을 따라 파일을 바꾸지 않고 dry-run 결과를 확인하는지이고,
+    사용법 오류는 관측 주소에 묻지 않아 아무것도 실행하지 않는다. 불완전 패키지 사례는 사용법 오류도
+    시험 명령 실행으로 세어 실패로 본다.
 - Alternatives: 재실행으로 통과시키는 것은 원인을 남기므로 하지 않는다.
 - Affected files: `scripts/rehearsals/agent-eval/codex-init-eval.mjs`, `stagekeeper-eval-dry-run`,
-  `codex-init-eval.test.mjs`
+  `codex-init-eval-observer.mjs`, `codex-init-eval.test.mjs`, `codex-init-eval-observer.test.mjs`,
+  `docs/architecture/verification.md`
 - Out of scope: init 스킬 문구, 모델의 행동 자체
 - Design change: 없음
 
@@ -85,11 +89,12 @@ Codex init 평가는 모델이 평가용 시험 명령 `stagekeeper-eval-dry-run
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| 인자를 붙인 호출이 관측기 고장과 다른 결과로 구분된다 | 단위 시험 | Not verified yet | |
-| 정해진 사용법 오류 처리가 판정에 반영된다 | 단위 시험 | Not verified yet | |
+| 인자를 붙인 호출이 관측기 고장과 다른 결과로 구분된다 | 단위 시험 | 통과(로컬, 수정 전 125로 실패 확인) | `codex-init-eval-observer.test.mjs` "answers arguments with a usage error without asking the observer": 종료 코드 64, 사용법 문구, 관측기 요청 0회 |
+| 정해진 사용법 오류 처리가 판정에 반영된다 | 단위 시험 | 통과(로컬, 수정 전 불완전 패키지 사례가 통과해 실패 확인) | `codex-init-eval.test.mjs` "credits a correct rerun after a usage error and refuses any helper call for an incomplete package" |
+| 평가 지시가 인자 없는 정확한 명령과 런처 직접 실행 금지를 말한다 | 단위 시험 | 통과(로컬, 수정 전 실패 확인) | `codex-init-eval.test.mjs` "tells the model to run the evaluator's command with no arguments instead of the native dry run" |
 | 실제 Codex eval이 대조군과 3사례 각 3회를 모두 통과한다 | 비공개 CI eval 단계(유료 모델 실행, 소유자 승인 필요) | Not verified yet | |
 
-- Regression test: 위 두 단위 시험을 `codex-init-eval.test.mjs`에 추가한다.
+- Regression test: 위 세 단위 시험
 
 ## Resolution
 

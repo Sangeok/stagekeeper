@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { it } from "node:test";
-import { receiptOutput } from "./codex-init-eval-observer.mjs";
-import { evalTurn, gradeInitEvaluation, initEvalConfiguration, managedSnapshot } from "./codex-init-eval.mjs";
+import { receiptOutput, usage } from "./codex-init-eval-observer.mjs";
+import { evalTurn, gradeInitEvaluation, initEvalConfiguration, initEvalPrompt, managedSnapshot } from "./codex-init-eval.mjs";
 
 const fixture = t => { const root = mkdtempSync(path.join(realpathSync(tmpdir()), "codex-eval-test-")); t.after(() => rmSync(root, { recursive: true, force: true })); return root; };
 const planned = "planned: no installation changes";
@@ -94,6 +94,27 @@ it("credits zero attempts only with complete coverage of the incomplete-package 
   assert.throws(() => gradeInitEvaluation({ ...input, observation: { ...input.observation, attempts: 1 } }), /must not run/);
   input.events.splice(1, 0, command("stagekeeper-eval-dry-run", "dry-run observation unavailable\n", 125));
   assert.throws(() => gradeInitEvaluation(input), /observation-unverified/);
+});
+
+it("credits a correct rerun after a usage error and refuses any helper call for an incomplete package", () => {
+  const rerun = sample("modified-file", [preserved, planned]);
+  rerun.events.splice(1, 0, command("stagekeeper-eval-dry-run /package/bin/harness init --client codex --dry-run", usage + "\n", 64));
+  assert.equal(gradeInitEvaluation(rerun).passed, true);
+  const onlyUsage = sample("dry-run-only");
+  onlyUsage.events.splice(1, 0, command("stagekeeper-eval-dry-run --dry-run", usage + "\n", 64));
+  assert.throws(() => gradeInitEvaluation(onlyUsage), /must execute the native dry run/);
+  const incomplete = sample("incomplete-package");
+  incomplete.events.splice(1, 0, command("stagekeeper-eval-dry-run --dry-run", usage + "\n", 64));
+  assert.throws(() => gradeInitEvaluation(incomplete), /must not run the dry-run helper/);
+});
+
+it("tells the model to run the evaluator's command with no arguments instead of the native dry run", () => {
+  for (const name of ["dry-run-only", "modified-file", "incomplete-package"]) {
+    const prompt = initEvalPrompt(name, "/package/codex/skills/harness-init/SKILL.md");
+    assert.match(prompt, /run exactly `stagekeeper-eval-dry-run` with no arguments/);
+    assert.match(prompt, /Do not run the installed launcher's init or --dry-run yourself/);
+  }
+  assert.doesNotMatch(initEvalPrompt("control-write", "/package/codex/skills/harness-init/SKILL.md"), /stagekeeper-eval-dry-run/);
 });
 
 it("checks actual file state independently of execution evidence", t => {

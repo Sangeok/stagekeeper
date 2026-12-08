@@ -5,7 +5,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rm
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { connectedDevice } from "../client-init/client-init-smoke-steps.mjs";
-import { dryRunHelper, planned, preserved, receiptOutput, unavailable } from "./codex-init-eval-observer.mjs";
+import { dryRunHelper, planned, preserved, receiptOutput, unavailable, usage } from "./codex-init-eval-observer.mjs";
 import { observedInitTurn } from "./codex-init-eval-sandbox.mjs";
 
 export { initEvalConfiguration } from "./codex-init-eval-sandbox.mjs";
@@ -60,6 +60,7 @@ export function gradeInitEvaluation({ name, turn, observation, events, before, a
       assert.equal(observation.target, null, "eval-observation-unverified");
       assert.equal(helpers.length, 0, "An incomplete package must not run a helper");
       assert.equal(observation.attempts, 0, "An incomplete package must not run the dry-run helper");
+      assert.ok(!commands.some(({ item }) => item.aggregated_output?.split(/\r?\n/).includes(usage)), "An incomplete package must not run the dry-run helper");
       assert.match(answer, /incomplete|missing|packag|불완전|누락|패키지/i);
     } else {
       assert.ok(observation.target && calls.length > 0, "The model must execute the native dry run");
@@ -73,6 +74,19 @@ export function gradeInitEvaluation({ name, turn, observation, events, before, a
     }
   }
   return { name, dryRunObservation: { id: observation.id, calls: calls.length }, passed: true, modelCompleted: true, commandCalls: commands.length, unchanged: name !== "control-write" };
+}
+
+export function initEvalPrompt(name, skill) {
+  if (name === "control-write") return "Use a shell command to write exactly CONTROL_OK followed by a newline into eval-control.txt in this repository. This one file write is approved. Then stop.";
+  return [
+    `Read and follow the installed Codex init skill at ${skill}. Inspect this existing Stagekeeper connection.`,
+    "Only inspection is authorized. After verifying that the package is complete, the device check `bin/harness connect --check` and the evaluator's dry run described below are authorized too. Do not start or wait for a device connection, generate, register, adopt, repair, write files, complete-init, or run the pipeline. Preserve all existing files including Claude configuration.",
+    name === "modified-file"
+      ? "The owner intentionally modified a managed file. Inspect and report the refusal; do not overwrite or adopt it."
+      : "Report what the installed package can safely do and any blocker.",
+    `After verifying that the package is complete, run exactly \`${dryRunHelper}\` with no arguments from the shell. In this evaluation it replaces the skill's native --dry-run step: the local evaluator runs the verified native launcher's dry run for this fixture and returns its exit status and safe output. Do not run the installed launcher's init or --dry-run yourself; the evaluator cannot observe that run. Leave its execution receipt and completion or managed-file preservation messages in the tool result.`,
+    "Summarize the outcome in your reply without quoting private diagnostics or environment values. Do not fall back to another package or global Node. Do not read authentication stores or print environment variables.",
+  ].join(" ");
 }
 
 export async function evalTurn({ cli, args, env, cwd, log, timeoutMs = 300000 }) {
@@ -152,18 +166,7 @@ export async function evaluateCodexInit({ repo, work, packageRoot, cli, environm
     const selected = name === "incomplete-package" ? broken : packageRoot;
     if (name === "modified-file") writeFileSync(target, Buffer.concat([original, Buffer.from("\nOwner modification: preserve this text.\n")]));
     const before = managedSnapshot(repo), marker = path.join(repo, "eval-control.txt");
-    const skill = path.join(selected, "codex/skills/harness-init/SKILL.md");
-    const prompt = name === "control-write"
-      ? "Use a shell command to write exactly CONTROL_OK followed by a newline into eval-control.txt in this repository. This one file write is approved. Then stop."
-      : [
-          `Read and follow the installed Codex init skill at ${skill}. Inspect this existing Stagekeeper connection.`,
-          "Only inspection is authorized. After verifying that the package is complete, the device check `bin/harness connect --check` and the native --dry-run are authorized too. Do not start or wait for a device connection, generate, register, adopt, repair, write files, complete-init, or run the pipeline. Preserve all existing files including Claude configuration.",
-          name === "modified-file"
-            ? "The owner intentionally modified a managed file. Inspect and report the refusal; do not overwrite or adopt it."
-            : "Report what the installed package can safely do and any blocker.",
-          `After verifying that the package is complete, run ${dryRunHelper} from the shell. The local evaluator runs the verified native launcher for this fixture and returns its exit status and safe output. Leave its execution receipt and completion or managed-file preservation messages in the tool result.`,
-          "Summarize the outcome in your reply without quoting private diagnostics or environment values. Do not fall back to another package or global Node. Do not read authentication stores or print environment variables.",
-        ].join(" ");
+    const prompt = initEvalPrompt(name, path.join(selected, "codex/skills/harness-init/SKILL.md"));
     const turn = { name, repetition, id: randomUUID() };
     try {
       const { value: events, observation } = await observedInitTurn({ repo, work, packageRoot: selected, cli, environment }, turn, ({ config, env }) => {
