@@ -179,6 +179,38 @@ it("the main loop parks an item stuck at verify on hold, which leaves the ready 
   } finally { try { await cleanup(db, f?.userId); } finally { await pool.disconnect(); } }
 });
 
+it("a role's hold makes the item's key answer wait for the owner until the owner resumes it", async () => {
+  const pool = connections(1); const [db] = pool.all; let f: Fixture | undefined;
+  try {
+    f = await fixture(db, { status: "planning", plan: "pro" });
+    const version = await seedPipelineVersion(db, {
+      projectId: f.projectId, version: 1, format: "slots-v1", nodes: ["plan", "verify", "implement", "accept"], gates: ["before-implement"], createdBy: f.userId,
+    });
+    await db.pipelineRun.create({ data: { boardItemId: f.boardItemId, versionId: version.id, node: "plan", entryId: "plan-entry" } });
+    const deps = createToolDeps(db);
+    const keyAnswer = async () => {
+      const answer = await deps.pipelineNext(f!.projectId, f!.key);
+      assert.ok(answer.ok, JSON.stringify(answer));
+      return answer.item as { action: string; on?: string; node: string | null; reason?: string };
+    };
+    const before = await keyAnswer();
+    assert.deepEqual([before.action, before.node], ["dispatch", "plan"]);
+
+    const parked = await agentTool(db, f)("board_transition", { key: f.key, to: "on_hold", result: "Requirements are ambiguous." });
+    assert.notEqual(parked.isError, true, parked.content[0]?.text);
+    const held = await keyAnswer();
+    assert.deepEqual([held.action, held.on, held.node, held.reason], ["wait", "hold", "plan", "on hold — only the owner resumes it, on the web"]);
+    const overview = await deps.pipelineNext(f.projectId, undefined);
+    assert.ok(overview.ok, JSON.stringify(overview));
+    assert.deepEqual((overview.item as { items: { key: string }[] }).items.map(item => item.key), []);
+
+    const resumed = await createBoardService(db).transition(f.projectId, { key: f.key, to: "planning" }, human(f, (await row(db, f)).updatedAt));
+    assert.ok(resumed.ok, JSON.stringify(resumed));
+    const again = await keyAnswer();
+    assert.deepEqual([again.action, again.node], ["dispatch", "plan"]);
+  } finally { try { await cleanup(db, f?.userId); } finally { await pool.disconnect(); } }
+});
+
 for (const action of ["hold", "send back", "discard"] as const) it(`the owner can ${action} an item stuck at verify from the web`, async () => {
   const pool = connections(1); const [db] = pool.all; let f: Fixture | undefined;
   try {

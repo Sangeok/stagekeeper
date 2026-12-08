@@ -19,6 +19,7 @@ export { renamePipeline } from "./settings-service";
 export { RUNBOOK_STALE_NOTE } from "./run-rules";
 export { savePipelineDefinition } from "./save-definition";
 export { scoutNodePending } from "./run-rules";
+export { listedInOverview } from "./run-rules";
 export { setAutomaticPick } from "./settings-service";
 export { setAutomaticScout } from "./automatic-scout";
 export { setDefaultPipeline } from "./settings-service";

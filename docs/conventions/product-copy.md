@@ -814,7 +814,7 @@ are terse on purpose — agents parse them.
 | `stale` | The board changed. Refresh and try again. |
 | `no such backlog item (or removed)` | — |
 | `already open` | — |
-| `on hold — only the owner resumes it, on the web` | — |
+| `on hold — only the owner resumes it, on the web` (`board_propose` refusal; `reason` of the `pipeline_next` key answer `wait` on `hold`) | — |
 | `open items: 2 (max 2)` | — |
 | `a Scout node in items dispatches feature-scout — that run looks for items to add` (pipeline_next head) | — |
 | `feature-scout already looked at this backlog — it looks again after the backlog changes; add an item on the Backlog tab` (pipeline_next head) | — |

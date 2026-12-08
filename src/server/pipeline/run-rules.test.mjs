@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { HINT, decideHead, decideNext } from "./run-rules";
+import { HINT, decideHead, decideNext, listedInOverview } from "./run-rules";
 import { handoffIsLive, scoutNodePending } from "./run-rules";
 import { AUTO_SCOUT_DISABLED_REASON } from "@harness/app-core/pipeline/pipeline.mjs";
 import { TEXT_LIMIT } from "@harness/app-core/pipeline/transitions.mjs";
@@ -17,6 +17,23 @@ it("failed acceptance waits ahead of handoff/cap while all other cursor decision
   }
   assert.equal(decideNext({ ...base, node: "accept", acceptanceFailure: null }).action, "accept");
   assert.match(HINT.accept, /All pass:.*report_submit.*Any fails:.*acceptance_fail.*don't reopen/);
+});
+
+it("a held item waits for the owner at every node, ahead of gates, acceptance, handoff and the cap", () => {
+  const cap = { ok: false, reason: "full", code: "USAGE_LIMIT_REACHED", resetAt: "2026-10-02T05:00:00.000Z" };
+  const failure = { note: "failed", path: "docs/agents/qa-verifier/FEAT-01.md", commit: "abc1234" };
+  for (const node of ["plan", "verify", "implement", "impl-verify", "qa", "accept", "before-plan", "before-implement", null]) {
+    assert.deepEqual(decideNext({ ...base, node, status: "on_hold", handoff: { note: "x" }, cap, hasResumableRun: true,
+      acceptanceFailure: { checks: [1], note: "n" }, qaFailure: failure, implVerifyFailure: failure, format: "slots-v1", entry: { runId: "run-1", entryId: "entry-1", slotId: node } }),
+    { key: "FEAT-01", node, version: 2, action: "wait", on: "hold", reason: "on hold — only the owner resumes it, on the web" }, String(node));
+  }
+});
+
+it("the overview leaves out held items and keeps every other answer", () => {
+  assert.equal(listedInOverview(decideNext({ ...base, node: "plan", status: "on_hold" })), false);
+  for (const status of ["planning", "in_review", "implementing", "proposed", "done"]) {
+    for (const node of ["plan", "verify", "implement", "accept", "before-implement", null]) assert.equal(listedInOverview(decideNext({ ...base, node, status })), true, `${status} ${node}`);
+  }
 });
 
 it("resumable item and standalone PM runs bypass only the dispatch cap", () => {

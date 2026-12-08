@@ -21,7 +21,7 @@ export function managedWait(next) {
   const reason = next?.on === "gate" ? "owner-approval"
     : state === "installation" ? "model-catalog"
     : ["owner", "failed", "uncertain"].includes(state) ? state
-    : ["handoff", "qa", "impl-verify", "acceptance", "template", "model"].includes(next?.on) ? next.on : "no-ready-work";
+    : ["handoff", "qa", "impl-verify", "acceptance", "template", "model", "hold"].includes(next?.on) ? next.on : "no-ready-work";
   const human = next?.on === "gate";
   return { ...fields(target, human ? "human" : target?.agent ?? next?.agent, human ? null : target?.role), slot: diagnosticIdentifier(target?.entry?.slotId ?? next?.node),
     outcome: "waiting", phase: "server-advice", turn: "not-requested", reason, dispatch: dispatchCounts() };
