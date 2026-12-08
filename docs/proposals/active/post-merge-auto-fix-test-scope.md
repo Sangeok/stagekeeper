@@ -14,8 +14,8 @@ closed-reason: null
 owners: ["user:Sangeok"]
 related:
   - "docs/investigations/active/post-merge-auto-fix-test-weakening-investigation.md"
-  - "docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md"
-  - "docs/bugs/active/auto-fix-check-script-imports-not-forbidden.md"
+  - "docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md"
+  - "docs/bugs/completed/2026-12-08-auto-fix-check-script-imports-not-forbidden.md"
   - "docs/ADR/0010-judge-auto-fixes-by-original-tests.md"
   - "docs/proposals/active/post-merge-auto-fix-trust.md"
   - "docs/proposals/active/post-merge-auto-fix.md"
@@ -76,7 +76,7 @@ related:
 - `.github/actions/post-merge-auto-fix/`의 범위 계산, 되돌리기, 측정, 루프, 판정, PR 본문, 기록
 - 에이전트 지시문 `prompt.md`
 - 테스트 코드 판정(`isTestSource`)의 사용과 그 판정을 지키는 아키텍처 테스트
-- revert 예외(`docs/bugs/active/auto-fix-revert-refused-as-tests-dropped.md`)
+- revert 예외(`docs/bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md`)
 - 제품 코드를 바꾼 수정의 원래 측정 파일 재측정과 관련 원래 테스트 실행(보완4)
 - 단언이 있던 테스트가 단언 0개가 되는 수정의 차단(보완2)
 - 테스트 코드 정의의 통일과 리뷰어 안내 조건(보완3)
@@ -297,6 +297,18 @@ related:
     돈다. 간접 import는 따라가지 않는다.
   - 찾은 파일은 2절의 다른 시험 파일 목록 끝(같은 로그 파일, 되돌린 테스트, 보조 코드를 쓰는 테스트 다음)에 붙고,
     같은 12개 한도와 판정·루프를 쓴다. 한도를 넘는 파일은 "not run"으로 PR 본문과 기록에 남기고 `check.yml`에 맡긴다.
+- 7단계(6절, 4-A)에서 정한 값:
+  - 측정 잡은 측정 파일, 다른 시험 파일 다음 마지막 순서로, 패치에서 테스트 코드 파일(revert 예외 파일과 금지 경로
+    제외)을 뺀 패치만 적용해 측정 파일과 같은 로그의 테스트 파일을 다시 돈다. 측정 파일은 수정 뒤 측정과 같은 횟수,
+    같은 로그 파일은 10번씩이다. 시간은 측정 파일 60%, 다른 시험 파일 85%까지, 나머지를 이 단계가 쓴다.
+  - 테스트 수정을 버리는 조건: 수정 전 결과와 비교한 판정이 패치 전체의 판정보다 낮지 않고(`verified` > `under-verified`
+    > `failures-remain`), 같은 로그 파일마다 실패 비율이 패치 전체보다 높지 않을 때. 그러면 `decide`가 테스트 코드를
+    뺀 패치를 `pushed.patch`로 쓰고 브랜치는 그것을 올린다.
+  - 구현 전에 따지기로 한 경우(정당한 불안정 수정이 섞였는데 원래 테스트가 우연히 통과): 제품 코드만으로도 측정 파일과
+    같은 기준(5%)을 넘어야 하므로 우연히 통과할 확률은 그 기준 안이다. 버려진 테스트 수정이 실제로 필요했다면 그 테스트가
+    병합 뒤 다시 실패해 새 실패 기록이 생기고, 다음 시도가 그 사실을 본다. 버린 파일과 결과는 PR 본문과 기록에 남는다.
+  - 원래 테스트 코드로 통과하지 못하거나 같은 로그 파일이 더 자주 실패하면 PR 본문에 "The edits to test code changed the
+    verdict"와 결과를 적고, PR은 막지 않는다.
 
 ## Execution Plan
 
@@ -345,7 +357,13 @@ npm run verify:shared
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절, 3절 되돌리기, 4절) | 2단계 PR #587: 범위 계산, 범위 밖 테스트 코드 되돌리기, 지시문·피드백·PR 본문·기록 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (1절 이름 대조, 2절, 3절 회차 조건) | 3단계 PR #590: 다른 시험 파일의 수정 전후 판정, 회차 조건, 마지막 판정 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (5절) | 4단계 PR #591: revert 예외. 비교 방법은 버그 문서 `auto-fix-revert-refused-as-tests-dropped.md`의 Fix에 적었다 |
-| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (7절) | 6단계 PR: 4-B. 바뀐 제품 파일을 import하는 테스트 파일을 다른 시험 파일 목록 끝에 더한다 |
+| 연습 실행 47959705934 (`pr-path`, ubuntu) | Passed | 3/3 → 0/3 verified, 테스트만 바꾼 변경이라 4-A 재측정 없음 |
+| 연습 실행 47962220932 (`product-path`, ubuntu, 기준 `ff66268d`) | Passed | 3/3 → 0/3 verified. 4-B 다른 파일 0/10 → 0/10, 4-A 테스트 수정을 빼도 0/3이라 PR에서 뺌 |
+| 연습 실행 47961438167 (`harness-watch-final`, macos-15-intel, 기준 `d3ea655b`) | Passed(동작) | 14/60 → 2/60 still-failing, 이름 대조 43개. 최신 dev에는 이 변경이 적용되지 않아(47959689495) 적용되는 마지막 커밋에서 돌림 |
+| 연습 실행 47965467738 (opus 에이전트, macos-15-intel, 기준 `d3ea655b`) | Passed(동작) | 24/60 → 15/60 still-failing, 0.63 USD. 보조 함수 기한만 바꿈, 단언 변경 없음, revert 안내 기록됨 |
+| 준비된 변경 `product-path` | 추가 | 연습 실행용. 기준 커밋 태그 `auto-fix-practice/product-path-base`(dev 위에 실패하는 테스트를 더한 커밋, 병합하지 않음)에 `commit` 입력으로 적용해 6·7절 경로를 모델 없이 돈다 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (6절) | 7단계 PR #596: 4-A. 테스트 수정을 뺀 제품 코드만으로 다시 재고, 통과하면 테스트 수정을 PR에서 뺀다 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (7절) | 6단계 PR #595: 4-B. 바뀐 제품 파일을 import하는 테스트 파일을 다른 시험 파일 목록 끝에 더한다 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Passed (8절) | 5단계 PR #592: 단언 0개 차단. 저장소의 테스트 파일 372개(테스트 2426개)를 파싱 오류 없이 읽었고, 지금 단언 0개로 세는 테스트는 4개다(다른 파일의 도우미로만 검사한다) |
 
 ## Risks and Rollback

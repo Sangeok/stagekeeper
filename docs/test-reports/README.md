@@ -31,7 +31,7 @@ docs/test-reports/
   재실행이 남은 문서를 둔다.
 - `completed/`: 범위별 판정, 증거, 최종 결과와 후속 조치가 정리되어 더 이상
   실행 중 문서로 갱신할 필요가 없는 기록을 둔다.
-- `assets/`: 완료 보고서에 장기 보존해야 하는 정제된 이미지 등 작은 증거만 둔다.
+- `assets/`: 완료 보고서에 장기 보존해야 하는 정제된 글 형식 증거만 둔다. 이미지와 영상은 두지 않는다.
 
 `planned/`, `running/`, `blocked/`, `archive/` 같은 추가 디렉터리는 만들지 않는다.
 진행 상태는 front matter의 `stage`로 관리하고, `completed/`가 역사적 기록을
@@ -260,17 +260,24 @@ completed/2026-07-23-trip-v3-admin-playwright-audit-r2.md
 
 ## Evidence Artifacts
 
-판정에 필요한 핵심 증거는 보고서 본문에 안전하게 요약한다. 이미지처럼 본문에
-담을 수 없고 장기 보존 가치가 있는 작은 증거만
-`assets/<completed-report-stem>/`에 둔다.
+판정에 필요한 핵심 증거는 보고서 본문에 안전하게 요약한다. 본문에 담기 어려운 증거는
+종류에 따라 다음처럼 보존한다. 이유와 근거는
+[ADR-0011](../ADR/0011-attach-screen-media-to-pull-requests.md)에 있다.
 
-- 파일명은 `E1-login-redirect.png`처럼 Evidence ID와 내용을 드러낸다.
+- 스크린샷과 영상은 commit하지 않는다. 보고서를 추가하는 PR의 본문에 첨부하고,
+  Evidence Registry의 보존 위치에 첨부 URL과 PR 번호를 적는다. fixture 데이터만 찍는다.
+- 장기 보존 가치가 있는 작은 글 형식 증거(정제한 API 응답, 접근성 스냅샷, SQL 결과 등)만
+  `assets/<completed-report-stem>/`에 둔다.
+- 파일명은 `E1-login-redirect.json`처럼 Evidence ID와 내용을 드러낸다.
 - 보고서의 Evidence Registry에서 상대 경로와 의미를 연결한다.
-- trace, video, HAR, 전체 로그처럼 크거나 민감할 수 있는 원본은 기본적으로
+- trace, HAR, 전체 로그처럼 크거나 민감할 수 있는 원본은 기본적으로
   commit하지 않는다. CI나 승인된 외부 저장소 링크를 사용하고 보존 만료일을
   적는다.
 - 인증 state, token, cookie, Authorization header와 개인정보가 포함된 산출물은
   저장하지 않는다. 필요한 경우 정제한 사본만 보존한다.
+
+2026-12-08까지 `assets/`에 있던 PNG 25장은 저장소에서 지웠다. 그 완료 보고서들의 링크는 이미지를
+추가한 커밋의 GitHub permalink로 고정했다.
 
 ## Lifecycle and Completion Criteria
 
@@ -341,6 +348,9 @@ CI의 `npm run check`에서도 실행된다.
 
 front matter 값의 의미(`owners` 형식, `test-summary` 문장, `follow-up` 대상)와 active
 파일명 규칙은 자동 검사하지 않는다.
+
+`npm run verify:media`(`scripts/checks/verify-media.mjs`)는 이미지나 영상 파일이 저장소에 들어오면
+실패한다. CI의 `npm run check`에서도 실행된다.
 
 템플릿의 Review Checklist로 사람이 확인해야 하는 범위:
 

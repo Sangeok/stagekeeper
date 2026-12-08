@@ -1,0 +1,19 @@
+diff --git a/scripts/checks/auto-fix-product-path.mjs b/scripts/checks/auto-fix-product-path.mjs
+index 278547d1..74abd43c 100644
+--- a/scripts/checks/auto-fix-product-path.mjs
++++ b/scripts/checks/auto-fix-product-path.mjs
+@@ -1 +1 @@
+-export const productPathValue = () => 1;
++export const productPathValue = () => 2;
+diff --git a/scripts/checks/auto-fix-product-path.test.mjs b/scripts/checks/auto-fix-product-path.test.mjs
+index 965b09fc..67c184d0 100644
+--- a/scripts/checks/auto-fix-product-path.test.mjs
++++ b/scripts/checks/auto-fix-product-path.test.mjs
+@@ -5,3 +5,7 @@ import { productPathValue } from "./auto-fix-product-path.mjs";
+ it("returns the value the prepared product change sets", () => {
+   assert.equal(productPathValue(), 2);
+ });
++
++it("keeps the value a number", () => {
++  assert.equal(typeof productPathValue(), "number");
++});

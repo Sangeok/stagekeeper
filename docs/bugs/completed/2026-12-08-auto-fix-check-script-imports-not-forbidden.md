@@ -1,10 +1,10 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-07"
-completed-at: null
+completed-at: "2026-12-08"
 found-in: "3cd687ed"
 owners: ["user:Sangeok"]
 related:
@@ -13,8 +13,9 @@ related:
 primary-area: "ci/post-merge-auto-fix"
 observed-environments:
   - "코드 읽기 | .github/actions/post-merge-auto-fix | origin/dev b4efdf0b | 실행으로 재현하지 않음"
-fixed-by: []
-conclusion-summary: null
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/583"
+conclusion-summary: "check.yml의 검사를 떠받치는 두 모듈을 금지 경로에 더하고, 검사 스크립트가 import로 닿는 파일을 확인하는 시험을 PR #583에서 더했다."
 follow-up: []
 ---
 
@@ -84,11 +85,11 @@ follow-up: []
 | --- | --- | --- | --- |
 | 두 모듈이 금지 경로다 | `fix.test.mjs` 단위 시험 | Passed | 로컬 `node --test` |
 | `check.yml`의 검사 스크립트가 import로 닿는 파일이 모두 테스트 코드이거나 금지 경로다 | `fix.test.mjs` 단위 시험 | Passed | 로컬 `node --test`. 목록에서 `test-database.mjs`를 빼면 실패함을 확인 |
-| `check.yml` | pull request의 `check` | Not run yet | 수정 PR |
+| `check.yml` | pull request의 `check` | Passed | PR #583 병합(5824e968) |
 
 ## Resolution
 
-아직 닫지 않음.
+fixed. PR #583이 dev에 병합됐고 위 완료 기준을 확인했다.
 
 ## Review Checklist
 

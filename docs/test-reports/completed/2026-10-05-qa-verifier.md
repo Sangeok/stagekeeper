@@ -99,7 +99,7 @@ Server suite의 build-manifest 조건부 skip은 C10에서 실제 build 이후 �
 | E1 | 테스트/빌드 | 위 명령의 최종 실행 요약; 원본 `stagekeeper-qa-{core,web,templates,server,check,build}.log` | 실행 머신 Temp, 자동 보존 기간 없음 |
 | E2 | PostgreSQL | 신규 migration 적용, QA 3개 포함 98개 통합 테스트 전체 성공 | Temp/stagekeeper-qa-postgres-kALX68/integration.log |
 | E3 | 실제 browser | test identity, snapshot refs, form interaction, save, reload, screenshot, console, network, 외부 origin 거부 | [browser-results.json](../assets/2026-10-05-qa-verifier/browser-results.json) |
-| E4 | UI/read-back | 새로고침 후 `Saved Fixture Alice` 상태 | [reload snapshot](../assets/2026-10-05-qa-verifier/reload.yml), [screenshot](../assets/2026-10-05-qa-verifier/save-reload.png) |
+| E4 | UI/read-back | 새로고침 후 `Saved Fixture Alice` 상태 | [reload snapshot](../assets/2026-10-05-qa-verifier/reload.yml), [screenshot](https://github.com/Sangeok/stagekeeper/blob/f0dd023eff4ae83e778e39d1db720005c3bb3bf6/docs/test-reports/assets/2026-10-05-qa-verifier/save-reload.png) |
 
 민감정보 검토: 보존 snapshot과 screenshot을 직접 확인했다. 실제 계정·토큰·cookie·
 개인정보는 없으며 가상 fixture 값만 포함한다. 대형 원본 로그와 MCP 설치물은 commit하지 않는다.

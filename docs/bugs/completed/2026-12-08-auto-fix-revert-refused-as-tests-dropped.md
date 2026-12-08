@@ -1,10 +1,10 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-07"
-completed-at: null
+completed-at: "2026-12-08"
 found-in: "3cd687ed"
 owners: ["user:Sangeok"]
 related:
@@ -13,8 +13,9 @@ related:
 primary-area: "ci/post-merge-auto-fix"
 observed-environments:
   - "코드 읽기 | origin/dev 3cd687ed | 실행으로 재현하지 않음"
-fixed-by: []
-conclusion-summary: null
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/591"
+conclusion-summary: "첫 실패 커밋을 통째로 되돌린 수정은 그 파일의 빠진 테스트를 세지 않고 범위 밖 되돌리기에서도 빠지도록 PR #591에서 고쳤다."
 follow-up: []
 ---
 
@@ -88,12 +89,14 @@ follow-up: []
 | --- | --- | --- | --- |
 | revert 패치가 범위 밖 되돌리기 없이 그대로 남음 | `fix.test.mjs` "keeps a revert of the first failing commit whole and records it" | Passed | 임시 저장소에서 `git revert --no-commit`한 패치의 테스트 변경이 남고, 일부만 되돌린 패치는 테스트 변경이 버려짐 |
 | revert 패치가 `tests-dropped` 없이 판정됨 | `fix.test.mjs` "does not count the tests a revert removes as dropped and says so" | Passed | revert 파일에 든 측정 파일·다른 테스트 파일만 빠진 테스트를 세지 않음 |
+| 실제 실행에서 revert 정보가 만들어지고 안내됨 | 연습 실행 [47965467738](https://github.com/Sangeok/stagekeeper/actions/runs/47965467738)(#430) | Passed | 재현 잡이 첫 실패 커밋 c5f4e44e7be8의 revert를 계산했고, 기록과 지시문에 "Reverting the whole commit of the first failure ..." 안내가 나옴. 에이전트는 revert하지 않아 예외 판정 자체는 실제 실행에서 나오지 않음 |
+| `check.yml` | 수정 PR #591의 `check` | Passed | PR #591 병합(81a9ef61) |
 
 - Regression test: 위 단위 테스트
 
 ## Resolution
 
-아직 닫지 않음.
+fixed. PR #591이 dev에 병합됐고 위 완료 기준을 확인했다. 실제 모델이 revert를 고른 실행은 아직 없어, 그 경우의 판정은 임시 저장소에서 `git revert`로 만든 패치를 쓰는 단위 시험으로 확인했다.
 
 ## Review Checklist
 

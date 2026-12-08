@@ -16,7 +16,7 @@
       </nav>
       <h1>자동 수정의 테스트 약화 대응, 무엇을 <span>보완</span>하기로 했나</h1>
       <p class="lead">지금의 판정은 에이전트가 고친 테스트를 그대로 기준으로 씁니다. 그래서 테스트 이름만 남기면 어떤 약화도 &ldquo;고쳐졌다&rdquo;가 됩니다. 2026-12-07에 이 빈틈을 네 가지로 보완하기로 정했습니다. 원칙은 하나입니다. <strong>원래 테스트로 판정할 수 있는 곳은 모두 원래 테스트로 판정합니다.</strong></p>
-      <p class="note">제안 단계입니다. 아직 구현되지 않았고, 지금 동작은 <a href="test-weakening.html">자동 수정 PR은 테스트 약화를 어떻게 다루나</a>에 있습니다. 구현과 연습 실행은 제안서 승인 뒤에 합니다.</p>
+      <p class="note">2026-12-08에 네 보완을 모두 구현했습니다(PR #584·#587·#590·#591·#592·#595·#596). 아래 &ldquo;보완 후&rdquo; 열이 지금 동작입니다. 실제 실행으로 확인한 결과는 <a href="#practice">연습 실행</a>에 있습니다.</p>
     </header>
 
     <section class="chapter">
@@ -70,6 +70,25 @@
       </dl>
     </section>
 
+    <section class="chapter" id="practice">
+      <h2>연습 실행</h2>
+      <p>모두 연습 이슈 #430에 기록했고 PR은 열지 않았습니다.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">실행</th><th scope="col">변경</th><th scope="col">결과</th><th scope="col">확인한 것</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">47959705934</th><td>준비된 변경 <code>pr-path</code>, 모델 없음</td><td class="hit">3/3 실패 → 0/3, verified</td><td>테스트만 바꾼 변경은 4-A 재측정을 건너뜀</td></tr>
+            <tr><th scope="row">47962220932</th><td>준비된 변경 <code>product-path</code>(제품 1줄 + 필요 없는 테스트 추가), 모델 없음</td><td class="hit">3/3 실패 → 0/3, verified</td><td>4-B: 바뀐 모듈을 쓰는 다른 테스트 파일을 전후 10회씩(0 → 0). 4-A: 테스트 수정을 빼도 0/3 실패라 PR에서 테스트 수정을 뺌</td></tr>
+            <tr><th scope="row">47961438167</th><td>준비된 변경 <code>harness-watch-final</code>, 모델 없음</td><td class="miss">14/60 → 2/60, still-failing</td><td>테스트 43개 이름 대조. 이 변경은 최신 dev에 적용되지 않아 적용되는 마지막 커밋(<code>d3ea655b</code>)에서 돌림</td></tr>
+            <tr><th scope="row">47965467738</th><td>opus 에이전트, 같은 커밋(0.63 USD, 179초)</td><td class="miss">24/60 → 15/60, still-failing</td><td>에이전트는 단언을 바꾸지 않고 테스트 보조 함수의 기한만 늘림. 회차 1 검사는 0/12였지만 부하 측정에서 실패가 남아 PR 없이 기록만 남김. 원인 커밋을 통째로 되돌리면 예외가 된다는 안내가 기록에 나옴</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">되돌린 범위 밖 테스트 파일, 단언 0개, 다른 테스트를 깨뜨리는 수정은 실제 실행에서 나오지 않았습니다. 이 경로는 임시 저장소를 쓰는 <code>fix.test.mjs</code> 시험으로만 확인했습니다.</p>
+    </section>
+
     <section class="chapter">
       <h2>보완 뒤에도 사람이 볼 것</h2>
       <ol class="sequence">
@@ -84,11 +103,11 @@
       <h2>함께 찾은 결함</h2>
       <dl class="entries">
         <div>
-          <dt>원인 변경을 revert한 수정이 거절될 수 있음 <span class="tag">코드로 추론</span></dt>
+          <dt>원인 변경을 revert한 수정이 거절될 수 있음 <span class="tag">PR #591에서 고침</span></dt>
           <dd><p>원인 커밋이 측정 파일에 테스트를 추가했다면, 그 커밋을 되돌린 수정은 테스트가 빠진 것으로 보여 <code>tests-dropped</code>가 됩니다. 지시문이 요구하는 가장 안전한 수정이 막힙니다.</p></dd>
         </div>
         <div>
-          <dt>PR 판정 검사가 불러오는 모듈 두 개가 수정 금지가 아님 <span class="tag">코드로 확인</span></dt>
+          <dt>PR 판정 검사가 불러오는 모듈 두 개가 수정 금지가 아님 <span class="tag">PR #583에서 고침</span></dt>
           <dd><p>자동 수정은 검사 스크립트를 바꿀 수 없지만, <code>check.yml</code>의 검사가 불러오는 <code>scripts/lib/shared-module-graph.mjs</code>와 <code>scripts/lib/test-database.mjs</code>는 바꿀 수 있었습니다. 이 둘은 금지 경로에 넣습니다. 승격 게이트만 쓰는 나머지 18개는 간헐 실패를 고칠 때 바꿔야 할 수 있어 일부러 막지 않습니다.</p></dd>
         </div>
       </dl>
@@ -99,8 +118,8 @@
         <a href="../../../ADR/0010-judge-auto-fixes-by-original-tests.md">원칙 (ADR 0010)</a>
         <a href="../../../investigations/active/post-merge-auto-fix-test-weakening-investigation.md">결정마다의 근거와 판단 과정</a>
         <a href="../../../proposals/active/post-merge-auto-fix-test-scope.md">실행 명세 (제안서)</a>
-        <a href="../../../bugs/active/auto-fix-revert-refused-as-tests-dropped.md">revert 결함</a>
-        <a href="../../../bugs/active/auto-fix-check-script-imports-not-forbidden.md">수정 금지 경로 결함</a>
+        <a href="../../../bugs/completed/2026-12-08-auto-fix-revert-refused-as-tests-dropped.md">revert 결함</a>
+        <a href="../../../bugs/completed/2026-12-08-auto-fix-check-script-imports-not-forbidden.md">수정 금지 경로 결함</a>
       </nav>
       <a href="test-weakening.html">지금 동작으로 돌아가기</a>
     </footer>
