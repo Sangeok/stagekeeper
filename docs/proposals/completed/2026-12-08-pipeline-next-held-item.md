@@ -1,19 +1,20 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-08"
 approved-by: "user"
 approved-at: "2026-12-08"
 approval-scope: "결정 1~6의 구현, 영향 파일 표의 변경, Verification Plan의 검증. 병합은 별도 지시."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-08"
+verification-summary: "#594로 `dev`에 병합해 `main` `1647ee60`으로 승격했고, runbook 문구는 템플릿 R7(`2cf1c00`)로 활성화했다. 단위 시험과 CI 통합 시험(보류 직후 key 답, 개요 제외, 재개 뒤 `dispatch`)을 통과했다. 운영 재인수(`docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md`)에서는 보류가 생기지 않아 보류 항목의 key 답을 관찰하지 못했다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: ["user:Sangeok"]
 related:
-  - "docs/bugs/active/pipeline-next-dispatches-held-item.md"
+  - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
+  - "docs/bugs/completed/2026-12-08-pipeline-next-dispatches-held-item.md"
   - "docs/test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md"
   - "docs/proposals/completed/2026-10-13-hold-stays-until-resume.md"
 ---
@@ -23,7 +24,7 @@ related:
 ## Summary
 
 항목이 `on_hold`이면 그 키로 부른 `pipeline_next`가 보류 전 단계의 일(`dispatch`나 게이트 대기)을 답한다
-([버그 문서](../../bugs/active/pipeline-next-dispatches-held-item.md)). 이 제안은 그 답을 새 대기 종류
+([버그 문서](../../bugs/completed/2026-12-08-pipeline-next-dispatches-held-item.md)). 이 제안은 그 답을 새 대기 종류
 `{ action: "wait", on: "hold", reason }`로 바꾼다. `reason`은 `board_propose`가 보류 항목을 거부할 때 이미 쓰는
 문장 `on hold — only the owner resumes it, on the web`이다. key 없는 개요는 지금처럼 보류 항목을 싣지 않고,
 서버가 이 답을 개요에서 한 번 더 걸러 옛 플러그인의 개요 검사기가 모르는 종류를 받지 않게 한다.
@@ -131,7 +132,7 @@ related:
 | `plugin/runtime/managed-diagnostics.mjs`와 시험 | `hold` 진단 |
 | `docs/architecture/protocol.md` | 답 종류 목록(:277)과 `on_hold` 재개 절(:826) |
 | `docs/conventions/product-copy.md` | 보류 문장이 `pipeline_next` 답에도 쓰인다는 표기 |
-| `docs/bugs/active/pipeline-next-dispatches-held-item.md` | 단계·검증 결과 |
+| `docs/bugs/completed/2026-12-08-pipeline-next-dispatches-held-item.md` | 단계·검증 결과 |
 | 비공개 `en/CLAUDE.runbook.md`, `en/CODEX.runbook.md` | `wait` on `hold` 한 줄(별도 PR) |
 
 ## Safety Analysis
@@ -174,10 +175,10 @@ related:
 | --- | --- | --- |
 | 노드별 보류 대기 답(게이트·`null` 포함) | 통과(로컬, 수정 전 `wait` on `handoff` 답으로 실패 확인) | `run-rules.test.mjs` "a held item waits for the owner at every node, …" |
 | 보류 아닌 답 불변, 개요 제외 | 통과(로컬, 수정 전 실패 확인) | 기존 `run-rules` 시험, "the overview leaves out held items and keeps every other answer" |
-| 보류 직후 key 답·개요 제외·재개 뒤 `dispatch` | CI에서 확인 | `verify-stall.test.ts` "a role's hold makes the item's key answer wait …" |
+| 보류 직후 key 답·개요 제외·재개 뒤 `dispatch` | 통과(CI, #594 `check` [47953272842](https://github.com/Sangeok/stagekeeper/actions/runs/47953272842)의 통합 시험 `ok 194`) | `verify-stall.test.ts` "a role's hold makes the item's key answer wait …" |
 | 진단 `hold` | 통과(로컬, 수정 전 `no-ready-work`로 실패 확인) | `managed-diagnostics.test.mjs` |
 | 설치된 0.6.30 호환 | 코드 확인 | Current State의 `origin/main` 경로 |
-| 운영 확인 | 재인수에서 | |
+| 운영 확인 | 관찰 못 함 | [재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md) T5: 재인수 중 보류가 생기지 않았다. 보류를 일부러 만들려면 웹 전용 동작(백로그 추가)이 필요해 하지 않았다 |
 
 ## Risks and Rollback
 
@@ -187,7 +188,11 @@ related:
 
 ## Completion or Closure Notes
 
-아직 없음.
+- completed-at: 2026-12-08
+- verification-summary: front matter와 같다. 세부 결과는 Verification Results에 있다.
+- implementation PR/commit: [#594](https://github.com/Sangeok/stagekeeper/pull/594)(병합 `14f6008b`). `main` `1647ee60`으로 승격했다.
+  runbook 문구는 템플릿 R7(`2cf1c00`)로 활성화했다.
+- remaining follow-up: 없음. 운영의 보류 항목 답은 보류가 생기는 다음 Codex 확인에서 본다.
 
 ## Review Checklist
 

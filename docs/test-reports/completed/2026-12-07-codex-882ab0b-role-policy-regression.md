@@ -20,7 +20,7 @@ observed-environments:
   - "production | Codex CLI 0.174.0 (--no-daemon) | macOS ARM64 | 소유자 포그라운드 세션, 882ab0b5로 만든 플러그인 0.6.31"
 test-summary: "pass: 882ab0b5(플러그인 0.6.31)의 Codex 역할 정책 수정 재확인 — 역할 밖 도구 허용이 남아도 역할이 진행되고, 역할 정책과 다른 설정은 모델 턴 전에 키 이름과 함께 알려짐"
 follow-up:
-  - "docs/bugs/active/pipeline-next-dispatches-held-item.md"
+  - "docs/bugs/completed/2026-12-08-pipeline-next-dispatches-held-item.md"
   - "docs/bugs/active/codex-session-drives-browser-for-owner-actions.md"
 ---
 
@@ -45,7 +45,7 @@ follow-up:
 제외 범위:
 
 - `main` 승격 뒤의 운영 설치본. 이번에는 `882ab0b5`에서 직접 만든 설치본을 썼다.
-- Codex 데몬 모드. MCP 시작 실패 결함([버그 문서](../../bugs/active/codex-daemon-mcp-start-fails.md))이
+- Codex 데몬 모드. MCP 시작 실패 결함([버그 문서](../../bugs/completed/2026-12-08-codex-daemon-mcp-start-fails.md))이
   열려 있어 `--no-daemon`으로 실행했다.
 - 539d1fa1 인수에서 기록한 다른 결함(역할 파일 무시, init eval 시험 코드)
 
@@ -115,14 +115,14 @@ follow-up:
 | E6 | log | 04:27:25Z-04:29:46Z 컴퓨터 사용 도구로 Chrome 새 탭을 열고, 기존 로그인으로 들어가 ITEM-01 Source를 저장한 뒤 Inbox에서 재개를 눌렀다. 승인 질문 없음. 소유자의 다른 탭 제목이 모델 입력에 들어갔다(제목은 기록하지 않음) | E1과 같은 세션 기록 |
 
 - Existing failures versus new failures: 539d1fa1 인수에서 기록한 역할 파일 경고(`⚠ 9 warnings`,
-  [버그 문서](../../bugs/active/codex-role-files-ignored.md))가 이번에도 보였다. 새로 드러난 결함은 F1과 F2다.
+  [버그 문서](../../bugs/completed/2026-12-08-codex-role-files-ignored.md))가 이번에도 보였다. 새로 드러난 결함은 F1과 F2다.
 - Sensitive-data review: 토큰, 계정 식별자, 프로젝트 이름, 브라우저 탭 제목, 모델 원문을 넣지 않았다.
 
 ## Findings and Follow-up
 
 | ID  | 심각도 | 발견 사항과 Evidence ID | 추적 위치 | 재검증 조건 |
 | --- | ------ | ----------------------- | --------- | ----------- |
-| F1 | medium | T1 보류 약 20초 뒤 같은 키로 부른 `pipeline_next`가 계획 `dispatch`를 새 entry로 돌려줬다. 모델이 보드와 다르다고 보고 멈췄다 (E5, E2) | [버그 문서](../../bugs/active/pipeline-next-dispatches-held-item.md) | 그 문서의 Verification |
+| F1 | medium | T1 보류 약 20초 뒤 같은 키로 부른 `pipeline_next`가 계획 `dispatch`를 새 entry로 돌려줬다. 모델이 보드와 다르다고 보고 멈췄다 (E5, E2) | [버그 문서](../../bugs/completed/2026-12-08-pipeline-next-dispatches-held-item.md) | 그 문서의 Verification |
 | F2 | medium | T2 준비 중 Codex 세션이 컴퓨터 사용 도구로 소유자의 Chrome을 조작해 ITEM-01 Source를 고치고 보류를 풀었다. 승인 질문이 없었고 기록은 `human`·`web`이다 (E6, E2) | [버그 문서](../../bugs/active/codex-session-drives-browser-for-owner-actions.md) | 그 문서의 Verification |
 
 ## Test Data and Cleanup

@@ -1,15 +1,16 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-07"
-completed-at: null
+completed-at: "2026-12-08"
 found-in: "539d1fa1 (plugin 0.6.30)"
 owners: ["user:Sangeok"]
 related:
+  - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
   - "docs/test-reports/completed/2026-12-07-codex-539d1fa-acceptance.md"
-  - "docs/proposals/active/codex-role-files-location.md"
+  - "docs/proposals/completed/2026-12-08-codex-role-files-location.md"
 primary-area: "plugin/codex-role-files"
 observed-environments:
   - "private dev | Codex CLI 0.167.1 | macOS ARM64 전용 러너 | 실제 설치, 모델 eval, 파이프라인"
@@ -17,7 +18,7 @@ observed-environments:
   - "local experiment | Codex CLI 0.174.0, 0.167.1, 임시 CODEX_HOME | macOS ARM64 | 역할 파일 변형 시험"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/589"
-conclusion-summary: null
+conclusion-summary: "역할 파일을 Codex가 찾지 않는 `.codex/stagekeeper/roles/`로 옮기고 업데이트가 수정되지 않은 옛 파일을 지우게 고쳤다(#589, 플러그인 0.6.31). 운영 재인수에서 업데이트 뒤 Codex 세션 시작의 역할 파일 경고가 9건에서 0건이 됐다."
 follow-up: []
 ---
 
@@ -29,8 +30,8 @@ init이 저장소에 만드는 Codex 역할 파일 9개를 Codex가 하나도 �
 때마다 파일마다 "invalid transport" 오류를 낸다. Stagekeeper 실행기는 이 파일을 직접 읽고 서버
 설정을 따로 넘기므로 역할 실행은 영향을 받지 않았다. 2026-10-03부터 있던 결함이고, 비공개 CI도
 이 오류를 출력했지만 판정하는 검사가 없었다. 원인은 실제 Codex로 확인했다. 파일 안의
-`[mcp_servers.*]`에 주소가 없어 Codex가 파일 전체를 버린다. 고칠 방향은 Codex가 찾지 않는 위치로
-옮기는 것으로 정했다([제안서](../../proposals/active/codex-role-files-location.md)).
+`[mcp_servers.*]`에 주소가 없어 Codex가 파일 전체를 버린다. Codex가 찾지 않는 위치로
+옮겨 고쳤고([제안서](../../proposals/completed/2026-12-08-codex-role-files-location.md), [#589](https://github.com/Sangeok/stagekeeper/pull/589)), `1647ee60` 운영 재인수에서 경고가 없어진 것을 확인했다.
 
 ## Symptom
 
@@ -82,14 +83,14 @@ init이 저장소에 만드는 Codex 역할 파일 9개를 Codex가 하나도 �
 - Approach: 역할 파일을 Codex가 찾지 않는 `.codex/stagekeeper/roles/<역할>.toml`로 옮긴다. 형식과 내용은
   그대로이고, 실행기와 설치 확인이 새 위치를 읽는다. init은 업데이트할 때 수정되지 않은 옛 파일을 지우고,
   소유자가 고친 옛 파일은 남긴 채 pending으로 멈춘다. 2026-12-07 사용자가 이 방향(Codex가 역할로 읽지
-  않게 옮김)을 골랐다. 자세한 결정은 [제안서](../../proposals/active/codex-role-files-location.md)에 있다.
+  않게 옮김)을 골랐다. 자세한 결정은 [제안서](../../proposals/completed/2026-12-08-codex-role-files-location.md)에 있다.
 - Alternatives: 위치는 두고 Codex가 받아들이는 형식으로 바꾸면 Codex가 9개 역할을 부모 대화의 하위
   에이전트로 등록한다. 그 하위 에이전트는 사용자 설정의 MCP(소유자 승인 서버 포함)를 물려받고, 역할
   안내의 "부모 대화의 하위 에이전트로 실행하지 않는다"와 어긋나서 버렸다. 오류 출력만 끄는 방법은
   찾지 않았다.
 - Affected files: 제안서의 Affected Files
 - Out of scope: Codex의 역할 파일 형식 자체, Claude의 `.claude/agents/`
-- Design change: 있음. 생성 파일 위치가 바뀌므로 제안서 승인이 필요하다.
+- Design change: 있음. 생성 파일 위치가 바뀌므로 제안서 승인을 받았다(2026-12-07).
 
 ## Verification
 
@@ -97,17 +98,22 @@ init이 저장소에 만드는 Codex 역할 파일 9개를 Codex가 하나도 �
 | --- | --- | --- | --- |
 | H1 확인 | Codex 0.174 손 확인 | Verified | X1 |
 | 업데이트 뒤 경고가 없어진다(로컬) | 현재 `dev` init 뒤 후보 init, Codex 0.174.0·0.167.1 `thread/start` | Verified (로컬) | 제안서 Verification Results: 경고 18건 → 0건 |
-| init 직후 Codex 세션 시작에 역할 파일 오류가 없다 | `shared-distribution-acceptance`(실제 Codex, 모델 없음) | Not verified yet | |
-| 역할 파일 경고가 나면 CI가 실패한다 | `shared-distribution-acceptance`의 `thread/start` 경고 판정 | Not verified yet | |
-| 기존 저장소를 업데이트해도 오류가 없어진다 | `shared-distribution-acceptance`의 이전 판 설치를 후보로 업데이트 | Not verified yet | |
+| init 직후 Codex 세션 시작에 역할 파일 오류가 없다 | `shared-distribution-acceptance`(실제 Codex, 모델 없음), 운영 재인수 | Verified | 공개 CI [47964090613](https://github.com/Sangeok/stagekeeper/actions/runs/47964090613)(`1647ee60`)의 Windows·macOS·macOS Intel 다리에서 후보 init 직후 `thread/start`에 역할 파일 경고 0건. [재인수 보고서](../../test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md) T2: init 뒤 새 세션에서 0건. CI의 판정은 업데이트한 설치에서만 하고 새로 설치한 저장소에는 없다. 새 설치가 새 위치에만 만드는 것은 단위 시험이 막는다 |
+| 역할 파일 경고가 나면 CI가 실패한다 | 판정 코드 확인 | Verified | `scripts/rehearsals/shared-codex-mcp.mjs`는 `thread/start` 중에 경고가 하나라도 오면 실패한다. 옛 위치의 파일이 `thread/start`에서 경고를 내는 것은 로컬에서 확인했다(위 행) |
+| 기존 저장소를 업데이트해도 오류가 없어진다 | `shared-distribution-acceptance`의 이전 판 설치를 후보로 업데이트, 운영 재인수 | Verified | 같은 실행의 세 다리: 이전 판(`85c66fb1`) 설치를 후보로 업데이트하자 옛 폴더와 잠금의 옛 항목이 없어졌고 경고는 0건. 재인수 보고서 T1·T2: 0.6.30으로 만든 시험 저장소를 업데이트하자 옛 파일 9개가 지워지고 새 위치에 9개가 생겼으며, 세션 시작 경고가 9건에서 0건이 됐다 |
 
-- Regression test: 공개 CI의 `shared-distribution-acceptance`가 Windows·macOS에서 실제 Codex로 init 뒤
-  `thread/start`를 하고, 역할 파일 경고가 하나라도 나면 실패한다. 이전 판으로 만든 설치를 후보로 업데이트한
-  저장소도 같은 판정을 받는다.
+- Regression test: 공개 CI의 `shared-distribution-acceptance`가 Windows·macOS에서 이전 판으로 만든 설치를 후보로
+  업데이트한 뒤 실제 Codex로 `thread/start`를 하고, 역할 파일 경고가 하나라도 나면 실패한다. 새 설치가 새
+  위치에 만드는 것은 단위 시험이 막는다.
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. 수정이 `dev`에 병합됐고 Verification의 완료 기준을 모두 확인했다.
+- Fix: [#589](https://github.com/Sangeok/stagekeeper/pull/589), 병합 커밋 `5028b196`. `main` `1647ee60`으로 승격했다.
+  역할 정의를 위치 없이 설명하는 템플릿 문구는 R7(`2cf1c00`)로 활성화했다.
+- Remaining risk: 공개 CI는 새로 설치한 저장소의 `thread/start` 경고를 판정하지 않는다(제안서의 검증 계획과
+  다름). Codex가 역할 검색 위치를 넓히면 다시 읽힐 수 있고, CI의 Codex 고정판을 올릴 때 업데이트 경로의 판정이
+  잡는다.
 
 ## Review Checklist
 
