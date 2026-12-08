@@ -80,7 +80,7 @@ follow-up: []
 | --- | --- | --- | --- |
 | E1 | 시험 출력 | `project-connection-state.test.ts`와 `connection-service.test.ts` 10/10 통과. 새 시험은 "No free slot. The Free plan allows 1 connected repository. Disconnect another repository first."와 Pro 5개 복수형을 고정 | 본문, 만료 없음 |
 | E2 | 시험 출력 | `tests/server/integration/project-connection.test.ts`, `token-management.test.ts`를 실제 PostgreSQL에서 12/12 통과. 상한 거부 결과를 deepEqual로 확인 | 본문, 만료 없음 |
-| E3 | screenshot·focus log | alert "No free slot. The Free plan allows 1 connected repository. Disconnect another repository first.", 포커스는 확인 창의 **Reconnect repository** | [PNG](../assets/2026-10-26-reconnect-cap-message/E3-cap-message.png), 저장소 보존 |
+| E3 | screenshot·focus log | alert "No free slot. The Free plan allows 1 connected repository. Disconnect another repository first.", 포커스는 확인 창의 **Reconnect repository** | [PNG](https://github.com/Sangeok/stagekeeper/blob/a7c33b03e4d2e26cf8e5ca5d99a6b88c30e88c8d/docs/test-reports/assets/2026-10-26-reconnect-cap-message/E3-cap-message.png), 저장소 보존 |
 | E4 | toast·network | 해제·재연결·해제 3회 모두 "Couldn't confirm the result. …"와 `POST net::ERR_EMPTY_RESPONSE`, 포커스는 같은 저장소의 새 버튼. proxy 직접 응답의 `connection` 헤더는 `close`. 헤더가 다른 응답은 브라우저 캐시에서 온 정적 파일뿐 | 본문, 만료 없음 |
 | E5 | 명령 출력 | "RDC transport loss: commit/event once, stale replay, … passed.", "RDC real Next actions: owner/foreign/no-session/bearer/spoof/stale passed …" | 본문, 만료 없음 |
 | E6 | 명령 출력 | lint 0(기존 Codex 파일 경고 1건) · tsc 0 · docs:check 통과 · test:architecture 150개 중 148 통과·2 skip · test:web 779/779 · test:server 157개 중 155 통과·2 skip · build 성공 | 본문, 만료 없음 |

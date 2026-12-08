@@ -90,10 +90,10 @@ History 탭, 두 원천의 커서 조회, 공용 이력 위젯과 항목 상세 
 
 | ID | 종류 | 정제된 증거 또는 참조 | 보존 위치·만료 |
 | --- | --- | --- | --- |
-| E1 | UI | History 800px light, 기본 Key events·보고서·잘림 문구 | [PNG](../assets/2026-09-30-project-history-tab-regression/E1-history-800-light.png), 저장소 보존 |
-| E2 | UI | History 360px dark, 마지막 Tokens 탭의 키보드 focus·가로 스크롤 | [PNG](../assets/2026-09-30-project-history-tab-regression/E2-history-360-dark.png), 저장소 보존 |
-| E3 | UI | 상세 800px dark, Documents·Reopen·공용 History | [PNG](../assets/2026-09-30-project-history-tab-regression/E3-item-800-dark.png), 저장소 보존 |
-| E4 | UI | 랜딩 360px light, 여섯 탭을 담은 데모 | [PNG](../assets/2026-09-30-project-history-tab-regression/E4-landing-360-light.png), 저장소 보존 |
+| E1 | UI | History 800px light, 기본 Key events·보고서·잘림 문구 | [PNG](https://github.com/Sangeok/stagekeeper/blob/d0c10779a7323bc854692b367783bdf1db949f3d/docs/test-reports/assets/2026-09-30-project-history-tab-regression/E1-history-800-light.png), 저장소 보존 |
+| E2 | UI | History 360px dark, 마지막 Tokens 탭의 키보드 focus·가로 스크롤 | [PNG](https://github.com/Sangeok/stagekeeper/blob/d0c10779a7323bc854692b367783bdf1db949f3d/docs/test-reports/assets/2026-09-30-project-history-tab-regression/E2-history-360-dark.png), 저장소 보존 |
+| E3 | UI | 상세 800px dark, Documents·Reopen·공용 History | [PNG](https://github.com/Sangeok/stagekeeper/blob/d0c10779a7323bc854692b367783bdf1db949f3d/docs/test-reports/assets/2026-09-30-project-history-tab-regression/E3-item-800-dark.png), 저장소 보존 |
+| E4 | UI | 랜딩 360px light, 여섯 탭을 담은 데모 | [PNG](https://github.com/Sangeok/stagekeeper/blob/d0c10779a7323bc854692b367783bdf1db949f3d/docs/test-reports/assets/2026-09-30-project-history-tab-regression/E4-landing-360-light.png), 저장소 보존 |
 | E5 | command·contract | C1–C7의 종료 결과. 회귀 소스: `history-page.test.ts`, `history-row.test.ts`, `history-list.test.ts`, 두 page 시험, `tests/server/project-history.test.ts` | 본문 결과와 저장소 테스트 소스, 만료 없음 |
 | E6 | DOM·keyboard | 앱 탭 width 345/scrollWidth 449, clientHeight=scrollHeight=41; Tokens focus 후 scrollLeft 104. 랜딩 수정 후 문서 scrollWidth=clientWidth=345, 데모 탭은 311/401 및 세로 넘침 없음 | 본문, 만료 없음 |
 | E7 | HTTP·console | 최종 production 익명 요청 결과 `{status:307, redirectPath:"/login"}`. 요청 후 서버 종료까지 추가 오류 출력 없음 | 본문, 만료 없음 |

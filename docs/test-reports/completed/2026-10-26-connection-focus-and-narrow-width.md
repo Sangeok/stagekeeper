@@ -113,11 +113,11 @@ follow-up: []
 | E3 | focus log·toast | 두 탭 stale: "Your project list changed. …" 뒤 Beta ⋯. 응답 유실: `POST net::ERR_EMPTY_RESPONSE`, "Couldn't confirm the result. …" 뒤 Beta Reconnect. pending 중 `New project`로 옮긴 포커스는 완료 뒤에도 유지 | 본문, 만료 없음 |
 | E4 | focus log | 배너 Reconnect → Cancel → 배너 Reconnect. 재연결 성공 뒤 배너 0개, 포커스 `BODY`, Tab → 새 설정 패널의 "Claude Code" radio | 본문, 만료 없음 |
 | E5 | DOM 측정 | 화면 18개(위 범위) × 320/360/800/1280px에서 `scrollWidth > clientWidth` 0건. Tokens 화면의 표 안 `sr-only` 1개가 있는 상태에서 래퍼 `position: relative`, 360px 345/345 | 본문, 만료 없음 |
-| E6 | screenshot | 수정 전 360px 프로젝트 화면 헤더: 이름과 로그인이 줄바꿈되고 오른쪽으로 넘침 | [PNG](../assets/2026-10-26-connection-focus-and-narrow-width/E6-before-project-360.png), 저장소 보존 |
-| E7 | screenshot | 수정 후 360px: 1행 `Stagekeeper / RDC Beta ▾`, 2행 오른쪽 정렬 `Tokens · Pro · octocat` | [PNG](../assets/2026-10-26-connection-focus-and-narrow-width/E7-after-project-360.png), 저장소 보존 |
-| E8 | screenshot | 수정 후 360px, 47자 이름과 39자 로그인: 둘 다 말줄임 | [PNG](../assets/2026-10-26-connection-focus-and-narrow-width/E8-after-long-names-360.png), 저장소 보존 |
-| E9 | screenshot | 수정 후 320px 열린 메뉴: 긴 이름이 줄바꿈되고 메뉴 오른쪽 끝 300px < 305px | [PNG](../assets/2026-10-26-connection-focus-and-narrow-width/E9-after-menu-320.png), 저장소 보존 |
-| E10 | screenshot | 수정 후 800px: 기존과 같은 한 줄 헤더 | [PNG](../assets/2026-10-26-connection-focus-and-narrow-width/E10-after-project-800.png), 저장소 보존 |
+| E6 | screenshot | 수정 전 360px 프로젝트 화면 헤더: 이름과 로그인이 줄바꿈되고 오른쪽으로 넘침 | [PNG](https://github.com/Sangeok/stagekeeper/blob/b29620f73e3b0b0e7d6d135a4ac42313191baf2b/docs/test-reports/assets/2026-10-26-connection-focus-and-narrow-width/E6-before-project-360.png), 저장소 보존 |
+| E7 | screenshot | 수정 후 360px: 1행 `Stagekeeper / RDC Beta ▾`, 2행 오른쪽 정렬 `Tokens · Pro · octocat` | [PNG](https://github.com/Sangeok/stagekeeper/blob/b29620f73e3b0b0e7d6d135a4ac42313191baf2b/docs/test-reports/assets/2026-10-26-connection-focus-and-narrow-width/E7-after-project-360.png), 저장소 보존 |
+| E8 | screenshot | 수정 후 360px, 47자 이름과 39자 로그인: 둘 다 말줄임 | [PNG](https://github.com/Sangeok/stagekeeper/blob/b29620f73e3b0b0e7d6d135a4ac42313191baf2b/docs/test-reports/assets/2026-10-26-connection-focus-and-narrow-width/E8-after-long-names-360.png), 저장소 보존 |
+| E9 | screenshot | 수정 후 320px 열린 메뉴: 긴 이름이 줄바꿈되고 메뉴 오른쪽 끝 300px < 305px | [PNG](https://github.com/Sangeok/stagekeeper/blob/b29620f73e3b0b0e7d6d135a4ac42313191baf2b/docs/test-reports/assets/2026-10-26-connection-focus-and-narrow-width/E9-after-menu-320.png), 저장소 보존 |
+| E10 | screenshot | 수정 후 800px: 기존과 같은 한 줄 헤더 | [PNG](https://github.com/Sangeok/stagekeeper/blob/b29620f73e3b0b0e7d6d135a4ac42313191baf2b/docs/test-reports/assets/2026-10-26-connection-focus-and-narrow-width/E10-after-project-800.png), 저장소 보존 |
 | E11 | 변형 시험 | ⋯ 또는 Reconnect의 `id={triggerId}`를 지운 사본에서 C2가 `pass 1 / fail 1` | 본문, 만료 없음 |
 | E12 | 명령 출력 | lint 0 · tsc 0 · docs:check 통과 · test:architecture 150개 중 148 통과·2 skip·실패 0 · test:web 778/778 · test:server 157개 중 155 통과·2 skip·실패 0 · build 성공 | 본문, 만료 없음 |
 | E13 | DOM 측정 | `/`, `/login`, `/docs`, `/docs/getting-started`, `/docs/approval-gates`, `/docs/automation`, `/docs/security`, `/p/does-not-exist`, `/does-not-exist`를 로그인·비로그인 × 320/360/800/1280px로 열어 `scrollWidth > clientWidth` 0건. console 오류는 일부러 연 404 두 경로뿐 | 본문, 만료 없음 |

@@ -79,6 +79,22 @@ architecture error without documenting and approving the exception in
   metadata only when required by the code or an existing repository contract.
 - Keep removal of existing comments within the user's requested task scope.
 
+## Screenshots and recordings
+
+Write a pull request body by `.github/pull_request_template.md`. When a change alters
+what a screen shows or how it behaves, attach before and after screenshots, or a short
+recording, to its Screens section with `gh pr create --attach` or `gh pr edit --attach`
+(gh 2.99.0 or later), or drag the files into the body in the browser. A test report
+links its images the same way, by the attachment URL in its Evidence Registry.
+
+- Never commit images or videos. `npm run verify:media`, part of `npm run check`,
+  fails on one outside `public/` and the Next.js metadata images in `src/app/`.
+- Keep captures outside the repository. Capture fixture data only, never a real
+  account, token or personal data.
+- When a screen cannot be captured, write the reason in the Screens section.
+- The evidence behind these rules is in
+  `docs/ADR/0011-attach-screen-media-to-pull-requests.md`.
+
 ## Branching and pull requests
 
 `dev` is the integration branch; `main` is the release branch and holds only

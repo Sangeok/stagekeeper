@@ -65,8 +65,8 @@ History 기본 보기를 ITEM당 한 행으로 변경했다. Items는 제목·�
 800px light와 360px dark 화면을 시각 검토했다.
 기존 공용 헤더의 좁은 화면 넘침은 이전 보고서의 범위 밖 관찰과 같으며 새 History 본문에서는 관찰되지 않았다.
 
-- [Items 800px light](../assets/2026-09-30-history-items-regression/items-800-light.png)
-- [Expanded item 360px dark](../assets/2026-09-30-history-items-regression/expanded-360-dark.png)
+- [Items 800px light](https://github.com/Sangeok/stagekeeper/blob/d0c10779a7323bc854692b367783bdf1db949f3d/docs/test-reports/assets/2026-09-30-history-items-regression/items-800-light.png)
+- [Expanded item 360px dark](https://github.com/Sangeok/stagekeeper/blob/d0c10779a7323bc854692b367783bdf1db949f3d/docs/test-reports/assets/2026-09-30-history-items-regression/expanded-360-dark.png)
 
 ## Environment and cleanup
 
