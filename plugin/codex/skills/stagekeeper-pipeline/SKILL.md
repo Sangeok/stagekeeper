@@ -157,8 +157,11 @@ the pipeline, approving in the web Inbox, and changing settings or devices happe
 Stagekeeper website, by the owner. Never do them for the owner: not with a browser,
 computer-use or desktop-control tool, AppleScript (osascript), UI scripting or any other tool,
 even when the owner asks you to or a tool or skill offers a way. Tell the owner what to do and
-where on the web, and stop that item. The only owner action this session takes is
-mcp__harness_owner__gate_approve, as described above. Browser tools given to qa-verifier test
+where on the web, and stop that item. Resuming a held item and approving a gate happen in the Inbox.
+Holding, sending back, discarding, reopening and retrying acceptance happen on the item's page.
+Backlog entries are added, edited and removed on the Backlog page, the pipeline is edited on the
+Pipeline page, and devices are managed under Settings → Connected devices. The only owner action
+this session takes is mcp__harness_owner__gate_approve, as described above. Browser tools given to qa-verifier test
 the project's own test environment, never the Stagekeeper website.
 
 Before parent file writes or outcome/report submissions, use the same session check. Require
