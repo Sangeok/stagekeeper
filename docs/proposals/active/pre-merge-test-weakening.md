@@ -141,7 +141,8 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
   `- <경로>: <이유>` 한 줄이 있어야 한다. 변조 표시는 이유를 요구하지 않고 보고만 한다.
 - 결과: 커밋 상태 `test-changes`를 success나 failure로 쓰고, 돌리지 못하면 error로 쓴다. 목록 전체는 job 요약에
   남긴다. 상태 설명에는 빠진 파일 수를 적는다.
-- 사람이 연 PR은 사람이 이유를 쓴다. 자동 수정의 revert PR은 `fix.mjs`의 `prBody`가 절을 쓴다.
+- 사람이 연 PR은 사람이 이유를 쓴다. 봇이 연 PR(자동 수정)은 ADR 0013처럼 건너뛴다. 자동 수정은 원래 테스트로
+  판정하고 사람이 병합하므로, 처음 계획한 "`fix.mjs`가 revert PR에 절을 쓴다"는 2단계 구현에서 뺐다(2026-12-09).
 - 이유는 PR을 연 쪽이 쓰므로 기록이지 방어가 아니다. 방어는 7절의 병합 보고 규칙이다.
 
 ### 6. LLM 평가자 (1-6)
@@ -184,7 +185,7 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 | 파일 | 단계 | 변경 |
 | --- | --- | --- |
 | `.github/actions/test-weakening/*.mjs`, `*.test.mjs` | 1~3 | 새 판정 모듈과 시험 |
-| `.github/actions/post-merge-auto-fix/fix.mjs`, `fix.test.mjs` | 1, 2 | 공유 모듈 사용, revert PR의 "테스트 변경" 절 |
+| `.github/actions/post-merge-auto-fix/fix.mjs`, `fix.test.mjs` | 1 | 공유 모듈 사용 |
 | `.github/workflows/check.yml` | 1 | 약화 job, `required`의 `needs` |
 | `.github/workflows/test-changes.yml` | 2, 3 | 새 workflow |
 | `.github/pull_request_template.md` | 2 | "## 테스트 변경" 칸 |
@@ -211,8 +212,8 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 ## Execution Plan
 
 1. 1단계: 공유 모듈, `fix.mjs` 전환, 1-2·1-3·1-8 job(`check.yml`), 7절의 해당 행, CI 표, `package.json` 경로
-2. 2단계: `test-changes.yml`의 목록과 본문 판정(1-4·1-5), PR 템플릿, `AGENTS.md` 병합 보고, `fix.mjs` revert 절,
-   ADR, 7절의 해당 행, CI 표
+2. 2단계: `test-changes.yml`의 목록과 본문 판정(1-4·1-5), PR 템플릿, `AGENTS.md` 병합 보고, ADR 0014,
+   7절의 해당 행, CI 표
 3. 3단계: 평가자(1-6). 사전 평가 → 결과 보고 → 켜기 승인 → 7절의 해당 행
 4. 단계마다 핸드북 동작 설명 페이지를 갱신하고, 끝나면 plan 페이지의 "구현 전" 표시를 고친다.
 

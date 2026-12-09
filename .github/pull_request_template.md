@@ -13,6 +13,16 @@ If nothing on screen changes, write "No screen change: <reason>".
 The pr-screens check needs one of these when src/fsd or src/app (outside src/app/api) changes.
 -->
 
+## 테스트 변경
+
+<!--
+When this pull request removes or renames an existing test, deletes a test file, newly
+skips an existing test, or removes some assertions of a test, write one line per test file:
+- path/to/file.test.mjs: why the test had to change
+The test-changes check lists those files and sets the commit status test-changes; while a
+listed file has no line here, npm run pr -- complete does not merge. Write "없음" otherwise.
+-->
+
 ## Verification
 
 <!--

@@ -42,6 +42,7 @@ ADR은 결정이 *왜* 내려졌는지, 어떤 대안을 비교했는지, 어떤
 | [0011](0011-attach-screen-media-to-pull-requests.md) | 화면 사진과 영상은 저장소에 커밋하지 않고 PR에 첨부한다 | accepted |
 | [0012](0012-verify-screen-changes-with-a-project-skill.md) | 화면 변경은 저장소의 verify-stagekeeper 스킬로 앱을 띄워 확인한다 | accepted |
 | [0013](0013-check-screen-evidence-with-a-commit-status.md) | 화면 파일을 바꾼 PR의 화면 증거는 screens 커밋 상태로 확인한다 | accepted |
+| [0014](0014-list-weakened-tests-with-a-commit-status.md) | 기존 테스트를 약하게 만든 PR은 목록과 이유를 test-changes 커밋 상태로 확인한다 | proposed |
 
 0008은 MIGRATE에서 활성화한 현재 경계다. 0005·0007은 역사로 보존하며 0008이 대체한다.
 
