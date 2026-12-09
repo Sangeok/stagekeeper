@@ -255,6 +255,11 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 - 지시문을 `evaluator-prompt.md`로 옮긴 뒤 `npm run evals -- test-weakening`을 2회씩 두 번 돌렸다. 판정은 4회 모두 40/40,
   네 판정의 정확한 일치는 39/40(case-39 제한 시간 추가를 엄격이 아니라 같음으로 봄), 40/40, 40/40, 40/40이었다.
   결과가 갈리는 판정만 통과 기준으로 삼고 정확한 일치는 보고한다.
+- 임시 base 시험(PR #632, base `harness/test-weakening-trial-base`, 2026-12-09): `assert.equal(..., null)`을
+  `assert.ok(!...)`로 바꾸자 평가자가 looser로 판정해 `test-changes`가 failure였고, 본문에 이유를 쓰자 같은 커밋에서
+  모델을 다시 부르지 않고 success가 됐다. 새 커밋을 올린 직후 본문을 고친 실행은 앞선 실행의 평가(조각 216개, 약 70초)가
+  끝날 때까지 기다렸다가 그 artifact와 최신 본문으로 success를 썼다. 같은 의미로만 바꾼 조각 216개(파일 118개)에서 잘못
+  잡은 것은 없었다. 실행마다 시작할 때 pending이 먼저 기록됐다.
 
 ## Risks and Rollback
 

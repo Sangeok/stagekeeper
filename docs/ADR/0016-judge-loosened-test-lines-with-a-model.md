@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: "2026-12-09"
 applies-to: [".github/workflows/test-changes.yml", ".github/actions/test-weakening/evaluate.mjs", ".github/actions/test-weakening/evaluator-prompt.md", "evals/test-weakening/", "docs/architecture/test-writing.md"]
 decision-makers: ["repository maintainer"]
@@ -66,8 +66,7 @@ Chosen option: "CI에서 모델이 hunk마다 판정한다", because 규칙 비�
 
 ### Acceptance
 
-2026-12-09 저장소 maintainer가 제안서 3단계로 승인했다(사전 평가와 구독 토큰 사용 포함). 연습 PR로 확인한 뒤
-`accepted`로 바꾼다.
+2026-12-09 저장소 maintainer가 제안서 3단계로 승인했다(사전 평가와 구독 토큰 사용 포함).
 
 ### Consequences
 
@@ -85,6 +84,8 @@ Negative / trade-offs:
 
 - `.github/actions/test-weakening/evaluate.test.mjs`와 `changes.test.mjs`가 나누기, 답 읽기, 호출 실패, 판정을 고정한다.
 - `npm run evals -- test-weakening`과 `evals/test-weakening/baseline.json`이 판정 품질을 기록한다.
+- 임시 base 연습 PR #632(2026-12-09): 이유 없는 `equal`→`ok` 변경이 failure, 이유를 쓰자 같은 커밋에서 재사용으로 success,
+  평가 중 본문 수정은 앞선 실행을 기다린 뒤 success였다.
 
 ## Pros and Cons of the Options
 
