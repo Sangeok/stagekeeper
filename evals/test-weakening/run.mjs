@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FLAGGED, MODEL, PROMPT_FILE, evaluateHunks } from "../../.github/actions/test-weakening/evaluate.mjs";
@@ -40,8 +41,10 @@ function main(argv) {
   }
   const passed = scores.every(result => result.correct === result.total);
   const report = { model, prompt, date: new Date().toISOString().slice(0, 10), runs: scores.map(result => ({ correct: result.correct, exact: result.exact, total: result.total })), passed };
-  mkdirSync(path.join(here, "results"), { recursive: true });
-  writeFileSync(path.join(here, "results", `${Date.now()}.json`), JSON.stringify({ ...report, wrong: scores.map(result => result.wrong), inexact: scores.map(result => result.inexact) }, null, 2));
+  const results = path.join(value("--results") ?? path.join(os.tmpdir(), "stagekeeper-evals", "test-weakening"), `${Date.now()}.json`);
+  mkdirSync(path.dirname(results), { recursive: true });
+  writeFileSync(results, JSON.stringify({ ...report, wrong: scores.map(result => result.wrong), inexact: scores.map(result => result.inexact) }, null, 2));
+  console.log(`results: ${results}`);
   const baseline = JSON.parse(read("baseline.json"));
   if (!argv.includes("--update-baseline") && (baseline.prompt !== prompt || baseline.model !== model)) console.log("The baseline was measured with another prompt or model; update it with --update-baseline once this change is accepted.");
   if (argv.includes("--update-baseline")) writeFileSync(path.join(here, "baseline.json"), `${JSON.stringify({ model, prompt, date: report.date, runs: report.runs }, null, 2)}\n`);
