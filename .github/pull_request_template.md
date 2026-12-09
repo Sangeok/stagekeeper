@@ -14,3 +14,9 @@ The pr-screens check needs one of these when src/fsd or src/app (outside src/app
 -->
 
 ## Verification
+
+<!--
+Write the commands you ran and their results: pass, fail, skipped or not run.
+Name the checks you did not run and why.
+For a bug fix, say whether its test failed on an assertion before the fix.
+-->
