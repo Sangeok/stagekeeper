@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
 import { compareCaptures, isLocalUrl, MARKER, pageRoutes, routeOf, sameImage, shotName, skipComment, writeReport } from "./screens.mjs";
 
@@ -72,7 +72,7 @@ test("the browser may reach only loopback, data and blob addresses", () => {
   }
 });
 
-test("captures are sorted into same, changed, resized, new, removed, unstable and failed", t => {
+test("captures are sorted into same, changed, resized, new, removed, unstable and failed", async t => {
   const root = mkdtempSync(join(tmpdir(), "screens-compare-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const white = picture(4, 4, WHITE);
@@ -96,7 +96,7 @@ test("captures are sorted into same, changed, resized, new, removed, unstable an
     { name: "broken.375", route: "/broken", errors: ["page.goto: Timeout 60000ms exceeded."] },
   ]);
 
-  const { results, errors } = compareCaptures(join(root, "base"), join(root, "head"));
+  const { results, errors } = await compareCaptures(join(root, "base"), join(root, "head"));
 
   assert.deepEqual(errors, []);
   const byName = Object.fromEntries(results.map(entry => [entry.name, entry]));
@@ -112,30 +112,30 @@ test("captures are sorted into same, changed, resized, new, removed, unstable an
   assert.deepEqual([byName["broken.375"].result, byName["broken.375"].side, byName["broken.375"].reason], ["failed", "head", "page.goto: Timeout 60000ms exceeded."]);
 });
 
-test("two captures are the same picture when no pixel differs beyond the threshold, even if their bytes differ", () => {
+test("two captures are the same picture when no pixel differs beyond the threshold, even if their bytes differ", async () => {
   const white = picture(2, 2, WHITE);
   const nearlyWhite = PNG.sync.read(white);
   nearlyWhite.data.set([254, 255, 255, 255], 0);
 
-  assert.equal(sameImage(white, PNG.sync.write(nearlyWhite)), true);
-  assert.equal(sameImage(white, picture(2, 2, BLACK)), false);
-  assert.equal(sameImage(white, picture(2, 3, WHITE)), false);
+  assert.equal(await sameImage(white, PNG.sync.write(nearlyWhite)), true);
+  assert.equal(await sameImage(white, picture(2, 2, BLACK)), false);
+  assert.equal(await sameImage(white, picture(2, 3, WHITE)), false);
 });
 
-test("a side without captures is reported instead of compared", t => {
+test("a side without captures is reported instead of compared", async t => {
   const root = mkdtempSync(join(tmpdir(), "screens-missing-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   side(join(root, "head"), [{ name: "same.375", route: "/same", pictures: [picture(2, 2, WHITE), picture(2, 2, WHITE)] }]);
   mkdirSync(join(root, "base"));
   writeFileSync(join(root, "base", "manifest.json"), JSON.stringify({ error: "No launched app" }));
 
-  const comparison = compareCaptures(join(root, "base"), join(root, "head"));
+  const comparison = await compareCaptures(join(root, "base"), join(root, "head"));
 
   assert.deepEqual(comparison.results, []);
   assert.deepEqual(comparison.errors, [{ side: "base", reason: "No launched app" }]);
 });
 
-test("the report keeps pictures of the listed screens only, and the comment lists them", t => {
+test("the report keeps pictures of the listed screens only, and the comment lists them", async t => {
   const root = mkdtempSync(join(tmpdir(), "screens-report-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const white = picture(3, 3, WHITE);
@@ -152,7 +152,7 @@ test("the report keeps pictures of the listed screens only, and the comment list
   const out = join(root, "out");
   const meta = { baseSha: "1111111aaaa", headSha: "2222222bbbb", runId: "42", runUrl: "https://example.test/run/42", artifact: "screen-capture-2222222bbbb" };
 
-  writeReport({ out, baseDir: join(root, "base"), headDir: join(root, "head"), comparison: compareCaptures(join(root, "base"), join(root, "head")), meta });
+  writeReport({ out, baseDir: join(root, "base"), headDir: join(root, "head"), comparison: await compareCaptures(join(root, "base"), join(root, "head")), meta });
 
   for (const file of ["p_demo_backlog.375.base.png", "p_demo_backlog.375.head.png", "p_demo_backlog.375.diff.png", "broken.375.base.png"]) {
     assert.ok(existsSync(join(out, "images", file)), file);
@@ -200,4 +200,29 @@ test("the clock preload freezes Date and refuses fetches outside loopback", () =
     local: "local",
     outside: "offline: example.com",
   });
+});
+
+test("targets and skip run before the image and browser packages are installed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "screens-uninstalled-"));
+  try {
+    const block = join(dir, "block.mjs");
+    writeFileSync(block, [
+      "import { registerHooks } from 'node:module';",
+      "const missing = new Set(['pixelmatch', 'pngjs', 'playwright-core']);",
+      "registerHooks({ resolve(specifier, context, next) { if (missing.has(specifier)) throw new Error(`Cannot find package '${specifier}'`); return next(specifier, context); } });",
+    ].join("\n"));
+    const files = join(dir, "files.txt");
+    writeFileSync(files, "src/fsd/pages/home/ui/home-page.tsx\nscripts/build.mjs\n");
+    const run = args => spawnSync(process.execPath, ["--import", pathToFileURL(block).href, fileURLToPath(new URL("./screens.mjs", import.meta.url)), ...args], { encoding: "utf8", timeout: 30_000 });
+
+    const targets = run(["targets", "--files", files]);
+    const skip = run(["skip", "--out", join(dir, "out"), "--head-sha", "abcdef1234"]);
+
+    assert.equal(targets.status, 0, targets.stderr);
+    assert.equal(targets.stdout, "1\n");
+    assert.equal(skip.status, 0, skip.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, "out", "report.json"), "utf8")), { skipped: true, headSha: "abcdef1234" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

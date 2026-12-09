@@ -3,8 +3,6 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpat
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import pixelmatch from "pixelmatch";
-import { PNG } from "pngjs";
 import { screenFiles } from "../checks/verify-pr-screens.mjs";
 import { DEMO } from "./demo.mjs";
 import { pointerFile, readJson, runFiles } from "./run-files.mjs";
@@ -115,12 +113,12 @@ export async function capture({ repository, out, repeat = 2 }) {
   } finally {
     await browser.close();
   }
-  const list = [...shots.values()].map(shot => {
+  const list = await Promise.all([...shots.values()].map(async shot => {
     const first = shot.files[0] && readFileSync(join(out, shot.files[0]));
     const stable = shot.errors.length === 0 && shot.files.length === repeat
-      && shot.files.slice(1).every(file => sameImage(first, readFileSync(join(out, file))));
+      && await allSame(first, shot.files.slice(1).map(file => readFileSync(join(out, file))));
     return { ...shot, stable };
-  });
+  }));
   writeFileSync(join(out, "manifest.json"), `${JSON.stringify({ routes, skipped, repeat, shots: list }, null, 2)}\n`);
   return { shots: list.length, unstable: list.filter(shot => !shot.stable).length };
 }
@@ -133,7 +131,12 @@ function padded(png, width, height) {
   return data;
 }
 
-export function diffImages(before, after) {
+let imageTools;
+const loadImageTools = () => (imageTools ??= Promise.all([import("pixelmatch"), import("pngjs")])
+  .then(([match, png]) => ({ pixelmatch: match.default, PNG: png.PNG })));
+
+export async function diffImages(before, after) {
+  const { pixelmatch, PNG } = await loadImageTools();
   const a = PNG.sync.read(before);
   const b = PNG.sync.read(after);
   const width = Math.max(a.width, b.width);
@@ -144,10 +147,15 @@ export function diffImages(before, after) {
   return { pixels, sizes, diff: PNG.sync.write(diff) };
 }
 
-export function sameImage(a, b) {
+export async function sameImage(a, b) {
   if (digestOf(a) === digestOf(b)) return true;
-  const { pixels, sizes } = diffImages(a, b);
+  const { pixels, sizes } = await diffImages(a, b);
   return pixels === 0 && !sizes;
+}
+
+async function allSame(first, others) {
+  for (const other of others) if (!(await sameImage(first, other))) return false;
+  return true;
 }
 
 function failure(shot, side) {
@@ -156,7 +164,7 @@ function failure(shot, side) {
   return null;
 }
 
-export function compareCaptures(baseDir, headDir) {
+export async function compareCaptures(baseDir, headDir) {
   const base = readJson(join(baseDir, "manifest.json"));
   const head = readJson(join(headDir, "manifest.json"));
   const errors = [];
@@ -191,7 +199,7 @@ export function compareCaptures(baseDir, headDir) {
       results.push({ ...entry, result: "same" });
       continue;
     }
-    const { pixels, sizes, diff } = diffImages(a, b);
+    const { pixels, sizes, diff } = await diffImages(a, b);
     if (pixels === 0 && !sizes) results.push({ ...entry, result: "same" });
     else results.push({ ...entry, result: "changed", pixels, ...(sizes ? { sizes } : {}), base: old.files[0], head: shot.files[0], diff });
   }
@@ -275,8 +283,8 @@ const COMMANDS = {
   compare: {
     options: Object.fromEntries(["base", "head", "out", "base-sha", "head-sha", "run-id", "run-url", "artifact"].map(name => [name, { type: "string" }])),
     required: ["base", "head", "out", "base-sha", "head-sha", "run-id", "run-url", "artifact"],
-    run: values => {
-      const comparison = compareCaptures(values.base, values.head);
+    run: async values => {
+      const comparison = await compareCaptures(values.base, values.head);
       const meta = { baseSha: values["base-sha"], headSha: values["head-sha"], runId: values["run-id"], runUrl: values["run-url"], artifact: values.artifact };
       const report = writeReport({ out: values.out, baseDir: values.base, headDir: values.head, comparison, meta });
       console.log(JSON.stringify({ errors: report.errors.length, listed: report.results.filter(entry => entry.result !== "same").length, same: report.results.filter(entry => entry.result === "same").length }));

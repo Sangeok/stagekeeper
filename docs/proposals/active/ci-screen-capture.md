@@ -298,10 +298,12 @@ npm run verify:skills
 
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
-| `node --test scripts/verify/screens.test.mjs` | Pass | 10개 |
+| `node --test scripts/verify/screens.test.mjs` | Pass | 11개 |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Pass | 103개. `CHECK_SCRIPTS`에 `scripts/verify/fixed-clock.cjs`, `scripts/verify/screens.mjs`, `scripts/verify/stagekeeper.ts`를 더했다 |
 | `npm run verify:ci-coverage` | Pass | 32 jobs, 24 rows |
 | 고정 시계로 launch 뒤 `capture` 두 번과 `compare`(macOS, 2026-12-09) | Pass | 36개 화면(18개 경로 × 두 폭) 모두 같음, 불안정 0. 한쪽 촬영 약 50초 |
+| 구현 PR #639 첫 실행(head `83a6fa4`) | Pass, 결함 1건 수정 | 화면 파일이 없는 PR인데, 파일 수를 세는 단계가 설치 전에 `pixelmatch`를 불러오다 실패했다. 수가 비어 촬영까지 진행했다. 양쪽 36개씩 불안정 0, 36개 모두 같음, 촬영 job 5분 53초, 댓글 작성. 이미지 패키지를 비교할 때만 불러오게 고쳤고, 패키지 없이 `targets`와 `skip`이 도는지 보는 시험을 더했다(고치기 전 실패 확인) |
+| 고친 뒤 로컬 재촬영(macOS) | Pass | 36개 불안정 0. 이전 실행의 사진과 비교하면 `/p/demo/backlog`의 기본 `<select>` 화살표가 23 px 달랐다. 같은 실행 안의 두 번 촬영으로는 실행 사이의 차이를 잡지 못한다. CI(Linux)에서 따로 띄운 base와 head는 36개 모두 같았다 |
 | 연습 PR | Not run yet | 3단계에서 채운다 |
 
 ## Risks and Rollback

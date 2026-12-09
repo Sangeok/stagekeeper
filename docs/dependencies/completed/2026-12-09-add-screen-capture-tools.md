@@ -10,7 +10,7 @@
 ## 현재 사용 위치
 
 - `playwright-core`: `scripts/verify/screens.mjs`의 `capture`가 Chromium을 띄워 찍는다. 실행할 때만 동적으로 불러온다.
-- `pixelmatch`, `pngjs`: 같은 파일의 비교와 차이 사진, `scripts/verify/screens.test.mjs`의 시험용 사진.
+- `pixelmatch`, `pngjs`: 같은 파일의 비교와 차이 사진, `scripts/verify/screens.test.mjs`의 시험용 사진. 비교할 때만 불러오므로, 설치 전에 도는 `targets`와 `skip`은 두 패키지 없이 돈다.
 - 추가 전에는 셋 다 설치되어 있지 않았다. 2026-12-09 시험(#625)은 `npm install`로 판을 고정하지 않고 받았다.
 
 ## 변경 범위
@@ -38,7 +38,7 @@
 
 | 명령 | 결과 |
 | --- | --- |
-| `node --test scripts/verify/screens.test.mjs` | 10개 통과 |
+| `node --test scripts/verify/screens.test.mjs` | 11개 통과 |
 | 고정 시계로 `npm run app:verify -- launch` 뒤 `screens.mjs capture` 두 번과 `compare`(macOS, 2026-12-09) | 18개 경로 × 두 폭 = 36개 화면이 모두 같음, 불안정 0. 한쪽 촬영 약 50초 |
 
 ## 알려진 한계
