@@ -9,63 +9,113 @@ permissions:
 
 jobs:
   capture:
-    name: capture app screens
+    name: capture ${{ matrix.clock }} ${{ matrix.rep }}
     if: ${{ github.event.pull_request.base.ref == 'harness/screens-ci-trial-base' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        clock: [none, frozen, shifted]
+        rep: [1, 2, 3]
+    env:
+      SCREENS_CLOCK_MODE: ${{ matrix.clock }}
+      SCREENS_CLOCK_AT: "2030-01-15T09:00:00.000Z"
     steps:
       - uses: actions/checkout@v5
         with:
+          path: head
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: node node_modules/prisma/build/index.js generate
-      - name: Launch the app with demo data
-        shell: bash
-        run: npm run app:verify -- launch | tee "$RUNNER_TEMP/launch.txt"
-      - name: Check the run
-        run: npm run app:verify -- doctor
-      - name: Install a browser driver outside the project
-        run: npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright-core@1
-      - name: Capture the five feature screens
-        env:
-          PW: ${{ runner.temp }}/pw/node_modules/playwright-core
-          LAUNCH: ${{ runner.temp }}/launch.txt
-          OUT: ${{ runner.temp }}/shots
+          cache-dependency-path: head/package-lock.json
+      - name: Prepare tools outside the project
         run: |
-          ls -l /usr/bin/google-chrome || node "$PW/cli.js" install --with-deps chromium
-          node --input-type=module <<'EOF'
-          import { existsSync, mkdirSync, readFileSync } from "node:fs";
-          import { createRequire } from "node:module";
-          const { chromium } = createRequire(import.meta.url)(process.env.PW);
-          const launch = readFileSync(process.env.LAUNCH, "utf8");
-          const url = launch.match(/Stagekeeper is running at (\S+) \(run/)[1];
-          const storageState = launch.match(/Playwright storage state: (\S+)/)[1];
-          mkdirSync(process.env.OUT, { recursive: true });
-          const chrome = "/usr/bin/google-chrome";
-          const browser = await chromium.launch(existsSync(chrome) ? { executablePath: chrome } : {});
-          const context = await browser.newContext({ storageState, viewport: { width: 1280, height: 900 } });
-          const page = await context.newPage();
-          const screens = [["projects", "/projects"], ["board", "/p/demo"], ["inbox", "/p/demo/inbox"], ["backlog", "/p/demo/backlog"], ["item-K-4", "/p/demo/items/K-4"]];
-          for (const [name, path] of screens) {
-            const started = Date.now();
-            const response = await page.goto(url + path, { waitUntil: "networkidle" });
-            await page.screenshot({ path: `${process.env.OUT}/${name}.png`, fullPage: true });
-            console.log(`${name} ${path} status=${response?.status()} final=${new URL(page.url()).pathname} ${Date.now() - started}ms`);
-          }
-          await browser.close();
-          EOF
+          echo "TOOLS=$RUNNER_TEMP/tools" >> "$GITHUB_ENV"
+          echo "SHOTS=$RUNNER_TEMP/shots" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/tools" "$RUNNER_TEMP/shots"
+          cp head/.github/screens-ci-trial/* "$RUNNER_TEMP/tools/"
+          npm install --prefix "$RUNNER_TEMP/tools" --no-audit --no-fund playwright-core@1 pixelmatch@7 pngjs@7
+      - name: Capture base
+        run: bash "$TOOLS/side.sh" base
+      - name: Capture head
+        run: bash "$TOOLS/side.sh" head
+      - name: Compare
+        run: node "$TOOLS/compare.mjs" "$SHOTS/base" "$SHOTS/head" "$SHOTS/compare.json"
       - name: Clean up
         if: always()
-        run: npm run app:verify -- cleanup
+        run: |
+          for side in base head; do (cd "$side" && npm run app:verify -- cleanup) || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screens
-          path: |
-            ${{ runner.temp }}/shots
-            ${{ runner.temp }}/launch.txt
+          name: shots-${{ matrix.clock }}-${{ matrix.rep }}
+          path: ${{ runner.temp }}/shots
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: logs-${{ matrix.clock }}-${{ matrix.rep }}
+          path: /tmp/stagekeeper-verify/evidence
+          retention-days: 7
+          if-no-files-found: ignore
+
+  publish:
+    name: post screen comparison
+    needs: capture
+    if: ${{ !cancelled() && github.event.pull_request.base.ref == 'harness/screens-ci-trial-base' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: head
+          sparse-checkout: .github/screens-ci-trial
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shots-*
+          path: ${{ runner.temp }}/all
+      - name: Push changed screens and update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: harness/screens-ci-trial-shots
+        run: |
+          site="$RUNNER_TEMP/site"
+          dest="pr-$PR/${HEAD_SHA::7}"
+          git init -q "$site"
+          cd "$site"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          if git fetch -q --depth 1 origin "refs/heads/$BRANCH"; then git checkout -q -B "$BRANCH" FETCH_HEAD; else git symbolic-ref HEAD "refs/heads/$BRANCH"; fi
+          node "$GITHUB_WORKSPACE/head/.github/screens-ci-trial/comment.mjs" "$RUNNER_TEMP/all" "$site" "$dest" "$RUNNER_TEMP/body.md"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -q -m "screens for #$PR at ${HEAD_SHA::7}"
+            git push -q origin "HEAD:refs/heads/$BRANCH"
+          fi
+          sha=$(git rev-parse -q --verify HEAD || echo none)
+          sed -i "s/{{SITE_SHA}}/$sha/g" "$RUNNER_TEMP/body.md"
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- screens-ci-trial -->")) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$RUNNER_TEMP/body.md" > /dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -F "body=@$RUNNER_TEMP/body.md" > /dev/null
+          fi
+          cat "$RUNNER_TEMP/body.md"
