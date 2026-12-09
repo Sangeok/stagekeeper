@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: "2026-12-09"
 applies-to: [".github/workflows/test-changes.yml", ".github/actions/test-weakening/changes.mjs", ".github/pull_request_template.md", "AGENTS.md", "docs/architecture/test-writing.md"]
 decision-makers: ["repository maintainer"]
@@ -95,6 +95,7 @@ Negative / trade-offs:
 
 - `.github/actions/test-weakening/changes.test.mjs`가 목록, 본문 읽기, 판정, 표시 대상을 고정하고 `npm run test:scripts`로 돈다.
 - `npm run verify:ci-coverage`가 `test-changes/changes` job과 verification.md의 CI 표를 대조한다.
+- 연습 PR #624(2026-12-09): 이유 없이 테스트 하나를 지우자 `test-changes`가 failure였고, 본문에 이유를 쓰자 같은 커밋에서 success로 바뀌었다.
 
 ## Pros and Cons of the Options
 
