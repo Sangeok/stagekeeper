@@ -1,0 +1,71 @@
+name: screens-ci-trial
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: capture app screens
+    if: ${{ github.event.pull_request.base.ref == 'harness/screens-ci-trial-base' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/prisma/build/index.js generate
+      - name: Launch the app with demo data
+        shell: bash
+        run: npm run app:verify -- launch | tee "$RUNNER_TEMP/launch.txt"
+      - name: Check the run
+        run: npm run app:verify -- doctor
+      - name: Install a browser driver outside the project
+        run: npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright-core@1
+      - name: Capture the five feature screens
+        env:
+          PW: ${{ runner.temp }}/pw/node_modules/playwright-core
+          LAUNCH: ${{ runner.temp }}/launch.txt
+          OUT: ${{ runner.temp }}/shots
+        run: |
+          ls -l /usr/bin/google-chrome || node "$PW/cli.js" install --with-deps chromium
+          node --input-type=module <<'EOF'
+          import { existsSync, mkdirSync, readFileSync } from "node:fs";
+          import { createRequire } from "node:module";
+          const { chromium } = createRequire(import.meta.url)(process.env.PW);
+          const launch = readFileSync(process.env.LAUNCH, "utf8");
+          const url = launch.match(/Stagekeeper is running at (\S+) \(run/)[1];
+          const storageState = launch.match(/Playwright storage state: (\S+)/)[1];
+          mkdirSync(process.env.OUT, { recursive: true });
+          const chrome = "/usr/bin/google-chrome";
+          const browser = await chromium.launch(existsSync(chrome) ? { executablePath: chrome } : {});
+          const context = await browser.newContext({ storageState, viewport: { width: 1280, height: 900 } });
+          const page = await context.newPage();
+          const screens = [["projects", "/projects"], ["board", "/p/demo"], ["inbox", "/p/demo/inbox"], ["backlog", "/p/demo/backlog"], ["item-K-4", "/p/demo/items/K-4"]];
+          for (const [name, path] of screens) {
+            const started = Date.now();
+            const response = await page.goto(url + path, { waitUntil: "networkidle" });
+            await page.screenshot({ path: `${process.env.OUT}/${name}.png`, fullPage: true });
+            console.log(`${name} ${path} status=${response?.status()} final=${new URL(page.url()).pathname} ${Date.now() - started}ms`);
+          }
+          await browser.close();
+          EOF
+      - name: Clean up
+        if: always()
+        run: npm run app:verify -- cleanup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: |
+            ${{ runner.temp }}/shots
+            ${{ runner.temp }}/launch.txt
+          retention-days: 7
