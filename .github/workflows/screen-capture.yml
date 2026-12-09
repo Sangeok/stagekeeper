@@ -1,0 +1,148 @@
+name: screen-capture
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: capture screens
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.type != 'Bot' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      SCREENS_CLOCK_AT: "2030-01-15T09:00:00.000Z"
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Count the changed screen files
+        id: target
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files.txt"
+          echo "count=$(node scripts/verify/screens.mjs targets --files "$RUNNER_TEMP/files.txt")" >> "$GITHUB_OUTPUT"
+      - name: Write the note for a commit without screen files
+        if: steps.target.outputs.count == '0'
+        run: node scripts/verify/screens.mjs skip --out "$RUNNER_TEMP/screen-capture" --head-sha "$HEAD_SHA"
+      - name: Install the head and the browser
+        if: steps.target.outputs.count != '0'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          npm ci --no-audit --no-fund
+          node node_modules/prisma/build/index.js generate
+          npx playwright-core install --with-deps --only-shell chromium
+      - name: Install the base
+        if: steps.target.outputs.count != '0'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          cd "$RUNNER_TEMP/base"
+          npm ci --no-audit --no-fund
+          node node_modules/prisma/build/index.js generate
+      - name: Capture the base
+        if: steps.target.outputs.count != '0'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set +e
+          clock=scripts/verify/fixed-clock.cjs
+          (cd "$RUNNER_TEMP/base" && NODE_OPTIONS="--require $GITHUB_WORKSPACE/$clock" SCREENS_OFFLINE=1 timeout 600 npm run app:verify -- launch) \
+            && timeout 600 node scripts/verify/screens.mjs capture --repository "$RUNNER_TEMP/base" --out "$RUNNER_TEMP/shots/base"
+          status=$?
+          (cd "$RUNNER_TEMP/base" && npm run app:verify -- cleanup)
+          exit $status
+      - name: Capture the head
+        if: steps.target.outputs.count != '0'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set +e
+          clock=scripts/verify/fixed-clock.cjs
+          NODE_OPTIONS="--require $GITHUB_WORKSPACE/$clock" SCREENS_OFFLINE=1 timeout 600 npm run app:verify -- launch \
+            && timeout 600 node scripts/verify/screens.mjs capture --repository "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/shots/head"
+          status=$?
+          npm run app:verify -- cleanup
+          exit $status
+      - name: Compare the base and the head
+        if: ${{ !cancelled() && steps.target.outputs.count != '0' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node scripts/verify/screens.mjs compare --base "$RUNNER_TEMP/shots/base" --head "$RUNNER_TEMP/shots/head" --out "$RUNNER_TEMP/screen-capture" \
+            --base-sha "$(git rev-parse HEAD^1)" --head-sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --artifact "screen-capture-$HEAD_SHA"
+      - name: Write the job summary
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          if [ -s "$RUNNER_TEMP/screen-capture/comment.md" ]; then cat "$RUNNER_TEMP/screen-capture/comment.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          name: screen-capture-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/screen-capture
+          retention-days: 30
+          if-no-files-found: ignore
+
+  comment:
+    name: write screen capture comment
+    needs: capture
+    if: ${{ !cancelled() && needs.capture.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: screen-capture-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/screen-capture
+      - name: Write the comment for the current head
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          if [ "$current" != "$SHA" ]; then
+            echo "The pull request head moved from $SHA to $current; the run for $current writes the comment."
+            exit 0
+          fi
+          body="$RUNNER_TEMP/screen-capture/comment.md"
+          if [ ! -s "$body" ]; then
+            body="$RUNNER_TEMP/fallback.md"
+            printf '<!-- screen-capture -->\n### Screen capture\n\nThe screens of head `%s` could not be captured. See the [run](%s).\n' "${SHA::7}" "$RUN_URL" > "$body"
+          fi
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- screen-capture -->"))) | .id')
+          id=${ids%%$'\n'*}
+          skipped=$(jq -r '.skipped // false' "$RUNNER_TEMP/screen-capture/report.json" 2>/dev/null || echo false)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$body" --silent
+          elif [ "$skipped" != "true" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F "body=@$body" --silent
+          fi
+          cat "$body"

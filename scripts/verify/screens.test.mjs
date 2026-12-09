@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { PNG } from "pngjs";
+import { compareCaptures, isLocalUrl, MARKER, pageRoutes, routeOf, sameImage, shotName, skipComment, writeReport } from "./screens.mjs";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const samples = { slug: "demo", key: "K-4" };
+
+const picture = (width, height, rgba) => {
+  const image = new PNG({ width, height });
+  for (let pixel = 0; pixel < width * height; pixel += 1) image.data.set(rgba, pixel * 4);
+  return PNG.sync.write(image);
+};
+
+const WHITE = [255, 255, 255, 255];
+const BLACK = [0, 0, 0, 255];
+
+function side(dir, shots) {
+  mkdirSync(join(dir, "1"), { recursive: true });
+  mkdirSync(join(dir, "2"), { recursive: true });
+  const manifest = [];
+  for (const { name, route, width = 375, pictures = [], errors = [] } of shots) {
+    const files = pictures.map((content, index) => {
+      const file = `${index + 1}/${name}.png`;
+      writeFileSync(join(dir, file), content);
+      return file;
+    });
+    manifest.push({ name, route, width, files, errors, stable: errors.length === 0 && files.length === 2 && pictures[0].equals(pictures[1]) });
+  }
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ routes: [], skipped: [], repeat: 2, shots: manifest }));
+}
+
+test("page files map to routes with the demo samples, and only (app) pages are signed in", () => {
+  assert.deepEqual(routeOf("(app)/p/[slug]/items/[key]/page.tsx", samples), { route: "/p/demo/items/K-4", signedIn: true });
+  assert.deepEqual(routeOf("(app)/projects/page.tsx", samples), { route: "/projects", signedIn: true });
+  assert.deepEqual(routeOf("docs/security/page.tsx", samples), { route: "/docs/security", signedIn: false });
+  assert.deepEqual(routeOf("page.tsx", samples), { route: "/", signedIn: false });
+  assert.deepEqual(routeOf("@modal/login/page.tsx", samples), { route: "/login", signedIn: false });
+  assert.deepEqual(routeOf("shop/[...slug]/page.tsx", samples), { route: "/shop/demo", signedIn: false });
+});
+
+test("API routes and private folders are not screens, and a dynamic segment without a sample is named", () => {
+  assert.equal(routeOf("api/github/page.tsx", samples), null);
+  assert.equal(routeOf("(app)/_fonts/page.tsx", samples), null);
+  assert.deepEqual(routeOf("(app)/p/[slug]/runs/[runId]/page.tsx", samples), { missing: ["runId"] });
+});
+
+test("every page under src/app has a route with the demo samples", () => {
+  const { routes, skipped } = pageRoutes(join(repository, "src", "app"));
+  assert.deepEqual(skipped, []);
+  const byRoute = new Map(routes.map(entry => [entry.route, entry.signedIn]));
+  assert.equal(byRoute.get("/p/demo/items/K-4"), true);
+  assert.equal(byRoute.get("/p/demo/backlog"), true);
+  assert.equal(byRoute.get("/login"), false);
+  assert.equal(byRoute.get("/"), false);
+  assert.ok(routes.every(entry => !entry.route.startsWith("/api")));
+  assert.equal(shotName("/", 375), "home.375");
+  assert.equal(shotName("/p/demo/items/K-4", 1280), "p_demo_items_K-4.1280");
+});
+
+test("the browser may reach only loopback, data and blob addresses", () => {
+  for (const url of ["http://127.0.0.1:3000/p/demo", "http://localhost:4000/_next/x.js", "http://[::1]:5000/", "data:image/png;base64,AAAA", "blob:http://127.0.0.1:3000/abc"]) {
+    assert.equal(isLocalUrl(url), true, url);
+  }
+  for (const url of ["https://github.com/demo-owner.png?size=160", "https://fonts.googleapis.com/css", "http://127.0.0.2/", "http://localhost.example.com/"]) {
+    assert.equal(isLocalUrl(url), false, url);
+  }
+});
+
+test("captures are sorted into same, changed, resized, new, removed, unstable and failed", t => {
+  const root = mkdtempSync(join(tmpdir(), "screens-compare-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const white = picture(4, 4, WHITE);
+  const dotted = PNG.sync.read(white);
+  dotted.data.set(BLACK, 0);
+  const changed = PNG.sync.write(dotted);
+  side(join(root, "base"), [
+    { name: "same.375", route: "/same", pictures: [white, white] },
+    { name: "changed.375", route: "/changed", pictures: [white, white] },
+    { name: "taller.375", route: "/taller", pictures: [white, white] },
+    { name: "gone.375", route: "/gone", pictures: [white, white] },
+    { name: "flaky.375", route: "/flaky", pictures: [white, changed] },
+    { name: "broken.375", route: "/broken", pictures: [white, white] },
+  ]);
+  side(join(root, "head"), [
+    { name: "same.375", route: "/same", pictures: [white, white] },
+    { name: "changed.375", route: "/changed", pictures: [changed, changed] },
+    { name: "taller.375", route: "/taller", pictures: [picture(4, 6, WHITE), picture(4, 6, WHITE)] },
+    { name: "new.375", route: "/new", pictures: [white, white] },
+    { name: "flaky.375", route: "/flaky", pictures: [white, white] },
+    { name: "broken.375", route: "/broken", errors: ["page.goto: Timeout 60000ms exceeded."] },
+  ]);
+
+  const { results, errors } = compareCaptures(join(root, "base"), join(root, "head"));
+
+  assert.deepEqual(errors, []);
+  const byName = Object.fromEntries(results.map(entry => [entry.name, entry]));
+  assert.equal(byName["same.375"].result, "same");
+  assert.equal(byName["changed.375"].result, "changed");
+  assert.equal(byName["changed.375"].pixels, 1);
+  assert.equal(byName["taller.375"].result, "changed");
+  assert.deepEqual(byName["taller.375"].sizes, ["4x4", "4x6"]);
+  assert.equal(byName["taller.375"].pixels, 8);
+  assert.equal(byName["new.375"].result, "added");
+  assert.equal(byName["gone.375"].result, "removed");
+  assert.deepEqual([byName["flaky.375"].result, byName["flaky.375"].side], ["unstable", "base"]);
+  assert.deepEqual([byName["broken.375"].result, byName["broken.375"].side, byName["broken.375"].reason], ["failed", "head", "page.goto: Timeout 60000ms exceeded."]);
+});
+
+test("two captures are the same picture when no pixel differs beyond the threshold, even if their bytes differ", () => {
+  const white = picture(2, 2, WHITE);
+  const nearlyWhite = PNG.sync.read(white);
+  nearlyWhite.data.set([254, 255, 255, 255], 0);
+
+  assert.equal(sameImage(white, PNG.sync.write(nearlyWhite)), true);
+  assert.equal(sameImage(white, picture(2, 2, BLACK)), false);
+  assert.equal(sameImage(white, picture(2, 3, WHITE)), false);
+});
+
+test("a side without captures is reported instead of compared", t => {
+  const root = mkdtempSync(join(tmpdir(), "screens-missing-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  side(join(root, "head"), [{ name: "same.375", route: "/same", pictures: [picture(2, 2, WHITE), picture(2, 2, WHITE)] }]);
+  mkdirSync(join(root, "base"));
+  writeFileSync(join(root, "base", "manifest.json"), JSON.stringify({ error: "No launched app" }));
+
+  const comparison = compareCaptures(join(root, "base"), join(root, "head"));
+
+  assert.deepEqual(comparison.results, []);
+  assert.deepEqual(comparison.errors, [{ side: "base", reason: "No launched app" }]);
+});
+
+test("the report keeps pictures of the listed screens only, and the comment lists them", t => {
+  const root = mkdtempSync(join(tmpdir(), "screens-report-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const white = picture(3, 3, WHITE);
+  side(join(root, "base"), [
+    { name: "same.1280", route: "/same", width: 1280, pictures: [white, white] },
+    { name: "p_demo_backlog.375", route: "/p/demo/backlog", pictures: [white, white] },
+    { name: "broken.375", route: "/broken", pictures: [white, white] },
+  ]);
+  side(join(root, "head"), [
+    { name: "same.1280", route: "/same", width: 1280, pictures: [white, white] },
+    { name: "p_demo_backlog.375", route: "/p/demo/backlog", pictures: [picture(3, 3, BLACK), picture(3, 3, BLACK)] },
+    { name: "broken.375", route: "/broken", errors: ["net::ERR | failed\nsecond line"] },
+  ]);
+  const out = join(root, "out");
+  const meta = { baseSha: "1111111aaaa", headSha: "2222222bbbb", runId: "42", runUrl: "https://example.test/run/42", artifact: "screen-capture-2222222bbbb" };
+
+  writeReport({ out, baseDir: join(root, "base"), headDir: join(root, "head"), comparison: compareCaptures(join(root, "base"), join(root, "head")), meta });
+
+  for (const file of ["p_demo_backlog.375.base.png", "p_demo_backlog.375.head.png", "p_demo_backlog.375.diff.png", "broken.375.base.png"]) {
+    assert.ok(existsSync(join(out, "images", file)), file);
+  }
+  assert.equal(existsSync(join(out, "images", "same.1280.base.png")), false);
+  const comment = readFileSync(join(out, "comment.md"), "utf8");
+  assert.equal(comment.split("\n")[0], MARKER);
+  assert.match(comment, /^Base `1111111` · head `2222222` · widths 375 and 1280 px · \[run\]\(https:\/\/example\.test\/run\/42\)$/m);
+  assert.match(comment, /^\| `\/p\/demo\/backlog` \| 375 \| changed, 9 px \|$/m);
+  assert.match(comment, /^\| `\/broken` \| 375 \| not captured in the head: net::ERR \\\| failed second line \|$/m);
+  assert.match(comment, /^1 other captures are the same in both\.$/m);
+  assert.match(comment, /^Download the pictures: `gh run download 42 --name screen-capture-2222222bbbb --dir <folder>`$/m);
+  const report = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
+  assert.deepEqual(report.results.map(entry => [entry.name, entry.result]), [["broken.375", "failed"], ["p_demo_backlog.375", "changed"], ["same.1280", "same"]]);
+});
+
+test("a commit without screen files gets a note that keeps the comment marker", () => {
+  assert.equal(skipComment("abcdef1234"), `${MARKER}\n### Screen capture\n\nHead \`abcdef1\` changes no screen files, so no screens were captured.\n`);
+});
+
+test("the clock preload freezes Date and refuses fetches outside loopback", () => {
+  const script = [
+    "const http = require('node:http');",
+    "const server = http.createServer((request, response) => response.end('local')).listen(0, '127.0.0.1', async () => {",
+    "  const local = await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();",
+    "  const outside = await fetch('https://example.com/').then(() => 'reached', error => String(error.cause?.message));",
+    "  console.log(JSON.stringify({ now: Date.now(), made: new Date().toISOString(), given: new Date(0).getTime(), text: Date(), date: new Date() instanceof Date, local, outside }));",
+    "  server.close();",
+    "});",
+  ].join("\n");
+  const result = spawnSync(process.execPath, ["--require", fileURLToPath(new URL("./fixed-clock.cjs", import.meta.url)), "-e", script], {
+    env: { ...process.env, NODE_OPTIONS: "", SCREENS_CLOCK_AT: "2030-01-15T09:00:00.000Z", SCREENS_OFFLINE: "1" },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  const seen = JSON.parse(result.stdout);
+  assert.deepEqual({ ...seen, text: seen.text.slice(0, 15) }, {
+    now: Date.parse("2030-01-15T09:00:00.000Z"),
+    made: "2030-01-15T09:00:00.000Z",
+    given: 0,
+    text: "Tue Jan 15 2030",
+    date: true,
+    local: "local",
+    outside: "offline: example.com",
+  });
+});

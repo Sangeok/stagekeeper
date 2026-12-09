@@ -137,7 +137,7 @@ CI는 `src/app`의 모든 화면을 375px와 1280px로 찍어 비교한다. 바�
 ### 4. 찍을 화면
 
 - `src/app` 아래 `page.tsx`를 모두 찾는다. `(group)`과 `@slot` 구간은 주소에서 빼고, `src/app/api`는 건너뛴다.
-- 동적 구간은 데모 seed가 내보내는 값으로 채운다(`[slug]` → `demo`, `[key]` → `K-4`). 값이 없는 새 동적 구간은
+- 동적 구간은 데모 데이터의 값으로 채운다(`[slug]` → `demo`, `[key]` → `K-4`). 값은 `scripts/verify/demo.mjs` 한 곳에 두고 seed도 그 값을 쓴다. 값이 없는 새 동적 구간은
   찍지 않고 댓글에 "샘플 값 없음"으로 적는다.
 - `(app)` 아래 경로는 데모 계정으로 로그인한 상태로, 나머지(`/`, `/login`, `/docs/...`)는 로그인하지 않은
   상태로 찍는다.
@@ -146,7 +146,8 @@ CI는 `src/app`의 모든 화면을 375px와 1280px로 찍어 비교한다. 바�
 
 ### 5. 비교와 불안정 표시
 
-- 각 쪽의 앱이 떠 있는 동안 모든 화면을 두 번 찍는다. 두 사진이 다르면 그 화면은 "불안정"이고, base와 비교하지 않는다.
+- 각 쪽의 앱이 떠 있는 동안 모든 화면을 두 번 찍는다. 두 사진이 아래 기준으로 다르면 그 화면은 "불안정"이고, base와 비교하지 않는다.
+  두 번 찍은 사진과 base·head는 같은 기준으로 비교한다. macOS에서 `/connect`의 두 사진이 바이트는 달랐지만 다른 픽셀은 0이었다.
 - base와 head는 먼저 바이트로 비교한다. 바이트가 다르면 `pixelmatch`(threshold 0.1)로 다른 픽셀을 센다.
   크기가 다르면 큰 쪽에 맞춰 비교한다. 다른 픽셀이 0이면 "같음", 1 이상이면 "바뀜"이다.
 - 결과는 같음, 바뀜, 새 화면, 없어진 화면, 불안정, 찍지 못함(이유) 가운데 하나다.
@@ -225,7 +226,7 @@ CI는 `src/app`의 모든 화면을 375px와 1280px로 찍어 비교한다. 바�
 | `docs/ADR/0017-capture-changed-screens-in-ci.md`, `docs/ADR/README.md` | add, update | 결정과 기존 ADR과의 관계 기록 | none |
 | `.github/workflows/screen-capture.yml` | add | 1~8절 | medium: PR 코드 실행과 댓글 쓰기 권한을 나눠야 한다 |
 | `scripts/verify/screens.mjs`, `scripts/verify/fixed-clock.cjs`와 시험 | add | 3~6절. 화면 확인용 앱 실행 책임(`verify/`)에 둔다 | low: 촬영 중에만 쓰인다 |
-| `scripts/verify/seed.ts` | update | 동적 구간 샘플 값을 내보낸다 | low |
+| `scripts/verify/demo.mjs`, `scripts/verify/seed.ts`, `scripts/verify/stagekeeper.ts` | add, update | 데모 계정과 샘플 항목 값을 `demo.mjs` 한 곳에 두고 seed, launch, 촬영 도구가 같이 쓴다 | low |
 | `package.json`, `package-lock.json` | update | 10절의 devDependency 셋 | low |
 | `docs/dependencies/` | add | 의존성 추가 기록 | none |
 | `.github/actions/post-merge-auto-fix/fix.mjs` | update | 11절 | low |
@@ -297,7 +298,11 @@ npm run verify:skills
 
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
-| 구현 검증과 연습 PR | Not run yet | 2단계와 3단계에서 채운다 |
+| `node --test scripts/verify/screens.test.mjs` | Pass | 10개 |
+| `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | Pass | 103개. `CHECK_SCRIPTS`에 `scripts/verify/fixed-clock.cjs`, `scripts/verify/screens.mjs`, `scripts/verify/stagekeeper.ts`를 더했다 |
+| `npm run verify:ci-coverage` | Pass | 32 jobs, 24 rows |
+| 고정 시계로 launch 뒤 `capture` 두 번과 `compare`(macOS, 2026-12-09) | Pass | 36개 화면(18개 경로 × 두 폭) 모두 같음, 불안정 0. 한쪽 촬영 약 50초 |
+| 연습 PR | Not run yet | 3단계에서 채운다 |
 
 ## Risks and Rollback
 
