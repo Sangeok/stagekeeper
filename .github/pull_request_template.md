@@ -1,5 +1,19 @@
 ## Summary
 
+<!--
+Say why first, then what changed. When the change can affect more than the files it
+touches, name that reach in one line.
+-->
+
+## Related
+
+<!--
+Link the bug records, proposals and issues this change belongs to.
+"Fixes #N" in this body closes nothing: pull requests merge into dev, not the default
+branch. "Fixes #N" in a commit message closes the issue when that commit is promoted to
+main. Do not use it for [post-merge] or [gate] issues: AGENTS.md says when to close them.
+-->
+
 ## Screens
 
 <!--
@@ -11,6 +25,7 @@ In the browser, drag the files into this box. Do not commit them. Capture fixtur
 If a screen could not be captured, write "Not captured: <reason>".
 If nothing on screen changes, write "No screen change: <reason>".
 The pr-screens check needs one of these when src/fsd or src/app (outside src/app/api) changes.
+When neither changes, you may delete this section. Keep Verification in every pull request.
 -->
 
 ## 테스트 변경
