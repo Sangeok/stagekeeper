@@ -38,6 +38,16 @@ CI 장치에 있어도 이 폴더에 쓴다.
 `[post-merge]`·`[gate]` 이슈는 `AGENTS.md`의 절차대로 처리한다. 원인 조사나 수정
 방향이 그 이슈 안에서 정리되지 않으면 버그 문서를 만들고 이슈에서 링크한다.
 
+사람이 연 결함 이슈는 버그 문서와 서로 가리키게 하고, 직접 닫는다.
+
+- 이슈 본문에 버그 문서 링크를 두고, 버그 문서의 `related`에 이슈 URL을 적는다.
+- 수정 PR은 본문의 `## Related` 절에 버그 문서와 이슈를 적는다([PR 템플릿](../../.github/pull_request_template.md)).
+- 수정 PR이 `dev`에 병합돼도 이슈는 닫히지 않는다. PR 본문의 `Fixes #N`은 무시되고, 커밋
+  메시지의 `Fixes #N`은 그 커밋이 `main`으로 승격될 때 이슈를 닫는다. 버그 문서와 연결된 이슈는
+  아래처럼 문서를 닫을 때 닫으므로 커밋 메시지에도 쓰지 않는다.
+- 버그 문서를 `completed/`로 옮길 때 이슈에 문서 링크, 수정 PR, 확인 결과를 남기고 닫는다.
+  `wont-fix`, `duplicate`, `cannot-reproduce`로 닫을 때도 같다.
+
 ## Directory Structure
 
 ```txt
@@ -155,3 +165,27 @@ completed/YYYY-MM-DD-<area>-<symptom>.md
 - `status`, `stage`, `resolution`, `completed-at`, `conclusion-summary`, `follow-up`이
   완료 상태와 맞음
 - 파일 이름에 완료 날짜를 붙여 옮겼고, 이 문서를 가리키던 링크를 고침
+- `related`에 GitHub 이슈가 있으면 그 이슈를 닫음
+
+## Validation
+
+문서를 추가, 이동 또는 완료 처리한 뒤 실행한다. CI의 `npm run check`에서도 실행된다.
+
+```bash
+npm run docs:check
+```
+
+`npm run docs:check`(`scripts/checks/verify-docs.mjs`)가 `active/`와 `completed/`의 문서에서
+자동으로 확인하는 범위:
+
+- 위 Metadata의 14개 키, 배열 필드의 문자열 배열 형식
+- `status`와 폴더의 일치
+- `active`: `stage`가 위 표의 값이고, `resolution`, `completed-at`, `conclusion-summary`가 `null`
+- `completed`: `stage`가 `null`이고, `resolution`이 위 표의 값이며, `conclusion-summary`가 있음.
+  파일 이름이 `YYYY-MM-DD-`로 시작하고 `completed-at`과 같음
+- `fixing`, `verifying`, `fixed`이면 `fixed-by`가 비어 있지 않음. `fixed-by`는 `https://` URL
+- `severity` 값과 `created-at` 날짜 형식
+- `related`와 `follow-up`의 `docs/...md` 경로가 실제로 있음
+
+`fixed-by`의 PR이 병합됐는지, 연결된 이슈가 닫혔는지, 본문 내용은 자동으로 확인하지 않는다.
+템플릿의 Review Checklist로 사람이 확인한다.
