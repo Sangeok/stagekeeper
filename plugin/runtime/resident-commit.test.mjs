@@ -27,7 +27,7 @@ it("records completed audit reports once, commits only their fixed log and prese
   const before = f.git("rev-parse", "HEAD");
   assert.throws(() => recordResidentRoleReport({ ...input, commitPermission: false }), /permission/);
   assert.throws(() => recordResidentRoleReport({ ...input, agent: "dev" }), /bounded role/);
-  assert.equal(f.git("status", "--porcelain"), "");
+  assert.equal(f.git("status", "--porcelain"), "") ;
   const first = recordResidentRoleReport(input);
   assert.equal(first.path, "docs/agents/doc-auditor/audit-log.md"); assert.notEqual(first.commit, before);
   assert.equal(f.git("diff", "--name-only", before, first.commit), first.path);
@@ -38,7 +38,7 @@ it("records completed audit reports once, commits only their fixed log and prese
   writeFileSync(target, body.replace("one claim", "owner-edited claim"));
   const edited = readFileSync(target, "utf8");
   assert.throws(() => recordResidentRoleReport(input), /owner's log/);
-  assert.equal(readFileSync(target, "utf8"), edited); assert.equal(f.git("rev-parse", "HEAD"), first.commit);
+  assert.equal(readFileSync(target, "utf8"), edited); assert.equal(f.git("rev-parse", "HEAD"), first.commit) ;
 });
 
 it("commits only a revised plan, and leaves the plan and HEAD unchanged when the write or commit is refused", t => {

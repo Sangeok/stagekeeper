@@ -60,7 +60,7 @@ test("the database child answers concurrent clients and transactions correctly, 
 
     assert.deepEqual([...new Set(await Promise.all([...reads, ...transactions]))], [true]);
     const rows = (await clients.query("SELECT count(*)::int AS changed FROM item WHERE id = 999 OR name LIKE 'changed-%'")).rows[0];
-    assert.equal(rows.changed, 0);
+    assert.equal(rows.changed, 0) ;
     assert.ok(readdirSync(home, { recursive: true }).some(entry => String(entry).includes("prisma-dev")), "the database files are under the run home");
     await pool.end();
 

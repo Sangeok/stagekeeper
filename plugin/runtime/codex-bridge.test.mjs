@@ -30,7 +30,7 @@ it("treats malformed literal searches as correctable input while keeping permiss
   await call("agent_next", {});
   for (const args of [{ path: root, text: "" }, { path: root, text: "x".repeat(201) }, { path: root, text: "claim", offset: -1 }, { path: root, query: "PRIVATE_QUERY_CANARY" }]) {
     const result = await call("role_file_search", args);
-    assert.equal(result.error.code, -32602);
+    assert.equal(result.error.code, -32602) ;
     assert.equal(events.at(-1).reason, "invalid-input");
     assert.doesNotMatch(result.error.message, /PRIVATE_QUERY_CANARY/);
   }
@@ -39,7 +39,7 @@ it("treats malformed literal searches as correctable input while keeping permiss
   assert.equal(JSON.parse(result.result.content[0].text).matches.length, 1);
   assert.equal((await call("role_file_search", { path: path.dirname(root), text: "claim" })).error.code, -32000);
   active = false;
-  assert.equal((await call("role_file_search", { path: root, text: "" })).error.code, -32000);
+  assert.equal((await call("role_file_search", { path: root, text: "" })).error.code, -32000) ;
   assert.equal(events.at(-1).reason, "ownership");
   assert.equal(readFileSync(target, "utf8"), "checkable claim\n");
 });

@@ -31,7 +31,7 @@ test("a task a person merged is removed by sweep with no GitHub write and no rem
   assert.deepEqual(row(result, untouched).reasons, ["no-task-commits"]);
   assert.deepEqual([result.sweep.examined, result.sweep.removed, result.sweep.held, result.sweep.notExamined], [3, 1, 2, 0]);
   f.absent(merged.path); assert.equal(localBranch(f, merged), "");
-  assert.equal(fs.existsSync(unmerged.path), true); assert.equal(fs.existsSync(untouched.path), true);
+  assert.equal(fs.existsSync(unmerged.path), true); assert.equal(fs.existsSync(untouched.path), true) ;
   assert.equal(f.state.puts, 0); assert.equal(remoteRefs(f), before);
   assert.equal((await f.run({ operation: "status", task: merged.task })).phase, "complete");
 });
@@ -40,7 +40,7 @@ test("create sweeps before creating, leaves a held task's ledger untouched, and 
   const f = fixture(t); await f.bootstrap();
   const merged = await f.create("merged"), head = mergedByPerson(f, merged), recorded = ledger(f, merged);
   const status = await f.run({ operation: "status" });
-  assert.equal(status.sweep, undefined);
+  assert.equal(status.sweep, undefined) ;
   const next = await f.create("next");
   assert.deepEqual(row(next, merged).reasons, ["unqualified-profile"]);
   assert.equal(ledger(f, merged), recorded); assert.equal(localBranch(f, merged), head); assert.equal(fs.existsSync(merged.path), true);

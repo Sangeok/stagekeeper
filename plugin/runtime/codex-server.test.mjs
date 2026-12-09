@@ -36,7 +36,7 @@ it("keeps the approval server that init registers off in every managed Codex pro
   const servers = overrides.find(value => value.startsWith("mcp_servers="));
   assert.ok(servers.startsWith(`mcp_servers={"${APPROVAL_SERVER}"={enabled=false},harness={`), servers);
   assert.doesNotMatch(overrides.join("\n"), /stagekeeper\.test|HARNESS_TOKEN/);
-  assert.equal(childEnvironment({ PATH: "/bin", HARNESS_TOKEN: "hu_secret" }).HARNESS_TOKEN, undefined);
+  assert.equal(childEnvironment({ PATH: "/bin", HARNESS_TOKEN: "hu_secret" }).HARNESS_TOKEN, undefined) ;
   assert.doesNotThrow(() => assertRolePolicy(roleEffective(), filesystem, url, "dev"));
   const enabled = roleEffective();
   enabled.mcp_servers[APPROVAL_SERVER].enabled = true;
@@ -73,7 +73,7 @@ it("sends the device-stored token only to the server it was stored for", { skip:
 it("reads the Windows user environment only for the stored server", { skip: process.platform !== "win32" }, () => {
   const [launcher, encoded] = storedConnectionHeadersHelper("https://stagekeeper.test", "win32").split(" -EncodedCommand ");
   const script = Buffer.from(encoded, "base64").toString("utf16le");
-  assert.equal(script.match(/'User'/g)?.length, 2);
+  assert.equal(script.match(/'User'/g)?.length, 2) ;
   const processScope = `${launcher} -EncodedCommand ${Buffer.from(script.replaceAll("'User'", "'Process'"), "utf16le").toString("base64")}`;
   const run = (helper, environment = {}) => JSON.parse(execFileSync(process.env.ComSpec, ["/Q", "/D", "/C", `"${helper}"`],
     { windowsVerbatimArguments: true, env: { SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, ...environment }, encoding: "utf8" }));

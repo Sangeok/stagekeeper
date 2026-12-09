@@ -52,7 +52,7 @@ function fixture({ onBeat, onOverview, onStart, onSleep, onEnd, stopMode = "inte
 it("keeps 110 minutes of idle model-free while reporting and polling", async () => {
   const f = fixture({ onSleep: state => { if (state.now >= 110 * 60_000) state.life = "stopping"; } });
   f.state.overview = EMPTY;
-  assert.equal(await runResident({ branch: "main" }, f.deps), "owner");
+  assert.equal(await runResident({ branch: "main" }, f.deps), "owner") ;
   assert.equal(f.calls.runs.length, 0);
   assert.equal(f.calls.classified.length, 0);
   assert.equal(f.calls.beats.length, 110);
@@ -64,7 +64,7 @@ it("starts no run when Pause arrives after the ready overview", async () => {
     onBeat: body => body.state === "working" ? { ...OK, paused: true } : OK,
     onSleep: state => { state.life = "stopping"; },
   });
-  assert.equal(await f.run(), "owner");
+  assert.equal(await f.run(), "owner") ;
   assert.equal(f.calls.overviews, 1);
   assert.equal(f.calls.runs.length, 0);
 });

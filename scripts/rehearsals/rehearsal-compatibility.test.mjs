@@ -87,7 +87,7 @@ it("keeps the legacy runtime exports and their original implementation identity"
   };
   assert.deepEqual(Object.keys(legacy).sort(), [...Object.keys(expected), "main"].sort());
   for (const [name, value] of Object.entries(expected)) assert.equal(legacy[name], value, name);
-  assert.equal(typeof legacy.main, "function");
+  assert.equal(typeof legacy.main, "function") ;
   assert.equal(repositoryRoot, realpathSync.native(fileURLToPath(new URL("../../", import.meta.url))));
 });
 
@@ -112,7 +112,7 @@ it("preserves every legacy rehearsal export and its implementation identity with
       'console.log(Object.keys(old).sort().join(" "));',
     ].join("\n");
     const child = f.run(["--input-type=module", "-e", code, ...urls]);
-    assert.equal(child.status, 0, oldPath + ": " + child.stderr);
+    assert.equal(child.status, 0, oldPath + ": " + child.stderr) ;
     assert.equal(child.stdout.trim(), names);
     assert.doesNotMatch(child.stderr, /CVO1_SIDE_EFFECT:/);
   }

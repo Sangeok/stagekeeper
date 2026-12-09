@@ -6,7 +6,7 @@ import { buildReportTable, templateDescription } from "./metadata.mjs";
 
 it("report table has one row per delivered agent, in order, with that agent's own description", () => {
     const table = buildReportTable([{ name: "pm", description: "Picks work." }, { name: "feature-scout", description: "Researches." }]);
-    assert.equal(table, "| agent | does |\n| --- | --- |\n| `pm` | Picks work. |\n| `feature-scout` | Researches. |");
+    assert.equal(table, "| agent | does |\n| --- | --- |\n| `pm` | Picks work. |\n| `feature-scout` | Researches. |") ;
     assert.equal(buildReportTable([]), "none");
   });
 

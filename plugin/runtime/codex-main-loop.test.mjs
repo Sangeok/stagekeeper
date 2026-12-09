@@ -85,7 +85,7 @@ it("starts fresh serial native contexts and settles each child before the next g
     assert.deepEqual(readState(f.files).lock.children, [LEGACY_RECLAIM_GUARD]);
   }
   assert.deepEqual(f.records.filter(value => value.event === "model-start").map(value => value.threadId), ["thread-1", "thread-2"]);
-  assert.equal(f.counts.closed, 2); assert.equal(f.counts.fileClosed, 2); assert.equal(f.counts.bridgeClosed, 2);
+  assert.equal(f.counts.closed, 2); assert.equal(f.counts.fileClosed, 2); assert.equal(f.counts.bridgeClosed, 2) ;
 });
 
 it("interrupts exactly once when ownership is lost before turn acknowledgement and rejects late success", async t => {
@@ -94,7 +94,7 @@ it("interrupts exactly once when ownership is lost before turn acknowledgement a
   f.execution.observeLease({ kind: "replaced" }); cycle.end("stop"); cycle.end("timeout");
   startGate.resolve();
   const result = await cycle.done;
-  assert.equal(f.counts.interrupted, 1); assert.equal(result.terminal, "interrupted"); assert.equal(f.execution.classify(result).outcome, "cancelled");
+  assert.equal(f.counts.interrupted, 1); assert.equal(result.terminal, "interrupted"); assert.equal(f.execution.classify(result).outcome, "cancelled") ;
   f.servers[0].emit("completed");
   assert.equal(f.execution.classify(result).outcome, "cancelled"); assert.deepEqual(readState(f.files).lock.children, [LEGACY_RECLAIM_GUARD]);
 });

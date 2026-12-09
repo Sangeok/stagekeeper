@@ -16,7 +16,7 @@ it("follows shared imports, reexports and literal lazy imports without executing
   const graph = readSharedModuleGraph(root);
   assert.deepEqual([...graph.modules.keys()], ["templates/internal.mjs", "templates/lazy.mjs", "templates/public.mjs"]);
   assert.deepEqual([...graph.runtimes], [["templates/public.mjs", "universal"]]);
-  assert.equal(graph.modules.get("templates/internal.mjs").bytes.toString(), 'export const value = "contract";\n');
+  assert.equal(graph.modules.get("templates/internal.mjs").bytes.toString(), 'export const value = "contract";\n') ;
 });
 
 it("ignores import-shaped strings and distinguishes type references from runtime references", () => {
@@ -66,7 +66,7 @@ it("permits Node builtins only in node closures and does not let an earlier node
   const root = moduleProject(t, [{ path: "a-node.mjs", runtime: "node" }]);
   writeModule(root, "packages/shared/a-node.mjs", 'export { value } from "./helper.mjs";');
   writeModule(root, "packages/shared/helper.mjs", 'import { createHash } from "node:crypto"; export const value = createHash;');
-  assert.equal(readSharedModuleGraph(root).modules.size, 2);
+  assert.equal(readSharedModuleGraph(root).modules.size, 2) ;
   writeModule(root, "packages/shared/z-web.mjs", 'export { value } from "./helper.mjs";');
   writeExports(root, [{ path: "a-node.mjs", runtime: "node" }, { path: "z-web.mjs", runtime: "universal" }]);
   assert.throws(() => readSharedModuleGraph(root), /z-web.mjs -> helper.mjs/);

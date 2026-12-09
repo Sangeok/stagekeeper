@@ -11,7 +11,7 @@ it("recovers a lost reply using the original write and clears its pending state 
     return { key: "ITEM-01" };
   }, () => { pending = false; }, () => true);
   assert.deepEqual(result, { key: "ITEM-01" });
-  assert.equal(sends, 2);
+  assert.equal(sends, 2) ;
   assert.equal(pending, false);
 });
 
@@ -21,7 +21,7 @@ it("preserves uncertainty when access is revoked before the lost reply can be re
     if (++sends === 1) throw new Error("Response lost");
     throw new McpDomainError({ error: "Access revoked" });
   }, () => { pending = false; }, () => true), McpDomainError);
-  assert.equal(pending, true);
+  assert.equal(pending, true) ;
   assert.equal(sends, 2);
 });
 

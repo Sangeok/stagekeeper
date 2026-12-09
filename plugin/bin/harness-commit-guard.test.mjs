@@ -69,7 +69,7 @@ it("refuses commits and staging from a report role in each command form, and lea
 
   for (const [tool, command] of refused) assert.equal(commitGuardReason(call("impl-verifier", command, { tool }), env), reportRefusal("impl-verifier"), command);
   for (const [tool, command] of allowed) assert.equal(commitGuardReason(call("impl-verifier", command, { tool }), env), null, command);
-  assert.equal(commitGuardReason(call("plan-verifier", "git add docs/agents/plan-verifier/ITEM-1.md"), env), reportRefusal("plan-verifier"));
+  assert.equal(commitGuardReason(call("plan-verifier", "git add docs/agents/plan-verifier/ITEM-1.md"), env), reportRefusal("plan-verifier")) ;
 });
 
 it("leaves the main session, a session started as an agent, other subagents and unconnected repositories alone", t => {
@@ -78,7 +78,7 @@ it("leaves the main session, a session started as an agent, other subagents and 
   assert.equal(commitGuardReason(call(null, "git commit -m x", { subagent: false }), env), null);
   assert.equal(commitGuardReason(call("impl-verifier", "git commit -m x", { subagent: false }), env), null);
   assert.equal(commitGuardReason(call("general-purpose", "git commit -m x"), env), null);
-  assert.equal(commitGuardReason({ ...call("impl-verifier", "git commit -m x"), tool_name: "Write" }, env), null);
+  assert.equal(commitGuardReason({ ...call("impl-verifier", "git commit -m x"), tool_name: "Write" }, env), null) ;
   assert.equal(commitGuardReason(call("impl-verifier", "git commit -m x"), { CLAUDE_PROJECT_DIR: unconnected }), null);
   assert.equal(commitGuardReason(call("impl-verifier", "git commit -m x", { cwd: path.dirname(repo) }), {}), null);
 });

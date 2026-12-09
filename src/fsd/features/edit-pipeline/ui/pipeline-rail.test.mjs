@@ -15,7 +15,7 @@ it("ungated edges explain every automatic step including first Plan and repeated
     const definition = { steps: ["plan", "verify", "implement", "accept", "doc-auditor#2", "feature-scout#2"], gates: [] };
     const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, definition, editable }));
     for (const label of ["planning", "verify", "implementing", "accept", "doc audit #2", "discover work #2"]) assert.ok(html.includes(`auto → ${label}`));
-    assert.equal(html.includes("+"), editable);
+    assert.equal(html.includes("+"), editable) ;
   }
   const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, definition: { steps: ["plan", "implement", "accept"], gates: ["before-accept"] }, editable: false }));
   assert.ok(!html.includes("auto → accept")); assert.match(html, /Gate · you/);
@@ -38,7 +38,7 @@ it("says on hover what each gate card means, on read-only plans too", () => {
 it("retains optional Remove and Swap actions on an editable graph", () => {
   const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, editable: true }));
   assert.match(html, />Remove<\/button>/); assert.match(html, />Swap<\/button>/);
-  assert.equal([...html.matchAll(/>required<\/span>/g)].length, 3);
+  assert.equal([...html.matchAll(/>required<\/span>/g)].length, 3) ;
 });
 
 it("renders a saved fragment's server definition in cursor order without a runnable graph", () => {

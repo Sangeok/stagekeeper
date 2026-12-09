@@ -18,7 +18,7 @@ it("binds an override to an included occurrence and rejects replacement of that 
     { workflow: codex, roles: { "doc-auditor": { path, target: codex } } });
   assert.deepEqual(expand("checks", { checks: child }).graph.modelRouting.roles["doc-auditor"].target, claude);
   const replacement = { ...child, modelPolicy: { ...child.modelPolicy, slots: { "doc-auditor": randomUUID() }, overrides: {} } };
-  assert.equal(expand("release", { release: parent, checks: replacement }).ok, false);
+  assert.equal(expand("release", { release: parent, checks: replacement }).ok, false) ;
 });
 
 it("accepts a normalized legacy occurrence and rejects an override for the main loop", () => {
@@ -27,5 +27,5 @@ it("accepts a normalized legacy occurrence and rejects an override for the main 
   assert.ok(validModelPolicy(policy, ["feature-scout"], "project-a"));
   assert.equal(validModelPolicy(policy, ["feature-scout"], "other-project"), false);
   const id = randomUUID(), value = { ...policy, slots: { accept: id }, overrides: { [id]: { client: "codex", model: null } } };
-  assert.equal(expand("release", { release: { steps: ["accept"], gates: [], modelPolicy: value } }).ok, false);
+  assert.equal(expand("release", { release: { steps: ["accept"], gates: [], modelPolicy: value } }).ok, false) ;
 });

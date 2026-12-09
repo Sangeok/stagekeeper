@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { clientVersion, environmentFields, measureEnvironment, osVersion, pluginVersionAt } from "./gate-environment.mjs";
 
 it("reads only the selected client's version format", () => {
-  assert.equal(clientVersion("2.1.322 (Claude Code)\n"), "2.1.322");
+  assert.equal(clientVersion("2.1.322 (Claude Code)\n"), "2.1.322") ;
   assert.equal(clientVersion("  0.167.1"), "0.167.1");
   assert.equal(clientVersion("codex-cli 0.167.1"), undefined);
   assert.equal(clientVersion("codex-cli 0.167.1\n", "codex"), "0.167.1");
@@ -28,7 +28,7 @@ it("measures Codex without invoking Claude", () => {
 
 it("reads the product version on macOS and the kernel release elsewhere", () => {
   const read = { product: () => "15.7.1\n", release: () => "10.0.20348" };
-  assert.equal(osVersion("darwin", read), "15.7.1");
+  assert.equal(osVersion("darwin", read), "15.7.1") ;
   assert.equal(osVersion("win32", read), "10.0.20348");
   assert.equal(osVersion("darwin", { ...read, product: () => "ProductVersion: 15.7.1" }), undefined);
   assert.equal(osVersion("win32", { ...read, release: () => "6.8.0-1017-azure" }), undefined);

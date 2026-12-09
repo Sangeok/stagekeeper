@@ -23,7 +23,7 @@ test("cleanup stops a marked process with its child and leaves a process without
     const owned = spawnOwned(script, [childFile, marker], { cwd: directory, env: process.env, log: join(directory, "parent.log") });
     const child = Number(await waitFor(() => { try { return readFileSync(childFile, "utf8"); } catch { return ""; } }, { timeoutMs: 20_000, alive: () => isAlive(owned), what: "The marked process" }));
 
-    assert.equal(await stopOwnedProcess(stranger.pid, marker), "not-owned");
+    assert.equal(await stopOwnedProcess(stranger.pid, marker), "not-owned") ;
     assert.equal(isAlive(stranger.pid), true);
     assert.equal(await stopOwnedProcess(owned, marker), "stopped");
     await waitFor(() => !isAlive(child), { timeoutMs: 10_000, what: "The child of the marked process" });

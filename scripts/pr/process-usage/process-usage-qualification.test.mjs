@@ -44,7 +44,7 @@ describe("native cwd qualification", { skip: !nativeSelected ? "Explicit macOS n
       env: { ...process.env, STAGEKEEPER_USAGE_SECRET: "SYNTHETIC-SECRET-ENV" }, stdio: ["ignore", "ignore", "ignore", "ipc"] });
     children.add(child);
     const [ready] = await once(child, "message");
-    assert.equal(ready.pid, child.pid);
+    assert.equal(ready.pid, child.pid) ;
     return child;
   }
   async function stop(child) {
@@ -58,7 +58,7 @@ describe("native cwd qualification", { skip: !nativeSelected ? "Explicit macOS n
   }
   it("N01: reports clear only with complete native coverage", async () => {
     const result = await observe("N01");
-    assert.equal(result.status, "clear", JSON.stringify(result.observation) + JSON.stringify(result.reasons));
+    assert.equal(result.status, "clear", JSON.stringify(result.observation) + JSON.stringify(result.reasons)) ;
     assert.equal(result.observation.coverageComplete, true);
   });
   it("N02/N03/N07: detects root and descendant holders until both exit", async () => {

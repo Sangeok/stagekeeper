@@ -64,7 +64,7 @@ it("accepts a device check only when it reports a connection to the smoke server
 it("keeps only allowed summary fields and never a token", () => {
   const token = "hu_" + "x".repeat(43);
   const summary = summarize({ client: "claude", os: "windows-2022", scenario: "new-user", note: token, output: `Bearer ${token}` });
-  assert.equal(JSON.stringify(summary).includes(token), false);
+  assert.equal(JSON.stringify(summary).includes(token), false) ;
   assert.equal("output" in summary, false);
 });
 
@@ -83,7 +83,7 @@ it("drops step names and failure codes that are not plain identifiers", () => {
   const token = "hu_" + "x".repeat(43);
   const summary = summarize({ steps: [{ step: "register", result: "pass" }, { step: token, result: "pass" }, { step: "generate", result: "maybe" }], failure: `write ${token}` });
   assert.deepEqual(summary.steps, [{ step: "register", result: "pass" }]);
-  assert.equal("failure" in summary, false);
+  assert.equal("failure" in summary, false) ;
 });
 
 it("reports a token value without returning it", () => {

@@ -15,7 +15,7 @@ test("ownerless fence created before interrupted owner publication remains unver
   fs.linkSync = (from, to) => { if (to === path.join(fence, "owner.json")) throw Object.assign(new Error("fixture"), { code: "EIO" }); return link(from, to); };
   try { assert.notEqual((await f.run(input)).exitCode, 0); } finally { fs.linkSync = link; }
   const ctx = await context(f.root), oid = await refOid(ctx, MIGRATION_REF);
-  assert.equal((await readStateObject(ctx, oid)).record.phase, "preparing");
+  assert.equal((await readStateObject(ctx, oid)).record.phase, "preparing") ;
   assert.deepEqual(fs.readdirSync(fence), []);
   for (const action of ["abort", "recover"]) {
     const result = await f.run({ ...input, action, expectedMigrationState: oid });
@@ -33,7 +33,7 @@ test("abort resumes from its own durable empty-fence receipt after owner unlink"
   fs.rmdirSync = (target, options) => { if (target === fence) throw Object.assign(new Error("fixture"), { code: "EIO" }); return rmdir(target, options); };
   try { assert.notEqual((await f.run({ ...input, action: "abort", expectedMigrationState: prepared })).exitCode, 0); } finally { fs.rmdirSync = rmdir; }
   const oid = await refOid(ctx, MIGRATION_REF);
-  assert.equal((await readStateObject(ctx, oid)).record.phase, "aborting"); assert.deepEqual(fs.readdirSync(fence), []);
+  assert.equal((await readStateObject(ctx, oid)).record.phase, "aborting"); assert.deepEqual(fs.readdirSync(fence), []) ;
   const result = await f.run({ ...input, action: "abort", expectedMigrationState: oid });
   assert.equal(result.phase, "aborted", JSON.stringify(result)); assert.equal(fs.existsSync(fence), false); assert.equal(fs.existsSync(a.path), true);
   const fresh = await plan(f);

@@ -33,7 +33,7 @@ for (const newline of ["\n", "\r\n"]) it(`generates one-marker Codex role instru
   const result = await f.run("codex"); assert.equal(result.code, 0, result.output);
   const rolePath = codexRoleFile("web-dev"), roleBody = readFileSync(join(f.root, rolePath), "utf8");
   const decoded = readCodexRole(roleBody, "dev", "web-dev");
-  assert.equal((decoded.developer_instructions.match(/<!-- harness-runtime:[^>]+ -->/g) ?? []).length, 1);
+  assert.equal((decoded.developer_instructions.match(/<!-- harness-runtime:[^>]+ -->/g) ?? []).length, 1) ;
   assert.match(decoded.developer_instructions, /## step: start\nStub only\./);
   assert.doesNotMatch(decoded.developer_instructions, /PRIVATE STEP|^## step:\S/m);
   assert.equal(decoded.sandbox_mode, "workspace-write");
@@ -43,7 +43,7 @@ for (const newline of ["\n", "\r\n"]) it(`generates one-marker Codex role instru
   const payload = versionedDelivery(deliverable(raw, "max", "codex"), "codex");
   const source = payload.templates["CODEX.runbook.md"];
   const version = codexRunbookVersion(source), runbook = readFileSync(join(f.root, "docs/harness/codex-runbook.md"), "utf8");
-  assert.equal(runbook, renderTemplate(source, { runbook_version: version, installation: JSON.stringify({ clientSurfaceHash: payload.templateRelease.clientSurfaceHash, language: "en", protocol: "template-release-v1", releaseId: "fixture-release" }) }));
+  assert.equal(runbook, renderTemplate(source, { runbook_version: version, installation: JSON.stringify({ clientSurfaceHash: payload.templateRelease.clientSurfaceHash, language: "en", protocol: "template-release-v1", releaseId: "fixture-release" }) })) ;
   const metadata = JSON.parse(readFileSync(join(f.root, "docs/harness/codex-package.json"), "utf8"));
   assert.equal(metadata.client, "codex"); assert.equal(metadata.protocol, "harness-runtime-v1");
   assert.equal(metadata.runbook, version); assert.equal(metadata.language, "en");

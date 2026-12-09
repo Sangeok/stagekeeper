@@ -8,7 +8,7 @@ const body = "a".repeat(43);
 
 it("parseBearer accepts only well-formed user tokens", () => {
   const plain = "hu_" + body;
-  assert.equal(parseBearer(`Bearer ${plain}`), plain);
+  assert.equal(parseBearer(`Bearer ${plain}`), plain) ;
   assert.equal(parseBearer(`bearer ${plain}`), plain);
   assert.equal(parseBearer(`Bearer ${plain}`, "user"), plain);
   assert.equal(parseBearer("Bearer nope"), null);
@@ -22,7 +22,7 @@ it("retired project and owner prefixes parse like a malformed token", () => {
 
 it("user is the only token kind", () => {
   assert.deepEqual(TOKEN_KINDS, { user: "hu_" });
-  assert.equal(tokenPrefix("user"), "hu_");
+  assert.equal(tokenPrefix("user"), "hu_") ;
   for (const kind of ["agent", "owner", "constructor", "toString"]) {
     assert.throws(() => tokenPrefix(kind), { message: `unknown token kind: ${kind}` });
     assert.throws(() => parseBearer(`Bearer hu_${body}`, kind), { message: `unknown token kind: ${kind}` });

@@ -20,7 +20,7 @@ test("passes when no shipped plugin file changed", () => {
 
 test("refuses a shipped change without a higher version in both manifests", () => {
   assert.match(problems({ changed: ["plugin/bin/harness-background.mjs"], base: ["0.5.18", "0.5.18"], head: ["0.5.18", "0.5.18"] }).join("\n"), /did not rise above 0\.5\.18/);
-  assert.equal(problems({ changed: ["plugin/runtime/background.mjs"], base: ["0.5.18", "0.5.18"], head: ["0.5.17", "0.5.17"] }).length, 1);
+  assert.equal(problems({ changed: ["plugin/runtime/background.mjs"], base: ["0.5.18", "0.5.18"], head: ["0.5.17", "0.5.17"] }).length, 1) ;
   assert.deepEqual(problems({ changed: ["plugin/runtime/background.mjs", ...pluginManifests], base: ["0.5.18", "0.5.18"], head: ["0.5.19", "0.5.19"] }), []);
   assert.deepEqual(problems({ changed: ["plugin/runtime/background.mjs", ...pluginManifests], base: ["0.5.18", "0.5.18"], head: ["0.6.0", "0.6.0"] }), []);
   assert.deepEqual(problems({ changed: ["plugin/runtime/background.mjs", ...pluginManifests], base: ["0.5.9", "0.5.9"], head: ["0.5.10", "0.5.10"] }), []);
@@ -51,7 +51,7 @@ test("reads versions and the changed plugin files between two refs", () => {
     git("add", "-A"); git("commit", "--quiet", "-m", "change");
     const release = readPluginRelease(root, base, "HEAD");
     assert.deepEqual(release, { changed: ["plugin/bin/harness.mjs", "plugin/bin/harness.test.mjs"], base: ["0.1.0", "0.1.0"], head: ["0.1.0", "0.1.0"] });
-    assert.equal(inspectPluginVersion(release).problems.length, 1);
+    assert.equal(inspectPluginVersion(release).problems.length, 1) ;
     manifests("0.1.1");
     git("add", "-A"); git("commit", "--quiet", "-m", "bump");
     assert.deepEqual(inspectPluginVersion(readPluginRelease(root, base, "HEAD")).problems, []);

@@ -19,7 +19,7 @@ it("resolves the native Windows Claude binary from a quoted absolute PATH entry"
   assert.throws(() => claudeExecutable(env), { code: "ENOENT" });
   const executable = path.join(dir, "claude.exe");
   writeFileSync(executable, "");
-  assert.equal(claudeExecutable(env), executable);
+  assert.equal(claudeExecutable(env), executable) ;
 });
 
 it("pipes Unicode and long instructions to a Windows model and stops its entire job", windows, async t => {
@@ -46,7 +46,7 @@ it("pipes Unicode and long instructions to a Windows model and stops its entire 
     child.stdin.end("여러 줄\n둘째 줄\n");
     for await (const line of lines) { row = JSON.parse(line); break; }
     assert.ok(row, "Windows model returned no output");
-    assert.equal(row.arg, value);
+    assert.equal(row.arg, value) ;
     assert.equal(row.input, "여러 줄\n둘째 줄\n");
     assert.equal(row.flag, "--system-prompt-file");
     assert.equal(row.length, systemPrompt.length);

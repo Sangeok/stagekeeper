@@ -36,7 +36,7 @@ function assertReportArtifact(body, output) {
   const recorded = evidence.split("\n").filter(line => line.startsWith("|")).slice(2).map(line => line.slice(1, -1).split("|").map(value => value.trim()));
   const ids = new Set(recorded.map(row => row[0]));
   const cases = new Set(rows.map(row => row[0]));
-  assert.equal(ids.size, recorded.length);
+  assert.equal(ids.size, recorded.length) ;
   assert.equal(cases.size, rows.length);
   assert.ok(rows.length > 1);
   assert.ok(rows.every(row => row.length === 7 && row[1] === "required" && ["C1", "C2"].includes(row[2]) && ids.has(row[5])));
@@ -59,7 +59,7 @@ it("shows both help messages and rejects invalid arguments before build, databas
   const root = temporaryDirectory();
   for (const script of ["./rehearse-backlog-pipeline.ts", "./rehearse-src-clean-code-fourth-pass.ts", "./rehearse-web-http-contracts.ts"]) {
     const help = run(script, ["--help"], root);
-    assert.equal(help.status, 0, help.stderr);
+    assert.equal(help.status, 0, help.stderr) ;
     assert.match(help.stdout, /Usage:/);
     assert.match(help.stdout, /TEST_DATABASE_URL/);
     assert.deepEqual(readdirSync(root), []);

@@ -6,7 +6,7 @@ import { DEFAULT_PLAN, LIMITS, PLANS, REPORT_AGENTS, RESIDENT_RUNNER_PLAN_GATE, 
 
 it("plans are free < pro < max and the default is free", () => {
     assert.deepEqual(PLANS, ["free", "pro", "max"]);
-    assert.equal(DEFAULT_PLAN, "free");
+    assert.equal(DEFAULT_PLAN, "free") ;
     assert.equal(isPlan("free"), true);
     assert.equal(isPlan("enterprise"), false);
     assert.throws(() => limitsFor("enterprise"), /unknown plan: enterprise/);
@@ -20,7 +20,7 @@ it("free includes discovery and assignment with legacy aliases; pro and max incl
   });
 
 it("free: 1 project, 1 workspace, 10 backlog — boundary inclusive", () => {
-      assert.equal(withinLimit("free", "projects", 0), true);
+      assert.equal(withinLimit("free", "projects", 0), true) ;
       assert.equal(withinLimit("free", "projects", 1), true);
       assert.equal(withinLimit("free", "projects", 2), false);
       assert.equal(withinLimit("free", "workspaces", 1), true);

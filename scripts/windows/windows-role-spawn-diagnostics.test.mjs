@@ -16,7 +16,7 @@ it("runs silent IPC forks and diagnoses denied spawns without exposing arguments
   const directory = path.join(base, "command");
   mkdirSync(directory, { recursive: true }); const prepared = await prepareNativeRoot(directory);
   const runtime = installedWindowsRuntime(process.env.STAGEKEEPER_TEST_WINDOWS_RUNTIME);
-  assert.equal(createHash("sha256").update(readFileSync(path.join(runtime.directory, "node.exe"))).digest("hex"), runtime.executableSha256);
+  assert.equal(createHash("sha256").update(readFileSync(path.join(runtime.directory, "node.exe"))).digest("hex"), runtime.executableSha256) ;
   copyFileSync(path.join(runtime.directory, "node.exe"), path.join(directory, "runtime/node.exe"));
   copyFileSync(path.join(runtime.directory, "node.exe"), path.join(base, "denied-node.exe"));
   copyFileSync(new URL("./windows-role-readlink.cjs", import.meta.url), path.join(directory, "repo/compat.cjs"));
@@ -35,7 +35,7 @@ const assert = require('node:assert/strict'), cp = require('node:child_process')
   let message;
   child.on('message', value => { message = value; });
   const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });
-  assert.equal(code, 0); assert.equal(message, 'IPC_READY');
+  assert.equal(code, 0); assert.equal(message, 'IPC_READY') ;
   let error;
   try {
     const denied = cp.spawn(${JSON.stringify(path.join(base, "denied-node.exe"))}, ['ARGUMENT_CANARY']);

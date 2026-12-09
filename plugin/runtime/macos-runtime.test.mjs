@@ -23,7 +23,7 @@ function fixture(t) {
 
 it("validates a bounded macOS runtime inventory without executing its files", macos, t => {
   const f = fixture(t), result = installedMacosRuntime(f.root);
-  assert.equal(result.directory, f.root); assert.equal(result.version, "22.23.3");
+  assert.equal(result.directory, f.root); assert.equal(result.version, "22.23.3") ;
 });
 
 for (const field of ["format", "version", "architecture", "sourceSha256", "scannerSourceSha256"]) {

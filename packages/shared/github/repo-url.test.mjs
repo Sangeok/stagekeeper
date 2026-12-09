@@ -30,7 +30,7 @@ describe("parseRepoUrl", () => {
 
   it("returns null rather than guessing", () => {
     for (const url of ["", "   ", "not a url", "https://gitlab.com/a/b", "https://github.com/onlyowner", null, undefined, 42, false, [], {}]) {
-      assert.equal(parseRepoUrl(url), null, String(url));
+      assert.equal(parseRepoUrl(url), null, String(url)) ;
     }
   });
 
@@ -39,7 +39,7 @@ describe("parseRepoUrl", () => {
   });
 
   it("rejects names that SEGMENT forbids", () => {
-    assert.equal(parseRepoUrl("git@github.com:Sangeok/bad..git"), null);
+    assert.equal(parseRepoUrl("git@github.com:Sangeok/bad..git"), null) ;
     assert.equal(SEGMENT.test("ok-name_1.x"), true);
     assert.equal(SEGMENT.test("-leading"), false);
     assert.equal(SEGMENT.test("trailing."), false);

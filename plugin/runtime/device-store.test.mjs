@@ -27,7 +27,7 @@ it("writes the connection to a private ~/.stagekeeper/env, sources it from the z
 
   const result = store(home);
 
-  assert.equal(read(env), `export HARNESS_TOKEN='${TOKEN}'\nexport HARNESS_SERVER='${SERVER}'\n`);
+  assert.equal(read(env), `export HARNESS_TOKEN='${TOKEN}'\nexport HARNESS_SERVER='${SERVER}'\n`) ;
   assert.equal(mode(path.dirname(env)), 0o700);
   assert.equal(mode(env), 0o600);
   assert.deepEqual(readdirSync(path.dirname(env)), ["env"]);
@@ -43,7 +43,7 @@ it("replaces an earlier connection and tightens a pre-existing ~/.stagekeeper an
 
   storeConnection({ token: NEWER, server: SERVER }, { platform: "linux", home, shell: "/bin/zsh" });
 
-  assert.equal(mode(directory), 0o700);
+  assert.equal(mode(directory), 0o700) ;
   assert.equal(mode(env), 0o600);
   assert.deepEqual(readStoredConnection({ platform: "linux", home }), { token: NEWER, server: SERVER });
 });

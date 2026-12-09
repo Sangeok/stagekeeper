@@ -38,7 +38,7 @@ test("Next package links merge and are removed automatically wherever the native
   const ctx = await context(f.root), { record } = await loadTask(ctx, a.task);
   const result = await f.run(f.effect(a, head));
   if (removalRequired) assert.ok(nativeRemoval, "required native removal host unavailable");
-  assert.equal(f.state.puts, 1); assert.equal(result.merge.head, head);
+  assert.equal(f.state.puts, 1); assert.equal(result.merge.head, head) ;
   if (nativeRemoval && (removalRequired || result.phase === "complete")) {
     assert.equal(result.phase, "complete", JSON.stringify(result));
     assert.equal(result.exitCode, 0);
@@ -48,7 +48,7 @@ test("Next package links merge and are removed automatically wherever the native
     f.absent(a.path); f.absent(record.admin); assert.deepEqual(removingSiblings(f, a), []);
     assert.equal(f.git(["worktree", "list", "--porcelain"]).includes(a.branchName), false);
   } else {
-    assert.equal(result.phase, "cleanup-pending", JSON.stringify(result));
+    assert.equal(result.phase, "cleanup-pending", JSON.stringify(result)) ;
     assert.deepEqual(result.reasons, nativeRemoval && result.reasons[0] === "usage-unverified" ? ["usage-unverified"] : ["unqualified-profile"]);
     assert.equal(await branchHead(ctx, a.branchName), head);
     assert.ok(fs.existsSync(a.path) && fs.existsSync(record.admin));

@@ -20,7 +20,7 @@ function fixture(t) {
 
 it("finds and identifies the working npm CLI after an unsupported Windows wrapper", t => {
   const f = fixture(t), cli = codexExecutable({ Path: `${f.custom};"${f.npm}"` }, "win32");
-  assert.equal(cli.executable, process.execPath);
+  assert.equal(cli.executable, process.execPath) ;
   assert.deepEqual(cli.prefix, [f.entry]);
   assert.equal(cli.version, "codex-cli 0.163.0");
   assert.equal(cli.source, path.join(f.npm, "codex.cmd"));
@@ -36,7 +36,7 @@ it("keeps the Claude credential out of the Codex version probe", t => {
   });
   process.env.CLAUDE_CODE_OAUTH_TOKEN = "fixture-credential";
   writeFileSync(f.entry, 'if (process.env.CLAUDE_CODE_OAUTH_TOKEN) process.exit(1); console.log("codex-cli 0.163.0");');
-  assert.equal(codexExecutable({ Path: f.npm }, "win32").version, "codex-cli 0.163.0");
+  assert.equal(codexExecutable({ Path: f.npm }, "win32").version, "codex-cli 0.163.0") ;
 });
 
 it("refuses an unknown wrapper without executing it or treating cwd as PATH", t => {

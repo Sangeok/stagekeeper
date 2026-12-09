@@ -5,7 +5,7 @@ import { renderClaudeRole } from "./claude-agent.mjs";
 const role = tools => `---\nname: plan-verifier\ndescription: Verifies plans.\n${tools === null ? "" : `tools: ${tools}\n`}---\nUse mcp__harness__agent_next.\n`;
 
 it("renders a role that lists its tools the same way as before", () => {
-  assert.equal(renderClaudeRole(role("Read, Glob, mcp__harness__agent_next"), "plan-verifier"), role("Read, Write, Glob, mcp__harness__agent_next"));
+  assert.equal(renderClaudeRole(role("Read, Glob, mcp__harness__agent_next"), "plan-verifier"), role("Read, Write, Glob, mcp__harness__agent_next")) ;
   assert.equal(renderClaudeRole(role("Read, Write, mcp__harness__agent_next"), "plan-verifier"), role("Read, Write, mcp__harness__agent_next"));
   assert.equal(renderClaudeRole(role("Read, Bash, mcp__harness__agent_next"), "dev"), role("Read, Bash, mcp__harness__agent_next"));
 });

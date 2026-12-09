@@ -74,7 +74,7 @@ it("accepts only a Stagekeeper user token and binds a runner's child to the runn
   }
   const token = "hu_" + "d".repeat(43);
   process.env.HARNESS_TOKEN = token;
-  assert.equal(connectionInput(f.input.binding.root, { client: "codex" }).binding.tokenHash, createHash("sha256").update(token).digest("hex"));
+  assert.equal(connectionInput(f.input.binding.root, { client: "codex" }).binding.tokenHash, createHash("sha256").update(token).digest("hex")) ;
   process.env.HARNESS_BINDING_TOKEN_HASH = "b".repeat(64);
   const bound = connectionInput(f.input.binding.root, { client: "codex" });
   assert.equal(bound.binding.tokenHash, "b".repeat(64));

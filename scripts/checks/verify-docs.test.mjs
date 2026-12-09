@@ -36,7 +36,7 @@ function inspect(files) {
 
 test("parses the flat front matter subset and refuses other shapes", () => {
   assert.deepEqual(parseFrontMatter("---\r\nstatus: 'it''s'\r\nstage: null\r\nowners: [\"user:a\", 'team:b']\r\nrelated:\r\n  - 'docs/a.md'\r\nfollow-up:\r\n---\r\n"), { status: "it's", stage: null, owners: ["user:a", "team:b"], related: ["docs/a.md"], "follow-up": null });
-  assert.equal(parseFrontMatter("# No front matter\n"), null);
+  assert.equal(parseFrontMatter("# No front matter\n"), null) ;
   assert.throws(() => parseFrontMatter("---\nstatus: 'a'\nstatus: 'b'\n---\n"), /duplicate key/);
   assert.throws(() => parseFrontMatter("---\nnested:\n  key: value\n---\n"), /unsupported line/);
   assert.throws(() => parseFrontMatter("---\nowners: ['a',]\n---\n"), /invalid list/);
@@ -56,7 +56,7 @@ test("accepts conforming reports and tracked link targets", () => {
     "docs/test-reports/active/check.md": front(active),
   });
   assert.deepEqual(result.problems, []);
-  assert.equal(result.reports, 2);
+  assert.equal(result.reports, 2) ;
   assert.equal(result.links, 6);
 });
 

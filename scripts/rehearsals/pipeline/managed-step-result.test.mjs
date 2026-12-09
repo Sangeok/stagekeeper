@@ -9,7 +9,7 @@ test("passes confirmed wait advice to the caller without exposing it in the step
   const waiting = await observeManagedStep(async () => ({ stdout }), async () => [], "terra", capture);
   const failed = await observeManagedStep(async () => { throw Object.assign(Error(), { stdout, code: 1 }); }, async () => [], "terra", capture);
   assert.deepEqual(advice, ["PRIVATE_WAIT"]);
-  assert.equal(waiting.outcome, "waiting");
+  assert.equal(waiting.outcome, "waiting") ;
   assert.equal(failed.outcome, "failed");
   assert.doesNotMatch(JSON.stringify([waiting, failed]), /PRIVATE_WAIT/);
 });
@@ -30,7 +30,7 @@ test("exports only confirmed acceptance commits, failed check numbers and scoped
   const failed = { tool: "acceptance_fail", outcome: "failure-recorded", checks: [1, 3] };
   assert.deepEqual(await observe([{ ...diff, output: "PRIVATE" }, { ...failed, note: "PRIVATE", path: "PRIVATE" }]), [diff, failed]);
   assert.deepEqual(await observe([{ ...accepted, actor: "PRIVATE", report: "PRIVATE" }]), [accepted]);
-  assert.equal(await observe([{ ...accepted, commit: "PRIVATE" }]), null);
+  assert.equal(await observe([{ ...accepted, commit: "PRIVATE" }]), null) ;
   assert.equal(await observe([{ ...failed, checks: [6] }]), null);
   assert.equal(await observe([{ ...failed, checks: [1, 1] }]), null);
   assert.equal(await observe(undefined), null);

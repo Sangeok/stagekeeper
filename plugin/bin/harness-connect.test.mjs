@@ -64,7 +64,7 @@ it("--check reports a missing connection without contacting the server", async t
 
   const result = await connect(env, ["--check", "--server", server.url]);
 
-  assert.equal(result.code, 3, result.stderr);
+  assert.equal(result.code, 3, result.stderr) ;
   assert.deepEqual(result.event, { state: "disconnected", reason: "missing" });
   assert.deepEqual(server.requests, []);
 });
@@ -74,7 +74,7 @@ it("--check reports the connected device, its server and where its credential ca
 
   const result = await connect({ ...env, HARNESS_TOKEN: TOKEN }, ["--check", "--server", server.url]);
 
-  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.code, 0, result.stderr) ;
   assert.deepEqual(result.event, { state: "connected", device: DEVICE, server: server.url, source: "env" });
   assert.deepEqual(server.requests.map(request => [request.method, request.path, request.authorization]), [["GET", "/api/device", `Bearer ${TOKEN}`]]);
   assert.ok(!(result.stdout + result.stderr).includes(TOKEN));

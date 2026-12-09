@@ -33,7 +33,7 @@ const deferred = () => { let resolve; const promise = new Promise((done) => { re
 
 it("managed Claude watch retains stopping ownership and requires the shared release operation", async t => {
   const f = await fixture(t), start = await f.start(["--managed"]);
-  assert.equal(json(f.lockPath).client, "claude"); assert.equal(json(f.lockPath).mode, "watch");
+  assert.equal(json(f.lockPath).client, "claude"); assert.equal(json(f.lockPath).mode, "watch") ;
   const stopped = await f.run(["--stop", "--session", start.event.session]).result;
   assert.equal(stopped.event.event, "stopping"); assert.equal(json(f.lockPath).lifecycle, "stopping");
   assert.equal((await f.start(["--force", "--managed"])).event.event, "locked");
@@ -99,7 +99,7 @@ async function fixture(t, { config = CONFIG, body, token = TOKEN } = {}) {
         children.delete(child); clearTimeout(timer);
         if (signal) { resolve({ code, signal, stdout, stderr }); return; }
         try {
-          assert.equal(stderr, "");
+          assert.equal(stderr, "") ;
           assert.equal(stdout.trim().split(/\r?\n/).length, 1);
           const event = JSON.parse(stdout);
           if (event.event === "error" && event.code !== "access-refused") {

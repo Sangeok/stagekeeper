@@ -35,7 +35,7 @@ afterEach(() => {
 it("handles help and rejects unsupported arguments before generating or building", () => {
   const root = project();
   const help = run(root, ["--help"]);
-  assert.equal(help.status, 0, help.stderr);
+  assert.equal(help.status, 0, help.stderr) ;
   assert.match(help.stdout, /Usage:/);
   assert.equal(existsSync(join(root, "steps.log")), false);
   for (const args of [["--unknown"], ["another-project"], ["--help", "--unknown"]]) {
@@ -49,7 +49,7 @@ it("handles help and rejects unsupported arguments before generating or building
 it("runs Prisma generation before the normal Next build", () => {
   const root = project();
   const result = run(root);
-  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.status, 0, result.stderr) ;
   assert.deepEqual(readFileSync(join(root, "steps.log"), "utf8").trim().split("\n").map(line => JSON.parse(line)), [
     { step: "prisma", args: ["generate"] },
     { step: "next", args: ["build"] },

@@ -35,7 +35,7 @@ it("checks committed acceptance scope without disclosing unselected or denied pa
   const commit = () => { f.git("add", "."); f.git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "change"); };
   writeFileSync(f.file, "first change\n");
   commit();
-  assert.equal((await diff(f.head)).coversCommittedChanges, true);
+  assert.equal((await diff(f.head)).coversCommittedChanges, true) ;
   writeFileSync(path.join(f.root, "foreign/private.txt"), "PRIVATE_CHANGE\n");
   assert.equal((await diff(f.head)).coversCommittedChanges, true);
   commit();
@@ -44,7 +44,7 @@ it("checks committed acceptance scope without disclosing unselected or denied pa
   assert.equal(outside.totalChangedPaths, 2);
   assert.equal(outside.selectedChangedPaths, 1);
   assert.doesNotMatch(JSON.stringify(outside), /foreign|private\.txt|PRIVATE_CHANGE/);
-  assert.equal((await diff("HEAD")).coversCommittedChanges, undefined);
+  assert.equal((await diff("HEAD")).coversCommittedChanges, undefined) ;
   assert.equal((await query(f, "diff", { ref: f.head })).coversCommittedChanges, undefined);
 });
 

@@ -97,7 +97,7 @@ it("bounds identity, registration, templates and reporting across delayed header
     const elapsed = Date.now() - started, label = `${endpoint}/${mode}: ${result.out}`;
     const discardedSuccessBody = false;
     assert.ok(elapsed < 40000, label); if (!discardedSuccessBody) assert.ok(elapsed >= 18000, label);
-    assert.equal(observed.filter(path => path === endpoint).length, 1, "no automatic retry");
+    assert.equal(observed.filter(path => path === endpoint).length, 1, "no automatic retry") ;
     if (endpoint === "/api/runbook") {
       assert.equal(result.code, 1, label);
       assert.ok(existsSync(join(root, "CLAUDE.md"))); assert.ok(existsSync(join(root, "harness.lock.json")));
@@ -109,7 +109,7 @@ it("bounds identity, registration, templates and reporting across delayed header
       if (flags.length) assert.deepEqual(snapshot(root), before);
       if (endpoint === "/api/projects" && mode !== "error-body") assert.match(result.out, /Registration result unknown.*server may have saved.*No automatic retry or rollback/s);
     }
-    assert.equal(existsSync(join(root, "harness.init.guard")), false);
+    assert.equal(existsSync(join(root, "harness.init.guard")), false) ;
   }));
 });
 

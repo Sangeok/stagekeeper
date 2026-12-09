@@ -10,7 +10,7 @@ test("a commit is green only when every post-merge workflow finished in success"
   assert.deepEqual(classify([...all("success").slice(0, 2), run("macos-runtime-contracts.yml", "failure")]), { state: "failed", detail: "macos-runtime-contracts.yml failure" });
   assert.deepEqual(classify([...all("success").slice(0, 2), run("macos-runtime-contracts.yml", null)]), { state: "pending", detail: "macos-runtime-contracts.yml" });
   assert.deepEqual(classify(all("success").slice(0, 2)), { state: "missing", detail: "macos-runtime-contracts.yml" });
-  assert.equal(classify([...all("success"), run("agent-eval.yml", "failure")]).state, "green");
+  assert.equal(classify([...all("success"), run("agent-eval.yml", "failure")]).state, "green") ;
 });
 
 test("the latest attempt of a workflow decides, so a rerun that passed makes the commit green", () => {
@@ -23,7 +23,7 @@ test("returns the newest green commit and the newer commits it leaves out, and a
   const asked = [];
   const runs = { c: all("failure"), b: all("success"), a: all("success") };
   const result = await find(commits, async sha => { asked.push(sha[0]); return runs[sha[0]]; });
-  assert.equal(result.green.sha, "b".repeat(40));
+  assert.equal(result.green.sha, "b".repeat(40)) ;
   assert.deepEqual(result.skipped.map(commit => [commit.sha[0], commit.state]), [["c", "failed"]]);
   assert.deepEqual(asked, ["c", "b"]);
   const text = render(result, 30);

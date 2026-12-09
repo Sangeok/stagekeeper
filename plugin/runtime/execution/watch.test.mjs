@@ -25,7 +25,7 @@ it("template waits preserve compatible work and legacy execution identity surviv
   const execution = { kind: "legacy", runId: "parent-1", node: "plan" };
   const ready = dispatch({ templateRelease, execution });
   const work = actionableWork(overview([waiting, ready]), policy);
-  assert.equal(work.items.length, 1);
+  assert.equal(work.items.length, 1) ;
   assert.deepEqual(work.items[0].execution, execution);
   assert.notEqual(workSignature(work), workSignature(actionableWork(overview([dispatch({ templateRelease, execution: { ...execution, runId: "parent-2" } })]), policy)));
   assert.equal(workSignature(work), workSignature(actionableWork(overview([dispatch({ templateRelease: { ...templateRelease }, execution: { node: "plan", runId: "parent-1", kind: "legacy" } })]), policy)));
@@ -40,7 +40,7 @@ it("retains project entry identity, resets repeated-work detection for a new ent
     const source = overview([], { head: { action: "dispatch", agent, hint: "Run this entry", entry } });
     const work = actionableWork(source, { ...policy, propose: true });
     assert.deepEqual(work.head, { agent, entry });
-    assert.equal(actionableWork(source, policy).head, null);
+    assert.equal(actionableWork(source, policy).head, null) ;
     source.head.entry = { ...entry, entryId: "second" };
     assert.notEqual(workSignature(work), workSignature(actionableWork(source, { ...policy, propose: true })));
     for (const malformed of [undefined, null, { ...entry, entryId: "" }]) {

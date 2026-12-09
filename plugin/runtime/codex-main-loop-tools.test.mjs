@@ -22,7 +22,7 @@ it("forwards validation exactly once after the same verifier finishes an early h
   for (const step of ["verify", "report"]) {
     f.state.next.planVerification = { state: "resume", planCommit, verifierRunId, step };
     const pending = await submit();
-    assert.equal(pending.event, "review-required");
+    assert.equal(pending.event, "review-required") ;
     assert.equal(pending.planVerification.verifierRunId, verifierRunId);
   }
   assert.equal(writes().length, 0);
@@ -33,7 +33,7 @@ it("forwards validation exactly once after the same verifier finishes an early h
   assert.equal((await f.verify()).event, "review-required");
   await submit();
   assert.deepEqual(writes().map(call => call.args.verifierRunId), [verifierRunId]);
-  assert.equal(f.roles.length, 0);
+  assert.equal(f.roles.length, 0) ;
 });
 
 it("binds a resumed review to its open server run", async t => {

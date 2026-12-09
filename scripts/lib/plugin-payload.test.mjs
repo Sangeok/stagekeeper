@@ -22,5 +22,5 @@ it("loads the version checker in a copy containing no plugin or native runtime f
     cpSync(new URL(`../${file}`, import.meta.url), destination);
   }
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", `const { inspectPluginVersion } = await import(${JSON.stringify(pathToFileURL(join(root, "scripts/checks/verify-plugin-version.mjs")).href)}); if (inspectPluginVersion({changed: [], base: ['1.0.0','1.0.0'], head: ['1.0.0','1.0.0']}).problems.length) process.exit(1);`], { encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.status, 0, result.stderr) ;
 });

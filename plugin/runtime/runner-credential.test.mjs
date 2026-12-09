@@ -61,7 +61,7 @@ it("keeps a credential while it has the renewal margin left and asks again below
   const request = async target => { issued.push(target); return { token: DELEGATED, expiresAt: new Date(clock + 3 * HOUR_MS).toISOString() }; };
   const target = { server: "https://stagekeeper.invalid", token: TOKEN };
   const credential = credentialKeeper(target, { runLimit: 10 * 60_000, request, now: () => clock });
-  assert.equal(CREDENTIAL_RENEW_MS, HOUR_MS);
+  assert.equal(CREDENTIAL_RENEW_MS, HOUR_MS) ;
   assert.equal((await credential()).token, DELEGATED);
   clock += 2 * HOUR_MS;
   await credential();
@@ -79,7 +79,7 @@ it("starts renewing once less than twice the run limit remains when that is long
   await credential();
   clock += HOUR_MS;
   await credential();
-  assert.equal(issued, 1);
+  assert.equal(issued, 1) ;
   clock += 1;
   await credential();
   assert.equal(issued, 2);

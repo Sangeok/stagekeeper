@@ -35,7 +35,7 @@ function args(root) {
 }
 
 it("requires a working control and three successful repetitions of every gate case", () => {
-  assert.equal(controlDetected(control), true);
+  assert.equal(controlDetected(control), true) ;
   assert.equal(evalRecord(result(), 0, control).gateComplete, true);
   assert.equal(evalRecord(result(), 0).gateComplete, false);
   assert.equal(evalRecord(result(), 1, control).result, "fail");
@@ -44,7 +44,7 @@ it("requires a working control and three successful repetitions of every gate ca
   assert.equal(evalRecord(partial, 0, control).result, "pass");
   assert.equal(evalRecord(partial, 0, control).gateComplete, false);
   partial.cases = [result().cases[0], result().cases[0], result().cases[0]];
-  assert.equal(evalRecord(partial, 0, control).result, "fail");
+  assert.equal(evalRecord(partial, 0, control).result, "fail") ;
 });
 
 it("rejects missing output, graders and errors despite exit zero", () => {

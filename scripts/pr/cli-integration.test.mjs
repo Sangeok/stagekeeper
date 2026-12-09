@@ -10,7 +10,7 @@ import { digest, json } from "./git-workspace.mjs";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 test("only the pr entry and new per-OS regression gates remain in current executable configuration", () => {
   for (const file of ["manage-task-worktrees.mjs", "manage-task-worktrees.test.mjs", "cleanup-task-branches.mjs", "cleanup-task-branches.test.mjs"]) {
-    assert.equal(fs.existsSync(path.join(root, "scripts", file)), false);
+    assert.equal(fs.existsSync(path.join(root, "scripts", file)), false) ;
   }
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json")));
   assert.equal(manifest.scripts.pr, "node scripts/pr/index.mjs"); assert.equal(manifest.scripts.worktrees, undefined);
@@ -29,7 +29,7 @@ test("only the pr entry and new per-OS regression gates remain in current execut
     const shard = Number(/^(?:runner\.os == 'macOS' \|\| )?matrix\.shard == (\d+)$/.exec(condition)?.[1]);
     assert.ok(shards.includes(shard), step); used.add(shard);
   }
-  assert.equal(used.size, shards.length);
+  assert.equal(used.size, shards.length) ;
   for (const name of ["lifecycle", "merge", "cleanup", "recovery", "migration", "preservation", "sweep", "cli-integration"]) {
     assert.match(steps.find(step => step.includes("node --test scripts/pr/" + name + ".test.mjs")) ?? "", /\n {8}if: runner\.os == 'macOS' \|\| matrix\.shard == \d+\n/);
   }

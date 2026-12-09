@@ -13,7 +13,7 @@ import { decodeLsofName, parseProcessInventory, parseLsofCwds, reconcileProcessI
 const nativePlatform = process.platform === "darwin";
 
 it("decodes lsof names without losing UTF-8 or conflating literal backslashes", () => {
-  assert.equal(decodeLsofName("/tmp/한글"), "/tmp/한글");
+  assert.equal(decodeLsofName("/tmp/한글"), "/tmp/한글") ;
   assert.equal(decodeLsofName("/tmp/\\xed\\x95\\x9c"), "/tmp/한");
   assert.equal(decodeLsofName("/tmp/literal\\\\path"), "/tmp/literal\\path");
   assert.equal(decodeLsofName("/tmp/line\\nbreak"), "/tmp/line\nbreak");
@@ -22,7 +22,7 @@ it("decodes lsof names without losing UTF-8 or conflating literal backslashes", 
 
 it("parses NUL fields and NL sets and refuses incomplete cwd records", () => {
   const rows = parseLsofCwds(Buffer.from("p12\0\nfcwd\0n/tmp/a\0\np13\0\nfcwd\0n/tmp/b\0\n"));
-  assert.equal(rows.get(12), "/tmp/a");
+  assert.equal(rows.get(12), "/tmp/a") ;
   assert.equal(rows.get(13), "/tmp/b");
   for (const body of ["p12\0\nfcwd\0", "p12\0\nn/tmp/a\0\n", "p12\0\nf1\0n/tmp/a\0\n", "p12\0\nfcwd\0n/tmp/a"]) {
     assert.throws(() => parseLsofCwds(Buffer.from(body)));

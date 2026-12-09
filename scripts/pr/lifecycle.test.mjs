@@ -15,7 +15,7 @@ test("unqualified completion merges once, preserves both worktrees and supports 
   const a = await f.create("a"), b = await f.create("b");
   const head = f.commit(a); f.pr(a, head);
   const input = f.effect(a, head), pending = await f.run(input);
-  assert.equal(pending.phase, "cleanup-pending", JSON.stringify(pending));
+  assert.equal(pending.phase, "cleanup-pending", JSON.stringify(pending)) ;
   assert.equal(pending.exitCode, 2); assert.equal(pending.merge.head, head); assert.equal(f.state.puts, 1);
   assert.equal(fs.existsSync(a.path), true); assert.equal(fs.existsSync(b.path), true);
   assert.equal(f.git(["rev-parse", "refs/heads/" + a.branchName]), head);
@@ -25,7 +25,7 @@ test("unqualified completion merges once, preserves both worktrees and supports 
   const calls = f.usageCalls(), ref = f.git(["rev-parse", "refs/heads/" + a.branchName]);
   const ackInput = f.effect(unconfirmed, head, "acknowledge-removal", { externalRemovalConfirmed: true });
   const ack = await f.run(ackInput);
-  assert.equal(ack.exitCode, 0, JSON.stringify(ack)); assert.equal(ack.worktree.state, "external");
+  assert.equal(ack.exitCode, 0, JSON.stringify(ack)); assert.equal(ack.worktree.state, "external") ;
   assert.equal(f.git(["rev-parse", "refs/heads/" + a.branchName]), ref); assert.equal(f.state.puts, 1); assert.equal(f.usageCalls(), calls);
   const ackAgain = await f.run(ackInput); assert.equal(ackAgain.exitCode, 0); assert.equal(ackAgain.state, ack.state);
   const cleanupInput = f.effect(ackAgain, head, "cleanup"), done = await f.run(cleanupInput);

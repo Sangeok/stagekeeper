@@ -41,7 +41,7 @@ it("checks Codex resident ownership through the actual CLI without a legacy 404 
     };
     for (const code of [200, 404, 409]) {
       status = code; body = code === 409 ? { code: "RUNNER_REPLACED" } : { ok: true };
-      assert.equal((await run("check")).code, "resident-lease-unconfirmed");
+      assert.equal((await run("check")).code, "resident-lease-unconfirmed") ;
     }
     status = 200; body = { ok: true, paused: true, binding: { session: started.session, client: "codex", mode: "resident", permission: "scoped" } };
     const current = await run("check"); assert.equal(current.event, "owned"); assert.equal(current.paused, true);

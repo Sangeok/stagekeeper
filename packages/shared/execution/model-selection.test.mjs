@@ -16,7 +16,7 @@ it("selects the workflow model or the explicitly selected client's own default f
 it("refuses malformed clients, models and lookalike targets", () => {
   for (const target of [null, [], { client: "other", model: null }, { client: "codex" },
     { client: "claude", model: "--version" }, { client: "codex", model: "a b" }, { client: "codex", model: null, unknown: 1 }]) {
-    assert.equal(isModelTarget(target), false);
+    assert.equal(isModelTarget(target), false) ;
   }
   assert.throws(() => resolveModelTarget("other", null));
   assert.throws(() => resolveModelTarget("claude", { claude: "", codex: null }));

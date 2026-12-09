@@ -35,7 +35,7 @@ it("does not turn an existing plan commit into confirmation for a new planning r
 it("binds a confirmed owner commit to the existing role and permits submission without commit permission", t => {
   const f = fixture(t);
   f.dispatch.commitHandoff = confirmCommitHandoff(f.root, "A", f.next, f.commit.slice(0, 8));
-  assert.equal(f.dispatch.commitHandoff.commit, f.commit);
+  assert.equal(f.dispatch.commitHandoff.commit, f.commit) ;
   assert.equal(f.dispatch.commitHandoff.absolutePath, path.join(f.root, f.artifact));
   assert.deepEqual(confirmCommitHandoff(f.root, "A", { ...f.next, note: path.join(f.root, f.artifact) }, f.commit), f.dispatch.commitHandoff);
   writeFileSync(path.join(f.root, "unrelated.txt"), "later\n");
@@ -79,7 +79,7 @@ it("the HTTP bridge keeps an unconfirmed submission local and permits the curren
   const call = (name, args = {}) => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) }).then(response => response.json());
   await call("agent_next");
   const refused = await call("plan_submit", { key: "A", path: f.artifact, commit: f.commit, type: "fix" });
-  assert.equal(refused.error.code, -32006); assert.match(refused.error.message, /helper-confirmed commit handoff/);
+  assert.equal(refused.error.code, -32006); assert.match(refused.error.message, /helper-confirmed commit handoff/) ;
   assert.deepEqual(calls.map(call => call.name), ["agent_next"]);
   assert.equal((await call("agent_next", { outcome: "handoff", receipt, note: f.artifact })).error, undefined);
   assert.equal(calls.at(-1).args.outcome, "handoff"); assert.deepEqual(calls.at(-1).args.receipt, receipt);

@@ -11,7 +11,7 @@ import { claudeModelEnvironment, codexModelEnvironment, managedProfileDenials, r
 import { supportsManagedModelHost } from "./codex-platform.mjs";
 
 it("accepts the bundled Windows x64 and macOS arm64 managed runtimes", () => {
-  assert.equal(supportsManagedModelHost("win32", "x64"), true);
+  assert.equal(supportsManagedModelHost("win32", "x64"), true) ;
   assert.equal(supportsManagedModelHost("darwin", "arm64"), true);
   assert.equal(supportsManagedModelHost("win32", "ia32"), false);
   assert.equal(supportsManagedModelHost("darwin", "x64"), false);
@@ -24,7 +24,7 @@ for (const owner of ["codex", "claude"]) {
     const result = await rehearseRoleModelRouting(owner, { claude: "fixture-claude", codex: "fixture-codex" },
       client => ({ executable: process.execPath, prefix: [fixture, client] }));
     const models = { claude: "fixture-claude-version", codex: "fixture-codex" };
-    assert.equal(result.roleClient, owner === "codex" ? "claude" : "codex");
+    assert.equal(result.roleClient, owner === "codex" ? "claude" : "codex") ;
     assert.deepEqual([result.ownerModel, result.roleModel], [models[owner], models[result.roleClient]]);
     assert.deepEqual([result.parentCalls, result.roleCalls, result.settled], [1, 1, true]);
   });

@@ -51,7 +51,7 @@ function harness({ overviews = [WORK, NONE], trees = [], heads = null, beats = [
 
 it("runs the ready work, reports the result line and returns to idle", async () => {
   const { deps, calls } = harness({ overviews: [WORK, NONE, NONE], lifecycle: ["active", "active", "active", "active", "active", "stopping"] });
-  assert.equal(await runResident({ branch: "main", interval: 1000 }, deps), "owner");
+  assert.equal(await runResident({ branch: "main", interval: 1000 }, deps), "owner") ;
   assert.equal(calls.runs, 1);
   assert.deepEqual(calls.beats[0], { state: "idle" });
   assert.ok(calls.beats.some(beat => beat.state === "working"));
@@ -66,7 +66,7 @@ it("waits on uncommitted changes, notifies once with the files, and continues wh
   await runResident({ branch: "main", interval: 1000 }, deps);
   assert.deepEqual(calls.notices, ["waitDirty"]);
   assert.ok(calls.beats.some(beat => beat.state === "waiting" && beat.waitReason === "dirty"));
-  assert.equal(calls.runs, 1);
+  assert.equal(calls.runs, 1) ;
   assert.equal(fillNotice("waitDirty", { branch: "main", files: fileList(dirty.dirty) }).body,
     "Uncommitted changes: a.ts, b.ts, c.ts and 1 more. Commit or stash them, and it continues.");
 });

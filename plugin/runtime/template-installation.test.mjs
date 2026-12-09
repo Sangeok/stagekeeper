@@ -73,7 +73,7 @@ it("the native MCP hook injects verified installation without granting permissio
     return JSON.parse(output);
   };
   const output = (await invoke()).hookSpecificOutput;
-  assert.equal(output.permissionDecision, undefined);
+  assert.equal(output.permissionDecision, undefined) ;
   assert.deepEqual(output.updatedInput, { ...args, installation, client: "claude", project: "fixture" });
   writeFileSync(path.join(root, ".claude/agents/pm.md"), "Changed role");
   const denied = (await invoke()).hookSpecificOutput;

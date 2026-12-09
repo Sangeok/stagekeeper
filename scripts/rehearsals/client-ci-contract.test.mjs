@@ -36,7 +36,7 @@ function refresh(candidate) {
 }
 function rejected(candidate, code) {
   const verdict = evaluateClientCandidate(candidate);
-  assert.equal(verdict.result, "fail");
+  assert.equal(verdict.result, "fail") ;
   assert.ok(verdict.findings.some(finding => finding.code === code), JSON.stringify(verdict.findings));
 }
 
@@ -98,7 +98,7 @@ it("requires explicit previous installation provenance and distinguishes rebuilt
   value.checks = value.checks.filter(entry => entry.name !== "empty-cache");
   value.checks.push({ name: "previous-connected", result: "pass" }, { name: "pins-preserved", result: "pass" });
   const candidate = input(value);
-  assert.equal(evaluateClientCandidate(candidate).result, "pass");
+  assert.equal(evaluateClientCandidate(candidate).result, "pass") ;
   candidate.expected[0].target.identity.previous.kind = "release-artifact";
   rejected(candidate, "identity-mismatch");
 });

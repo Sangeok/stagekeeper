@@ -17,7 +17,7 @@ it("preserves readlink's non-link semantics, callback validation and denied path
   mkdirSync(directory, { recursive: true }); const prepared = await prepareNativeRoot(directory);
   const runtime = installedWindowsRuntime(process.env.STAGEKEEPER_TEST_WINDOWS_RUNTIME);
   const executable = path.join(runtime.directory, "node.exe");
-  assert.equal(createHash("sha256").update(readFileSync(executable)).digest("hex"), runtime.executableSha256);
+  assert.equal(createHash("sha256").update(readFileSync(executable)).digest("hex"), runtime.executableSha256) ;
   copyFileSync(executable, path.join(directory, "runtime/node.exe"));
   copyFileSync(new URL("./windows-role-readlink.cjs", import.meta.url), path.join(directory, "repo/compat.cjs"));
   const outside = path.join(base, "outside.txt");
@@ -39,7 +39,7 @@ const errorCode = code => error => error.code === code;
   assert.throws(() => fs.readlinkSync(outside), error => ['EPERM', 'EACCES'].includes(error.code));
   await assert.rejects(fs.promises.readlink(outside), error => ['EPERM', 'EACCES'].includes(error.code));
   assert.throws(() => fs.readFileSync(outside));
-  assert.equal(fs.readFileSync('regular.txt', 'utf8'), 'INSIDE_CANARY');
+  assert.equal(fs.readFileSync('regular.txt', 'utf8'), 'INSIDE_CANARY') ;
   console.log('readlink-compatibility-and-denials-passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `);

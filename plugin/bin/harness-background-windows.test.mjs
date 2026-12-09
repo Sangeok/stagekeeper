@@ -100,7 +100,7 @@ it("registers and removes the sign-in task with the start line", { skip }, async
   assert.deepEqual(registeredTask(name),
     { execute, arguments: argument, trigger: "MSFT_TaskLogonTrigger", logon: "Interactive", level: "Limited" });
   assert.deepEqual(autostart("-Action", "unregister", "-TaskName", name), { ok: true });
-  assert.equal(registeredTask(name), null);
+  assert.equal(registeredTask(name), null) ;
 });
 
 it("ends the work tree but not the resident when only the launcher dies", { skip }, async t => {

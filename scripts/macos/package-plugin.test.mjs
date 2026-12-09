@@ -36,7 +36,7 @@ it("packages the exact shared closure and plugin runtime with native modes and c
   const { packageMacosPlugin } = await fixture.load("scripts/macos/package-plugin.mjs");
   const result = packageMacosPlugin({ output: fixture.output("bundle"), runtimeDirectory: macosRuntimeFixture(fixture.base, fixture.root) });
   const manifest = JSON.parse(readFileSync(path.join(result.path, "macos-package.json"), "utf8"));
-  assert.equal(manifest.sourceRevision, fixture.git("rev-parse", "HEAD"));
+  assert.equal(manifest.sourceRevision, fixture.git("rev-parse", "HEAD")) ;
   assertModuleInventory(assert, fixture.root, result.path, manifest.inventory);
   for (const file of ["bin/harness", "runtime/macos/node/bin/node", "runtime/macos/node/sandbox-identity"]) assert.equal(statSync(path.join(result.path, file)).mode & 0o111, 0o111);
   for (const directory of ["skills/reconciling-proposals-with-codebase", "codex/skills/reconciling-proposals-with-codebase"]) assert.equal(verifierPackage(path.join(result.path, directory)).checksum, manifest.verifier.checksum);
@@ -54,7 +54,7 @@ it("rejects drift and missing tracked runtime modules before creating macOS pack
     const target = path.join(fixture.root, file), previous = existsSync(target) ? readFileSync(target) : null;
     if (content === null) rmSync(target); else writeFileSync(target, content);
     assert.throws(() => packageMacosPlugin({ output: fixture.output(name), runtimeDirectory }), /not synchronized/);
-    assert.equal(existsSync(fixture.output(name)), false);
+    assert.equal(existsSync(fixture.output(name)), false) ;
     if (previous) writeFileSync(target, previous); else rmSync(target);
   }
   fixture.git("rm", "--cached", "--", "plugin/runtime/qa/config.mjs");

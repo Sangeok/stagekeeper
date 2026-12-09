@@ -20,7 +20,7 @@ describe("planWrites", () => {
   });
   it("hash is stable and short", () => { assert.equal(hashOf("x"), hashOf("x")); assert.equal(hashOf("x").length, 16); });
   it("normalizes CRLF so a Windows checkout is not mistaken for a user edit", () => {
-    assert.equal(hashOf("a\r\nb\r\n"), hashOf("a\nb\n"));
+    assert.equal(hashOf("a\r\nb\r\n"), hashOf("a\nb\n")) ;
     const lock = { version: 1, files: { "a.md": { template: "x/a.md", hash: hashOf("A1\n") } } };
     assert.deepEqual(planWrites({ targets: t, existing: { "a.md": "A1\r\n" }, lock, adopt: false }).write, ["a.md"]);
   });

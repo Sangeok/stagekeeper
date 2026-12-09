@@ -32,7 +32,7 @@ it("keeps readonly wildcard scopes and credentials protected inside an otherwise
   for (const name of ["src/a.locked.ts", "src/[slug]/page.ts"]) {
     const target = path.join(f.root, name), before = files.call("role_file_read", { path: target });
     assert.throws(() => files.call("role_file_write", { path: target, content: "FORBIDDEN", expectedHash: before.hash }), /permission/);
-    assert.equal(readFileSync(target, "utf8"), before.text);
+    assert.equal(readFileSync(target, "utf8"), before.text) ;
   }
   assert.throws(() => files.call("role_file_write", { path: path.join(f.root, "src/[slug]/new.ts"), content: "FORBIDDEN", expectedHash: null }), /permission/);
   assert.throws(() => files.call("role_file_read", { path: path.join(f.root, ".env") }), /permission/);
@@ -43,7 +43,7 @@ it("keeps readonly wildcard scopes and credentials protected inside an otherwise
 it("executes guarded native reads, scratch writes and new item artifacts without a shell", async () => {
   const f = fixture(), source = path.join(f.root, "src/code.ts");
   const read = f.files.call("role_file_read", { path: source, startLine: 2, maxLines: 1 });
-  assert.equal(read.text, "second needle"); assert.equal(read.nextLine, 3);
+  assert.equal(read.text, "second needle"); assert.equal(read.nextLine, 3) ;
   assert.throws(() => f.files.call("role_file_write", { path: source, content: "wrong", expectedHash: null }));
   const write = f.files.call("role_file_write", { path: source, content: "changed", expectedHash: read.hash });
   assert.equal(f.files.call("role_file_read", { path: source }).hash, write.hash);

@@ -15,7 +15,7 @@ const cli = fileURLToPath(new URL("./windows-role-runtime-cache.mjs", import.met
 function fixture(t) {
   const root = mkdtempSync(path.join(realpathSync(tmpdir()), "stagekeeper-runtime-cache-test-"));
   t.after(() => {
-    assert.equal(path.dirname(root), path.resolve(realpathSync(tmpdir())));
+    assert.equal(path.dirname(root), path.resolve(realpathSync(tmpdir()))) ;
     assert.ok(path.basename(root).startsWith("stagekeeper-runtime-cache-test-"));
     rmSync(root, { recursive: true, force: true });
   });
@@ -52,7 +52,7 @@ function fixture(t) {
 it("verifies a prepared package with runner Node without executing cached files", t => {
   const { directory, manifest } = fixture(t);
   const result = verifyWindowsRuntimeCache(directory);
-  assert.equal(result.files, 3);
+  assert.equal(result.files, 3) ;
   assert.equal(result.executableSha256, manifest.executableSha256);
   assert.match(result.key, /^windows-role-node-runtime-v2-windows-2022-x64-[a-f0-9]{64}$/);
   const output = execFileSync(process.execPath, [cli, "verify", "--runtime", directory], { encoding: "utf8" });

@@ -13,7 +13,7 @@ test("retains the board's exact latest hold reason only for the recipient", () =
   const reason = "PRIVATE\n🚧".padEnd(150, "한");
   const results = ["unrelated history", reason];
   const record = mixedItemHold({ ...board, results }, previous, publicKey);
-  assert.equal(record.reasonStatus, "encrypted");
+  assert.equal(record.reasonStatus, "encrypted") ;
   assert.equal(record.blocker, held.blocker);
   assert.doesNotMatch(JSON.stringify(record), /PRIVATE|unrelated history|한/);
   const plaintext = privateDecrypt({ key: privateKey, oaepHash: "sha256" }, Buffer.from(record.encryptedReason, "base64"));
@@ -22,7 +22,7 @@ test("retains the board's exact latest hold reason only for the recipient", () =
 });
 
 test("keeps absent reasons and unrelated or missing review decisions distinct", () => {
-  assert.equal(mixedItemHold(board, previous, null).reasonStatus, "missing");
+  assert.equal(mixedItemHold(board, previous, null).reasonStatus, "missing") ;
   for (const stale of [undefined, { ...previous, runId: "other" }, { ...previous, slot: "other" },
     { ...previous, planReview: { afterReview: [{ ...held, planCommit: "b".repeat(40) }] } }]) {
     const record = mixedItemHold({ ...board, results: ["PRIVATE"] }, stale, null);

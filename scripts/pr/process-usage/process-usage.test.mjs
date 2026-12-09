@@ -38,7 +38,7 @@ it("keeps an unsupported platform unknown without filesystem access or an observ
     mock.method(fs, "realpath", refused), mock.method(fs, "stat", refused), mock.method(fs, "mkdir", refused)];
   try {
     const result = await onPlatform("linux", () => inspectWorktreeUsage({ worktreePath: os.tmpdir() }));
-    assert.equal(result.status, "unknown");
+    assert.equal(result.status, "unknown") ;
     assert.equal(result.capability.status, "unqualified");
     assert.equal(result.capability.profile, null);
     assert.equal(result.observationPerformed, false);
@@ -53,7 +53,7 @@ it("rejects caller qualification, mode, and unknown-bypass options", async () =>
   for (const extra of [{ qualified: true }, { mode: "qualification" }, { profile: MAC_PROFILE }, { allowUnknown: true }]) {
     const result = await inspectWorktreeUsage({ worktreePath: os.tmpdir(), ...extra });
     assert.deepEqual(result.reasons, ["invalid-input"]);
-    assert.equal(result.capability.status, "unqualified");
+    assert.equal(result.capability.status, "unqualified") ;
     assert.equal(result.observationPerformed, false);
   }
 });

@@ -14,7 +14,7 @@ it("handles help and invalid CLI arguments before loading database configuration
   const env = { ...process.env, DATABASE_URL: "invalid-private-database", TEST_DATABASE_URL: "invalid-private-test-database" };
   try {
     const help = spawnSync(process.execPath, [script, "--help"], { cwd, env, encoding: "utf8" });
-    assert.equal(help.status, 0, help.stderr);
+    assert.equal(help.status, 0, help.stderr) ;
     assert.match(help.stdout, /Usage:/);
     assert.equal(help.stderr, "");
     for (const args of [["--reset"], ["unexpected"], ["--help", "--reset"]]) {
@@ -24,7 +24,7 @@ it("handles help and invalid CLI arguments before loading database configuration
       assert.doesNotMatch(result.stderr, /private|distinct from DATABASE_URL/);
     }
     const run = spawnSync(process.execPath, [script], { cwd, env, encoding: "utf8" });
-    assert.equal(run.status, 1, run.stderr);
+    assert.equal(run.status, 1, run.stderr) ;
     assert.match(run.stderr, /distinct from DATABASE_URL/);
     assert.doesNotMatch(run.stderr, /private/);
   } finally {

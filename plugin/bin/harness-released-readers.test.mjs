@@ -33,7 +33,7 @@ const execute = (command, args, options = {}) => new Promise((resolve, reject) =
 });
 const runGit = async (args, env = process.env) => {
   const result = await execute("git", args, { env });
-  assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
+  assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`) ;
 };
 
 function releasedReaders() {
@@ -116,7 +116,7 @@ async function checkReader(t, version, plugin) {
     for (const [script, args] of [["harness-session.mjs", ["--release", "--session", lock.id]], ["harness-watch.mjs", ["--stop", "--session", lock.id]],
       ["harness-background.mjs", ["--status"]], ["harness-background.mjs", ["--stop"]]]) {
       const event = await runReader(plugin, script, args, repository);
-      assert.equal(installedLock(repository)?.id, lock.id, `${version} ${script} ${args[0]} removed ${shape}: ${JSON.stringify(event)}`);
+      assert.equal(installedLock(repository)?.id, lock.id, `${version} ${script} ${args[0]} removed ${shape}: ${JSON.stringify(event)}`) ;
       if (args[0] === "--status" && lock.schemaVersion === 1) assert.equal(event?.session, lock.id, `${version} status lost ${shape}: ${JSON.stringify(event)}`);
     }
     if (lock.schemaVersion === 2) for (const [script, args] of [["harness-background.mjs", ["--release", "--session", lock.id]], ["harness-codex.mjs", ["release", "--session", lock.id, "--abandoned", "yes"]]]) {

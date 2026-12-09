@@ -7,7 +7,7 @@ import { createRoleCommands, ROLE_COMMAND_DEFAULT_TIMEOUT_MS, RoleCommandInputEr
 const unusedFiles = { tools: [], call: () => { throw new Error("file tools are not used"); }, close: () => {} };
 
 it("states a 60000 ms default and the 100 through 300000 ms range the same way in both tool schemas, the role guidance and the Windows helper", () => {
-  assert.equal(ROLE_COMMAND_DEFAULT_TIMEOUT_MS, 60000);
+  assert.equal(ROLE_COMMAND_DEFAULT_TIMEOUT_MS, 60000) ;
   for (const tool of [roleCommandTool, macosCommandTool]) {
     const { minimum, maximum, description } = tool.inputSchema.properties.timeoutMs;
     assert.deepEqual([minimum, maximum], [100, 300000]);

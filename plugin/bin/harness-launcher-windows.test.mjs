@@ -70,7 +70,7 @@ function run(fixture, args, searchPath, modulePath = process.env.PSModulePath, i
 const withNode = `${NODE_DIRECTORY};${SYSTEM32}`;
 
 it("runs Claude helpers from a source install on the Node.js in PATH", { skip }, t => {
-  assert.equal(path.basename(process.execPath).toLowerCase(), "node.exe");
+  assert.equal(path.basename(process.execPath).toLowerCase(), "node.exe") ;
   const fixture = plugin(t);
   for (const [task, args] of [["watch", ["--root", "C:\\work\\repo", "--session", "s 1"]], ["session", ["--check", "--client", "claude"]],
     ["background", ["--status"]], ["init", ["--dry-run"]], ["connect", ["--check", "--server", "https://h.example"]]]) {
@@ -86,7 +86,7 @@ it("hands hook input to the template and commit guards as UTF-8 and returns each
   const bundled = bundle(fixture.root, process.execPath);
   for (const [task, guard] of [["template-guard", "harness-template-guard.mjs"], ["commit-guard", "harness-commit-guard.mjs"]]) {
     const result = run(fixture, [task], withNode, undefined, JSON.stringify(call));
-    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.status, 0, result.stderr) ;
     samePath(result.launch.execPath, bundled);
     assert.deepEqual(JSON.parse(result.launch.input), call);
     assert.deepEqual(JSON.parse(result.stdout), { guard, echoed: call });

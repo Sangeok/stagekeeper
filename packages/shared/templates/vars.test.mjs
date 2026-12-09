@@ -11,7 +11,7 @@ it("roster table has one row per workspace in order", () => {
       { agent: "jobs-dev", path: "workers/jobs" },
       { agent: "api-dev", path: "services/api" },
     ] });
-    assert.equal(v.roster_table, "| agent | owns |\n| --- | --- |\n| `jobs-dev` | `workers/jobs/**` |\n| `api-dev` | `services/api/**` |");
+    assert.equal(v.roster_table, "| agent | owns |\n| --- | --- |\n| `jobs-dev` | `workers/jobs/**` |\n| `api-dev` | `services/api/**` |") ;
     assert.equal(v.roster_names, "`jobs-dev`·`api-dev`");
     assert.equal(v.board_branch, "release");
     assert.deepEqual(v.project, project);
@@ -26,7 +26,7 @@ it("workspace vars: verify block, result line, read-only and out-of-scope lists"
       { agent: "cli-dev", path: "apps/cli" }, workspace, { agent: "jobs-dev", path: "workers/jobs" },
     ] };
     const v = buildWorkspaceVars(config, workspace);
-    assert.equal(v.ws.agent, "api-dev");
+    assert.equal(v.ws.agent, "api-dev") ;
     assert.equal(v.ws.path, "services/api");
     assert.equal(v.ws.verify_block, '```bash\nnode --test "test/*.test.mjs"\nnpm run lint\n```');
     assert.equal(v.ws.verify_result_line, 'Verification: node --test "test/*.test.mjs" <result> / npm run lint <result>');

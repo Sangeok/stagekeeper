@@ -22,7 +22,7 @@ it("packages the plugin's verification skill for Claude Code and Codex with one 
   const source = verifierPackage(PLUGIN_VERIFIER), result = packageWindowsPlugin({ output: fixture.output("bundle"), runtimeDirectory: windowsRuntimeFixture(fixture.base) });
   assert.deepEqual(result.verifier, { checksum: source.checksum, files: source.files });
   const manifest = JSON.parse(readFileSync(path.join(result.path, "windows-package.json"), "utf8"));
-  assert.equal(manifest.sourceRevision, fixture.git("rev-parse", "HEAD"));
+  assert.equal(manifest.sourceRevision, fixture.git("rev-parse", "HEAD")) ;
   assertModuleInventory(assert, fixture.root, result.path, manifest.inventory);
   for (const destination of ["skills/reconciling-proposals-with-codebase", "codex/skills/reconciling-proposals-with-codebase"]) {
     assert.equal(verifierPackage(path.join(result.path, destination)).checksum, source.checksum);
@@ -57,7 +57,7 @@ it("stops packaging when a plugin hook is unknown, missing or changes its failur
     hooks => { hooks.hooks.PreToolUse = hooks.hooks.PreToolUse.filter(group => !group.hooks.some(handler => handler.args?.[0]?.endsWith("/harness-template-guard.mjs"))); },
   ];
 
-  assert.equal(windowsHooks(JSON.parse(readFileSync(PLUGIN_HOOKS, "utf8"))).hooks.PreToolUse.length, 2);
+  assert.equal(windowsHooks(JSON.parse(readFileSync(PLUGIN_HOOKS, "utf8"))).hooks.PreToolUse.length, 2) ;
   for (const change of changes) {
     const hooks = JSON.parse(readFileSync(PLUGIN_HOOKS, "utf8"));
     change(hooks);

@@ -10,7 +10,7 @@ for (const format of [null, "slots-v1"]) describe(`verify validation contract: $
   it("stops on absent or non-string evidence without entering another node or changing status", () => {
     for (const validation of [null, undefined, 0, false, {}]) {
       const input = facts({ format, status: "in_review", validation });
-      assert.equal(nodeDone("verify", input), false);
+      assert.equal(nodeDone("verify", input), false) ;
       assert.deepEqual(advance(graph, "verify", input), { cursor: "verify", entered: [], transitions: [] });
     }
     const missing = facts({ format, status: "in_review" }); delete missing.validation;
@@ -20,7 +20,7 @@ for (const format of [null, "slots-v1"]) describe(`verify validation contract: $
   it("keeps string evidence including an empty record and honors human gates", () => {
     for (const validation of ["clean pass", ""]) {
       const input = facts({ format, status: "in_review", validation });
-      assert.equal(nodeDone("verify", input), true);
+      assert.equal(nodeDone("verify", input), true) ;
       assert.deepEqual(advance(graph, "verify", input), {
         cursor: "implement", entered: ["implement"], transitions: [{ from: "in_review", to: "implementing" }],
       });

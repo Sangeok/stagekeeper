@@ -32,7 +32,7 @@ it("runs the Codex fixture and a native snapshot command through the installed m
     if (server?.listening) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
     if (session) {
       await requestStop(files, session);
-      assert.equal((await releaseSession(files, session)).event, "released");
+      assert.equal((await releaseSession(files, session)).event, "released") ;
     }
     rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
   });
@@ -60,7 +60,7 @@ it("runs the Codex fixture and a native snapshot command through the installed m
   let active = false, boardRead = false, finished = false;
   function reply(method, params) {
     if (method === "tools/list") return { tools: domain.map(name => ({ name, inputSchema: { type: "object", properties: {} } })) };
-    assert.equal(method, "tools/call");
+    assert.equal(method, "tools/call") ;
     const args = params.arguments, control = args.modelControl;
     let value;
     if (params.name === "board_get") {

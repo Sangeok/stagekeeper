@@ -130,7 +130,7 @@ for (const version of ["codex-cli 0.147.0", "codex-cli 0.148.0-alpha.2", null]) 
 
     const error = await registerMcpServers(f.cli, SERVER, f.home, f.environment).then(() => assert.fail("registration succeeded"), error => error);
 
-    assert.equal(error.code, "codex-version-unsupported");
+    assert.equal(error.code, "codex-version-unsupported") ;
     assert.match(error.message, /Codex 0\.148\.0 or later/);
     assert.deepEqual(codexFailure(error, null), { event: "error", session: null, code: "codex-version-unsupported", reason: error.message });
     assert.equal(readFileSync(path.join(f.home, "calls.jsonl"), "utf8"), "");
@@ -204,7 +204,7 @@ it("Codex init describes the approval server it registers and accepts only a use
 it("tells the owner which Codex settings stop a role instead of a generic refusal", () => {
   const failure = codexFailure(new RolePolicyMismatch(["sandbox_mode", "mcp_servers.harness.tools.board_list.approval_mode"]), "owned-session");
 
-  assert.equal(failure.code, "codex-role-policy");
+  assert.equal(failure.code, "codex-role-policy") ;
   assert.equal(failure.session, "owned-session");
   assert.match(failure.reason, /sandbox_mode, mcp_servers\.harness\.tools\.board_list\.approval_mode/);
   assert.match(failure.reason, /No model turn started/);

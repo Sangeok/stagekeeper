@@ -34,7 +34,7 @@ it("counts tool calls once across the run stream and the session transcripts", (
   const transcript = [toolUse("t1", "mcp__harness__assignment_context"), toolError("t1"), toolUse("t4", "Task"), toolError("t4"), toolError("t9")].join("\n");
   const findings = runFindings([stream], [transcript]);
   assert.deepEqual(findings.harnessErrors, { assignment_context: 1 });
-  assert.equal(findings.toolErrors, 4);
+  assert.equal(findings.toolErrors, 4) ;
   assert.equal(findings.agentCalls, 2);
   assert.equal(findings.agentErrors, 1);
   assert.equal(findings.turns, 7);
@@ -47,7 +47,7 @@ it("adds turns, denials and cost over several runs", () => {
   const first = runFindings([result(3, 0.5)]);
   const second = runFindings([result(4, 0.25)]);
   const both = runFindings([result(3, 0.5), result(4, 0.25)]);
-  assert.equal(both.turns, first.turns + second.turns);
+  assert.equal(both.turns, first.turns + second.turns) ;
   assert.equal(both.denials, first.denials + second.denials);
   assert.ok(Math.abs(both.costUsd - (first.costUsd + second.costUsd)) < 1e-9);
 });

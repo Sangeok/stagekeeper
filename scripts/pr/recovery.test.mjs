@@ -24,7 +24,7 @@ test("a killed invocation retains durable merge intent and only explicit dead-gu
     child.once("exit", () => { clearTimeout(timer); reject(new Error("worker exited before intent")); });
   });
   const ctx = await context(f.root), stored = await loadTask(ctx, a.task);
-  assert.equal(stored.record.phase, "merge-requested"); assert.equal(stored.record.requests[input.requestId].outcome, "intent");
+  assert.equal(stored.record.phase, "merge-requested"); assert.equal(stored.record.requests[input.requestId].outcome, "intent") ;
   const busy = await f.run({ operation: "recover", task: a.task, owner: a.owner, expectedState: stored.oid });
   assert.deepEqual(busy.reasons, ["guard-held"]);
   child.kill("SIGKILL"); await closed;
@@ -33,7 +33,7 @@ test("a killed invocation retains durable merge intent and only explicit dead-gu
   assert.equal(guard.exitCode, 0, json(guard));
   const recovered = await f.run({ operation: "recover", task: a.task, owner: a.owner, expectedState: stored.oid });
   assert.equal(recovered.phase, "merge-requested"); assert.equal(f.state.puts, 0);
-  assert.equal((await f.run(f.effect(recovered, head))).exitCode, 2); assert.equal(f.state.puts, 0);
+  assert.equal((await f.run(f.effect(recovered, head))).exitCode, 2); assert.equal(f.state.puts, 0) ;
   assert.equal(fs.existsSync(a.path), true); assert.equal(f.git(["rev-parse", a.branchName]), head);
 });
 

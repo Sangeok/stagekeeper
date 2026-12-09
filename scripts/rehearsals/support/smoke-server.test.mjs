@@ -46,7 +46,7 @@ function fixture(t, mode = "ready", additionalPreloads = []) {
   const dependencies = {
     launch(file, args, options) {
       assert.deepEqual(args.slice(0, 3), ["--require", listener, join(options.cwd, "node_modules/next/dist/bin/next")]);
-      assert.equal(realpathSync.native(options.cwd), realpathSync.native(fileURLToPath(new URL("../../../", import.meta.url))));
+      assert.equal(realpathSync.native(options.cwd), realpathSync.native(fileURLToPath(new URL("../../../", import.meta.url)))) ;
       assert.ok(realpathSync.native(args[2]));
       const preloads = mode.startsWith("wrong-") || mode === "exit-before" ? [] : [...additionalPreloads, ...args.slice(0, 2)];
       child = spawn(file, [...preloads, script], { ...options, env: { ...options.env, FIXTURE_MODE: mode } });
@@ -79,7 +79,7 @@ it("starts only the owned listener, preserves HTTP behavior and returns one idem
   const f = fixture(t);
   const server = await startSmokeServer(f.options, f.dependencies);
   assert.match(server.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
-  assert.equal(await (await fetch(server.origin + "/other")).text(), "fixture");
+  assert.equal(await (await fetch(server.origin + "/other")).text(), "fixture") ;
   assert.deepEqual(await f.message("fixture-ready"), { event: "fixture-ready", returned: true, restored: true });
   assert.deepEqual(f.messages.filter(message => message.event === "stagekeeper-smoke-listening").length, 1);
   const stopping = server.stop();

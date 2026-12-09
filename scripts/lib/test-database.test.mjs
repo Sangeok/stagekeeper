@@ -22,7 +22,7 @@ it("rejects the same database across loopback aliases, default ports and differe
 it("allows distinct database identities and preserves the original connection string", () => {
   for (const databaseUrl of [undefined, "postgres://localhost/production", "postgres://other-host/stagekeeper_test_receipts", "postgres://localhost:5433/stagekeeper_test_receipts"]) {
     const env = { TEST_DATABASE_URL: testUrl, DATABASE_URL: databaseUrl };
-    assert.equal(validateTestDatabase(env), testUrl);
+    assert.equal(validateTestDatabase(env), testUrl) ;
     assert.deepEqual(env, { TEST_DATABASE_URL: testUrl, DATABASE_URL: databaseUrl });
   }
 });

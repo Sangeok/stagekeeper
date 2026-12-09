@@ -23,7 +23,7 @@ it("requires a matching Codex binding from actual HTTP start and beat responses"
       for (const wrong of [undefined, null, {}, { ...binding, session: "other" }, { ...binding, client: "claude" },
         { ...binding, mode: "session" }, { ...binding, permission: "auto" }]) {
         body = { ok: true, binding: wrong };
-        assert.equal((await runnerCall(target, payload)).kind, "refused");
+        assert.equal((await runnerCall(target, payload)).kind, "refused") ;
       }
       body = { ok: true, paused: true, stop: "plan", binding };
       assert.deepEqual(await runnerCall(target, payload), { kind: "ok", paused: true, stop: "plan", binding });
@@ -33,7 +33,7 @@ it("requires a matching Codex binding from actual HTTP start and beat responses"
     assert.deepEqual(await runnerCall(target, { op: "stop", client: "codex", session }), { kind: "ok", paused: false, stop: null });
     for (const code of [400, 404]) {
       status = code;
-      assert.equal((await runnerCall(target, { op: "start", client: "codex", session })).kind, code === 404 ? "missing" : "refused");
+      assert.equal((await runnerCall(target, { op: "start", client: "codex", session })).kind, code === 404 ? "missing" : "refused") ;
     }
     assert.ok(requests.every(request => request.project === "fixture"));
     assert.equal(requests.filter(request => request.client === "claude").length, 0);

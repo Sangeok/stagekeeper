@@ -11,7 +11,7 @@ const context = { contextKey: "current", policy: DEFAULT_SELECTION_POLICY, candi
 const decision = { contextKey: "current", policy: DEFAULT_SELECTION_POLICY, criterion: "Oldest eligible task", evidence: [{ key: "K-1", quote: "Issue #14: form fails on submit" }], comparisons: [{ key: "K-2", reason: "Newer eligible task" }], readiness: "Source and workspace are available", assignmentReason: "Owns web", uncertainties: [] };
 
 it("requires current facts, real Source evidence, every alternative and workspace ownership", () => {
-  assert.equal(selectionReason(decision, context, "K-1", "web-dev"), null);
+  assert.equal(selectionReason(decision, context, "K-1", "web-dev"), null) ;
   for (const invalid of [
     null, {}, { ...decision, contextKey: "old" }, { ...decision, policy: "invented" },
     { ...decision, uncertainties: ["Unknown dependency"] }, { ...decision, readiness: " " },
@@ -20,7 +20,7 @@ it("requires current facts, real Source evidence, every alternative and workspac
   ]) assert.equal(typeof selectionReason(invalid, context, "K-1", "web-dev"), "string");
   assert.match(selectionReason(decision, context, "K-1", "api-dev"), /workspace/);
   assert.equal(readSelectionDecision(null), null);
-  assert.equal(readSelectionDecision(decision), decision);
+  assert.equal(readSelectionDecision(decision), decision) ;
 });
 
 it("requires no comparisons for the only eligible candidate and rejects comparing it to itself", () => {

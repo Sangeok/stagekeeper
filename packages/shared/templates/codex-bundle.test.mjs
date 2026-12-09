@@ -17,7 +17,7 @@ for (const plan of ["free", "pro", "max"]) for (const newline of ["\n", "\r\n"])
     assert.throws(() => validateCodexBundle(replace(two), plan), /protocol mismatch: agents\/dev\.md/);
     assert.throws(() => deliverable(replace(two), plan, "codex"), /protocol mismatch/);
     const result = JSON.parse(JSON.stringify(deliverable(replace(one), plan, "codex")));
-    assert.equal(result.templates["agents/dev.md"], stubOf(one));
+    assert.equal(result.templates["agents/dev.md"], stubOf(one)) ;
     assert.equal((result.templates["agents/dev.md"].match(/<!-- harness-runtime:[^>]+ -->/g) ?? []).length, 1);
     assert.doesNotMatch(result.templates["agents/dev.md"], /PRIVATE STEP|^## step:\S/m);
     assert.equal(result.templates["CODEX.runbook.md"], rows.find(row => row.path === "CODEX.runbook.md").body);
@@ -36,7 +36,7 @@ const rows = [
 
 it("delivers only the chosen runbook, entitled stubs and Codex-only runtime echo", () => {
   const claude = deliverable(rows, "free"), codex = deliverable(rows, "free", "codex");
-  assert.equal(claude.runtime, undefined); assert.ok(claude.templates["CLAUDE.runbook.md"]); assert.equal(claude.templates["CODEX.runbook.md"], undefined);
+  assert.equal(claude.runtime, undefined); assert.ok(claude.templates["CLAUDE.runbook.md"]); assert.equal(claude.templates["CODEX.runbook.md"], undefined) ;
   assert.deepEqual(codex.runtime, { client: "codex", protocol: "harness-runtime-v1" });
   assert.equal(codex.templates["CLAUDE.runbook.md"], undefined); assert.equal(codex.templates["agents/plan-verifier.md"], undefined);
   assert.doesNotMatch(codex.templates["agents/dev.md"], /Private|## step:/);

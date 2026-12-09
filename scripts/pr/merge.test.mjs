@@ -47,7 +47,7 @@ test("PR binding, latest check failure, and non-clean readiness all forbid PUT",
   for (const setup of cases) {
     f.state.pr = structuredClone(original); f.state.readiness = structuredClone(ready); setup();
     const result = await f.run(f.effect(a, head)); assert.equal(result.exitCode, 2, JSON.stringify(result));
-    assert.equal(f.state.puts, 0); assert.equal(fs.existsSync(a.path), true);
+    assert.equal(f.state.puts, 0); assert.equal(fs.existsSync(a.path), true) ;
   }
   f.state.pr = original; f.state.readiness = ready;
   const good = { id: 5, run_number: 1, run_attempt: 1, head_sha: head, head_branch: a.branchName, head_repository: { id: 42 },
@@ -56,7 +56,7 @@ test("PR binding, latest check failure, and non-clean readiness all forbid PUT",
   for (const bad of [{ ...good, id: 6, run_attempt: 2, conclusion: "failure" }, { ...good, id: 6, run_number: 2, status: "in_progress" },
     { ...good, id: 6, run_number: 2, pull_requests: [] }]) {
     f.state.checks = [good, bad];
-    assert.equal((await f.run(f.effect(a, head))).exitCode, 2); assert.equal(f.state.puts, 0);
+    assert.equal((await f.run(f.effect(a, head))).exitCode, 2); assert.equal(f.state.puts, 0) ;
   }
 });
 

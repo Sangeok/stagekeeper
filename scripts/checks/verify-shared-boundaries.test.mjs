@@ -16,7 +16,7 @@ it("resolves public aliases and virtual lib imports before generated files exist
   const result = inspectSharedBoundaries(root);
   assert.deepEqual(result.violations, []);
   assert.deepEqual([...result.pluginModules.keys()], ["plugin/bin/tool.mjs"]);
-  assert.equal(existsSync(join(root, "plugin/lib")), false);
+  assert.equal(existsSync(join(root, "plugin/lib")), false) ;
 });
 
 it("keeps private shared helpers available only to their owning package and its tests", t => {
@@ -27,7 +27,7 @@ it("keeps private shared helpers available only to their owning package and its 
   assert.deepEqual(rules(root), []);
   writeModule(root, "src/leak.ts", 'export { value } from "@harness/shared/internal.mjs";');
   writeModule(root, "plugin/runtime/leak.mjs", 'export { value } from "../lib/internal.mjs";');
-  assert.equal(rules(root).filter(rule => rule === "shared/private-import").length, 2);
+  assert.equal(rules(root).filter(rule => rule === "shared/private-import").length, 2) ;
 });
 
 it("rejects app-core dependencies on server, plugin, npm and Node code", t => {

@@ -20,7 +20,7 @@ it("the rendered Inbox anchor keeps reserved filename data and the recorded comm
   const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map(match => match[1].replaceAll("&amp;", "&"));
   assert.ok(hrefs.includes(planUrl));
   const url = new URL(hrefs.find(href => href === planUrl));
-  assert.equal(url.hash, ""); assert.equal(url.search, "");
+  assert.equal(url.hash, ""); assert.equal(url.search, "") ;
   assert.equal(decodeURIComponent(url.pathname), `/o/r/blob/commit/${path}`);
   assert.ok(html.includes(DOC_LINK_NOTE));
 });

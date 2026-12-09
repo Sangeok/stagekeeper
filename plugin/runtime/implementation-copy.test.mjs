@@ -35,7 +35,7 @@ it("implementation Git never restores or reads committed paths denied by the sou
     for (const operation of ["show", "history", "restore"]) {
       await assert.rejects(copy.call({ operation, paths: [name] }), /permission|credentials|permitted/);
     }
-    assert.equal(existsSync(path.join(copy.copy, name)), false);
+    assert.equal(existsSync(path.join(copy.copy, name)), false) ;
     assert.ok(copy.omitted.some(value => name === value || name.startsWith(value + "/")));
   }
   assert.equal((await copy.call({ operation: "show", paths: ["allowed.txt"] })).text, "SYNTHETIC_POLICY_CANARY\n");
@@ -67,7 +67,7 @@ it("implementation verification observes baseline, assertion failure after rever
   t.after(() => commands.close());
   const identity = await copy.call({ operation: "identity" });
   assert.deepEqual([identity.head, identity.targetCommit, identity.planCommit, identity.planIsAncestor, identity.copy], [targetCommit, targetCommit, planCommit, true, copy.copy]);
-  assert.equal(identity.scope, "permitted-files"); assert.ok(identity.omitted.includes(codexRoleFile("fixture")));
+  assert.equal(identity.scope, "permitted-files"); assert.ok(identity.omitted.includes(codexRoleFile("fixture"))) ;
   assert.equal((await copy.call({ operation: "status" })).output, "");
   assert.equal((await commands.call("role_command_exec", { command: "npm test" })).exitCode, 0);
   const reverted = await copy.call({ operation: "restore", ref: "plan", paths: ["sum.cjs"] });

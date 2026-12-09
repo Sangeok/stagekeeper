@@ -21,7 +21,7 @@ test("keeps the first role failure when the parent also reports a failure", () =
   const parent = diagnostics.attempt("main-loop", { client: "codex", model: "terra" });
   const verifier = diagnostics.attempt("plan-verifier", target.role);
   verifier.sent();
-  assert.equal(events.at(-1).turn, "unconfirmed");
+  assert.equal(events.at(-1).turn, "unconfirmed") ;
   verifier.observed("opus-version");
   verifier.accepted();
   verifier.fail(Error("private failure payload"));
@@ -50,7 +50,7 @@ test("tracks dispatch receipts separately from role turns and keeps the first st
   second.returned("done");
   assert.deepEqual(parent.finish("completed").dispatch, { received: 2, roleTurnRequests: 1, roleStarts: 1,
     firstStop: { stage: "item-binding", reason: "item-mismatch" } });
-  assert.equal(events[0].dispatch.received, 0);
+  assert.equal(events[0].dispatch.received, 0) ;
   assert.equal(events[2].dispatch.firstStop, null);
 });
 

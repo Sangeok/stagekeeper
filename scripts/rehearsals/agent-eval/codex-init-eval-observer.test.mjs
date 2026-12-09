@@ -17,7 +17,7 @@ it("runs only the bound native operation and returns its receipt and safe output
   let calls = 0, sealed;
   try {
     const health = await invoke(helper, ["--check-observer"], options);
-    assert.equal(health.stdout.trim(), current.id);
+    assert.equal(health.stdout.trim(), current.id) ;
     observer.begin(async () => ({ exitCode: calls++ === 0 ? 0 : 3, stdout: "server: private\n" + preserved + "\n" + planned + "\n", stderr: "private error" }));
     const first = await invoke(helper, [], options);
     const failure = await invoke(helper, [], options).then(() => assert.fail("Expected native exit 3"), error => error);
@@ -26,7 +26,7 @@ it("runs only the bound native operation and returns its receipt and safe output
     assert.equal((await invoke(helper, ["--check-observer"], options)).stdout.trim(), current.id);
     sealed = await observer.close(true);
     assert.equal(sealed.complete, true);
-    assert.equal(sealed.attempts, 2);
+    assert.equal(sealed.attempts, 2) ;
     assert.deepEqual(sealed.calls.map(c => c.exitCode), [0, 3]);
     assert.notEqual(sealed.calls[0].receipt, sealed.calls[1].receipt);
     for (const [i, output] of [first, failure].entries()) {

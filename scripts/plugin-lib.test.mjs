@@ -18,7 +18,7 @@ it("rejects unsupported arguments and keeps help independent of the project", t 
   const before = treeSnapshot(join(root, "plugin"));
   for (const args of [["--chek"], ["--check", "unexpected"], ["--help", "--check"]]) {
     const result = cli(root, args);
-    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.status, 2, result.stderr) ;
     assert.match(result.stderr, /Usage:/);
     assert.deepEqual(treeSnapshot(join(root, "plugin")), before);
   }
@@ -36,7 +36,7 @@ it("keeps check read-only and reports missing, changed and orphaned files", t =>
   const before = treeSnapshot(join(root, "plugin"));
   assert.deepEqual(diffPluginLib(root), { drift: ["a.mjs", "nested/b.mjs"], orphan: ["nested/retired.mjs"] });
   const checked = cli(root, ["--check"]);
-  assert.equal(checked.status, 1, checked.stderr);
+  assert.equal(checked.status, 1, checked.stderr) ;
   assert.match(checked.stdout, /drift: plugin\/lib\/nested\/b.mjs/);
   assert.match(checked.stdout, /orphan: plugin\/lib\/nested\/retired.mjs/);
   assert.deepEqual(treeSnapshot(join(root, "plugin")), before);

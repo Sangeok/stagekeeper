@@ -137,7 +137,7 @@ it("preserves only the previous checkout seed import in shared distribution acce
   const calls = visit(source, node => ts.isCallExpression(node) && ts.isIdentifier(node.expression)
     && node.expression.text === "command" && ts.isStringLiteralLike(node.arguments[0])
     && node.arguments[0].text === "previous-seed");
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 1) ;
   const args = calls[0].arguments[2], settings = calls[0].arguments[3];
   assert.ok(ts.isArrayLiteralExpression(args) && ts.isObjectLiteralExpression(settings));
   const marker = args.elements.findIndex(node => ts.isStringLiteralLike(node) && node.text === "-e");
@@ -151,7 +151,7 @@ it("preserves only the previous checkout seed import in shared distribution acce
   assert.deepEqual(references(seed), ["./scripts/rehearsals/rehearse-client-init-smoke.ts"]);
   const cwd = settings.properties.find(node => ts.isPropertyAssignment(node) && node.name.getText(source) === "cwd");
   assert.ok(cwd && ts.isPropertyAccessExpression(cwd.initializer));
-  assert.equal(cwd.initializer.name.text, "previous");
+  assert.equal(cwd.initializer.name.text, "previous") ;
 });
 
 it("selects every CVO1 implementation and test in the three existing PR gates", () => {

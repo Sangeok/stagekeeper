@@ -38,7 +38,7 @@ it("the exact released 0.5.33 init refuses both ready and pending v2 locks witho
     const result = spawnSync(process.execPath, [path.join(scratch, "plugin/bin/harness-init.mjs"), "--root", root, "--server", "https://fixture.invalid"], {
       encoding: "utf8", windowsHide: true, timeout: 15000, env: { ...childEnv, HARNESS_TEMPLATES_DIR: source, HARNESS_PLAN: "max" },
     });
-    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.equal(result.status, 1, result.stdout + result.stderr) ;
     assert.match(result.stdout + result.stderr, /expected version 1/);
     assert.deepEqual(Object.fromEntries(readdirSync(root).map(name => [name, readFileSync(path.join(root, name), "utf8")])), before);
   }

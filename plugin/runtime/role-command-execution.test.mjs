@@ -39,7 +39,7 @@ it("exports a binary-capable snapshot without foreign paths, Git or environment 
   const f = fixture(t), binary = Buffer.alloc(1024 * 1024 + 1, 255);
   writeFileSync(path.join(f.root, "src/binary.bin"), binary);
   const snapshot = await snapshotRepository(f.root, f.destination, f.files);
-  assert.equal(snapshot.files, 2); assert.equal(snapshot.bytes, binary.length + 21);
+  assert.equal(snapshot.files, 2); assert.equal(snapshot.bytes, binary.length + 21) ;
   assert.deepEqual(readFileSync(path.join(f.destination, "src/binary.bin")), binary);
   for (const name of ["foreign", ".git", ".env"]) assert.equal(existsSync(path.join(f.destination, name)), false);
   assert.equal(snapshot.omitted.length, 3);
@@ -61,7 +61,7 @@ it("keeps concurrent binary copies independent and snapshot hashes deterministic
   const first = await snapshotRepository(f.root, f.destination, f.files);
   for (const [index, bytes] of expected.entries()) assert.deepEqual(readFileSync(path.join(f.destination, `src/data-${index}.bin`)), bytes);
   const second = await snapshotRepository(f.root, path.join(f.base, "second"), f.files);
-  assert.equal(first.snapshotHash, second.snapshotHash); assert.equal(first.files, 20);
+  assert.equal(first.snapshotHash, second.snapshotHash); assert.equal(first.files, 20) ;
 });
 
 it("refuses malformed runtime provenance and PM execution", async t => {

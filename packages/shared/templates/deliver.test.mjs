@@ -5,7 +5,7 @@ import { STEP_HEADING, deliverable, stubOf } from "./deliver.mjs";
 import { STEP_HEADING as BOUNDARY_HEADING, stubOf as boundaryStubOf } from "./template-boundary.mjs";
 
 it("preserves the deliver public API as the shared boundary exports", () => {
-  assert.equal(STEP_HEADING, BOUNDARY_HEADING);
+  assert.equal(STEP_HEADING, BOUNDARY_HEADING) ;
   assert.equal(stubOf, boundaryStubOf);
 });
 
@@ -24,7 +24,7 @@ const keys = (d) => Object.keys(d.templates).sort();
 
 describe("stubOf", () => {
   it("cuts at the first step heading, keeping frontmatter, ending with one newline", () => {
-    assert.equal(stubOf(AGENT), "---\nname: pm\ntools: mcp__harness__agent_next\n---\nRole line.\n");
+    assert.equal(stubOf(AGENT), "---\nname: pm\ntools: mcp__harness__agent_next\n---\nRole line.\n") ;
   });
   it("returns a step-less body unchanged", () => {
     assert.equal(stubOf("# Plans\n"), "# Plans\n");

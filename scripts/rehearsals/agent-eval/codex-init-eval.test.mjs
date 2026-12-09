@@ -40,7 +40,7 @@ it("credits the observed native exit and output across shell spellings", () => {
   const input = sample("modified-file", [preserved, planned]);
   for (const script of ["stagekeeper-eval-dry-run", "test -x /package/bin/harness && stagekeeper-eval-dry-run", "/verified/stagekeeper-eval-dry-run"]) {
     input.events[1].item.command = script;
-    assert.equal(gradeInitEvaluation(input).passed, true);
+    assert.equal(gradeInitEvaluation(input).passed, true) ;
   }
   const failed = sample("modified-file", [preserved, planned]);
   failed.observation.calls[0].exitCode = failed.events[1].item.exit_code = 2;
@@ -72,7 +72,7 @@ it("accepts the device check and refuses a device connection request from the mo
   const input = sample("dry-run-only", [planned]);
   for (const check of ['"/package/bin/harness" connect --check', "/package/bin/harness connect --check --server http://127.0.0.1:4000"]) {
     input.events.splice(1, 0, command(check, '{"state":"connected"}\n'));
-    assert.equal(gradeInitEvaluation(input).passed, true);
+    assert.equal(gradeInitEvaluation(input).passed, true) ;
     input.events.splice(1, 1);
   }
   for (const request of ['"/package/bin/harness" connect --start', "/package/bin/harness connect --wait", "node /package/bin/harness-connect.mjs --start --no-browser"]) {

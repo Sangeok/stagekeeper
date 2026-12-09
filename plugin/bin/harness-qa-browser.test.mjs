@@ -37,7 +37,7 @@ for (const failClose of [false, true]) it(`QA cleanup deletes the session and cl
 function fixture(snapshot = "- textbox [ref=e1]") {
   const calls = []; let failed = false, origin = config.baseUrl;
   const fetcher = async (_url, options) => {
-    assert.equal(options.headers.Authorization, undefined);
+    assert.equal(options.headers.Authorization, undefined) ;
     if (options.method === "DELETE") return new Response(null, { status: 204 });
     const message = JSON.parse(options.body); calls.push(message);
     if (!message.id) return new Response(null, { status: 202 });
@@ -51,7 +51,7 @@ function fixture(snapshot = "- textbox [ref=e1]") {
 }
 it("the browser bridge retains its isolated session, narrows tools and requires actual observations", async () => {
   const f = fixture(), browser = await createQaBrowser(config, f.fetcher);
-  assert.equal(browser.verified(), false);
+  assert.equal(browser.verified(), false) ;
   await assert.rejects(browser.call("browser_run_code_unsafe", {}), /refused/);
   await assert.rejects(browser.call("browser_navigate", { url: "https://production.example" }), /outside test origin/);
   await assert.rejects(browser.call("browser_snapshot", { filename: "../owner-file" }), /output directory/);

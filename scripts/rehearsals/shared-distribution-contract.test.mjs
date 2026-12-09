@@ -33,7 +33,7 @@ for (const platform of ["darwin", "win32"]) {
   it(`accepts complete installed bytes and provenance for ${platform}`, t => {
     const f = fixture(t, platform);
     const actual = verifyInstalledBundle(f);
-    assert.equal(actual.pluginVersion, "0.6.16"); assert.equal(actual.pluginCommit, f.commit);
+    assert.equal(actual.pluginVersion, "0.6.16"); assert.equal(actual.pluginCommit, f.commit) ;
     assert.deepEqual(actual.libFiles, ["lib/example.mjs"]);
     assert.equal(actual.files, 3);
   });
@@ -64,7 +64,7 @@ it("requires the CLI-selected version, enabled registration and an owned profile
   const added = { pluginId: "harness@acceptance", version: "0.6.16", installedPath: f.installed };
   const listing = { installed: [{ pluginId: added.pluginId, version: added.version, installed: true, enabled: true }] };
   const input = { added, listing, pluginId: added.pluginId, profile };
-  assert.equal(selectedCodexCache(input), realpathSync.native(f.installed));
+  assert.equal(selectedCodexCache(input), realpathSync.native(f.installed)) ;
   assert.throws(() => selectedCodexCache({ ...input, listing: { installed: [{ ...listing.installed[0], enabled: false }] } }));
   assert.throws(() => selectedCodexCache({ ...input, listing: { installed: [{ ...listing.installed[0], version: "0.6.15" }] } }));
   assert.throws(() => selectedCodexCache({ ...input, added: { ...added, installedPath: f.bundle } }), /owned profile/);

@@ -4,7 +4,7 @@ import { canDiscard, canPropose, canRecordValidation, checkText, findRule, isOpe
 
 describe("transitions", () => {
   it("gates are human-only", () => {
-    assert.equal(findRule("human", "proposed", "planning").kind, "gate");
+    assert.equal(findRule("human", "proposed", "planning").kind, "gate") ;
     assert.equal(findRule("human", "in_review", "implementing").kind, "gate");
     assert.equal(findRule("agent", "proposed", "planning"), null);
     assert.equal(findRule("agent", "in_review", "implementing"), null);
@@ -15,7 +15,7 @@ describe("transitions", () => {
   });
   it("agent transitions and their prerequisites", () => {
     const plan = findRule("agent", "planning", "in_review");
-    assert.equal(plan.kind, "plan"); assert.equal(plan.requiresPlan, true);
+    assert.equal(plan.kind, "plan"); assert.equal(plan.requiresPlan, true) ;
     const done = findRule("pipeline", "implementing", "done");
     assert.equal(done.kind, "auto"); assert.equal(done.requiresResult, true); assert.equal(done.requiresReport, true);
     assert.equal(findRule("agent", "planning", "on_hold").requiresResult, true);

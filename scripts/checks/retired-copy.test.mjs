@@ -87,7 +87,7 @@ export function shownText(source) {
 
 it("rejects the retired commit claim in literal and all supported JSX apostrophe forms", () => {
   for (const apostrophe of ["'", "&apos;", "&#39;", "&#x27;"]) {
-    assert.equal(findRetired([{ where: "web", path: "fixture.tsx", text: shownText(`<p>The decision wasn${apostrophe}t recorded. Try again.</p>`) }]).length, 1);
+    assert.equal(findRetired([{ where: "web", path: "fixture.tsx", text: shownText(`<p>The decision wasn${apostrophe}t recorded. Try again.</p>`) }]).length, 1) ;
   }
 });
 
@@ -129,7 +129,7 @@ describe("retired copy", () => {
       "<p>The generated <Code>.mcp.json</Code> references it.</p>",
     ].join("\n");
     const hits = findRetired([{ where: "web", path: join(ROOT, "x.tsx"), text: shownText(tsx) }]);
-    assert.equal(hits.length, 1);
+    assert.equal(hits.length, 1) ;
     assert.match(hits[0], /generated \.mcp\.json/);
   });
 

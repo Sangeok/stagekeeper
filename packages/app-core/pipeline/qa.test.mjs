@@ -7,7 +7,7 @@ import { advance, defaultGraph, dispatcherFor, isItemNode, nodeDone, validateGra
 it("QA is opt-in, item-bound and available only between implementation and acceptance", () => {
   const graph = { nodes: ["plan", "implement", "qa", "accept"], gates: [] };
   for (const plan of ["free", "pro", "max"]) assert.ok(!defaultGraph(plan).nodes.includes("qa"));
-  assert.equal(validateGraph(graph, "pro").ok, true);
+  assert.equal(validateGraph(graph, "pro").ok, true) ;
   assert.equal(validateGraph(graph, "free").ok, false);
   for (const nodes of [["qa", "plan", "implement", "accept"], ["plan", "implement", "accept", "qa"], ["plan", "implement", "qa", "qa", "accept"]]) assert.equal(validateGraph({ nodes, gates: [] }, "max").ok, false);
   assert.equal(dispatcherFor("qa", "dev"), "qa-verifier");

@@ -24,7 +24,7 @@ test("a build link hands off only with the observed name, its own package target
   const built = [link(name, raw), link("@prisma/client-2c3a283f134fdcb6", path.relative(path.join(build, "@prisma"), prisma))];
   const handoff = await inspectFiles(ctx, stored.record, { purpose: "handoff" });
   const removal = await inspectFiles(ctx, stored.record, { purpose: "removal" });
-  assert.equal(removal.fingerprint, handoff.fingerprint);
+  assert.equal(removal.fingerprint, handoff.fingerprint) ;
   assert.deepEqual(removal.removalReasons, []);
   assert.deepEqual(removal.buildLinks.map(link => link.path).sort(), [".next/node_modules/@prisma/client-2c3a283f134fdcb6", ".next/node_modules/pg-587764f78a6c7a9c"]);
   for (const file of built) fs.unlinkSync(file);
@@ -45,7 +45,7 @@ test("a build link hands off only with the observed name, its own package target
   f.git(["add", "-f", "node_modules/pg/user-file"], a.path); f.git(["commit", "-m", "track package file"], a.path);
   link(name, raw);
   for (const purpose of ["handoff", "removal"]) await assert.rejects(() => inspectFiles(ctx, stored.record, { purpose }), { code: "linked-path" });
-  assert.equal(fs.readFileSync(tracked, "utf8"), "keep");
+  assert.equal(fs.readFileSync(tracked, "utf8"), "keep") ;
 });
 
 test("a Windows runtime without device numbers runs only status and inspect and leaves no guard behind", { skip: process.platform !== "win32" && "device 0 is refused only on Windows" }, async t => {

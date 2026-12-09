@@ -12,7 +12,7 @@ it("gives the Codex item the Claude scenario source plus only the implementation
   const source = codexBacklogSource();
 
   assert.ok(source.startsWith(BACKLOG_ITEM.source + " "));
-  assert.equal(source.slice(BACKLOG_ITEM.source.length).trim(), "The independent implementation verifier restores the product file to the approved baseline. Use a module namespace import in tests and assert that slugWords exists inside test cases before calling it, so its absence produces an assertion failure rather than a module-load error.");
+  assert.equal(source.slice(BACKLOG_ITEM.source.length).trim(), "The independent implementation verifier restores the product file to the approved baseline. Use a module namespace import in tests and assert that slugWords exists inside test cases before calling it, so its absence produces an assertion failure rather than a module-load error.") ;
   assert.doesNotMatch(source, /U\+0085|line-terminator|non-whitespace controls/);
 });
 
@@ -22,7 +22,7 @@ it("retains recovered tool failures and repeated dispatches in successful pipeli
   const events = [{ event: "model-start" }, { event: "role-briefing", agent: "feature-scout", executionMode: "step" }, { event: "role-briefing", agent: "feature-scout", executionMode: "step" }, { event: "role-tool-failed", reason: "private-detail" }, { event: "tool-refused", reason: "private-detail" }];
   const result = pipelineDiagnostics(events.map(value => JSON.stringify(value)).join("\n"), [{ agent: "feature-scout", refused: 2 }, { agent: "work-assigner", refused: 0 }]);
   assert.deepEqual(result, { mainLoopStarts: 1, roleToolFailures: 1, mainLoopToolRefusals: 1, stepRefusals: 2, roleDispatches: { "feature-scout": 2 }, additionalRoleStarts: { "feature-scout": 1 }, reviewRequired: true });
-  assert.equal(pipelineDiagnostics(JSON.stringify({ event: "role-briefing", agent: "app-dev", executionMode: "commit-handoff" }), [{ agent: "app-dev", refused: 0 }]).reviewRequired, false);
+  assert.equal(pipelineDiagnostics(JSON.stringify({ event: "role-briefing", agent: "app-dev", executionMode: "commit-handoff" }), [{ agent: "app-dev", refused: 0 }]).reviewRequired, false) ;
   assert.doesNotMatch(JSON.stringify(result), /private-detail/);
   assert.equal(pipelineDiagnostics('', [{ refused: 0 }]).reviewRequired, false);
   assert.throws(() => pipelineDiagnostics('{"event":', []));

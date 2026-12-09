@@ -42,7 +42,7 @@ it("retries a Windows EPERM from creating a guard that is still being removed an
 
   const result = await withGuard(files, () => { runs++; return "done"; });
 
-  assert.equal(result, "done");
+  assert.equal(result, "done") ;
   assert.equal(runs, 1);
   assert.equal(mkdir.callCount(), 4);
   assert.equal(existsSync(files.guard), false);
@@ -57,7 +57,7 @@ it("reports a Windows guard creation error that persists until the guard limit a
 
   await assert.rejects(withGuard(files, () => { runs++; }), error => {
     assert.ok(error instanceof WatchFailure);
-    assert.equal(error.code, "corrupt-state");
+    assert.equal(error.code, "corrupt-state") ;
     assert.deepEqual({ ...error.diagnostic }, { phase: "guard-create", target: "guard", errorKind: "Error", systemCode: "EPERM" });
     return true;
   });

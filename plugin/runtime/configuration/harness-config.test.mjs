@@ -18,7 +18,7 @@ describe("parseHarnessConfig", () => {
     const input = { ...base(), project: { owner: "team", repo: "tools", branch: "release", name: "Team tools", slug: "tools-1" }, language: "ko" };
     const config = parseHarnessConfig(JSON.stringify(input));
     assert.deepEqual(config.project, input.project);
-    assert.equal(config.language, "ko");
+    assert.equal(config.language, "ko") ;
   });
   it("preserves workspace order and optional metadata while normalizing omissions", () => {
     const workspaces = [
@@ -41,7 +41,7 @@ describe("parseHarnessConfig", () => {
   });
   it("defaults: language en, executor local, release null, scout null, name=repo", () => {
     const c = parseHarnessConfig(base());
-    assert.equal(c.language, "en");
+    assert.equal(c.language, "en") ;
     assert.equal(c.executor.kind, "local");
     assert.equal(c.executor.commandIssue, null);
     assert.equal(c.release, null);

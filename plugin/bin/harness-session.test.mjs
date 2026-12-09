@@ -52,7 +52,7 @@ it("carries safe server refusals through real callTool and HTTP bridge without c
   try {
     const current = { templateProtocol: "template-release-v1", done: false, step: "audit", receipt: { runId: "r", revision: 1, stepId: "audit" }, runtime: { client: "codex", protocol: "harness-runtime-v1" } };
     payload = { content: [{ type: "text", text: JSON.stringify(current) }] };
-    assert.equal((await request()).result.isError, false);
+    assert.equal((await request()).result.isError, false) ;
     const expectedState = { done: false, receipt: current };
     for (const value of [{ error: "verify step not recorded for actor" }, { error: "another domain refusal" },
       { error: "cap", code: "USAGE_LIMIT_REACHED", resetAt: "2026-10-10T12:00:00.000Z" }, { error: "rate", code: "RATE_LIMITED", retryAfterSec: 7 }]) {
@@ -68,7 +68,7 @@ it("carries safe server refusals through real callTool and HTTP bridge without c
     refuse({ error: "safe reason" }); wrongId = true; assert.equal((await request()).error.code, -32000); wrongId = false;
     status = 503; assert.equal((await request()).error.code, -32000); status = 200;
     beforeResponse = () => requestStop(f.files, started.session);
-    assert.equal((await request()).error.code, -32000); assert.deepEqual(bridge.result(), expectedState);
+    assert.equal((await request()).error.code, -32000); assert.deepEqual(bridge.result(), expectedState) ;
   } finally { await bridge.close(); await requestStop(f.files, started.session); await releaseSession(f.files, started.session); }
 });
 

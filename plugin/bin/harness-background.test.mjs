@@ -237,7 +237,7 @@ it("waits for a session creation transaction before checking whether the checkou
   const checking = f.run(["--preflight"]).then(value => { result = value; return value; });
   try {
     await delay(500);
-    assert.equal(result, undefined, JSON.stringify(result?.event));
+    assert.equal(result, undefined, JSON.stringify(result?.event)) ;
     release(); await writing;
     assert.equal((await checking).event.code, "locked");
     assert.equal(f.record().length, 0);
@@ -253,7 +253,7 @@ it("records a redacted corrupt-state phase without repairing state or starting a
   mkdirSync(f.directory, { recursive: true }); writeFileSync(f.lockPath, body); writeFileSync(policy, "{}");
   try {
     const refused = await f.run(START);
-    assert.equal(refused.event.code, "corrupt-state"); assert.deepEqual(Object.keys(refused.event), ["event", "code", "reason"]);
+    assert.equal(refused.event.code, "corrupt-state"); assert.deepEqual(Object.keys(refused.event), ["event", "code", "reason"]) ;
     assert.equal(readFileSync(f.lockPath, "utf8"), body); assert.equal(readFileSync(policy, "utf8"), "{}");
     const log = readFileSync(path.join(f.directory, "background.log"), "utf8");
     assert.match(log, /"phase":"read-json","target":"lock","errorKind":"SyntaxError"/);

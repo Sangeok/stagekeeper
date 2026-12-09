@@ -9,7 +9,7 @@ const now = new Date("2026-09-03T12:00:00Z");
 
 it("free: pm, feature-scout, and the first workspace dev only", () => {
       const roster = ["backend-dev", "frontend-dev"];
-      assert.equal(allowsAgent("free", "pm", roster), true);
+      assert.equal(allowsAgent("free", "pm", roster), true) ;
       assert.equal(allowsAgent("free", "feature-scout", roster), true);
       assert.equal(allowsAgent("free", "backend-dev", roster), true);
       assert.equal(allowsAgent("free", "frontend-dev", roster), false);
@@ -21,7 +21,7 @@ it("free: pm, feature-scout, and the first workspace dev only", () => {
 it("pro: all four report agents and up to ten devs", () => {
       const roster = Array.from({ length: 11 }, (_, i) => `dev${i}`);
       for (const agent of REPORT_AGENTS) assert.equal(allowsAgent("pro", agent, roster), true);
-      assert.equal(allowsAgent("pro", "dev9", roster), true);
+      assert.equal(allowsAgent("pro", "dev9", roster), true) ;
       assert.equal(allowsAgent("pro", "dev10", roster), false);
     });
 

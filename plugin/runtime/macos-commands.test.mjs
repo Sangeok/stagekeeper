@@ -26,7 +26,7 @@ function fixture(t) {
 it("macOS preflight proves allowed work, inherited denial and network refusal with the packaged Node", native, async () => {
   const active = new Set();
   const result = await verifyMacosRuntime(runtime, { onSpawn: child => active.add(child.nonce), onSettled: child => active.delete(child.nonce) });
-  assert.equal(result.event, "native-command-ready");
+  assert.equal(result.event, "native-command-ready") ;
   assert.equal(active.size, 0);
 });
 
@@ -43,7 +43,7 @@ it("macOS command snapshots accept the 300000 ms maximum, preserve internal npm 
   const backend = await createMacosCommands({ root: f.root, scratch: f.scratch, agent: "plan-verifier", fileBroker: files, runtime });
   t.after(() => backend.close());
   const result = await backend.call("role_command_exec", { command: "npm test && printf CHANGED > source.txt", timeoutMs: 300000 });
-  assert.equal(result.status, "exited"); assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.status, "exited"); assert.equal(result.exitCode, 0, result.stderr) ;
   assert.match(result.stdout, /linked-ok/); assert.ok(result.omitted.includes(".env"));
   assert.equal(result.originalRepositoryWrites, false); assert.equal(result.snapshotWrites, "discarded");
   assert.equal(readFileSync(path.join(f.root, "source.txt"), "utf8"), "ORIGINAL");
