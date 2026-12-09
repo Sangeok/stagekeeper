@@ -13,7 +13,8 @@ related:
 primary-area: "plugin/codex-pipeline-skill"
 observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션(브라우저 도구 끔, 켬 두 경우)"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/621"
 conclusion-summary: null
 follow-up: []
 ---
