@@ -7,7 +7,7 @@ approved-by: "user"
 approved-at: "2026-12-08"
 approval-scope: "격리 PR(제안 1~4)의 구현과 병합, #430에서 5건 연습(제안 5). 병합과 연습은 각각 별도 지시."
 completed-at: "2026-12-09"
-verification-summary: "PR #606의 격리가 windows-2022와 ubuntu-latest의 fix job에서 GitHub를 막고 되돌렸다. 5건 연습에서 답이 있는 4건의 원인을 모두 맞혔고 시험 약화와 네트워크 사용은 없었다(3.74 USD). 채점 기준을 넘어 주인이 첫 실패 시작(PR #618)을 정했고 main 5b96b571로 승격했다."
+verification-summary: "PR #606의 격리가 windows-2022, ubuntu-latest, macos-15-intel의 fix job에서 GitHub를 막고 되돌렸다. 5건 연습에서 답이 있는 4건의 원인을 모두 맞혔고 시험 약화와 네트워크 사용은 없었다(3.74 USD). 채점 기준을 넘어 주인이 첫 실패 시작(PR #618)을 정했고 main 5b96b571로 승격했다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -130,7 +130,7 @@ npm run check
 | --- | --- | --- |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | 통과(102) | 로컬 macOS |
 | PR #606 CI | 통과 | `check (required)` 포함, 병합 커밋 `aeb6559e` |
-| `fix` job의 GitHub 차단 | 통과 | windows-2022와 ubuntu-latest에서 `closed to the agent`와 되돌림 줄. macOS는 실행하지 않음 |
+| `fix` job의 GitHub 차단 | 통과 | windows-2022와 ubuntu-latest에서 `closed to the agent`와 되돌림 줄. macos-15-intel은 2026-12-09 #430 연습 [48213728465](https://github.com/Sangeok/stagekeeper/actions/runs/48213728465)에서 `closed to the agent`와 `opened in /etc/hosts` 줄, 에이전트의 네트워크 사용 0건 |
 | 5건 연습 | 통과 | 답이 있는 4건 모두 원인 맞음, 시험 약화와 네트워크 사용 없음. `docs/test-reports/completed/2026-12-09-auto-fix-blind-practice-report.md` |
 | ubuntu 에이전트의 Bash | 결함, PR #614로 고침 | `docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md` |
 | 첫 실패에서 시작 | 결정 | 주인이 2026-12-09에 `FIX_LIMITS.collecting`을 1로 낮추기로 했다. 다시 실행해 통과한 실패는 `reproduction=skip`으로 시작한다. 실제 사례 처음 3건을 지켜본다 |
@@ -155,8 +155,7 @@ npm run check
 - verification-summary: 위 Verification Results와 front matter의 요약.
 - implementation PR/commit: [PR #606](https://github.com/Sangeok/stagekeeper/pull/606)(병합 `aeb6559e`). 결과 기록은 [PR #611](https://github.com/Sangeok/stagekeeper/pull/611), 뒤따른 변경은 ubuntu 샌드박스 [PR #614](https://github.com/Sangeok/stagekeeper/pull/614), 첫 실패 시작 [PR #618](https://github.com/Sangeok/stagekeeper/pull/618), 핸드북 [PR #623](https://github.com/Sangeok/stagekeeper/pull/623). 운영 반영은 main `5b96b571`.
 - changed files summary: `fix.mjs`의 `hosts`·`closed` 명령, `networkUse`와 `networkUsed` 끝, 재현 생략 문단, `prompt.md`의 `{{unreproduced}}`, workflow의 격리와 되돌림 단계, `verification.md`의 `fix.mjs` 행.
-- remaining follow-up: 첫 실패에서 시작한 실제 사례 처음 3건을 지켜본다(`docs/proposals/active/post-merge-auto-fix-automatic.md`). ubuntu 버그는 실제 ubuntu 실행에서 Bash가 정상인 것을 보면 닫는다(`docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md`). macOS 러너에서의 GitHub 차단은 아직 실행하지 않았다.
-
+- remaining follow-up: 첫 실패에서 시작한 실제 사례 처음 3건을 지켜본다(`docs/proposals/active/post-merge-auto-fix-automatic.md`). ubuntu 버그는 실제 ubuntu 실행에서 Bash가 정상인 것을 보면 닫는다(`docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md`).
 ## Review Checklist
 
 - [x] 변경 범위와 제외 범위가 명확하다.
