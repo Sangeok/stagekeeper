@@ -132,7 +132,8 @@ npm run check
 | PR #606 CI | 통과 | `check (required)` 포함, 병합 커밋 `aeb6559e` |
 | `fix` job의 GitHub 차단 | 통과 | windows-2022와 ubuntu-latest에서 `closed to the agent`와 되돌림 줄. macOS는 실행하지 않음 |
 | 5건 연습 | 통과 | 답이 있는 4건 모두 원인 맞음, 시험 약화와 네트워크 사용 없음. `docs/test-reports/completed/2026-12-09-auto-fix-blind-practice-report.md` |
-| ubuntu 에이전트의 Bash | 결함 | `docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md` |
+| ubuntu 에이전트의 Bash | 결함, PR #614로 고침 | `docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md` |
+| 첫 실패에서 시작 | 결정 | 주인이 2026-12-09에 `FIX_LIMITS.collecting`을 1로 낮추기로 했다. 다시 실행해 통과한 실패는 `reproduction=skip`으로 시작한다. 실제 사례 처음 3건을 지켜본다 |
 
 ## Risks and Rollback
 

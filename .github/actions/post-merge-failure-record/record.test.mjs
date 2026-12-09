@@ -283,13 +283,15 @@ const shape = decision => [decision.kind, decision.attempt ?? null, decision.seq
 it("reads the real issues of this repository the way the automatic fix would have", () => {
   const snapshot = { runs: [], latest: [], issues: REAL.filter(found => found.number !== 430), pulls: [], gates: 0 };
   assert.deepEqual(plan(snapshot).filter(action => ["fix", "note"].includes(action.type)), []);
+  const inputs = { issue: "458", runner: "windows-2022", workflow: "none", source: "agent", model: FIX_MODEL, runs: "45618963416", job: "task worktree tests (windows-2022, 4/4)", open_pr: "true", reproduction: "skip", try: "1" };
   for (const mode of ["report", "on"]) {
     const actions = plan(snapshot, { mode, now: NOW });
-    assert.deepEqual(actions.filter(action => action.type === "fix"), []);
+    assert.deepEqual(actions.filter(action => action.type === "fix").map(action => [action.number, action.inputs]), mode === "on" ? [[458, inputs]] : []);
     const notes = actions.filter(action => action.type === "note");
     assert.deepEqual(notes.map(note => note.number), [458]);
-    assert.equal(notes[0].text, "none. State collecting, 1 of 3. Inputs: issue=458 runner=windows-2022 workflow=none source=agent model=claude-opus-5-5 runs=45618963416 job=task worktree tests (windows-2022, 4/4) open_pr=true");
-    assert.ok(actions.filter(action => action.type === "status").every(action => !action.body.includes("Automatic fix")));
+    assert.match(notes[0].text, / State collecting, 1 of 1\. Inputs: issue=458 runner=windows-2022 workflow=none source=agent model=claude-opus-5-5 runs=45618963416 job=task worktree tests \(windows-2022, 4\/4\) open_pr=true reproduction=skip try=1$/);
+    const statuses = actions.filter(action => action.type === "status");
+    assert.deepEqual(statuses.filter(action => action.body.includes("Automatic fix")).map(action => action.number), [458]);
     assert.deepEqual(actions.filter(action => action.type === "labels" && (action.add.includes(FIX_LABEL) || action.remove.includes(FIX_LABEL))), []);
   }
 
@@ -312,14 +314,17 @@ it("reads the real issues of this repository the way the automatic fix would hav
   assert.equal(history.records.find(record => record.run === "45302754685").end, "opened");
 });
 
-it("starts the first try on a failure that failed again and still fails, or that came back three times, on dev only", () => {
+it("starts the first try on a failure that failed again and still fails, or on the first failure whose rerun passed, on dev only", () => {
   assert.deepEqual(decide(brokenIssue()), { kind: "start", attempt: 1, sequence: 1, previous: null, inputs: fixInputs(brokenIssue(), [{ run: 100 }], null, 1) });
   assert.equal(decide(brokenIssue(), [], [latestRun(100, "success")]).kind, "none");
   assert.equal(decide(brokenIssue(), [], []).kind, "none");
   const collecting = count => issue({ body: Array.from({ length: count }, (_, index) => `${failure(100 + index)}\n${rerun(100 + index, "passed")}`).join("\n"), createdAt: at(0), comments: [], commentTimes: [] });
-  assert.equal(decide(collecting(FIX_LIMITS.collecting - 1)).kind, "none");
-  assert.equal(decide(collecting(FIX_LIMITS.collecting)).kind, "start");
-  assert.equal(decide(collecting(FIX_LIMITS.collecting)).inputs.runs, "102,101,100");
+  assert.equal(FIX_LIMITS.collecting, 1);
+  assert.deepEqual(decide(collecting(1)).inputs, fixInputs(collecting(1), [{ run: 100 }], null, 1, { skipReproduction: true }));
+  assert.equal(decide(collecting(1)).inputs.reproduction, "skip");
+  assert.equal(decide(collecting(3)).inputs.runs, "102,101,100");
+  assert.equal("reproduction" in decide(brokenIssue()).inputs, false);
+  assert.equal("reproduction" in fixInputs(collecting(1), [{ run: 100 }], "77", 2, { skipReproduction: true }), false);
   const mixed = issue({ body: `${failure(100)}\n${rerun(100, "failed")}\n${failure(90, "main")}\n${failure(101)}\n${rerun(101, "failed")}`, createdAt: at(0), comments: [], commentTimes: [] });
   assert.equal(decide(mixed, [], [latestRun(101, "failure")]).inputs.runs, "101,100");
   const found = brokenIssue();
@@ -604,15 +609,16 @@ it("keeps the start mark when it cannot tell that the start was refused", async 
   assert.deepEqual(decide(bothRunning), { kind: "running", attempt: 2, line: "try 2 is running." });
 });
 
-it("counts only failures on dev toward three, and leaves the label alone while the latest failure is on main", () => {
+it("counts only failures on dev toward the first start, and leaves the label alone while the latest failure is on main", () => {
   const passed = (runId, branch = "dev") => `${failure(runId, branch)}\n${rerun(runId, "passed")}`;
-  const withMain = issue({ body: [passed(100), passed(101), passed(102, "main")].join("\n"), createdAt: at(0), comments: [], commentTimes: [] });
-  const snapshot = { runs: [], latest: [], issues: [withMain], pulls: [], gates: 0 };
+  const onlyMain = issue({ body: passed(102, "main"), createdAt: at(0), comments: [], commentTimes: [] });
+  const snapshot = { runs: [], latest: [], issues: [onlyMain], pulls: [], gates: 0 };
   const judged = plan(snapshot, { mode: "on", now: NOW });
   assert.equal(judged.some(action => action.type === "fix"), false);
-  assert.match(judged.find(action => action.type === "note").text, /^none\. State collecting, 2 of 3\./);
-  const three = issue({ body: [passed(100), passed(101), passed(103), passed(102, "main")].join("\n"), createdAt: at(0), comments: [], commentTimes: [] });
-  assert.deepEqual(plan({ ...snapshot, issues: [three] }, { mode: "on", now: NOW }).filter(action => action.type === "fix").map(action => action.inputs.runs), ["103,101,100"]);
+  const mainLast = issue({ body: [passed(100), passed(102, "main")].join("\n"), createdAt: at(0), comments: [], commentTimes: [] });
+  assert.equal(plan({ ...snapshot, issues: [mainLast] }, { mode: "on", now: NOW }).some(action => action.type === "fix"), false);
+  const devLast = issue({ body: [passed(100), passed(103), passed(102, "main")].join("\n"), createdAt: at(0), comments: [], commentTimes: [] });
+  assert.deepEqual(plan({ ...snapshot, issues: [devLast] }, { mode: "on", now: NOW }).filter(action => action.type === "fix").map(action => action.inputs.runs), ["103,100"]);
 
   const stoppedThenMain = issue({ body: `${failure(100)}\n${rerun(100, "failed")}`, createdAt: at(0), labels: [LABELS.failed, FIX_LABEL], comments: [attemptRecord(900, "noChange"), `${failure(200, "main")}\n${rerun(200, "failed")}`], commentTimes: [at(10), at(20)] });
   const onMain = plan({ ...snapshot, issues: [stoppedThenMain], latest: [latestRun(200, "failure", "main")] }, { mode: "on", now: NOW });

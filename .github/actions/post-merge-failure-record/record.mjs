@@ -38,7 +38,7 @@ const LOOKBACK_HOURS = 72;
 const LISTED_FILES = 20;
 
 export const FIX_MODES = Object.freeze(["off", "report", "on"]);
-export const FIX_LIMITS = Object.freeze({ tries: 3, collecting: 3, perPlan: 2, unreproduced: 3, startedHours: 12, notHeld: 2 });
+export const FIX_LIMITS = Object.freeze({ tries: 3, collecting: 1, perPlan: 2, unreproduced: 3, startedHours: 12, notHeld: 2 });
 export const FIX_MODEL = "claude-opus-5-5";
 export const FIX_WORKFLOW = "post-merge-auto-fix.yml";
 export const FIX_LABEL = "auto-fix:needs-person";
@@ -170,7 +170,7 @@ export function fixHistory(texts, times = [], runTimes) {
   return { failures: [...failures.values()].filter(failure => failure.branch !== "main"), starts: [...starts.values()], records: [...latest.values()].filter(record => !PRACTICE_ENDS.has(record.end)) };
 }
 
-export function fixInputs(issue, failures, previous = null, sequence = null) {
+export function fixInputs(issue, failures, previous = null, sequence = null, { skipReproduction = false } = {}) {
   const { workflowName, job } = partsOf(issue.title);
   const runner = FIX_RUNNER.exec(job)?.[1] ?? (workflowName === "windows-role-runtime" ? "windows-2022" : "ubuntu-latest");
   return {
@@ -182,6 +182,7 @@ export function fixInputs(issue, failures, previous = null, sequence = null) {
     runs: [...new Set(failures.map(failure => failure.run))].sort((a, b) => b - a).slice(0, 10).join(","),
     job,
     open_pr: "true",
+    ...(skipReproduction && !previous ? { reproduction: "skip" } : {}),
     ...(previous ? { previous: String(previous) } : {}),
     ...(sequence ? { try: String(sequence) } : {}),
   };
@@ -212,7 +213,7 @@ export function fixDecision({ issue, state, branch, history, pulls = [], related
   }
   const eligible = (state.name === "broken" && state.latestJob === "failed") || (state.name === "collecting" && collected >= limits.collecting);
   const sequence = Math.max(0, ...starts.map(found => found.sequence), ...records.map(found => found.sequence ?? 0)) + 1;
-  const start = previous => (used >= limits.tries ? stopped(last?.end ?? "tries") : { kind: "start", attempt: used + 1, sequence, previous, inputs: fixInputs(issue, failures, previous, sequence) });
+  const start = previous => (used >= limits.tries ? stopped(last?.end ?? "tries") : { kind: "start", attempt: used + 1, sequence, previous, inputs: fixInputs(issue, failures, previous, sequence, { skipReproduction: state.name === "collecting" }) });
   if (!last) return eligible ? start(null) : none;
   const newFailureSince = time => failures.some(failure => after(failure.at, time));
   if (last.end === "stillFailing") return start(last.run);
