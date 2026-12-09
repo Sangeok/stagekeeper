@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: "2026-12-09"
 applies-to: [".github/workflows/screen-capture.yml", "scripts/verify/", "AGENTS.md", ".github/pull_request_template.md", ".claude/skills/verify-stagekeeper/SKILL.md"]
 decision-makers: ["repository maintainer"]
@@ -109,8 +109,8 @@ CI로 옮기는 유일한 안이기 때문이다.
 ### Acceptance
 
 maintainer가 2026-12-09 Claude Code 대화에서 시험 두 번(#625)과 꼭 넣을 일곱 가지를 검토하고 도입을 결정했다.
-구현은 [proposal](../proposals/active/ci-screen-capture.md)을 따른다. 연습 PR로 확인한 뒤 maintainer가 구현 PR의 병합을
-승인하면 `accepted`로 바꾼다.
+구현은 [proposal](../proposals/active/ci-screen-capture.md)을 따른다. 연습 PR #640의 결과를 본 뒤 maintainer가 2026-12-09
+구현 PR #639의 병합과 `accepted` 전환을 승인했다.
 
 ### Consequences
 
@@ -139,6 +139,12 @@ Negative / trade-offs:
 - 연습 PR에서 바뀐 화면만 목록에 나오는지, 다시 돌려도 같은지, 옛 실행이 댓글을 덮지 않는지, 실패해도 job이
   성공하는지 확인한다.
 - 리뷰어는 첨부가 변경을 보여 주는지, 목록에 있는 의도하지 않은 변화가 설명되었는지 본다.
+- 연습 PR #640(2026-12-09, 병합하지 않고 닫음):
+  - 문구를 바꾼 `/p/demo/backlog`만 두 폭에서 바뀜으로 나왔고, 다시 돌려도 같았다.
+  - 빠른 두 push에서는 앞 실행이 댓글을 쓰지 않았다.
+  - head 앱이 뜨지 못해도 두 job이 성공하고 댓글에 그 사실을 적었다.
+  - 받은 사진을 첨부하자 `screens`가 성공했다.
+  - 촬영 job은 4분 50초~6분 10초였다.
 
 ## Pros and Cons of the Options
 

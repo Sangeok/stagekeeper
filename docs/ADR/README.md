@@ -45,7 +45,7 @@ ADR은 결정이 *왜* 내려졌는지, 어떤 대안을 비교했는지, 어떤
 | [0014](0014-list-weakened-tests-with-a-commit-status.md) | 기존 테스트를 약하게 만든 PR은 목록과 이유를 test-changes 커밋 상태로 확인한다 | accepted |
 | [0015](0015-keep-evals-in-a-root-evals-folder.md) | 평가지(eval)는 루트 evals/에 대상별 폴더로 모은다 | accepted |
 | [0016](0016-judge-loosened-test-lines-with-a-model.md) | 같은 줄에서 느슨해진 테스트는 모델이 판정해 test-changes에 더한다 | accepted |
-| [0017](0017-capture-changed-screens-in-ci.md) | 화면 파일을 바꾼 PR은 CI가 base와 head 화면을 찍어 바뀐 화면을 artifact로 남긴다 | proposed |
+| [0017](0017-capture-changed-screens-in-ci.md) | 화면 파일을 바꾼 PR은 CI가 base와 head 화면을 찍어 바뀐 화면을 artifact로 남긴다 | accepted |
 
 0008은 MIGRATE에서 활성화한 현재 경계다. 0005·0007은 역사로 보존하며 0008이 대체한다.
 
