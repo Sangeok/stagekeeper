@@ -142,9 +142,37 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://stagekeeper:stagekeeper@localhost:5432/stagekeeper_test_ci
 
+  weakening:
+    name: test weakening checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check tests with the checker of the base commit
+        shell: bash
+        run: |
+          base=$(git rev-parse HEAD^1)
+          if ! git cat-file -e "$base:.github/actions/test-weakening/check.mjs" 2>/dev/null; then
+            echo "The base commit $base has no test weakening checker, so this run skipped it." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          checker="$RUNNER_TEMP/base-checker"
+          mkdir -p "$checker"
+          git archive "$base" .github/actions/test-weakening | tar -x -C "$checker"
+          node "$checker/.github/actions/test-weakening/check.mjs" --repo "$GITHUB_WORKSPACE" --base "$base"
+
   required:
     name: check (required)
-    needs: [task-worktrees, common, server]
+    needs: [task-worktrees, common, server, weakening]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
