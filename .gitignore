@@ -37,8 +37,6 @@ nul
 
 /plugin/templates/
 
-/evals/*/results/
-
 /plugin/runtime/windows/node/
 /plugin/runtime/macos/node/
 

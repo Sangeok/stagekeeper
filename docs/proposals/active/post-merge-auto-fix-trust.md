@@ -520,7 +520,7 @@ Linux 전용 도구(stress-ng, cgroups)는 쓰지 않는다. macOS와 Windows �
 | 결과물을 믿지 않게 한 보완, 에이전트 잡 | `dev`(PR #437, #439) | 손으로 실행한다. `main`에는 다음 승격 때 올라간다. 그 전에는 실행할 때 `--ref dev`를 준다 |
 | 저절로 불리는 부분(`post-merge-auto-fix.md`의 4-가, 4-나) | 없음 | 보류 |
 | 연습용 이슈 | #430 | 시도 기록이 댓글로 있다 |
-| 실험 브랜치 `harness/auto-fix-agent-trial` | 원격에만 | 병합하지 않는다. 측정 워크플로(`auto-fix-agent-trial-measure.yml`), 부하 스크립트(`stress.mjs`), 셸 명령이 무엇을 볼 수 있는지 재는 워크플로(`auto-fix-credential-probe.yml`)가 있다. 3절의 실험에서 다시 쓴다 |
+| 실험 브랜치 `harness/auto-fix-agent-trial` | 지웠다(2026-12-09) | `post-merge-auto-fix.md` 17절의 실험과 3-가의 셸 확인에 썼다. 3절의 실험은 이 브랜치가 아니라 `harness/auto-fix-trust-ruler`에서 돌려 다시 쓰지 않았다. 마지막 커밋은 `6271f706`이고, 결과는 `post-merge-auto-fix.md`의 Verification Results에 있다 |
 | 저장소 설정 "Allow GitHub Actions to create and approve pull requests" | 켜짐 | 수정 워크플로가 PR을 열 때 필요하다 |
 
 이어 갈 때의 순서는 Execution Plan이다. 첫 일은 3절의 실험이고 모델을 쓰지 않는다.

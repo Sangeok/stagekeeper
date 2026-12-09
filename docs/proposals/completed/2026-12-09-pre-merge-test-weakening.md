@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-09"
 approved-by: "user:Sangeok"
 approved-at: "2026-12-09"
 approval-scope: "구현 착수(Proposal 1~8절, 1~3단계). 단계별 PR 병합, 3단계 평가자의 사전 평가와 구독 토큰 사용은 따로 승인"
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-09"
+verification-summary: "1단계(#617)는 저장소 테스트 파일 378개에서 문제 0으로 check/weakening을 켰다. 2단계(#622)는 연습 PR #624에서 이유 없는 삭제가 failure, 본문 수정 후 같은 커밋 success였다. 3단계(#631)는 평가지 40개를 매회 맞혔고, 임시 base 연습 PR #632에서 느슨해진 단언이 failure, 이유를 쓰자 재사용으로 success, 평가 중 본문 수정은 앞선 실행을 기다린 뒤 success였다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -244,6 +244,11 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 
 ## Verification Results
 
+- 1단계(PR #617, 2026-12-09): 공유 모듈과 `check/weakening`을 켰다. 저장소 테스트 파일 378개에서 단언 0개, 조건 없는
+  skip, PR에서 돌지 않는 테스트가 0건이었고 `fix.test.mjs`가 그대로 통과했다.
+- 2단계(PR #622, ADR 0014는 #627에서 accepted): 연습 PR #624에서 이유 없이 테스트 하나를 지우자 `test-changes`가
+  failure였고, 본문에 이유를 쓰자 같은 커밋에서 success로 바뀌었다.
+
 3단계 사전 평가(2026-12-09, 승인 범위 안에서 구독 토큰 사용):
 
 - 정답 사례 40개(느슨 19, 기한 7, 엄격 7, 같음 7): `claude-sonnet-5-5`와 `claude-haiku-5-5` 모두 40/40. 정리용 `rm`
@@ -272,11 +277,23 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 
 ## Completion or Closure Notes
 
-아직 없음.
+완료 기록:
+
+- completed-at: 2026-12-09
+- verification-summary: 위 Verification Results와 front matter의 요약.
+- implementation PR/commit: 핸드북 결정 페이지 [PR #610](https://github.com/Sangeok/stagekeeper/pull/610), 제안서
+  [PR #613](https://github.com/Sangeok/stagekeeper/pull/613), 1단계 [PR #617](https://github.com/Sangeok/stagekeeper/pull/617)
+  (병합 `028549b0`), 2단계 [PR #622](https://github.com/Sangeok/stagekeeper/pull/622)(병합 `86cd5902`)와
+  [PR #627](https://github.com/Sangeok/stagekeeper/pull/627), 3단계 [PR #631](https://github.com/Sangeok/stagekeeper/pull/631)
+  (병합 `396b88e8`).
+- 계획과 달라진 것: 평가지는 루트 `evals/`에 두기로 했다(ADR 0015). 평가지의 통과 기준은 네 판정의 정확한 일치가 아니라
+  결과가 갈리는 판정(느슨·기한 여부)이다. 같은 커밋을 앞선 실행이 평가 중이면 pending을 쓰지 않고 그 실행을 기다린다.
+- 남은 일: `plugin/evals/`를 `evals/plugin/`으로 옮기는 일(ADR 0015, `agent-eval` 실행으로 확인)과 평가지 실행 결과를
+  작업 폴더 밖에 쓰는 일은 별도 PR로 한다. 평가자의 실제 PR 판정은 처음 몇 개 PR에서 오탐과 error를 지켜본다.
 
 ## Review Checklist
 
-- [ ] 결정 1-1~1-8과 핸드북 plan 페이지가 일치한다.
-- [ ] 1-4의 결과 방식이 ADR 0013과 같다.
-- [ ] 판정 코드가 dev 사본으로 돌고 PR 코드를 실행하지 않는다.
-- [ ] 단계마다 7절, CI 표, `needs`, `package.json` 경로가 함께 바뀐다.
+- [x] 결정 1-1~1-8과 핸드북 plan 페이지가 일치한다.
+- [x] 1-4의 결과 방식이 ADR 0013과 같다.
+- [x] 판정 코드가 dev 사본으로 돌고 PR 코드를 실행하지 않는다.
+- [x] 단계마다 7절, CI 표, `needs`, `package.json` 경로가 함께 바뀐다.
