@@ -96,15 +96,35 @@ fixture에서 주입한 Action과 router의 결과는 실제 Next transport와 R
 - TypeScript 테스트의 타입 검사를 유지한다. 타입 검사 전용 사례는 실행 테스트와
   구분하고 담당 명령을 명시한다. 런타임 API는 로컬 설치뿐 아니라 해당 CI의 Node와
   실행 환경에서 지원되는지 확인한다.
-- CI에 집중 실행 설정을 남기지 않는다. skip에는 환경 조건과 이유를 남기고,
-  필수 검증 환경이 준비되지 않았으면 미실행 또는 차단으로 보고한다. 재시도만으로
-  반복 실패를 숨기지 않는다.
+- skip, 집중 실행 설정, 재시도는 [7절](#7-테스트를-약하게-만들지-않는다)을 따른다.
 - 결과에는 검증 대상, 실제 실행 명령, 통과·실패·skip·미실행, double 사용 범위와
   남은 확인 사항을 기록한다. fresh build가 필요한 검사는 해당 build 뒤에 실행한다.
   개별 명령의 통과를 전체 workflow나 운영·배포·다른 OS의 통과로 확대하지 않는다.
 - 저장소에 별도 인수·회귀 보고서를 남길 때는 [검증 보고서 규칙](../test-reports/README.md)을
   따른다. 모든 작은 변경에 새 보고서 파일을 만들 필요는 없으며, PR이나 작업 결과에
   위 실행 근거를 남길 수 있다.
+
+### 7. 테스트를 약하게 만들지 않는다
+
+- 실패를 없애려고 테스트를 지우거나, skip하거나, 단언을 느슨하게 하거나, 기한을
+  늘리지 않는다. 기대 동작이 바뀌어 기존 테스트를 바꿔야 하면 PR에 그 이유를 남긴다.
+- CI에 집중 실행 설정을 남기지 않는다. skip에는 환경 조건과 이유를 남기고, 필수 검증
+  환경이 준비되지 않았으면 미실행 또는 차단으로 보고한다. 재시도만으로 반복 실패를
+  숨기지 않는다.
+- 아래 표가 약화 모양마다 병합 전 PR과 자동 수정 PR의 처리를 정하는 기준이다. 판정
+  코드는 `.github/actions/test-weakening/` 한 곳에 있고, `check.yml`과 자동 수정이 함께
+  쓴다. `check.yml`은 PR이 아니라 base 커밋의 판정 코드로 검사한다.
+
+| 약화 | 병합 전 PR | 자동 수정 PR | 판정 코드 | 한계 |
+| --- | --- | --- | --- | --- |
+| 단언이 있던 테스트가 단언 0개가 됨 | `check/weakening`이 실패한다 | 같은 에이전트 대화로 돌려보낸다 | `assertions.mjs` | 리터럴뿐인 단언(`assert.ok(true)`)은 세지 않는다. 단언을 모두 객체 메서드 보조 함수(예: `f.waitFor`) 안에서 하면 0개로 셀 수 있다 |
+| 조건 없는 skip·todo: `it.skip`, `{ skip: true }`, 조건문 밖의 `t.skip()` 등 | 저장소 전체에서 `check/weakening`이 실패한다 | 병합 전 PR과 같고, 측정한 파일의 테스트는 이름 대조로도 막는다 | `skips.mjs` | 변수나 환경 조건으로 정한 skip은 통과한다 |
+| 테스트 파일이 `check.yml`의 어떤 명령에도 잡히지 않음 | `check/weakening`이 실패한다 | 병합 전 PR과 같다. 자동 수정은 `check.yml`과 `package.json`을 바꾸지 못한다 | `coverage.mjs` | 타입 전용 파일은 `tsc` 범위로, `tests/templates/`는 릴리스 전용으로 본다 |
+| 거르기 옵션 `--test-skip-pattern`, `--test-name-pattern`, `--test-only`, `--test-shard` | `check.yml`, 실행되는 npm 스크립트, 통합 시험 스크립트, `.npmrc`에 있으면 실패한다 | 병합 전 PR과 같다 | `coverage.mjs` | `check.yml`에서 job을 지우거나 단계를 끄는 변경과 미리 불러오는 코드로 `node:test`를 바꾸는 변경은 막지 못한다 |
+
+기존 테스트의 삭제·이름 변경·단언 감소 목록과 PR 본문의 이유, 같은 줄 완화와 기한 증가의
+평가는 [제안서](../proposals/active/pre-merge-test-weakening.md)의 2·3단계로 이 표에 더한다.
+자동 수정 에이전트의 지시문은 `.github/actions/post-merge-auto-fix/prompt.md`에 있다.
 
 ## 권장 작성 관례
 

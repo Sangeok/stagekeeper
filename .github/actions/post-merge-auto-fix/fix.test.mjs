@@ -1893,7 +1893,7 @@ it("opens the pull request as the app in a job that runs no code of the change, 
   assert.match(job, /GH_TOKEN="\$\{APP_TOKEN:-\$GH_TOKEN\}" gh pr create /);
   assert.match(job, /echo "opened_as=\$\{APP_SLUG:-github-actions\}" >> "\$GITHUB_OUTPUT"/);
   assert.match(job, /for label in \$\{LABELS\/\/,\/ \} \$\(\[ "\$product" = "true" \] && echo auto-fix:product-code\); do/);
-  assert.match(job, /sparse-checkout: \.github\/actions\/post-merge-auto-fix\n/);
+  assert.match(job, /sparse-checkout: \|\n {12}\.github\/actions\/post-merge-auto-fix\n {12}\.github\/actions\/test-weakening\n/);
   assert.doesNotMatch(job, /git apply|npm ci|node --test|ref: \$\{\{ needs\.plan\.outputs\.(base|branch)/);
 
   const record = attemptRecord({ runId: 16, runUrl: "u", state: "opened", source: "agent m", pr: 480, openedAs: "stagekeeper-auto-fix" });

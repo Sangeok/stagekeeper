@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>weakening · Stagekeeper 핸드북</title>
+  <link rel="stylesheet" href="../../handbook.css">
+</head>
+<body>
+  <main>
+    <header>
+      <nav class="masthead" aria-label="상위 문서">
+        <a href="../../index.html">Stagekeeper 핸드북</a>
+        <a href="index.html">check (required)</a>
+      </nav>
+      <h1>weakening</h1>
+      <p class="lead">테스트를 지우지 않고도 약하게 만드는 변경을 막습니다. 단언이 있던 테스트가 단언 0개가 되거나, 조건 없이 skip되거나, PR에서 돌지 않게 되면 실패합니다. 판정은 PR이 아니라 base 커밋에 있는 판정 코드로 합니다.</p>
+    </header>
+
+    <section class="chapter">
+      <h2>실행 순서</h2>
+      <ol class="sequence">
+        <li><strong>코드를 준비합니다.</strong> 모든 이력을 받아 오고 Node.js 22에서 <code>npm ci --ignore-scripts</code>를 실행합니다. 판정 코드가 쓰는 TypeScript 파서만 필요합니다.</li>
+        <li><strong>base 커밋의 판정 코드를 꺼냅니다.</strong> PR의 merge 커밋의 첫 부모에서 <code>.github/actions/test-weakening/</code>을 꺼냅니다. PR이 판정 코드를 고쳐도 그 PR의 검사에는 쓰이지 않습니다. base에 판정 코드가 없으면 건너뛰고 요약에 남깁니다.</li>
+        <li><strong>저장소의 테스트 파일을 검사합니다.</strong> 아래 세 가지를 보고, 하나라도 있으면 실패합니다. 파일과 줄은 PR의 Files 화면에 오류로 표시됩니다.</li>
+      </ol>
+    </section>
+
+    <section class="chapter">
+      <h2>무엇을 막나</h2>
+      <dl class="entries">
+        <div id="emptied">
+          <dt>단언 0개</dt>
+          <dd><p>base에서 단언이 있던 테스트가 PR 뒤 단언 0개가 되면 실패합니다. 같은 파일의 보조 함수 안 단언도 셉니다. <code>assert.ok(true)</code>처럼 인자가 리터럴뿐인 단언은 세지 않습니다.</p></dd>
+        </div>
+        <div id="skips">
+          <dt>조건 없는 skip·todo</dt>
+          <dd><p><code>it.skip</code>, <code>describe.todo</code>, <code>{ skip: true }</code>, <code>{ todo: "나중에" }</code>, 조건문 밖의 <code>t.skip()</code>처럼 항상 건너뛰는 테스트가 저장소 어디에든 있으면 실패합니다. <code>{ skip: process.platform === "win32" }</code>처럼 조건이나 변수로 정한 skip은 통과합니다.</p></dd>
+        </div>
+        <div id="unrun">
+          <dt>PR에서 돌지 않는 테스트</dt>
+          <dd><p>모든 테스트 파일은 <code>check.yml</code>이 실행하는 명령 중 하나에 잡혀야 합니다. npm 스크립트는 다른 스크립트를 부르는 것까지 따라가고, 통합 시험 경로는 <code>scripts/test-server-integration.mjs</code>를 실행하지 않고 읽습니다. 테스트 호출이 없는 타입 전용 파일은 <code>tsc --noEmit</code> 범위로, <code>tests/templates/</code>는 릴리스 전용으로 봅니다. <code>--test-skip-pattern</code>, <code>--test-name-pattern</code>, <code>--test-only</code>, <code>--test-shard</code>가 <code>check.yml</code>, 실행되는 npm 스크립트, 통합 시험 스크립트, <code>.npmrc</code>에 있어도 실패합니다.</p></dd>
+        </div>
+      </dl>
+      <p class="note">규칙은 <a href="../../../architecture/test-writing.md">테스트 작성 규칙</a> 7절에 있습니다. 테스트 삭제·이름 변경 목록과 PR 본문의 이유는 아직 구현 전입니다. <a href="test-weakening-plan.html">결정과 남은 단계</a></p>
+    </section>
+
+    <footer>
+      <nav aria-label="근거 파일">
+        <a href="../../../../.github/workflows/check.yml">워크플로</a>
+        <a href="../../../../.github/actions/test-weakening/check.mjs">판정 코드</a>
+        <a href="../../../architecture/test-writing.md">테스트 작성 규칙</a>
+      </nav>
+      <a href="index.html">check (required)로 돌아가기</a>
+    </footer>
+  </main>
+</body>
+</html>
