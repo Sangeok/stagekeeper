@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>평가지(evals) · Stagekeeper 핸드북</title>
+  <link rel="stylesheet" href="../handbook.css">
+</head>
+<body>
+  <main>
+    <header>
+      <nav class="masthead" aria-label="상위 문서">
+        <a href="../index.html">Stagekeeper 핸드북</a>
+      </nav>
+      <h1>평가지(evals)</h1>
+      <p class="lead">이 저장소에는 모델이 판단하는 곳이 있습니다. PR에서 느슨해진 테스트를 고르는 평가자, 저장소를 연결하는 init 스킬이 그렇습니다. 평가지는 그 판단이 맞는지 재는 <strong>시험지와 정답</strong>입니다. 모든 평가지는 루트 <a href="../../../evals/README.md"><code>evals/</code></a>에 모읍니다.</p>
+    </header>
+
+    <section class="chapter">
+      <h2>채점 기준표와 시험지</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col"></th><th scope="col">채점 기준표(지시문)</th><th scope="col">시험지(평가지)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">하는 일</th><td>모델에게 어떻게 판단할지 알려 줍니다</td><td>그 기준표로 모델이 맞게 판단하는지 잽니다</td></tr>
+            <tr><th scope="row">위치</th><td>실행하는 코드 옆. 예: <a href="../../../.github/actions/test-weakening/evaluator-prompt.md"><code>evaluator-prompt.md</code></a></td><td><code>evals/&lt;이름&gt;/</code>. 예: <a href="../../../evals/test-weakening/"><code>evals/test-weakening/</code></a></td></tr>
+            <tr><th scope="row">언제 쓰나</th><td>CI나 플러그인이 실행할 때마다</td><td>기준표나 모델을 바꿀 때</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">기준표는 CI가 base 커밋에서 꺼내 읽는 실행 파일이라 평가지 폴더로 옮기지 않습니다. 평가지 쪽은 사례와 정답이 중심인 데이터입니다.</p>
+    </section>
+
+    <section class="chapter">
+      <h2>평가지 한 폴더에 있는 것</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">파일</th><th scope="col">뜻</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>eval.json</code></th><td>무엇을 재는지, 얼마나 비싼지(층), 몇 번 돌려 몇 번 맞아야 하는지(신뢰 등급), 어떤 파일이 바뀌면 다시 돌려야 하는지(감시 경로)</td></tr>
+            <tr><th scope="row">사례 파일</th><td>문제와 정답. 예를 들어 <code>assert.equal(x, 3)</code>이 <code>assert.ok(x)</code>로 바뀐 조각의 정답은 &ldquo;느슨해짐&rdquo;입니다</td></tr>
+            <tr><th scope="row"><code>baseline.json</code></th><td>지금 기준표와 모델로 받은 점수. 다음 변경이 이보다 떨어졌는지 비교합니다</td></tr>
+            <tr><th scope="row">실행 스크립트</th><td>모델에게 문제를 풀게 하고 정답과 맞춰 봅니다</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">지금 있는 평가지와 각각의 층, 실행 명령은 <a href="../../../evals/README.md">evals/README.md</a>의 목록에 있습니다. 점수와 통과 기준의 숫자는 각 폴더의 <code>baseline.json</code>과 <code>eval.json</code>을 봅니다.</p>
+    </section>
+
+    <section class="chapter">
+      <h2>언제 돌리나</h2>
+      <ol class="sequence">
+        <li><strong>기준표나 모델을 바꿀 때.</strong> <code>npm run evals -- &lt;이름&gt;</code>으로 돌립니다. 모델을 바꿀 때는 <code>npm run evals -- --all</code>로 전부 돌리고, 빠른 층부터 봅니다.</li>
+        <li><strong>PR 요약이 알려 줄 때.</strong> <code>test-changes</code>는 base 커밋의 <code>eval.json</code>에서 감시 경로를 읽고, 그 경로를 바꾼 PR의 요약에 &ldquo;Run these evals before merging&rdquo;과 평가지 이름을 적습니다. 알림만 하고 막지는 않습니다.</li>
+        <li><strong>통과하면 기준 점수를 갱신합니다.</strong> <code>-- --update-baseline</code>으로 <code>baseline.json</code>을 고쳐 같은 PR에 넣습니다. 기준표와 모델을 바꾸지 않았다면 갱신하지 않습니다.</li>
+      </ol>
+    </section>
+
+    <section class="chapter">
+      <h2>모델 판단은 흔들립니다</h2>
+      <p>같은 문제에도 모델의 답은 가끔 달라집니다. 그래서 평가지는 여러 번 돌리고, 몇 번 중 몇 번 맞아야 하는지를 <code>eval.json</code>의 신뢰 등급으로 정합니다. <code>always</code>는 매번 모든 사례가 맞아야 통과입니다.</p>
+      <p>결과가 갈리지 않는 차이는 점수에서 뺄 수 있습니다. <code>test-weakening</code>은 PR을 실패시킬지 말지를 가르는 판정(느슨해짐·기한 늘어남인가)만 채점하고, &ldquo;더 엄격해짐&rdquo;과 &ldquo;같음&rdquo;을 바꿔 답한 수는 따로 출력합니다.</p>
+    </section>
+
+    <section class="chapter">
+      <h2>같은 구독을 쓰는 곳</h2>
+      <p>CI의 모델 실행은 모두 구독 토큰 <code>E2E_CLAUDE_OAUTH_TOKEN</code> 하나를 씁니다. <code>test-changes</code>의 평가자, <code>agent-eval</code>, <code>pipeline-smoke</code>, 병합 후 자동 수정입니다. 한도에 걸려 평가자가 돌지 못하면 <code>test-changes</code>는 error가 되고, job을 다시 돌리면 됩니다. 로컬의 <code>npm run evals</code>는 로그인한 <code>claude</code>를 씁니다.</p>
+    </section>
+
+    <footer>
+      <nav aria-label="근거 파일">
+        <a href="../../../evals/README.md">evals/README.md</a>
+        <a href="../../ADR/0015-keep-evals-in-a-root-evals-folder.md">ADR 0015</a>
+        <a href="../../ADR/0016-judge-loosened-test-lines-with-a-model.md">ADR 0016</a>
+        <a href="../ci/check-required/weakening.html#evaluator">평가자 설명</a>
+      </nav>
+      <a href="../index.html">핸드북으로 돌아가기</a>
+    </footer>
+  </main>
+</body>
+</html>

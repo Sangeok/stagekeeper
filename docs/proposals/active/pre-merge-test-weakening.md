@@ -18,6 +18,9 @@ related:
   - "docs/ADR/0013-check-screen-evidence-with-a-commit-status.md"
   - "docs/proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md"
   - "docs/architecture/test-writing.md"
+  - "docs/ADR/0014-list-weakened-tests-with-a-commit-status.md"
+  - "docs/ADR/0015-keep-evals-in-a-root-evals-folder.md"
+  - "docs/ADR/0016-judge-loosened-test-lines-with-a-model.md"
 ---
 
 # 병합 전 PR의 테스트 약화를 막고 드러낸다
@@ -153,10 +156,19 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 - 입력: 바뀐 테스트 코드의 hunk. PR 코드는 실행하지 않고 diff를 데이터로만 넘긴다.
 - 판단: hunk마다 엄격, 같음, 느슨, 기한·반복 증가
 - 실패 조건: 느슨이나 증가인데 그 파일이 "## 테스트 변경" 절에 없음
-- 평가하지 못한 hunk는 "평가 못함"으로 보고하고 실패시키지 않는다.
-- 결과는 artifact로 저장한다. 본문만 고친 실행(`edited`)은 같은 커밋의 artifact를 받아 본문만 다시 판정한다.
-  평가가 아직 돌고 있으면 상태를 pending으로 두고, 돌던 실행이 끝날 때 최신 본문으로 판정한다.
-- 토큰은 `E2E_CLAUDE_OAUTH_TOKEN` 구독을 쓴다. 이 step에만 넘기고 권한은 최소로 둔다.
+- 평가하지 못한 hunk는 "평가 못함"으로 보고하고 실패시키지 않는다. 모델 호출 자체가 실패하면(인증, 연결, 한도)
+  다른 이유로 실패하지 않는 한 상태를 error로 두어 평가자가 꺼진 것이 보이게 한다.
+- 결과는 artifact(`test-evaluation-<PR head>-<base>`)로 저장한다. 본문만 고친 실행(`edited`)은 같은 커밋의
+  artifact를 받아 본문만 다시 판정한다. 실행은 시작하자마자 상태를 pending으로 쓴다. 같은 커밋을 앞선 실행이 아직 평가 중이면
+  그 실행이 끝나기를 기다렸다가 그 artifact와 최신 본문으로 판정한다.
+- 모델은 `claude-sonnet-5-5`다. 판정 지시문은 `.github/actions/test-weakening/evaluator-prompt.md`에 두고
+  `--system-prompt-file`로 넘긴다. PR의 `CLAUDE.md`를 읽지 않도록 빈 임시 폴더에서 실행한다.
+- 토큰은 `E2E_CLAUDE_OAUTH_TOKEN` 구독을 쓴다. 이 step에만 넘기고 권한은 최소로 둔다. `agent-eval`,
+  `pipeline-smoke`, 자동 수정과 같은 구독이며, 한도에 걸린 실행은 다시 돌린다.
+- 평가지: 정답 사례 40개를 `evals/test-weakening/`에 두고(ADR 0015) `npm run evals -- test-weakening`으로 2회 돌린다.
+  매회 모든 사례의 판정(느슨·기한 여부)이 맞아야 지시문이나 모델 변경을 받아들이고, 받아들일 때만 `baseline.json`을
+  갱신한다. 평가지의 감시 경로(`evaluate.mjs`, `evaluator-prompt.md`, `evals/test-weakening/`)를 바꾼 PR은
+  `test-changes` 요약에 돌릴 평가지가 적힌다. 알림만 하고 막지 않는다.
 - 켜기 전 사전 평가: 과거 PR 107개와 일부러 약하게 만든 변경으로 오탐과 놓침을 잰다. 켤지는 결과를 보고 정한다.
 - 근거: anthropics/claude-code-security-review(diff만 보고 오탐을 거름), claude-code-action 보안 안내(최소 권한,
   프롬프트 주입 대비)
@@ -195,6 +207,9 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 | `AGENTS.md` | 2 | 병합 보고 규칙 |
 | `docs/ADR/` | 2 | 커밋 상태 `test-changes`의 결정 기록 |
 | `docs/handbook/ci/check-required/` | 각 단계 | 동작 설명 페이지, plan 페이지 갱신 |
+| `.github/actions/test-weakening/evaluate.mjs`, `evaluator-prompt.md` | 3 | 평가자와 판정 지시문 |
+| `evals/`, `docs/ADR/0015-*`, `docs/ADR/0016-*`, `docs/architecture/README.md` 규칙 6 | 3 | 평가지 폴더와 그 결정, 평가자 결정 |
+| `docs/handbook/evals/`, `docs/handbook/index.html` | 3 | 평가지 설명 페이지 |
 
 ## Safety Analysis
 
@@ -207,7 +222,8 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 ## Approval
 
 - 승인 범위는 제안서 전체의 구현 착수다. 단계별 PR 병합은 각각 사용자의 명시적 허락을 받는다.
-- 3단계의 평가자 사전 평가와 구독 토큰 사용은 따로 승인받는다.
+- 3단계의 평가자 사전 평가와 구독 토큰 사용은 따로 승인받는다. 2026-12-09 사용자가 승인했고(모델 `claude-sonnet-5-5`),
+  평가지는 루트 `evals/`에 두기로 정했다(ADR 0015).
 
 ## Execution Plan
 
@@ -228,7 +244,22 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 
 ## Verification Results
 
-아직 없음.
+3단계 사전 평가(2026-12-09, 승인 범위 안에서 구독 토큰 사용):
+
+- 정답 사례 40개(느슨 19, 기한 7, 엄격 7, 같음 7): `claude-sonnet-5-5`와 `claude-haiku-5-5` 모두 40/40. 정리용 `rm`
+  재시도를 기한 증가로 본 첫 판정을 보고 지시문에 "임시 파일 정리용 재시도와 제한 시간은 같음" 한 줄을 더했다.
+- 과거 PR: dev의 최근 병합 200개 중 기존 테스트 파일에 지우거나 바꾼 줄이 있는 77개, hunk 553개, 호출 87회. 평가 못함
+  53개(대부분 hunk 163개인 #558). sonnet이 1-4·1-5 목록 밖에서 새로 잡은 PR은 3개(#403 제한 시간 증가, #493
+  `equal`→`includes`, #529 skip 제거와 좁아진 비교)이고 두 번 돌려도 같았다. 두 실행 사이에 판정이 바뀐 hunk 6개는 모두
+  1-4·1-5가 이미 목록에 올린 파일이었다. haiku는 5개 PR을 잡았다. sonnet 한 바퀴는 약 2분, 정가 환산 약 $0.6이었다.
+- 지시문을 `evaluator-prompt.md`로 옮긴 뒤 `npm run evals -- test-weakening`을 2회씩 두 번 돌렸다. 판정은 4회 모두 40/40,
+  네 판정의 정확한 일치는 39/40(case-39 제한 시간 추가를 엄격이 아니라 같음으로 봄), 40/40, 40/40, 40/40이었다.
+  결과가 갈리는 판정만 통과 기준으로 삼고 정확한 일치는 보고한다.
+- 임시 base 시험(PR #632, base `harness/test-weakening-trial-base`, 2026-12-09): `assert.equal(..., null)`을
+  `assert.ok(!...)`로 바꾸자 평가자가 looser로 판정해 `test-changes`가 failure였고, 본문에 이유를 쓰자 같은 커밋에서
+  모델을 다시 부르지 않고 success가 됐다. 새 커밋을 올린 직후 본문을 고친 실행은 앞선 실행의 평가(조각 216개, 약 70초)가
+  끝날 때까지 기다렸다가 그 artifact와 최신 본문으로 success를 썼다. 같은 의미로만 바꾼 조각 216개(파일 118개)에서 잘못
+  잡은 것은 없었다. 실행마다 시작할 때 pending이 먼저 기록됐다.
 
 ## Risks and Rollback
 

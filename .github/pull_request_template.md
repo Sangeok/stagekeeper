@@ -32,7 +32,8 @@ When neither changes, you may delete this section. Keep Verification in every pu
 
 <!--
 When this pull request removes or renames an existing test, deletes a test file, newly
-skips an existing test, or removes some assertions of a test, write one line per test file:
+skips an existing test, removes some assertions of a test, or makes a check accept more or
+wait longer, write one line per test file:
 - path/to/file.test.mjs: why the test had to change
 The test-changes check lists those files and sets the commit status test-changes; while a
 listed file has no line here, npm run pr -- complete does not merge. Write "없음" otherwise.

@@ -124,9 +124,10 @@ fixture에서 주입한 Action과 router의 결과는 실제 Next transport와 R
 | 테스트 파일이 `check.yml`의 어떤 명령에도 잡히지 않음 | `check/weakening`이 실패한다 | 병합 전 PR과 같다. 자동 수정은 `check.yml`과 `package.json`을 바꾸지 못한다 | `coverage.mjs` | 타입 전용 파일은 `tsc` 범위로, `tests/templates/`는 릴리스 전용으로 본다 |
 | 거르기 옵션 `--test-skip-pattern`, `--test-name-pattern`, `--test-only`, `--test-shard` | `check.yml`, 실행되는 npm 스크립트, 통합 시험 스크립트, `.npmrc`에 있으면 실패한다 | 병합 전 PR과 같다 | `coverage.mjs` | `check.yml`에서 job을 지우거나 단계를 끄는 변경과 미리 불러오는 코드로 `node:test`를 바꾸는 변경은 막지 못한다 |
 | 기존 테스트의 삭제·이름 변경, 테스트 파일 삭제, 기존 테스트에 새로 붙은 skip·todo, 단언 수 감소 | 목록에 오른 파일마다 PR 본문 `## 테스트 변경` 절에 `- <경로>: <이유>`가 없으면 커밋 상태 `test-changes`가 실패한다. 에이전트는 병합 허락 전에 목록과 이유를 사용자에게 보여 준다 | 봇이 연 PR이라 `test-changes`가 돌지 않는다. 원래 테스트로 판정하고, 측정한 파일의 테스트 누락과 단언 0개를 막는다 | `changes.mjs` | 이유가 사실인지는 보지 않는다. 사람이 GitHub 화면에서 병합하면 막히지 않는다 |
+| 같은 줄의 단언 완화(`equal`→`ok`, 정확한 비교→포함·범위, 좁은 정규식→넓은 정규식 등)와 제한 시간·대기·재시도 증가 | 모델(`claude-sonnet-5-5`)이 바뀐 hunk마다 판정하고, 느슨해짐이나 기한 늘어남인 파일이 같은 절에 없으면 `test-changes`가 실패한다. 평가하지 못한 hunk는 요약에만 적고, 모델 호출이 실패하면 error가 된다 | 봇이 연 PR이라 돌지 않는다 | `evaluate.mjs`, `evaluator-prompt.md` | 판정은 흔들릴 수 있다. 지시문이나 모델을 바꾸면 `npm run evals -- test-weakening`으로 평가지를 다시 돌린다 |
 
-같은 줄 완화와 기한 증가의 평가는 [제안서](../proposals/active/pre-merge-test-weakening.md)의 3단계로
-이 표에 더한다. `test-changes`의 결정은 [ADR 0014](../ADR/0014-list-weakened-tests-with-a-commit-status.md)에 있다.
+`test-changes`의 결정은 [ADR 0014](../ADR/0014-list-weakened-tests-with-a-commit-status.md)와
+[ADR 0016](../ADR/0016-judge-loosened-test-lines-with-a-model.md)에 있다.
 자동 수정 에이전트의 지시문은 `.github/actions/post-merge-auto-fix/prompt.md`에 있다.
 
 ## 권장 작성 관례

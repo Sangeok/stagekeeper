@@ -12,12 +12,19 @@ jobs:
     name: test changes
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.type != 'Bot' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
       pull-requests: read
       statuses: write
+      actions: read
     steps:
+      - name: Mark the test-changes commit status pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context=test-changes -f description="The test changes check is running" -f target_url="$RUN_URL" --silent
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -27,23 +34,101 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Copy the checker of the base commit
+        id: checker
+        shell: bash
+        run: |
+          base=$(git rev-parse HEAD^1)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if ! git cat-file -e "$base:.github/actions/test-weakening/changes.mjs" 2>/dev/null; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/base-checker"
+          git archive "$base" .github/actions/test-weakening | tar -x -C "$RUNNER_TEMP/base-checker"
+          echo "present=true" >> "$GITHUB_OUTPUT"
+          if [ -f "$RUNNER_TEMP/base-checker/.github/actions/test-weakening/evaluate.mjs" ]; then echo "evaluator=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Find an evaluation of this commit
+        id: evaluation
+        if: steps.checker.outputs.evaluator == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: test-evaluation-${{ github.event.pull_request.head.sha }}-${{ steps.checker.outputs.base }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          find_artifact() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=100" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty'
+          }
+          earlier_runs() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test-changes.yml/runs?head_sha=$SHA&per_page=100" --jq "[.workflow_runs[] | select(.status != \"completed\" and .id < $RUN_ID)] | length"
+          }
+          run=$(find_artifact)
+          if [ -z "$run" ]; then
+            for _ in $(seq 1 40); do
+              [ "$(earlier_runs)" -gt 0 ] || break
+              sleep 15
+            done
+            run=$(find_artifact)
+          fi
+          if [ -n "$run" ]; then
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$NAME" --dir "$RUNNER_TEMP/evaluation"
+            echo "mode=reuse" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=evaluate" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install Claude Code
+        if: steps.evaluation.outputs.mode == 'evaluate'
+        shell: bash
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Evaluate the changed test hunks
+        id: evaluate
+        if: steps.evaluation.outputs.mode == 'evaluate'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.E2E_CLAUDE_OAUTH_TOKEN }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          BASE: ${{ steps.checker.outputs.base }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/evaluation"
+          result="$RUNNER_TEMP/evaluation/evaluation.json"
+          node "$RUNNER_TEMP/base-checker/.github/actions/test-weakening/evaluate.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE" --out "$result" || true
+          if [ -s "$result" ] && jq -e 'has("error") | not' "$result" > /dev/null; then echo "complete=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v4
+        if: steps.evaluate.outputs.complete == 'true'
+        with:
+          name: ${{ steps.evaluation.outputs.name }}
+          path: ${{ runner.temp }}/evaluation/evaluation.json
+          retention-days: 30
       - name: Read the current body
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
       - name: List the test changes with the checker of the base commit
+        env:
+          BASE: ${{ steps.checker.outputs.base }}
+          PRESENT: ${{ steps.checker.outputs.present }}
+          MODE: ${{ steps.evaluation.outputs.mode }}
         shell: bash
         run: |
-          base=$(git rev-parse HEAD^1)
-          if ! git cat-file -e "$base:.github/actions/test-weakening/changes.mjs" 2>/dev/null; then
+          if [ "$PRESENT" != "true" ]; then
             printf '%s' '{"state":"success","description":"The base commit has no test changes checker, so this run skipped it","summary":"The base commit has no test changes checker, so this run skipped it."}' > "$RUNNER_TEMP/result.json"
             exit 0
           fi
-          checker="$RUNNER_TEMP/base-checker"
-          mkdir -p "$checker"
-          git archive "$base" .github/actions/test-weakening | tar -x -C "$checker"
-          node "$checker/.github/actions/test-weakening/changes.mjs" --repo "$GITHUB_WORKSPACE" --base "$base" --body "$RUNNER_TEMP/body.md" --out "$RUNNER_TEMP/result.json"
+          evaluation=()
+          if [ -n "$MODE" ]; then
+            if [ ! -s "$RUNNER_TEMP/evaluation/evaluation.json" ]; then
+              mkdir -p "$RUNNER_TEMP/evaluation"
+              printf '%s' '{"error":"the evaluator stopped without a result"}' > "$RUNNER_TEMP/evaluation/evaluation.json"
+            fi
+            evaluation=(--evaluation "$RUNNER_TEMP/evaluation/evaluation.json")
+          fi
+          node "$RUNNER_TEMP/base-checker/.github/actions/test-weakening/changes.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE" --body "$RUNNER_TEMP/body.md" "${evaluation[@]}" --out "$RUNNER_TEMP/result.json"
       - name: Write the job summary
         if: always()
         run: |

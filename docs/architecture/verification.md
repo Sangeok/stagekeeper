@@ -328,6 +328,13 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   후보 전체 consumer와 공개 게이트 연결은 여전히 미완료이며 이 단일 실행 결과는 승격 승인이 아니다.
   단위 시험 통과는 Windows Codex runner 준비나 양 OS 실제 인수를 뜻하지 않는다. 구현 현황은
   [dual-client CI 제안](../proposals/active/dual-client-ci-parity.md)의 Implementation Progress를 따른다.
+- [test-changes](../../.github/workflows/test-changes.yml)는 기존 테스트 파일의 바뀐 hunk를 base 커밋의
+  `.github/actions/test-weakening/evaluate.mjs`로 `claude-sonnet-5-5`에 보내 판정한다
+  ([ADR 0016](../ADR/0016-judge-loosened-test-lines-with-a-model.md)). 평가 step에만 구독 토큰 `E2E_CLAUDE_OAUTH_TOKEN`을
+  넘긴다. `agent-eval`, `pipeline-smoke`, 병합 후 자동 수정과 같은 구독이므로, 한도에 걸리면 평가가 `test-changes`를
+  error로 남긴다. 그때는 그 job을 다시 돌린다. 평가 결과는 `test-evaluation-<PR head>-<base>` artifact(30일)로 남아 본문만
+  고친 실행이 다시 쓴다. 판정 지시문이나 모델을 바꾸면 `npm run evals -- test-weakening`으로
+  [평가지](../../evals/README.md)를 돌린다.
 - 신규 E2E suite의 위치는 `tests/e2e/`다. 현재 전용 runner·CI job은 없으며, 위치 규칙을
   문서화한 사실만으로 E2E 자동화가 완료된 것으로 보고하지 않는다.
 

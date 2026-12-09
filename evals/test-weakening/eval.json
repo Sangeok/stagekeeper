@@ -1,0 +1,16 @@
+{
+  "name": "test-weakening",
+  "subject": "The evaluator of the test-changes commit status, which reads changed test hunks and answers stricter, same, looser or longer",
+  "tier": "fast",
+  "reliability": "always",
+  "runs": 2,
+  "command": [
+    "node",
+    "evals/test-weakening/run.mjs"
+  ],
+  "watch": [
+    ".github/actions/test-weakening/evaluate.mjs",
+    ".github/actions/test-weakening/evaluator-prompt.md",
+    "evals/test-weakening/"
+  ]
+}

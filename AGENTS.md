@@ -131,11 +131,21 @@ lists what `check` blocks and what is only listed.
   has no line, `npm run pr -- complete` does not merge. Editing the body runs the check
   again. To check a body before opening the pull request, run
   `node .github/actions/test-weakening/changes.mjs --base "$(git merge-base origin/dev HEAD)" --body <body file>`.
+- The same check sends each changed hunk of an existing test file to a model. A file with a
+  hunk it calls looser or longer (an assertion that accepts more, a timeout or retry raised)
+  needs the same line. To see that verdict before opening the pull request, run
+  `node .github/actions/test-weakening/evaluate.mjs --base "$(git merge-base origin/dev HEAD)" --out <file>`
+  and pass `--evaluation <file>` to `changes.mjs`. When the evaluator could not run, the status
+  is an error; re-run the job.
 - Before asking the user to allow a merge, read the `test-changes` job summary of the pull
   request and show the user its table of removed, newly skipped and weakened tests with
-  their reasons, and the checker settings it says changed. Do this even when the status is
-  successful; the reasons are written by whoever opened the pull request.
-- The decision is in `docs/ADR/0014-list-weakened-tests-with-a-commit-status.md`.
+  their reasons, the evaluator's looser or longer hunks and the hunks it could not evaluate,
+  the checker settings it says changed and the evals it says to run. Do this even when the
+  status is successful; the reasons are written by whoever opened the pull request.
+- The decisions are in `docs/ADR/0014-list-weakened-tests-with-a-commit-status.md` and
+  `docs/ADR/0016-judge-loosened-test-lines-with-a-model.md`. Evals live in `evals/`
+  (`docs/ADR/0015-keep-evals-in-a-root-evals-folder.md`); run `npm run evals -- <name>`
+  when the summary lists one.
 
 ## Branching and pull requests
 
