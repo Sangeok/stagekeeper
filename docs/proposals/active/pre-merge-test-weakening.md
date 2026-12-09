@@ -1,11 +1,11 @@
 ---
 status: "pending"
-stage: "awaiting-approval"
+stage: "approved"
 proposal-size: "standard"
 created-at: "2026-12-09"
-approved-by: null
-approved-at: null
-approval-scope: null
+approved-by: "user:Sangeok"
+approved-at: "2026-12-09"
+approval-scope: "구현 착수(Proposal 1~8절, 1~3단계). 단계별 PR 병합, 3단계 평가자의 사전 평가와 구독 토큰 사용은 따로 승인"
 completed-at: null
 verification-summary: null
 closed-at: null
