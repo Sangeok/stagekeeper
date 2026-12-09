@@ -55,6 +55,8 @@ Chosen option: "CI에서 모델이 hunk마다 판정한다", because 규칙 비�
 - 평가 못함: 8,000자가 넘는 hunk, 여섯 묶음을 넘는 hunk, 답이 없거나 읽을 수 없는 hunk는 요약에 적고 실패시키지 않는다.
 - 호출 실패: 모델 호출 자체가 실패하면(인증, 연결, 한도) 다른 이유로 실패하지 않는 한 `test-changes`를 error로 둔다.
   job을 다시 돌리면 다시 평가한다.
+- 진행 중: 실행은 시작하자마자 `test-changes`를 pending으로 쓴다. 새 커밋에 상태가 없는 동안 병합 상태가 `CLEAN`이 되지
+  않게 한다.
 - 재사용: 평가 결과를 `test-evaluation-<PR head>-<base>` artifact로 30일 둔다. 본문 수정 등으로 다시 돈 실행은 그
   artifact로 판정한다. 같은 커밋을 앞선 실행이 아직 평가 중이면 상태를 pending으로 두고, 앞선 실행이 끝날 때 최신 본문으로
   판정한다.

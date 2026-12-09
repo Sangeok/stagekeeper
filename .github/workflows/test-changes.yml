@@ -19,6 +19,12 @@ jobs:
       statuses: write
       actions: read
     steps:
+      - name: Mark the test-changes commit status pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context=test-changes -f description="The test changes check is running" -f target_url="$RUN_URL" --silent
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -136,7 +142,7 @@ jobs:
           description="The test changes check could not run; re-run this job"
           if [ "$MODE" = "pending" ]; then
             state=pending
-            description="The evaluator is still running for this commit"
+            description="An earlier run is still evaluating this commit and writes the result"
           elif [ -s "$RUNNER_TEMP/result.json" ]; then
             state=$(jq -r .state "$RUNNER_TEMP/result.json")
             description=$(jq -r .description "$RUNNER_TEMP/result.json")
