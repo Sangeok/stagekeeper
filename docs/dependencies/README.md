@@ -62,6 +62,7 @@ dependencies/
 
 | 문서 | 완료일 | 비고 |
 | --- | --- | --- |
+| [2026-12-09-add-screen-capture-tools.md](./completed/2026-12-09-add-screen-capture-tools.md) | `2026-12-09` | `playwright-core` 1.65.2, `pixelmatch` 8.0.0, `pngjs` 7.0.0을 정확한 판으로 고정. CI 화면 촬영(ADR-0017) |
 | [2026-12-08-add-prisma-dev.md](./completed/2026-12-08-add-prisma-dev.md) | `2026-12-08` | `@prisma/dev` 0.24.17을 직접 devDependency로 고정(설치 파일 변화 없음). 화면 확인용 임시 DB(ADR-0012) |
 | [2026-12-06-upgrade-next-security.md](./completed/2026-12-06-upgrade-next-security.md) | `2026-12-06` | Next 16.4.6 → 16.5.0(업그레이드 알림이 지정한 판). 선언 판은 이미 권고 범위 밖. 운영 반영은 다음 `main` 승격 |
 | [2026-11-17-upgrade-next-security.md](./completed/2026-11-17-upgrade-next-security.md) | `2026-11-17` | Next 16.4.2 → 16.4.6(GHSA-mfr8-8qww-v76h), `experimental.agentUpgrade: "security"` 명시. 운영 반영은 다음 `main` 승격 |

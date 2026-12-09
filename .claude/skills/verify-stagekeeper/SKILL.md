@@ -94,8 +94,11 @@ Known limits:
 Launch prints the evidence folder: `<OS temp>/stagekeeper-verify/evidence/<branch>/`. It is outside
 the repository and survives cleanup.
 
-- Capture **before** evidence first: launch on the unchanged code, take the screenshots, clean up,
-  then make the change and launch again.
+- Once the pull request is open, the `screen-capture` workflow captures every page of the base and the
+  pull request at 375px and 1280px (AGENTS.md, "Screenshots and recordings"). Capture **before**
+  evidence yourself only for what it does not capture: interaction states (open dialogs, typing,
+  pending screens), the dark theme and states the demo data lacks. Launch on the unchanged code, take
+  those screenshots, clean up, then make the change and launch again.
 - A claim is an action, the state it produced, and that state read again through a second path —
   the item page, another tab, or the database. Keep the accessibility snapshot text with each
   screenshot.

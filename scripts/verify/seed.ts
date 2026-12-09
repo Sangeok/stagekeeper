@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "../../src/generated/prisma/client";
 import { withPrisma } from "../lib/prisma";
-
-export const DEMO = { login: "demo-owner", slug: "demo", name: "Demo shop", repoOwner: "demo-org", repo: "demo-shop" } as const;
+import { DEMO } from "./demo.mjs";
 
 const PLAN_COMMIT = "4f6c2a9e8b1d3c5f7a9e0b2d4c6f8a1e3b5d7c9f";
 const MINUTE = 60_000;
@@ -66,8 +65,8 @@ export async function seedDemo(connectionString: string) {
       board: { planPath: "docs/plans/K-3.md", planCommit: PLAN_COMMIT, validation: "pass" },
       run: { versionId: version.id, node: "implement" },
       steps: [{ from: null, to: "proposed", actor: "human" }, { from: "proposed", to: "planning", actor: "human" }, { from: "planning", to: "in_review", actor: "agent" }, { from: "in_review", to: "implementing", actor: "human" }] });
-    const failed = await item(tx, project.id, user.id, { key: "K-4", title: "Email a receipt after purchase", status: "done", removed: true,
-      board: { planPath: "docs/plans/K-4.md", planCommit: PLAN_COMMIT, validation: "pass" },
+    const failed = await item(tx, project.id, user.id, { key: DEMO.itemKey, title: "Email a receipt after purchase", status: "done", removed: true,
+      board: { planPath: `docs/plans/${DEMO.itemKey}.md`, planCommit: PLAN_COMMIT, validation: "pass" },
       run: { versionId: version.id, node: "accept" },
       steps: [{ from: null, to: "proposed", actor: "human" }, { from: "proposed", to: "planning", actor: "human" }, { from: "planning", to: "in_review", actor: "agent" }, { from: "in_review", to: "implementing", actor: "human" }, { from: "implementing", to: "done", actor: "agent" }, { from: "done", to: "done", actor: "agent", note: "acceptance-failed" }] });
     await tx.acceptanceFailure.create({ data: { boardItemId: failed!.id, checks: [2], note: "The receipt email is not sent when the cart has a discount.", actorId: "demo-agent" } });

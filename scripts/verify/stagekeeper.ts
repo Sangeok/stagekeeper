@@ -9,7 +9,8 @@ import { controlClosed, controlStatus, requestStop, TOKEN_VARIABLE } from "./con
 import { pingDatabase, prepareDatabase } from "./database.mjs";
 import { commandLine, freePorts, isAlive, loopbackRefusal, spawnOwned, stopOwnedProcess, waitFor } from "./processes.mjs";
 import { evidenceDirectory, newRunId, pointerFile, readJson, removeRun, RUN_MARKER, runFiles, runHomeEnvironment, writeJson } from "./run-files.mjs";
-import { DEMO, seedDemo } from "./seed";
+import { DEMO } from "./demo.mjs";
+import { seedDemo } from "./seed";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url)).replace(/[\\/]$/, "");
 const COOKIE = "authjs.session-token";
