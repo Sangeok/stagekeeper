@@ -11,3 +11,12 @@ if (!Number.isNaN(fixed) && (mode === "frozen" || mode === "shifted")) {
     get: (target, key, receiver) => (key === "now" ? now : Reflect.get(target, key, receiver)),
   });
 }
+if (process.env.SCREENS_OFFLINE === "1" && typeof globalThis.fetch === "function") {
+  const realFetch = globalThis.fetch;
+  const LOCAL = new Set(["127.0.0.1", "localhost", "[::1]"]);
+  globalThis.fetch = (input, init) => {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (LOCAL.has(url.hostname)) return realFetch(input, init);
+    return Promise.reject(new TypeError("fetch failed", { cause: new Error(`offline: ${url.host}`) }));
+  };
+}

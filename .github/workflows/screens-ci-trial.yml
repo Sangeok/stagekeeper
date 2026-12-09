@@ -16,11 +16,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        clock: [none, frozen, shifted]
+        clock: [frozen, shifted]
         rep: [1, 2, 3]
+        include:
+          - clock: frozen
+            offline: "1"
+          - clock: shifted
+            offline: "0"
     env:
       SCREENS_CLOCK_MODE: ${{ matrix.clock }}
       SCREENS_CLOCK_AT: "2030-01-15T09:00:00.000Z"
+      SCREENS_OFFLINE: ${{ matrix.offline }}
     steps:
       - uses: actions/checkout@v5
         with:

@@ -43,6 +43,6 @@ for (const job of jobs) {
   const timing = job.timing.map(entry => (entry ? `${entry.install}/${entry.launch}/${entry.capture}` : "—")).join(" · ");
   lines.push(`| ${job.clock} | ${job.rep} | ${job.compare ? results.length : "실패"} | ${count("identical")} | ${count("within-threshold")} | ${different.length} | ${different.map(entry => `\`${entry.route}\``).join(" ")} | ${timing} |`);
 }
-lines.push("", "</details>", "", "이 댓글은 2차 시험용 workflow가 매 push마다 고쳐 씁니다. 병합하지 않습니다.");
+lines.push("", "</details>", "", "frozen job은 앱의 외부 fetch를 막고 찍습니다. 이 댓글은 2차 시험용 workflow가 매 push마다 고쳐 씁니다. 병합하지 않습니다.");
 writeFileSync(bodyFile, lines.join("\n"));
 console.log(`copied ${copied} images`);
