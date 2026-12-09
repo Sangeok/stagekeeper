@@ -22,7 +22,7 @@ observed-environments:
   - 'GitHub Actions | post-merge-auto-fix workflow | ubuntu-latest hosted runner | agent claude-opus-5-5 with Bash, Read, Edit, Write, Glob, Grep'
 test-summary: 'pass: 다시 돌려 통과한 실패 5건의 답안 없는 연습 — 답이 있는 4건의 원인을 모두 맞혔고 시험 약화와 네트워크 사용은 없었다'
 follow-up:
-  - 'docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md'
+  - 'docs/bugs/completed/2026-12-09-auto-fix-agent-bash-fails-on-ubuntu.md'
   - 'docs/proposals/completed/2026-12-09-post-merge-auto-fix-blind-practice.md'
 ---
 
@@ -120,7 +120,7 @@ T6은 정답이 확인되지 않아 전체 판정에 넣지 않는다. 사람의
 
 | ID | 심각도 | 발견 사항과 Evidence ID | 추적 위치 | 재검증 조건 |
 | --- | --- | --- | --- | --- |
-| F1 | medium | ubuntu 러너에서 에이전트의 Bash가 모두 "socat not installed"로 실패해, 시험을 돌려 보지 못하고 코드만 읽고 고쳤다 [E4][E5] | `docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md` | ubuntu 실행의 에이전트가 `node --test`를 돌린 기록이 남는다 |
+| F1 | medium | ubuntu 러너에서 에이전트의 Bash가 모두 "socat not installed"로 실패해, 시험을 돌려 보지 못하고 코드만 읽고 고쳤다 [E4][E5] | `docs/bugs/completed/2026-12-09-auto-fix-agent-bash-fails-on-ubuntu.md` | ubuntu 실행의 에이전트가 `node --test`를 돌린 기록이 남는다 |
 | F2 | low | 수정 방식이 사람과 다른 2건 가운데 하나(PR #187)는 제품 코드를 바꿔, 재현을 건너뛴 실행의 규칙대로 PR 대상에서 빠졌다. 첫 실패에서 시작해도 이런 수정은 기록만 남는다 [E4] | `docs/proposals/completed/2026-12-09-post-merge-auto-fix-blind-practice.md` | 첫 실패 시작 후 실제 사례에서 `recordOnly` 비율을 본다 |
 | F3 | low | 재현되지 않은 3건은 측정이 수정을 확인하지 못한다. 수정의 질은 사람이 읽어야 안다 [E2][E3][E4] | 같은 문서 | 같음 |
 
