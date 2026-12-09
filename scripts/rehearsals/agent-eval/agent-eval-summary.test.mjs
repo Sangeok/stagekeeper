@@ -218,7 +218,7 @@ it("runs the old and current summary CLIs with identical output and exit status"
 
 it("matches the cases and graders in the shipped evaluation fixtures", () => {
   for (const [name, graders] of Object.entries(GATE_CASES)) {
-    const yaml = readFileSync(new URL("../../../plugin/evals/" + name + "/case.yaml", import.meta.url), "utf8");
+    const yaml = readFileSync(new URL("../../../evals/plugin/" + name + "/case.yaml", import.meta.url), "utf8");
     assert.match(yaml, /tags: \[init, gate\]/);
     assert.deepEqual([...yaml.matchAll(/^  - name: ([a-z-]+)\r?$/gm)].map(match => match[1]), graders);
   }
