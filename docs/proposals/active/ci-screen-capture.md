@@ -304,7 +304,7 @@ npm run verify:skills
 | 고정 시계로 launch 뒤 `capture` 두 번과 `compare`(macOS, 2026-12-09) | Pass | 36개 화면(18개 경로 × 두 폭) 모두 같음, 불안정 0. 한쪽 촬영 약 50초 |
 | 구현 PR #639 첫 실행(head `83a6fa4`) | Pass, 결함 1건 수정 | 화면 파일이 없는 PR인데, 파일 수를 세는 단계가 설치 전에 `pixelmatch`를 불러오다 실패했다. 수가 비어 촬영까지 진행했다. 양쪽 36개씩 불안정 0, 36개 모두 같음, 촬영 job 5분 53초, 댓글 작성. 이미지 패키지를 비교할 때만 불러오게 고쳤고, 패키지 없이 `targets`와 `skip`이 도는지 보는 시험을 더했다(고치기 전 실패 확인) |
 | 고친 뒤 로컬 재촬영(macOS) | Pass | 36개 불안정 0. 이전 실행의 사진과 비교하면 `/p/demo/backlog`의 기본 `<select>` 화살표가 23 px 달랐다. 같은 실행 안의 두 번 촬영으로는 실행 사이의 차이를 잡지 못한다. CI(Linux)에서 따로 띄운 base와 head는 36개 모두 같았다 |
-| 연습 PR | Not run yet | 3단계에서 채운다 |
+| 연습 PR #640(병합하지 않고 닫음) | Pass | 바꾼 `/p/demo/backlog`만 375px(1236 px), 1280px(1263 px)에서 바뀜으로 나왔고 나머지 34개는 같았다. 다시 돌려도 같은 결과와 같은 크기의 artifact가 나왔다. 빠르게 두 번 push하면 앞 실행의 댓글 job이 head가 옮겨진 것을 보고 쓰지 않았다. head 앱이 뜨지 못한 커밋에서도 두 job이 성공했고 댓글에 그 사실이 적혔다. base는 dev라 깨뜨릴 수 없어 head 쪽으로 확인했다. artifact를 `gh run download`로 받아 `gh pr edit --attach`로 붙이자 `screens`가 성공했다. 촬영 job은 전체 촬영 4분 50초~6분 10초, head가 뜨지 못한 실행은 3분 52초 걸렸다. Linux에서는 실행이 달라도 `<select>` 화살표가 같았다. 댓글은 띄우기 실패의 원인 대신 "the app did not start or was not captured"만 적고, 원인은 실행 기록에 있다 |
 
 ## Risks and Rollback
 
