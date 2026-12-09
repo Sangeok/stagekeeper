@@ -25,6 +25,10 @@ function main(argv) {
   let code = 0;
   for (const entry of selected) {
     console.log(`== ${entry.name}`);
+    if (entry.workflow) {
+      console.log(`runs in CI only: gh workflow run ${entry.workflow} --ref <branch>`);
+      continue;
+    }
     const [command, ...args] = entry.command;
     const result = spawnSync(command === "node" ? process.execPath : command, [...args, ...extra], { cwd: root, stdio: "inherit" });
     if (result.status !== 0) code = 1;

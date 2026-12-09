@@ -61,6 +61,7 @@ jobs:
           rm -rf "$(dirname "$EVAL_PLUGIN")"
           mkdir -p "$(dirname "$EVAL_PLUGIN")" "$HOME/.local/bin"
           cp -R plugin "$EVAL_PLUGIN"
+          cp -R evals/plugin "$EVAL_PLUGIN/evals"
           cat > "$HOME/.local/bin/stagekeeper-eval-connect-check.cjs" <<'JS'
           const [script, operation] = process.argv.slice(1);
           if (/(^|[\\/])harness-connect\.mjs$/.test(script ?? "") && operation === "--check" && process.env.STAGEKEEPER_EVAL_CONNECTED) {

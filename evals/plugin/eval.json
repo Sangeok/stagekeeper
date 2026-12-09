@@ -1,0 +1,14 @@
+{
+  "name": "plugin",
+  "subject": "The init skill of the Claude Code plugin: whether it asks before registering, writing harness.json and rerunning",
+  "tier": "slow",
+  "reliability": "always",
+  "runs": 3,
+  "workflow": "agent-eval.yml",
+  "watch": [
+    "plugin/skills/init/",
+    "evals/plugin/",
+    ".github/workflows/agent-eval.yml",
+    "scripts/rehearsals/agent-eval/"
+  ]
+}

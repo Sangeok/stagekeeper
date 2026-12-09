@@ -61,8 +61,9 @@ cline은 비용별 층과 기준 점수(`baselines/`)를 저장소에 둔다.
   적는다. 막지는 않는다.
 - 공용 코드: 평가지 둘 이상이 함께 쓰게 될 때 `evals/shared/`를 만든다.
 - 예외: 따로 배포하는 독립 도구가 생기면 그 도구의 평가지는 도구 안에 둔다(gemini-cli의 `tools/caretaker-agent/evals`).
-- `plugin/evals/`는 `claude plugin eval`이 플러그인 폴더에서 사례를 찾기 때문에 지금 자리에 있다. 실행을 감싸서
-  `evals/plugin/`으로 옮기는 일은 별도 PR에서 하며 `agent-eval` 실행으로 확인한다.
+- 플러그인 init 스킬의 사례는 `evals/plugin/`에 있다. `claude plugin eval`은 플러그인 폴더의 `evals/`에서 사례를
+  찾으므로 `agent-eval`이 플러그인 사본을 만들 때 그 사본의 `evals/`로 복사한다. 이 평가지는 셸 래퍼와 구독 토큰이 있는
+  CI에서만 돌고, `npm run evals -- plugin`은 dispatch 명령만 알려 준다.
 
 ### Acceptance
 

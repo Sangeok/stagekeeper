@@ -222,14 +222,15 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   명령 문자열로 판정하므로, 그 단어를 담았지만 실행되지 않은 묶음 명령도 표시된다. 실행마다 셸 명령을 격리된 임시 폴더에
   기록한다. 모델 CLI stdout/stderr와 원본 JSON은 runner 임시 파일로만
   받고, 공개 로그에는 허용된 사례 이름·점수·실행 수·실패 수·실패한 grader 이름과 그 실패 횟수·비용·시간만 출력한다.
-  grader 이름은 `plugin/evals/<사례>/case.yaml`에 정해진 식별자만 남긴다. 셸 명령과 assistant 본문은
+  grader 이름은 `evals/plugin/<사례>/case.yaml`에 정해진 식별자만 남긴다. 셸 명령과 assistant 본문은
   출력하지 않으며 원본은 artifact로 올리지 않고 always 정리 단계에서 삭제한다. secret masking을 원문 공개의 근거로 삼지 않는다.
   `scripts/rehearsals/agent-eval/agent-eval-summary.mjs`가 사례별 점수·실행 수·실패한 실행 수·실패한 grader별 실행 수(`failedGraders`), 비용, 클라이언트 버전·OS 버전·
   플러그인 판·`controlPassed`·`gateComplete`·선택 범위만 남긴 요약 한 줄을 만들고 workflow가 job 출력으로 넘긴다.
   대조군과 각 사례의 필수 grader·3회 결과가 모두 있어야 전체 gate가 완료된다. JSON 부재나 실패한 grader를 종료 코드 0으로 덮지 않는다.
   수동 실행은 `case` 입력으로 일부 사례만 돌릴 수 있지만 `gateComplete: false`이면 기록에 `incomplete-eval` finding을 남긴다. 주 1회와 수동
   실행에서 돌며 구독 토큰 `E2E_CLAUDE_OAUTH_TOKEN`을 쓴다(1회 정가 환산 약 $4.3). eval은 사용자 설정을 격리하므로
-  사용자 환경에서만 나는 오독은 잡지 못한다. `plugin/evals/`는 출하 파일이 아니다.
+  사용자 환경에서만 나는 오독은 잡지 못한다. 사례는 출하하지 않는 `evals/plugin/`에 있고, workflow가 플러그인 사본의
+  `evals/`로 복사해 `claude plugin eval`이 찾게 한다.
 - [pipeline-smoke](../../.github/workflows/pipeline-smoke.yml)는 `windows-2022`와 `macos-15`(arm64)에서 실제 Claude와
   무인 실행기로 백로그 항목 하나를 배정부터 문서 감사까지 처리하는지 본다. 두 다리는 같은 구독 계정을 쓰므로 한 실행
   안에서 하나씩 돌고(`max-parallel: 1`), 한 다리가 실패해도 다른 다리는 돈다. 요약은 다리별 출력

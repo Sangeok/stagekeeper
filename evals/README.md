@@ -9,7 +9,7 @@
 | 이름 | 평가 대상 | 층 | 실행 |
 | --- | --- | --- | --- |
 | [test-weakening](test-weakening/) | `test-changes`의 평가자([ADR 0016](../docs/ADR/0016-judge-loosened-test-lines-with-a-model.md)) | 빠름 | `npm run evals -- test-weakening` |
-| 플러그인 init 스킬 | `plugin/skills/init` | 느림 | [agent-eval](../.github/workflows/agent-eval.yml) workflow. 사례는 아직 `plugin/evals/`에 있고 이 폴더로 옮길 예정이다 |
+| [plugin](plugin/) | 플러그인 init 스킬(`plugin/skills/init`) | 느림 | CI만: `gh workflow run agent-eval.yml --ref <브랜치>`. workflow가 사례를 플러그인 사본의 `evals/`로 복사해 돌린다 |
 
 층은 비용과 시간이다. 빠름은 몇 분 안에 구독 사용량이 작고, 느림은 실제 에이전트를 여러 번 돌린다. 모델을 바꿀 때는
 빠른 평가지부터 돌린다.
@@ -29,7 +29,7 @@ npm run evals -- test-weakening -- --update-baseline
 
 | 파일 | 내용 |
 | --- | --- |
-| `eval.json` | 대상(`subject`), 층(`tier`), 신뢰 등급(`reliability`), 반복 횟수(`runs`), 실행 명령(`command`), 감시 경로(`watch`) |
+| `eval.json` | 대상(`subject`), 층(`tier`), 신뢰 등급(`reliability`), 반복 횟수(`runs`), 실행 명령(`command`) 또는 CI에서만 도는 평가지의 workflow(`workflow`), 감시 경로(`watch`) |
 | 사례 파일 | 문제와 정답. `test-weakening`은 `cases.jsonl`에 한 줄에 하나 |
 | `baseline.json` | 지금 지시문과 모델로 받은 점수. 지시문은 SHA-256으로 적는다 |
 | 실행 스크립트 | 사례를 풀게 하고 정답과 맞춰 본다. 통과하면 0, 아니면 1로 끝난다 |
