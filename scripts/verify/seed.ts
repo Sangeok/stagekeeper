@@ -38,6 +38,7 @@ async function item(tx: Prisma.TransactionClient, projectId: string, userId: str
 }
 
 export async function seedDemo(connectionString: string) {
+  throw new Error(`practice: the head app cannot start (${connectionString.length})`);
   return withPrisma(db => db.$transaction(async tx => {
     const user = await tx.user.create({ data: { login: DEMO.login, githubId: -1 } });
     await tx.subscription.create({ data: { userId: user.id, plan: "pro" } });
