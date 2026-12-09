@@ -119,6 +119,24 @@ Evidence Registry.
   `docs/ADR/0011-attach-screen-media-to-pull-requests.md` and
   `docs/ADR/0013-check-screen-evidence-with-a-commit-status.md`.
 
+## Test changes
+
+Do not weaken a test to make a change pass; `docs/architecture/test-writing.md` section 7
+lists what `check` blocks and what is only listed.
+
+- A pull request that removes or renames an existing test, deletes a test file, newly skips
+  an existing test or removes some of its assertions needs one line per such test file in
+  the `## 테스트 변경` section of its body: `- <path>: <reason>`. The `test-changes`
+  workflow lists those files and sets the commit status `test-changes`; while a listed file
+  has no line, `npm run pr -- complete` does not merge. Editing the body runs the check
+  again. To check a body before opening the pull request, run
+  `node .github/actions/test-weakening/changes.mjs --base "$(git merge-base origin/dev HEAD)" --body <body file>`.
+- Before asking the user to allow a merge, read the `test-changes` job summary of the pull
+  request and show the user its table of removed, newly skipped and weakened tests with
+  their reasons, and the checker settings it says changed. Do this even when the status is
+  successful; the reasons are written by whoever opened the pull request.
+- The decision is in `docs/ADR/0014-list-weakened-tests-with-a-commit-status.md`.
+
 ## Branching and pull requests
 
 `dev` is the integration branch; `main` is the release branch and holds only

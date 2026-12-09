@@ -42,13 +42,26 @@
           <dd><p>모든 테스트 파일은 <code>check.yml</code>이 실행하는 명령 중 하나에 잡혀야 합니다. npm 스크립트는 다른 스크립트를 부르는 것까지 따라가고, 통합 시험 경로는 <code>scripts/test-server-integration.mjs</code>를 실행하지 않고 읽습니다. 테스트 호출이 없는 타입 전용 파일은 <code>tsc --noEmit</code> 범위로, <code>tests/templates/</code>는 릴리스 전용으로 봅니다. <code>--test-skip-pattern</code>, <code>--test-name-pattern</code>, <code>--test-only</code>, <code>--test-shard</code>가 <code>check.yml</code>, 실행되는 npm 스크립트, 통합 시험 스크립트, <code>.npmrc</code>에 있어도 실패합니다.</p></dd>
         </div>
       </dl>
-      <p class="note">규칙은 <a href="../../../architecture/test-writing.md">테스트 작성 규칙</a> 7절에 있습니다. 테스트 삭제·이름 변경 목록과 PR 본문의 이유는 아직 구현 전입니다. <a href="test-weakening-plan.html">결정과 남은 단계</a></p>
+      <p class="note">규칙은 <a href="../../../architecture/test-writing.md">테스트 작성 규칙</a> 7절에 있습니다. <a href="test-weakening-plan.html">결정과 남은 단계</a></p>
+    </section>
+
+    <section class="chapter" id="test-changes">
+      <h2>지운 테스트는 목록과 이유로: <code>test-changes</code></h2>
+      <p>코드를 지우면 그 테스트도 정당하게 사라지므로 삭제는 막지 않습니다. 대신 별도 workflow <code>test-changes</code>가 목록을 만들고 이유를 요구합니다. 필수 검사(<code>check (required)</code>)에는 들어 있지 않고 커밋 상태로 결과를 남깁니다. 화면 증거의 <code>screens</code>와 같은 방식입니다.</p>
+      <ol class="sequence">
+        <li><strong>목록을 만듭니다.</strong> merge 커밋을 첫 부모와 비교해 사라지거나 이름이 바뀐 테스트, 삭제된 테스트 파일, 새로 skip된 기존 테스트, 단언 수가 줄어든 테스트를 파일별로 모읍니다. 판정 코드는 첫 부모의 것을 씁니다.</li>
+        <li><strong>본문의 이유를 봅니다.</strong> 목록의 파일마다 PR 본문 <code>## 테스트 변경</code> 절에 <code>- 경로: 이유</code> 줄이 있어야 합니다. 없으면 커밋 상태 <code>test-changes</code>가 실패하고, <code>npm run pr -- complete</code>는 병합하지 않습니다.</li>
+        <li><strong>본문을 고치면 다시 판정합니다.</strong> 새 커밋은 필요 없습니다. 같은 이름의 최신 상태가 이전 실패를 덮습니다.</li>
+        <li><strong>병합 전에 사람이 봅니다.</strong> 에이전트는 상태가 성공이어도 job 요약의 표와 이유, 바뀐 검사 설정을 사용자에게 보여 준 뒤 병합 허락을 구합니다. 이유는 PR을 연 쪽이 쓰므로 기록일 뿐입니다.</li>
+      </ol>
+      <p class="note">draft, 봇, fork의 PR은 건너뜁니다. 자동 수정 PR은 원래 테스트로 판정하고 사람이 병합합니다. 최근 병합 PR 200개에 적용하면 25개 PR이 모두 95줄의 이유를 써야 했습니다. 결정은 <a href="../../../ADR/0014-list-weakened-tests-with-a-commit-status.md">ADR 0014</a>에 있습니다.</p>
     </section>
 
     <footer>
       <nav aria-label="근거 파일">
         <a href="../../../../.github/workflows/check.yml">워크플로</a>
         <a href="../../../../.github/actions/test-weakening/check.mjs">판정 코드</a>
+        <a href="../../../../.github/workflows/test-changes.yml">test-changes 워크플로</a>
         <a href="../../../architecture/test-writing.md">테스트 작성 규칙</a>
       </nav>
       <a href="index.html">check (required)로 돌아가기</a>

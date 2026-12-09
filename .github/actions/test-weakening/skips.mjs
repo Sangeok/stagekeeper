@@ -1,26 +1,11 @@
-import { SUITE_CALLS, TEST_CALLS, calleeChain } from "./assertions.mjs";
+import { SUITE_CALLS, TEST_CALLS, calleeChain, constantValue } from "./assertions.mjs";
+
+export { constantValue };
 
 const SKIP_NAMES = new Set(["skip", "todo"]);
 const TEST_NAMES = new Set([...TEST_CALLS, ...SUITE_CALLS]);
 
 const scriptKind = (ts, file) => (/\.tsx$/.test(file) ? ts.ScriptKind.TSX : /\.(?:ts|mts|cts)$/.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS);
-
-export function constantValue(ts, node) {
-  if (ts.isParenthesizedExpression(node)) return constantValue(ts, node.expression);
-  if (node.kind === ts.SyntaxKind.TrueKeyword) return { value: true };
-  if (node.kind === ts.SyntaxKind.FalseKeyword) return { value: false };
-  if (node.kind === ts.SyntaxKind.NullKeyword) return { value: null };
-  if (ts.isIdentifier(node) && node.text === "undefined") return { value: undefined };
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return { value: node.text };
-  if (ts.isNumericLiteral(node)) return { value: Number(node.text) };
-  if (ts.isPrefixUnaryExpression(node)) {
-    const inner = constantValue(ts, node.operand);
-    if (!inner) return null;
-    if (node.operator === ts.SyntaxKind.ExclamationToken) return { value: !inner.value };
-    if (node.operator === ts.SyntaxKind.MinusToken && typeof inner.value === "number") return { value: -inner.value };
-  }
-  return null;
-}
 
 const isTestCall = chain => Boolean(chain) && (TEST_NAMES.has(chain[0]) || chain.at(-1) === "test");
 
