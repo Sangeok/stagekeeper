@@ -12,6 +12,12 @@ const completed = {
   "primary-area": "'docs/check'", "observed-environments": "['local | cli | node | owner']", "test-summary": "'pass: docs — ok'", "follow-up": "[]",
 };
 const active = { ...completed, status: "'active'", stage: "'running'", result: "null", "completed-at": "null" };
+const fixedBug = {
+  status: "'completed'", stage: "null", resolution: "'fixed'", severity: "'medium'", "created-at": "'2026-10-01'", "completed-at": "'2026-10-03'",
+  "found-in": "'abc1234'", owners: "['user:example']", related: "['docs/a.md', 'https://github.com/example/repo/issues/1']", "primary-area": "'docs/check'",
+  "observed-environments": "['local | cli | node | owner']", "fixed-by": "['https://github.com/example/repo/pull/2']", "conclusion-summary": "'Fixed and confirmed.'", "follow-up": "[]",
+};
+const openBug = { ...fixedBug, status: "'active'", stage: "'investigating'", resolution: "null", "completed-at": "null", "fixed-by": "[]", "conclusion-summary": "null" };
 const front = (fields, body = "# Report\n") => `---\n${Object.entries(fields).map(([key, value]) => `${key}: ${value}`).join("\n")}\n---\n\n${body}`;
 
 function inspect(files) {
@@ -83,6 +89,56 @@ test("reports lifecycle, enum, date and related violations", () => {
   ];
   for (const fragment of expected) assert.ok(problems.some(problem => problem.includes(fragment)), `${fragment}\n${problems.join("\n")}`);
   assert.equal(problems.length, expected.length);
+});
+
+test("accepts conforming bug records and leaves the bugs README and template alone", () => {
+  const result = inspect({
+    "docs/a.md": "",
+    "docs/bugs/README.md": "# Bugs\n",
+    "docs/bugs/template.md": front({ status: "'active'", stage: "'investigating'" }),
+    "docs/bugs/active/open.md": front(openBug),
+    "docs/bugs/active/in-review.md": front({ ...openBug, stage: "'verifying'", "fixed-by": "['https://github.com/example/repo/pull/3']" }),
+    "docs/bugs/completed/2026-10-03-fixed.md": front(fixedBug),
+    "docs/bugs/completed/2026-10-03-kept.md": front({ ...fixedBug, resolution: "'wont-fix'", "fixed-by": "[]" }),
+  });
+  assert.deepEqual(result.problems, []);
+  assert.equal(result.bugs, 4);
+});
+
+test("reports bug record lifecycle, enum, date and reference violations", () => {
+  const { problems } = inspect({
+    "docs/a.md": "",
+    "docs/bugs/active/moved.md": front({ ...openBug, status: "'completed'", resolution: "'fixed'", "completed-at": "'2026-10-03'", "conclusion-summary": "'Done.'" }),
+    "docs/bugs/active/fixing.md": front({ ...openBug, stage: "'fixing'", severity: "'critical'" }),
+    "docs/bugs/active/unknown-stage.md": front({ ...openBug, stage: "'done'", "follow-up": "['notes.txt']" }),
+    "docs/bugs/completed/2026-10-03-unfinished.md": front({ ...fixedBug, stage: "'verifying'", resolution: "null", "conclusion-summary": "null" }),
+    "docs/bugs/completed/2026-10-03-no-pr.md": front({ ...fixedBug, "fixed-by": "['#2']", related: "['docs/missing.md']" }),
+    "docs/bugs/completed/2026-10-03-unlinked.md": front({ ...fixedBug, "fixed-by": "[]" }),
+    "docs/bugs/completed/undated.md": front({ ...fixedBug, "created-at": "'yesterday'" }),
+    "docs/bugs/active/partial.md": front({ status: "'active'", stage: "'confirmed'" }),
+  });
+  const expected = [
+    "moved.md: status must be \"active\" in active/",
+    "moved.md: resolution must be null while active",
+    "moved.md: completed-at must be null while active",
+    "moved.md: conclusion-summary must be null while active",
+    "fixing.md: fixed-by must name the fix pull request while fixing",
+    "fixing.md: severity must be one of blocker, high, medium, low",
+    "unknown-stage.md: stage must be one of investigating, confirmed, fixing, verifying while active",
+    "unknown-stage.md: follow-up \"notes.txt\" must be a docs/...md path or an https:// URL",
+    "2026-10-03-unfinished.md: stage must be null when completed",
+    "2026-10-03-unfinished.md: resolution must be one of fixed, wont-fix, duplicate, cannot-reproduce when completed",
+    "2026-10-03-unfinished.md: conclusion-summary must be written when completed",
+    "2026-10-03-no-pr.md: fixed-by \"#2\" must be an https:// URL",
+    "2026-10-03-no-pr.md: related \"docs/missing.md\" does not exist",
+    "2026-10-03-unlinked.md: fixed-by must name the fix pull request when fixed",
+    "undated.md: completed-at must be the YYYY-MM-DD date that starts the file name",
+    "undated.md: completed file name must start with YYYY-MM-DD-",
+    "undated.md: created-at must be YYYY-MM-DD",
+    "partial.md: missing front matter keys: resolution, severity",
+  ];
+  for (const fragment of expected) assert.ok(problems.some(problem => problem.includes(fragment)), `${fragment}\n${problems.join("\n")}`);
+  assert.equal(problems.length, expected.length, problems.join("\n"));
 });
 
 test("reports links that do not resolve to tracked files", () => {

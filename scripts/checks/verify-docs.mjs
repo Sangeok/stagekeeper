@@ -13,6 +13,12 @@ const KINDS = ["audit", "acceptance", "regression", "smoke", "exploratory"];
 const SIZES = ["compact", "standard"];
 const LEVELS = ["static", "component", "integration", "contract", "end-to-end", "manual"];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const BUG = /^docs\/bugs\/(active|completed)\/([^/]+\.md)$/;
+const BUG_KEYS = ["status", "stage", "resolution", "severity", "created-at", "completed-at", "found-in", "owners", "related", "primary-area", "observed-environments", "fixed-by", "conclusion-summary", "follow-up"];
+const BUG_ARRAYS = ["owners", "related", "observed-environments", "fixed-by", "follow-up"];
+const BUG_STAGES = ["investigating", "confirmed", "fixing", "verifying"];
+const RESOLUTIONS = ["fixed", "wont-fix", "duplicate", "cannot-reproduce"];
+const SEVERITIES = ["blocker", "high", "medium", "low"];
 
 function scalar(raw) {
   if (raw === "null") return null;
@@ -69,18 +75,39 @@ export function parseFrontMatter(text) {
   return fields;
 }
 
-function inspectReport(file, folder, name, text, isTracked) {
+function readFields(file, text, keys, arrays) {
   let fields;
   try {
     fields = parseFrontMatter(text);
   } catch (error) {
-    return [`${file}: front matter: ${error.message}`];
+    return { problems: [`${file}: front matter: ${error.message}`] };
   }
-  if (!fields) return [`${file}: missing front matter`];
+  if (!fields) return { problems: [`${file}: missing front matter`] };
   const problems = [], add = message => problems.push(`${file}: ${message}`), has = key => Object.hasOwn(fields, key);
-  const missing = KEYS.filter(key => !has(key));
+  const missing = keys.filter(key => !has(key));
   if (missing.length) add(`missing front matter keys: ${missing.join(", ")}`);
-  for (const key of ARRAYS) if (has(key) && (!Array.isArray(fields[key]) || fields[key].some(value => typeof value !== "string"))) add(`${key} must be an array of strings`);
+  for (const key of arrays) if (has(key) && (!Array.isArray(fields[key]) || fields[key].some(value => typeof value !== "string"))) add(`${key} must be an array of strings`);
+  return { fields, problems, add, has };
+}
+
+function checkCompletedDate(fields, name, has, add) {
+  const date = fields["completed-at"];
+  if (has("completed-at") && (typeof date !== "string" || !DATE.test(date) || !name.startsWith(`${date}-`))) add("completed-at must be the YYYY-MM-DD date that starts the file name");
+  if (!/^\d{4}-\d{2}-\d{2}-/.test(name)) add("completed file name must start with YYYY-MM-DD-");
+}
+
+function checkDocReferences(fields, key, add, isTracked) {
+  if (!Array.isArray(fields[key])) return;
+  for (const reference of fields[key]) {
+    if (typeof reference !== "string" || reference.startsWith("https://")) continue;
+    if (!/^docs\/.+\.md$/.test(reference)) add(`${key} "${reference}" must be a docs/...md path or an https:// URL`);
+    else if (!isTracked(reference)) add(`${key} "${reference}" does not exist`);
+  }
+}
+
+function inspectReport(file, folder, name, text, isTracked) {
+  const { fields, problems, add, has } = readFields(file, text, KEYS, ARRAYS);
+  if (!fields) return problems;
   if (fields.status !== folder) add(`status must be "${folder}" in ${folder}/`);
   if (folder === "active") {
     if (has("stage") && !STAGES.includes(fields.stage)) add(`stage must be one of ${STAGES.join(", ")} while active`);
@@ -90,21 +117,37 @@ function inspectReport(file, folder, name, text, isTracked) {
   } else {
     if (has("stage") && fields.stage !== null) add("stage must be null when completed");
     if (has("result") && !RESULTS.includes(fields.result)) add(`result must be one of ${RESULTS.join(", ")} when completed`);
-    const date = fields["completed-at"];
-    if (has("completed-at") && (typeof date !== "string" || !DATE.test(date) || !name.startsWith(`${date}-`))) add("completed-at must be the YYYY-MM-DD date that starts the file name");
-    if (!/^\d{4}-\d{2}-\d{2}-/.test(name)) add("completed file name must start with YYYY-MM-DD-");
+    checkCompletedDate(fields, name, has, add);
     if (has("report-kind") && !KINDS.includes(fields["report-kind"])) add(`report-kind must be one of ${KINDS.join(", ")} when completed`);
   }
   if (has("report-size") && !SIZES.includes(fields["report-size"])) add(`report-size must be one of ${SIZES.join(", ")}`);
   if (Array.isArray(fields["test-levels"])) for (const level of fields["test-levels"]) if (!LEVELS.includes(level)) add(`test-levels value "${level}" is not one of ${LEVELS.join(", ")}`);
   if (has("created-at") && (typeof fields["created-at"] !== "string" || !DATE.test(fields["created-at"]))) add("created-at must be YYYY-MM-DD");
-  if (Array.isArray(fields.related)) {
-    for (const reference of fields.related) {
-      if (typeof reference !== "string" || reference.startsWith("https://")) continue;
-      if (!/^docs\/.+\.md$/.test(reference)) add(`related "${reference}" must be a docs/...md path or an https:// URL`);
-      else if (!isTracked(reference)) add(`related "${reference}" does not exist`);
-    }
+  checkDocReferences(fields, "related", add, isTracked);
+  return problems;
+}
+
+function inspectBug(file, folder, name, text, isTracked) {
+  const { fields, problems, add, has } = readFields(file, text, BUG_KEYS, BUG_ARRAYS);
+  if (!fields) return problems;
+  if (fields.status !== folder) add(`status must be "${folder}" in ${folder}/`);
+  const fixes = Array.isArray(fields["fixed-by"]) ? fields["fixed-by"] : [];
+  if (folder === "active") {
+    if (has("stage") && !BUG_STAGES.includes(fields.stage)) add(`stage must be one of ${BUG_STAGES.join(", ")} while active`);
+    if (["fixing", "verifying"].includes(fields.stage) && !fixes.length) add(`fixed-by must name the fix pull request while ${fields.stage}`);
+    for (const key of ["resolution", "completed-at", "conclusion-summary"]) if (has(key) && fields[key] !== null) add(`${key} must be null while active`);
+  } else {
+    if (has("stage") && fields.stage !== null) add("stage must be null when completed");
+    if (has("resolution") && !RESOLUTIONS.includes(fields.resolution)) add(`resolution must be one of ${RESOLUTIONS.join(", ")} when completed`);
+    if (fields.resolution === "fixed" && !fixes.length) add("fixed-by must name the fix pull request when fixed");
+    if (has("conclusion-summary") && (typeof fields["conclusion-summary"] !== "string" || !fields["conclusion-summary"].trim())) add("conclusion-summary must be written when completed");
+    checkCompletedDate(fields, name, has, add);
   }
+  if (has("severity") && !SEVERITIES.includes(fields.severity)) add(`severity must be one of ${SEVERITIES.join(", ")}`);
+  if (has("created-at") && (typeof fields["created-at"] !== "string" || !DATE.test(fields["created-at"]))) add("created-at must be YYYY-MM-DD");
+  for (const fix of fixes) if (!fix.startsWith("https://")) add(`fixed-by "${fix}" must be an https:// URL`);
+  checkDocReferences(fields, "related", add, isTracked);
+  checkDocReferences(fields, "follow-up", add, isTracked);
   return problems;
 }
 
@@ -121,13 +164,18 @@ export function inspectDocs(root = repository, files = trackedFiles(root)) {
   for (const file of files) for (let dir = posix.dirname(file); dir !== "."; dir = posix.dirname(dir)) directories.add(dir);
   const isTracked = path => tracked.has(path) || directories.has(path);
   const problems = [];
-  let links = 0, reports = 0;
+  let links = 0, reports = 0, bugs = 0;
   for (const file of files.filter(name => name.endsWith(".md"))) {
     const text = readFileSync(join(root, file), "utf8");
     const report = REPORT.exec(file);
     if (report) {
       reports++;
       problems.push(...inspectReport(file, report[1], report[2], text, isTracked));
+    }
+    const bug = BUG.exec(file);
+    if (bug) {
+      bugs++;
+      problems.push(...inspectBug(file, bug[1], bug[2], text, isTracked));
     }
     for (const target of relativeLinks(text)) {
       links++;
@@ -144,7 +192,7 @@ export function inspectDocs(root = repository, files = trackedFiles(root)) {
       else if (resolved !== "." && !isTracked(resolved)) problems.push(`${file}: link "${target}" does not resolve to a tracked file`);
     }
   }
-  return { problems, markdown: files.filter(name => name.endsWith(".md")).length, links, reports };
+  return { problems, markdown: files.filter(name => name.endsWith(".md")).length, links, reports, bugs };
 }
 
 function trackedFiles(root) {
@@ -156,7 +204,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const result = inspectDocs();
     for (const problem of result.problems) console.error(problem);
     if (result.problems.length) process.exitCode = 1;
-    else console.log(`Docs check passed: ${result.markdown} Markdown files, ${result.links} relative links, ${result.reports} test reports.`);
+    else console.log(`Docs check passed: ${result.markdown} Markdown files, ${result.links} relative links, ${result.reports} test reports, ${result.bugs} bug records.`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Docs check failed");
     process.exitCode = 1;
