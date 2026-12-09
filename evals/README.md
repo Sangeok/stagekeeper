@@ -21,9 +21,12 @@ npm run evals -- test-weakening
 npm run evals -- --all
 npm run evals -- test-weakening -- --model claude-opus-5-5 --runs 1
 npm run evals -- test-weakening -- --update-baseline
+npm run evals -- test-weakening -- --results <폴더>
 ```
 
-로컬에서 로그인한 `claude`로 돈다. 결과는 `evals/<이름>/results/`에 남고 커밋하지 않는다.
+로컬에서 로그인한 `claude`로 돈다. 결과 JSON은 저장소 밖(기본값은 OS 임시 폴더의 `stagekeeper-evals/<이름>/`)에 쓰고
+경로를 마지막에 출력한다. 작업 폴더 안에 무시된 결과 파일이 남으면 `npm run pr -- complete`가 그 파일을 보존 대상으로
+보고 병합 전에 멈추기 때문이다.
 
 ## 한 평가지의 구성
 
