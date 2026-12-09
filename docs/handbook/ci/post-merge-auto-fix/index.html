@@ -18,7 +18,7 @@
 
     <section class="scenarios" id="scenarios" aria-labelledby="scenario-title" hidden>
       <h2 id="scenario-title">이 실패는 자동 수정 대상일까요?</h2>
-      <p class="scenario-intro">먼저 재실행 통과 기록을 2건에서 3건 이상으로 바꿔 보세요. 예시 이슈에서 판정이 달라지는 이유와 다음 행동을 확인할 수 있습니다.</p>
+      <p class="scenario-intro">재실행에서 통과한 실패라면 수정안이 바꾼 파일을 바꿔 보세요. 예시 이슈에서 판정이 달라지는 이유와 다음 행동을 확인할 수 있습니다.</p>
       <div class="scenario-desk">
         <div class="scenario-controls">
           <fieldset>
@@ -30,11 +30,10 @@
             </div>
           </fieldset>
           <fieldset data-scenario="passed">
-            <legend>같은 이슈에 쌓인 재실행 통과 기록</legend>
+            <legend>에이전트의 수정안이 바꾼 파일</legend>
             <div class="case-options compact">
-              <label><input type="radio" name="count" value="1"> 1건</label>
-              <label><input type="radio" name="count" value="2" checked> 2건</label>
-              <label><input type="radio" name="count" value="3"> 3건 이상</label>
+              <label><input type="radio" name="change" value="test" checked> 시험 코드만</label>
+              <label><input type="radio" name="change" value="product"> 제품 코드도</label>
             </div>
           </fieldset>
           <fieldset data-scenario="failed" hidden>
@@ -74,7 +73,8 @@
       <div class="rerun-paths">
         <section>
           <h3>재실행에서 통과</h3>
-          <p>우선 기록을 모읍니다. 같은 이슈에 ‘<code>dev</code>에서 실패했다가 재실행에서 통과한 경우’가 <strong>3건</strong> 쌓이면 자동 수정 대상이 됩니다.</p>
+          <p><code>dev</code>에서 실패했다가 재실행에서 통과한 경우 <strong>첫 건부터</strong> 자동 수정 대상입니다. 드물게 나는 실패라 재현을 건너뛰고, 에이전트가 원인의 근거와 실패를 늘 일으키는 시험을 함께 적습니다.</p>
+          <p>수정 전 측정에서 실패가 다시 나오지 않으면 시험 코드만 바꾼 수정만 PR로 엽니다. 제품 코드를 바꾼 수정은 이슈에 기록만 남기고 사람이 판단합니다.</p>
         </section>
         <section>
           <h3>재실행에서도 실패</h3>
@@ -84,7 +84,7 @@
       </div>
       <div class="fix-step">
         <h2>자동 수정 대상이 되면</h2>
-        <p>자동 수정이 켜져 있으면 먼저 실패를 재현합니다. 에이전트가 수정안을 만들면 CI가 같은 시험을 수정 전후에 반복합니다. 로그에 나온 실패가 사라지고 수정 전에 돌던 시험이 빠지지 않아야 PR을 엽니다.</p>
+        <p>자동 수정이 켜져 있으면 재실행에서도 실패한 경우는 먼저 실패를 재현합니다. 에이전트가 수정안을 만들면 CI가 같은 시험을 수정 전후에 반복합니다. 로그에 나온 실패가 사라지고 수정 전에 돌던 시험이 빠지지 않아야 PR을 엽니다.</p>
         <p>에이전트는 CI가 무엇을 얼마나 엄격하게 검사할지 정하는 파일을 바꿀 수 없습니다. 예를 들어 <code>.github/</code>, <code>package.json</code>, 검사 설정 파일, 워크플로가 실행하는 검사 스크립트입니다. 수정안이 이런 파일을 바꾸면 PR을 열지 않고 사람에게 넘깁니다. 목록은 <a href="../../../../.github/actions/post-merge-auto-fix/fix.mjs"><code>fix.mjs</code></a>의 <code>FORBIDDEN_PATHS</code>에 있습니다.</p>
       </div>
       <div class="review-paths">

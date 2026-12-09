@@ -10,21 +10,20 @@ function selected(name) {
 
 function exampleIssue(scenario) {
   if (scenario === "passed") {
-    const count = Number(selected("count"));
     const label = "post-merge:rerun-passed";
-    if (count >= 3) {
+    if (selected("change") === "test") {
       return {
         label,
-        state: "자동 수정 대상",
-        reason: "같은 이슈에 dev에서 실패했다가 재실행에서 통과한 기록이 3건 이상 쌓였습니다.",
-        action: "자동 수정이 켜져 있으면 CI가 간헐적으로 발생하는 실패를 먼저 재현합니다.",
+        state: "자동 수정 대상, PR 열림",
+        reason: "dev에서 실패했다가 재실행에서 통과한 첫 실패입니다. 재현을 건너뛰고 에이전트가 고쳤고, 수정안은 시험 코드만 바꿨습니다.",
+        action: "PR에서 원인의 근거와 시험이 약해지지 않았는지 읽고 병합하거나 닫습니다.",
       };
     }
     return {
       label,
-      state: "실패 기록 수집 중",
-      reason: `같은 이슈에 재실행 통과 기록이 ${count}건 쌓였습니다. 자동 수정 기준까지 ${3 - count}건 남았습니다.`,
-      action: "이슈를 열어 두세요. 같은 작업의 같은 단계에서 다시 실패하면 CI가 여기에 결과를 추가합니다.",
+      state: "자동 수정 대상, 기록만",
+      reason: "dev에서 실패했다가 재실행에서 통과한 첫 실패입니다. 수정안이 제품 코드를 바꿨고, 수정 전 측정에서 실패가 다시 나오지 않아 효과를 확인하지 못했습니다.",
+      action: "이슈의 시도 기록에서 원인과 수정안을 읽고, 맞으면 사람이 PR로 옮깁니다. 같은 실패가 다시 나면 CI가 이슈에 추가합니다.",
     };
   }
 
