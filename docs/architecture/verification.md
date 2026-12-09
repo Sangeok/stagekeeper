@@ -1244,10 +1244,10 @@ Board의 `activityDispatched`와 배너의 `turnDispatched`는 서로 다른 기
 공개 문서 본문은 product-copy.md §20의 예외에 따라 TSX에서 관리한다. 메타데이터와 공통 UI는 위 잠금으로,
 단계·플랜·설치 명령·인수 이름은 실제 core/entity/config 값과 렌더 결과의 비교로 확인한다.
 `src/fsd/pages/docs/model/docs-pages.test.ts`는 registry와 다섯 실제 정적 page.tsx의 경로 집합을 비교한다.
-`src/app/sitemap.test.ts`·`robots.test.ts`는 반환 구조를, `src/app/page.test.ts`는 실제 랜딩 라우트를 VM 주입으로 읽어
-기존 auth·GitHub action 연결과 JSON-LD의 파싱 값·HTML 이스케이프를 검사한다. DB·실제 인증 모듈을 시험 double로 대체한다.
-`src/proxy.test.ts`는 현재 설치 버전의 `unstable_doesMiddlewareMatch`로 sitemap의 정확한 제외와 기존 자산·인증 경계를 검사한다.
-Next의 node-environment bootstrap은 그 시험 파일에서만 먼저 읽으며 실험 API는 버전 변경 때 재대조한다.
+sitemap·robots의 반환 구조, 랜딩 라우트의 JSON-LD와 auth·GitHub action 연결, proxy의 sitemap 제외를 검사하던
+`src/app/page.test.ts`·`robots.test.ts`·`sitemap.test.ts`와 `src/proxy.test.ts`는 배치 금지 위치에 있어 `ed73b529`에서
+지웠고 다른 곳으로 옮기지 않았다. 지금 이 성질들은 아래 실행 서버 인수에서만 확인한다. 자동 시험을 다시 두려면
+[테스트 배치 규칙](./test-organization.md)대로 루트 `tests/` 아래 책임별 디렉터리에 둔다.
 
 실행 서버 인수는 `HARNESS_PUBLIC_URL=https://stagekeeper.dev`로 fresh build와 start를 모두 실행한 뒤 수행한다.
 다섯 페이지의 본문·h1·탐색·명령, 실제 head의 title/description/canonical/robots·공유 카드·아이콘,
@@ -1276,6 +1276,7 @@ CSS·로컬 폰트·이미지의 실제 응답과 렌더를 확인하며, 미실
 - [ ] 상태, schema, 테스트, loading/error UI가 변경 책임 근처에 있다.
 - [ ] 테스트의 위치·보조 코드·운영 코드 의존성을 [테스트 배치 규칙](./test-organization.md)과 대조했다.
 - [ ] 추가·이동한 테스트가 실제 실행 명령의 검색 패턴에 포함되고 실행됐다.
+- [ ] 추가·수정한 테스트를 [테스트 작성 규칙의 리뷰 확인](./test-writing.md#리뷰-확인) 질문과 대조했다.
 - [ ] 전역 store, 공통 hook, slice·shared 추출의 책임·변경 이유·실제 소비처를
   [FSD 배치 기준](./fsd.md#코드-배치와-추출-판단)과 대조했다.
 - [ ] `src/app` route가 composition 이상을 떠안지 않는다.
