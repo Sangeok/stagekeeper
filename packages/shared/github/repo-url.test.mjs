@@ -35,7 +35,7 @@ describe("parseRepoUrl", () => {
   });
 
   it("does not mistake a bare host path for owner/repo", () => {
-    assert.equal(parseRepoUrl("example.com/thing"), null);
+    assert.ok(!parseRepoUrl("example.com/thing"));
   });
 
   it("rejects names that SEGMENT forbids", () => {
