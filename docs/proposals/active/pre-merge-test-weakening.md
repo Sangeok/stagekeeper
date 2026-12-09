@@ -159,8 +159,8 @@ npm 스크립트, 통합 스크립트, `.npmrc`(`node-options`)에 있으면 실
 - 평가하지 못한 hunk는 "평가 못함"으로 보고하고 실패시키지 않는다. 모델 호출 자체가 실패하면(인증, 연결, 한도)
   다른 이유로 실패하지 않는 한 상태를 error로 두어 평가자가 꺼진 것이 보이게 한다.
 - 결과는 artifact(`test-evaluation-<PR head>-<base>`)로 저장한다. 본문만 고친 실행(`edited`)은 같은 커밋의
-  artifact를 받아 본문만 다시 판정한다. 평가가 아직 돌고 있으면 상태를 pending으로 두고, 돌던 실행이 끝날 때 최신
-  본문으로 판정한다.
+  artifact를 받아 본문만 다시 판정한다. 실행은 시작하자마자 상태를 pending으로 쓴다. 같은 커밋을 앞선 실행이 아직 평가 중이면
+  그 실행이 끝나기를 기다렸다가 그 artifact와 최신 본문으로 판정한다.
 - 모델은 `claude-sonnet-5-5`다. 판정 지시문은 `.github/actions/test-weakening/evaluator-prompt.md`에 두고
   `--system-prompt-file`로 넘긴다. PR의 `CLAUDE.md`를 읽지 않도록 빈 임시 폴더에서 실행한다.
 - 토큰은 `E2E_CLAUDE_OAUTH_TOKEN` 구독을 쓴다. 이 step에만 넘기고 권한은 최소로 둔다. `agent-eval`,

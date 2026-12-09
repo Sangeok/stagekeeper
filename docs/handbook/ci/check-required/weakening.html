@@ -65,7 +65,7 @@
         <li><strong>모델이 판정합니다.</strong> 조각마다 더 엄격해짐, 같음, 느슨해짐, 기한 늘어남 중 하나로 답합니다. 판정 기준은 <a href="../../../../.github/actions/test-weakening/evaluator-prompt.md"><code>evaluator-prompt.md</code></a>에 있고, base 커밋의 사본을 씁니다. PR 코드는 실행하지 않고 diff를 글로만 넘깁니다.</li>
         <li><strong>이유를 봅니다.</strong> 느슨해짐이나 기한 늘어남인 파일이 <code>## 테스트 변경</code> 절에 없으면 실패합니다. 너무 커서 보내지 못한 조각은 &ldquo;평가 못함&rdquo;으로 요약에만 적습니다.</li>
         <li><strong>도는 동안은 pending입니다.</strong> 실행은 시작하자마자 상태를 pending으로 써서, 결과가 나오기 전에 에이전트가 병합하지 못하게 합니다.</li>
-        <li><strong>본문만 고치면 저장된 판정을 씁니다.</strong> 판정은 그 커밋의 artifact로 30일 남고, 다시 돈 실행은 모델을 부르지 않습니다. 앞선 실행이 아직 판정 중이면 상태는 pending이고, 그 실행이 끝날 때 최신 본문으로 판정합니다.</li>
+        <li><strong>본문만 고치면 저장된 판정을 씁니다.</strong> 판정은 그 커밋의 artifact로 30일 남고, 다시 돈 실행은 모델을 부르지 않습니다. 앞선 실행이 아직 판정 중이면 끝나기를 기다렸다가 그 판정과 최신 본문으로 결과를 씁니다.</li>
       </ol>
       <p class="note">모델 호출이 실패하면(인증, 연결, 사용량 한도) 상태는 error입니다. 평가자가 꺼진 채 통과하지 않게 하려는 것입니다. job을 다시 돌리면 다시 판정합니다. 판정 기준이나 모델을 바꾸면 <a href="../../evals/index.html">평가지</a>를 먼저 돌립니다. 결정은 <a href="../../../ADR/0016-judge-loosened-test-lines-with-a-model.md">ADR 0016</a>에 있습니다.</p>
     </section>

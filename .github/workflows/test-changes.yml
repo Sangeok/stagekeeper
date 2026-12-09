@@ -59,18 +59,26 @@ jobs:
         shell: bash
         run: |
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=100" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
+          find_artifact() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=100" --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty'
+          }
+          earlier_runs() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test-changes.yml/runs?head_sha=$SHA&per_page=100" --jq "[.workflow_runs[] | select(.status != \"completed\" and .id < $RUN_ID)] | length"
+          }
+          run=$(find_artifact)
+          if [ -z "$run" ]; then
+            for _ in $(seq 1 40); do
+              [ "$(earlier_runs)" -gt 0 ] || break
+              sleep 15
+            done
+            run=$(find_artifact)
+          fi
           if [ -n "$run" ]; then
             gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$NAME" --dir "$RUNNER_TEMP/evaluation"
             echo "mode=reuse" >> "$GITHUB_OUTPUT"
-            exit 0
+          else
+            echo "mode=evaluate" >> "$GITHUB_OUTPUT"
           fi
-          earlier=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test-changes.yml/runs?head_sha=$SHA&per_page=100" --jq "[.workflow_runs[] | select(.status != \"completed\" and .id < $RUN_ID)] | length")
-          if [ "$earlier" -gt 0 ]; then
-            echo "mode=pending" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "mode=evaluate" >> "$GITHUB_OUTPUT"
       - name: Install Claude Code
         if: steps.evaluation.outputs.mode == 'evaluate'
         shell: bash
@@ -97,13 +105,11 @@ jobs:
           path: ${{ runner.temp }}/evaluation/evaluation.json
           retention-days: 30
       - name: Read the current body
-        if: steps.evaluation.outputs.mode != 'pending'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
       - name: List the test changes with the checker of the base commit
-        if: steps.evaluation.outputs.mode != 'pending'
         env:
           BASE: ${{ steps.checker.outputs.base }}
           PRESENT: ${{ steps.checker.outputs.present }}
@@ -125,25 +131,18 @@ jobs:
           node "$RUNNER_TEMP/base-checker/.github/actions/test-weakening/changes.mjs" --repo "$GITHUB_WORKSPACE" --base "$BASE" --body "$RUNNER_TEMP/body.md" "${evaluation[@]}" --out "$RUNNER_TEMP/result.json"
       - name: Write the job summary
         if: always()
-        env:
-          MODE: ${{ steps.evaluation.outputs.mode }}
         run: |
-          if [ "$MODE" = "pending" ]; then echo "An earlier run of this workflow is still evaluating this commit; it writes the test-changes status with the latest body." >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -s "$RUNNER_TEMP/result.json" ]; then jq -r .summary "$RUNNER_TEMP/result.json" >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Set the test-changes commit status
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha }}
-          MODE: ${{ steps.evaluation.outputs.mode }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           state=error
           description="The test changes check could not run; re-run this job"
-          if [ "$MODE" = "pending" ]; then
-            state=pending
-            description="An earlier run is still evaluating this commit and writes the result"
-          elif [ -s "$RUNNER_TEMP/result.json" ]; then
+          if [ -s "$RUNNER_TEMP/result.json" ]; then
             state=$(jq -r .state "$RUNNER_TEMP/result.json")
             description=$(jq -r .description "$RUNNER_TEMP/result.json")
           fi

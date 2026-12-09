@@ -58,8 +58,8 @@ Chosen option: "CI에서 모델이 hunk마다 판정한다", because 규칙 비�
 - 진행 중: 실행은 시작하자마자 `test-changes`를 pending으로 쓴다. 새 커밋에 상태가 없는 동안 병합 상태가 `CLEAN`이 되지
   않게 한다.
 - 재사용: 평가 결과를 `test-evaluation-<PR head>-<base>` artifact로 30일 둔다. 본문 수정 등으로 다시 돈 실행은 그
-  artifact로 판정한다. 같은 커밋을 앞선 실행이 아직 평가 중이면 상태를 pending으로 두고, 앞선 실행이 끝날 때 최신 본문으로
-  판정한다.
+  artifact로 판정한다. 같은 커밋을 앞선 실행이 아직 평가 중이면 그 실행이 끝나기를 기다렸다가(최대 10분) 그 artifact를 쓰고,
+  본문은 기다린 뒤에 읽는다. 앞선 실행이 남긴 결과를 늦게 쓴 pending이 덮는 경합을 없애기 위해서다.
 - 토큰: `E2E_CLAUDE_OAUTH_TOKEN`을 평가 step에만 넘긴다. `agent-eval`, `pipeline-smoke`, 자동 수정과 같은 구독이다.
 - 평가지: `evals/test-weakening/`(ADR 0015)의 사례 40개를 2회 돌려 매회 모든 사례의 판정(느슨·기한 여부)이 맞아야
   지시문이나 모델 변경을 받아들인다.
