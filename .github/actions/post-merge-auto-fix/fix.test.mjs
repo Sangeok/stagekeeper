@@ -2148,3 +2148,17 @@ it("closes GitHub before the agent's first round, keeps it closed until the last
   assert.equal(steps[reopen].match(/hosts --file \S+ --block false/g).length, 3);
   assert.match(steps[agents[0]], /\n        if: steps\.gate\.outputs\.run == 'true'\n/);
 });
+
+it("gives the agent on Linux the sandbox its scrubbed Bash runs in, and checks it before the agent", () => {
+  const workflow = readFileSync(new URL("../../workflows/post-merge-auto-fix.yml", import.meta.url), "utf8");
+  const fix = workflow.slice(workflow.indexOf("\n  fix:\n"), workflow.indexOf("\n  change:\n"));
+  const steps = fix.split("\n      - ").slice(1);
+  const sandbox = steps.findIndex(step => step.startsWith("name: Prepare the Linux sandbox for the agent\n"));
+  const agent = steps.findIndex(step => /claude --print/.test(step));
+
+  assert.ok(sandbox >= 0 && sandbox < agent);
+  assert.match(steps[sandbox], /\n        if: steps\.gate\.outputs\.run == 'true' && runner\.os == 'Linux'\n/);
+  assert.match(steps[sandbox], /apt-get install -y -qq bubblewrap socat\n/);
+  assert.match(steps[sandbox], /\n          bwrap --ro-bind \/ \/ --dev \/dev --proc \/proc --unshare-pid true\n/);
+  assert.match(steps[agent], /\n          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"\n/);
+});
