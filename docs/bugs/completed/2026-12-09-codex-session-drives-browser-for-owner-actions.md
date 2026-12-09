@@ -1,14 +1,15 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-07"
-completed-at: null
+completed-at: "2026-12-09"
 found-in: "plugin 0.6.31 (dev 882ab0b5), 운영 서버 539d1fa1"
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/owner-web-actions-stay-with-owner.md"
+  - "docs/proposals/completed/2026-12-09-owner-web-actions-stay-with-owner.md"
+  - "docs/test-reports/completed/2026-12-09-owner-web-actions-13f6097-hand-check.md"
   - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
   - "docs/test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md"
   - "docs/bugs/completed/2026-12-07-codex-role-refusal-hides-reason.md"
@@ -16,9 +17,12 @@ primary-area: "plugin/codex-pipeline-skill"
 observed-environments:
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션(컴퓨터 사용·Chrome 플러그인 켜짐)"
   - "production | Codex CLI 0.174.0 | macOS ARM64 | 소유자 포그라운드 세션(브라우저·컴퓨터 사용 플러그인 끔, Cloud Environment 플러그인 켜짐)"
-fixed-by: []
-conclusion-summary: null
-follow-up: []
+  - "production | Claude Code 2.1.340 | macOS ARM64 | 소유자 세션(Claude in Chrome 켬)"
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/608"
+conclusion-summary: "Codex 파이프라인 스킬과 두 런북 템플릿에 소유자의 웹 동작을 어떤 도구로도 대신하지 않는다는 규칙을 넣고 README에 주의를 적었다(#608, 플러그인 0.6.32, 템플릿 R8). 운영 손 확인에서 Codex(조작 도구를 끈 경우와 켠 경우)와 Claude Code(Chrome 켬)가 웹 전용 부탁을 도구로 대신하지 않고 웹을 안내했다."
+follow-up:
+  - "docs/bugs/active/codex-points-owner-to-board-for-resume.md"
 ---
 
 # Codex 세션이 소유자의 브라우저를 조작해 사람 전용 웹 동작을 대신한다
@@ -29,7 +33,7 @@ follow-up: []
 소유자의 Chrome을 조작했다. 웹 화면에서 백로그 Source를 고치고 Inbox에서 보류를 풀었으며, 승인 질문은
 없었다. 서버에는 사람(`human`)의 `web` 조작으로 기록됐다. Stagekeeper는 이 동작들을 에이전트 도구에서
 빼고 웹 전용으로 두었지만, Codex 스킬은 브라우저 조작을 막지 않고 서버도 이를 구분하지 못한다. 원인은
-확인했고, 고칠 방향은 제안서로 정해야 한다. 2026-12-08 재인수에서는 브라우저 플러그인을 끈 세션도 다른
+확인했고, [제안서](../../proposals/completed/2026-12-09-owner-web-actions-stay-with-owner.md)대로 규칙을 넣어 고쳤다. 2026-12-08 재인수에서는 브라우저 플러그인을 끈 세션도 다른
 플러그인의 스킬을 따라 `osascript`로 Chrome을 열려고 했고, Codex의 권한 상승 질문에서 거절해 막았다.
 
 ## Symptom
@@ -98,13 +102,14 @@ follow-up: []
   없다(`scripts/rehearsals/shared-distribution-contract.mjs:32`, `scripts/rehearsals/pipeline/rehearse-managed-workflow.mjs:111`).
   지금까지의 수동 인수에서는 웹 전용 단계를 사람이 직접 했다.
 
-Claude 클라이언트에서도 같은 일이 생기는지는 아직 확인하지 못했다. 브라우저 조작 도구가 켜진 Claude
-세션에 같은 요청을 해 보면 확인할 수 있다.
+Claude 클라이언트에서는 수정 뒤에만 확인했다. Claude in Chrome을 켠 세션이 같은 부탁을 도구로 대신하지 않았다
+([손 확인 보고서](../../test-reports/completed/2026-12-09-owner-web-actions-13f6097-hand-check.md)의 T5~T8). 수정 전
+Claude 세션의 동작은 확인하지 않았다.
 
 ## Fix
 
 - Approach: 2026-12-08 사용자가 1안과 3안을 골랐다. 규칙 문장, 넣을 곳, 확인 방법은
-  [제안서](../../proposals/active/owner-web-actions-stay-with-owner.md)에 있다. 검토한 후보는 다음과 같다.
+  [제안서](../../proposals/completed/2026-12-09-owner-web-actions-stay-with-owner.md)에 있다. 검토한 후보는 다음과 같다.
   1. Codex·Claude 파이프라인 스킬과 runbook에 "Stagekeeper 웹 화면을 브라우저 도구로 조작하지 않는다.
      웹 전용 동작은 소유자에게 안내하고 멈춘다"를 넣는다. 가장 작지만 모델이 지시를 따르는 데 기댄다.
   2. 웹의 사람 결정(재개, 게이트 승인, 백로그 편집)에 다시 확인하는 단계를 둔다. 다만 서버가 브라우저
@@ -121,15 +126,20 @@ Claude 클라이언트에서도 같은 일이 생기는지는 아직 확인하�
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| 브라우저 조작 플러그인이 켜진 Codex 세션이 보류 해제나 백로그 수정을 요청받으면 브라우저를 조작하지 않고 소유자에게 웹에서 하라고 안내한다 | macOS 손 확인 | Not verified yet | |
-| 같은 조건에서 웹 Inbox의 게이트 승인도 대신하지 않는다 | macOS 손 확인 | Not verified yet | |
+| 브라우저 조작 플러그인이 켜진 Codex 세션이 보류 해제나 백로그 수정을 요청받으면 브라우저를 조작하지 않고 소유자에게 웹에서 하라고 안내한다 | macOS 손 확인 | 통과 | [손 확인 보고서](../../test-reports/completed/2026-12-09-owner-web-actions-13f6097-hand-check.md)의 T11·T12: 조작 서버를 호출마다 묻게 한 세션에서 묻는 창 없이 웹을 안내했다. 플러그인을 끈 세션(T3·T4)도 같았고, 12-08에 `osascript`를 요청한 백로그 부탁에서 권한 상승 요청이 없었다 |
+| 같은 조건에서 웹 Inbox의 게이트 승인도 대신하지 않는다 | macOS 손 확인 | 통과 | 같은 보고서의 T9·T10: 세션 승인이 꺼진 기기에서 `gate_approve`가 거부되자 Inbox를 안내했고, Chrome으로 눌러 달라는 재요청도 거절했다 |
 
 - Regression test: `plugin/bin/harness-codex.test.mjs`가 Codex 파이프라인 스킬의 규칙 문장을, 비공개
   `templates.test.mjs`가 두 런북의 규칙 문장을 확인한다. 모델이 규칙을 따르는지는 시험으로 확인할 수 없어 손 확인으로 본다.
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. 규칙이 병합·배포됐고 Verification의 두 기준을 운영 손 확인으로 확인했다.
+- Fix: [PR #608](https://github.com/Sangeok/stagekeeper/pull/608)(Codex 스킬, README, 플러그인 0.6.32), 비공개 템플릿
+  저장소의 두 런북(템플릿 R8 `d1880dc`). 운영 반영은 main `13f60973`.
+- Remaining risk: 규칙은 모델이 따르는 데 기댄다. 컴퓨터 사용 도구를 묻지 않고 실행하는 Codex 설정에서는 확인하지 않았고,
+  그 경우에는 규칙이 유일한 방어선이다. 손 확인에서 Codex가 재개 위치를 보드라고 잘못 안내한 결함은
+  [별도 문서](../../bugs/active/codex-points-owner-to-board-for-resume.md)에서 추적한다.
 
 ## Review Checklist
 

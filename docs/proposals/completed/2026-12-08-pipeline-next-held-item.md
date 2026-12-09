@@ -41,7 +41,7 @@ related:
 - 재개 뒤 어느 단계로 돌아갈지(지금 규칙 유지).
 - 실행이 없던 보류 항목에 `pipeline_next`가 실행을 새로 여는 동작(`run-service.ts:193`). 답은 이 제안으로
   바뀌지만 실행을 여는 쓰기는 그대로 둔다.
-- Codex 세션의 브라우저 조작(`codex-session-drives-browser-for-owner-actions.md`).
+- Codex 세션의 브라우저 조작(`2026-12-09-codex-session-drives-browser-for-owner-actions.md`).
 
 실패로 보는 결과(기술적으로 동작해도):
 

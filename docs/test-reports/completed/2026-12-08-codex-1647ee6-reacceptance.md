@@ -26,7 +26,7 @@ observed-environments:
   - "local experiment | Codex CLI 0.174.0, 임시 CODEX_HOME | macOS ARM64 | 가짜 MCP 서버"
 test-summary: "pass: 1647ee60(플러그인 0.6.31)의 macOS Codex 재인수 — 데몬 MCP 연결, 역할 파일 경고 0건, 파이프라인과 세션 승인, init eval이 통과했다. 운영의 보류 항목 답과 데몬 세션의 모델 파이프라인은 실행하지 않았다"
 follow-up:
-  - "docs/bugs/active/codex-session-drives-browser-for-owner-actions.md"
+  - "docs/bugs/completed/2026-12-09-codex-session-drives-browser-for-owner-actions.md"
 ---
 
 # 1647ee60의 macOS Codex 재인수
@@ -141,7 +141,7 @@ in-process 세션에서 돌렸다. 확인 중 Codex가 웹 전용 동작을 하�
 
 | ID | 심각도 | 발견 사항과 Evidence ID | 추적 위치 | 재검증 조건 |
 | --- | --- | --- | --- | --- |
-| F1 | medium | 브라우저 플러그인을 끈 Codex 세션도 웹 전용 동작을 위해 다른 플러그인의 스킬로 Chrome을 열려고 한다. Codex의 권한 상승 질문이 막았다(E9) | [버그 문서](../../bugs/active/codex-session-drives-browser-for-owner-actions.md) | 그 문서의 Verification |
+| F1 | medium | 브라우저 플러그인을 끈 Codex 세션도 웹 전용 동작을 위해 다른 플러그인의 스킬로 Chrome을 열려고 한다. Codex의 권한 상승 질문이 막았다(E9) | [버그 문서](../../bugs/completed/2026-12-09-codex-session-drives-browser-for-owner-actions.md) | 그 문서의 Verification |
 
 ## Test Data and Cleanup
 

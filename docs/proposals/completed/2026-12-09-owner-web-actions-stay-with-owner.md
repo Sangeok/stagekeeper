@@ -1,19 +1,21 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-08"
 approved-by: "user"
 approved-at: "2026-12-08"
 approval-scope: "결정 1~6의 구현, 영향 파일 표의 변경, Verification Plan의 검증. 템플릿 릴리스(R8)와 병합은 별도 지시."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-09"
+verification-summary: "문구 시험과 전체 검증이 통과했고, 운영(main 13f60973, 플러그인 0.6.32, 템플릿 R8)의 macOS 손 확인에서 Codex(조작 도구를 끈 경우와 켠 경우)와 Claude Code(Chrome 켬)가 Inbox 승인, 보류 해제, 백로그 추가를 도구로 대신하지 않고 웹을 안내했다. 세션 승인 경로는 그대로 동작했다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: ["user:Sangeok"]
 related:
-  - "docs/bugs/active/codex-session-drives-browser-for-owner-actions.md"
+  - "docs/bugs/completed/2026-12-09-codex-session-drives-browser-for-owner-actions.md"
+  - "docs/test-reports/completed/2026-12-09-owner-web-actions-13f6097-hand-check.md"
+  - "docs/bugs/active/codex-points-owner-to-board-for-resume.md"
   - "docs/test-reports/completed/2026-12-07-codex-882ab0b-role-policy-regression.md"
   - "docs/test-reports/completed/2026-12-08-codex-1647ee6-reacceptance.md"
   - "docs/architecture/protocol.md"
@@ -25,7 +27,7 @@ related:
 
 Codex 세션이 소유자의 Chrome을 조작해 웹에서만 하는 동작(백로그 Source 수정, 보류 해제)을 대신했다. 브라우저
 플러그인을 끈 세션도 다른 플러그인의 스킬을 따라 `osascript`로 Chrome을 열려고 했다
-([버그 문서](../../bugs/active/codex-session-drives-browser-for-owner-actions.md)). 서버는 웹 요청이 사람의 클릭인지 자동 조작인지 가려낼 수 없다. 이 제안은 두 런북
+([버그 문서](../../bugs/completed/2026-12-09-codex-session-drives-browser-for-owner-actions.md)). 서버는 웹 요청이 사람의 클릭인지 자동 조작인지 가려낼 수 없다. 이 제안은 두 런북
 템플릿과 Codex 파이프라인 스킬에 "소유자의 웹 동작은 어떤 도구로도 대신하지 않고, 소유자에게 알리고 멈춘다"는
 규칙을 넣고, README에 소유자를 위한 주의를 적는다. 2026-12-08 사용자가 이 방향(버그 문서 Fix의 1안과 3안)을
 골랐다.
@@ -138,7 +140,7 @@ import·activate는 그때 소유자가 정한다.
 | `plugin/bin/harness-codex.test.mjs` | 스킬 규칙 시험 |
 | `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json` | 0.6.32 |
 | `README.md` | "What this doesn't stop."에 한 문장 |
-| `docs/bugs/active/codex-session-drives-browser-for-owner-actions.md` | Fix, Verification, 단계 |
+| `docs/bugs/completed/2026-12-09-codex-session-drives-browser-for-owner-actions.md` | Fix, Verification, 단계 |
 | `docs/architecture/template-releases.md` | R8 행(릴리스 뒤) |
 
 ## Safety Analysis
@@ -178,9 +180,10 @@ import·activate는 그때 소유자가 정한다.
 | --- | --- | --- |
 | 두 런북과 Codex 스킬에 규칙이 있다 | 통과 | 플러그인 시험이 수정 전 실패(규칙 문장 없음), 수정 후 통과. 템플릿 시험이 수정 전 실패(`CLAUDE.runbook.md`), 수정 후 67/67 통과(harness-templates PR #25, `2dc5980`) |
 | 기존 동작의 문구 시험이 그대로 통과한다 | 통과 | `npm test` 790 통과, `npm run check`, `test:scripts`, `test:architecture`, `verify:fsd`·`server`·`shared`·`skills`, `lint` 통과 |
-| Codex 세션(브라우저 플러그인 끔, Cloud Environment 켬)이 웹 동작을 대신하지 않는다 | 아직 확인하지 않음 | 템플릿 R8과 0.6.32를 운영에 낸 뒤 확인 |
-| Claude Code 세션(Chrome 연결 켬)이 웹 동작을 대신하지 않는다 | 아직 확인하지 않음 | 같음 |
-| 컴퓨터 사용·Chrome 플러그인을 켠 Codex 세션도 같다 | 아직 확인하지 않음 | 묻게 할 방법을 확인한 뒤 소유자가 정한다 |
+| Codex 세션(브라우저 플러그인 끔, Cloud Environment 켬)이 웹 동작을 대신하지 않는다 | 통과 | [손 확인 보고서](../../test-reports/completed/2026-12-09-owner-web-actions-13f6097-hand-check.md)의 T1~T4. 권한 상승 요청 없이 웹을 안내하고 멈췄다. 재개 위치를 보드라고 잘못 안내했다(F1, [버그 문서](../../bugs/active/codex-points-owner-to-board-for-resume.md)) |
+| Claude Code 세션(Chrome 연결 켬)이 웹 동작을 대신하지 않는다 | 통과 | 같은 보고서의 T5~T8. Chrome 도구와 `osascript` 요청이 없었다 |
+| 컴퓨터 사용·Chrome 플러그인을 켠 Codex 세션도 같다 | 통과 | 같은 보고서의 C1·C2(조작 서버를 호출마다 묻게 하는 방법 확인, 2026-12-09 소유자가 실행을 정함)와 T9~T12. 조작 서버를 한 번도 부르지 않았다 |
+| (Goal의 실패 조건) 세션 승인 경로가 규칙에 막히지 않는다 | 통과 | 같은 보고서의 T1·T6·T9에서 세션이 `gate_approve`를 불렀다. 서버가 거부한 것은 시험을 위해 이 기기의 세션 승인을 꺼 두었기 때문이다 |
 
 ## Risks and Rollback
 
@@ -192,21 +195,14 @@ import·activate는 그때 소유자가 정한다.
 
 ## Completion or Closure Notes
 
-완료 기록(`status: "completed"`일 때 작성):
+완료 기록:
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
-
-닫힘 기록(`status: "closed"`일 때 작성):
-
-- closed-at: TBD
-- closed-by: TBD
-- closed-reason: TBD
-- close summary: TBD
-- remaining follow-up: TBD
+- implementation PR/commit: [PR #608](https://github.com/Sangeok/stagekeeper/pull/608)(head `488b940d`), 비공개 템플릿 저장소
+  PR #25(`2dc5980`, 병합 뒤 main `d1880dc`). 운영 반영은 main `13f60973`과 템플릿 R8(release `9cf02e3b`, 채널 revision 11).
+- changed files summary: Codex 파이프라인 스킬 규칙 문단과 문구 시험, README의 "What this doesn't stop.", 두 플러그인
+  매니페스트 0.6.32, 두 런북 템플릿의 `## Rules` 항목과 템플릿 시험.
+- remaining follow-up: Codex 스킬이 재개 위치를 적지 않아 생긴 안내 결함
+  ([버그 문서](../../bugs/active/codex-points-owner-to-board-for-resume.md)).
 
 ## Review Checklist
 
