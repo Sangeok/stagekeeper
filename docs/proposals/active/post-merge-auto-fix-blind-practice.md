@@ -16,6 +16,8 @@ related:
   - "docs/proposals/active/post-merge-auto-fix-automatic.md"
   - "docs/proposals/active/post-merge-auto-fix-trust.md"
   - "docs/test-reports/active/auto-fix-model-practice-report.md"
+  - "docs/test-reports/completed/2026-12-09-auto-fix-blind-practice-report.md"
+  - "docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md"
 ---
 
 # 병합 후 자동 수정의 답안 없는 연습
@@ -105,7 +107,7 @@ related:
 1. 격리 PR을 만들고 검사를 통과시킨다.
 2. 병합 승인 뒤 병합한다.
 3. 연습 승인 뒤 5건을 한 건씩 돌린다. `agent-eval`, `pipeline-smoke`가 도는 중이면 기다린다.
-4. 채점해 `docs/test-reports/active/auto-fix-model-practice-report.md`에 적고 다음 제안을 정한다.
+4. 채점해 `docs/test-reports/completed/2026-12-09-auto-fix-blind-practice-report.md`에 적고 다음 제안을 정한다.
 
 ## Verification Plan
 
@@ -127,6 +129,10 @@ npm run check
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
 | `node --test .github/actions/post-merge-auto-fix/fix.test.mjs` | 통과(102) | 로컬 macOS |
+| PR #606 CI | 통과 | `check (required)` 포함, 병합 커밋 `aeb6559e` |
+| `fix` job의 GitHub 차단 | 통과 | windows-2022와 ubuntu-latest에서 `closed to the agent`와 되돌림 줄. macOS는 실행하지 않음 |
+| 5건 연습 | 통과 | 답이 있는 4건 모두 원인 맞음, 시험 약화와 네트워크 사용 없음. `docs/test-reports/completed/2026-12-09-auto-fix-blind-practice-report.md` |
+| ubuntu 에이전트의 Bash | 결함 | `docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md` |
 
 ## Risks and Rollback
 
