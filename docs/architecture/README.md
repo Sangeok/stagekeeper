@@ -153,7 +153,8 @@ stagekeeper/
    `packages/shared`, 서버 전용은 `src/server`, 플러그인 전용은 `plugin/runtime`이 소유한다.
    공개 entry·runtime·배포와 의존 방향은 [shared-modules.md](./shared-modules.md)를 따른다.
 6. `components/`, `hooks/`, `utils/`, `types/` 같은 기술 종류별 최상위 폴더를
-   만들지 않는다. 함께 바뀌는 코드는 같은 slice에 둔다.
+   만들지 않는다. 함께 바뀌는 코드는 같은 slice에 둔다. 예외로 모델의 판단을 재는 평가지는 루트
+   `evals/<대상>/`에 모은다([ADR 0015](../ADR/0015-keep-evals-in-a-root-evals-folder.md)).
 7. 새 layer나 예외 import를 만들기 전에 이 문서와 ADR을 먼저 바꾼다.
 
 ## 새 코드를 둘 위치

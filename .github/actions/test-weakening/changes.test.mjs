@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import ts from "typescript";
-import { collectChanges, compareTests, declaredReasons, importedFiles, judge, settingChanges, summary } from "./changes.mjs";
+import { collectChanges, compareTests, declaredReasons, evalsToRun, importedFiles, judge, settingChanges, summary } from "./changes.mjs";
 
 const compare = (before, after) => compareTests({ file: "x.test.mjs", before, after, ts });
 
@@ -61,6 +61,44 @@ describe("judge", () => {
   });
 });
 
+describe("judge with the evaluator", () => {
+  const changes = [{ file: "lib/x.test.mjs", removed: [], skipped: [], fewer: [] }];
+  const evaluation = {
+    model: "m",
+    results: [
+      { id: "lib/x.test.mjs#1", file: "lib/x.test.mjs", verdict: "looser", reason: "equal became ok" },
+      { id: "lib/x.test.mjs#2", file: "lib/x.test.mjs", verdict: "same", reason: "rename" },
+      { id: "lib/w.test.mjs#1", file: "lib/w.test.mjs", verdict: null, reason: "too large to evaluate" },
+    ],
+  };
+
+  it("fails while a looser or longer file has no reason and reports hunks it could not evaluate", () => {
+    const verdict = judge({ changes, settings: [], body: "", evaluation });
+    assert.equal(verdict.state, "failure");
+    assert.deepEqual(verdict.missing, ["lib/x.test.mjs"]);
+    assert.match(summary({ changes, settings: [], verdict, evaluation }), /\| lib\/x\.test\.mjs#1 \| looser \| equal became ok \| \*\*missing\*\* \|[\s\S]*- lib\/w\.test\.mjs#1: too large to evaluate/);
+  });
+
+  it("passes with a reason and leaves hunks it could not evaluate as a report", () => {
+    const verdict = judge({ changes, settings: [], body: "## 테스트 변경\n- lib/x.test.mjs: accepts the new message format", evaluation });
+    assert.equal(verdict.state, "success");
+    assert.equal(verdict.description, "1 test file(s) weakened, each with a reason; not evaluated: 1");
+  });
+
+  it("is an error when the evaluator could not run and nothing else is missing", () => {
+    assert.equal(judge({ changes, settings: [], body: "", evaluation: { model: "m", error: "claude exited with 1" } }).state, "error");
+    const removed = [{ file: "lib/x.test.mjs", removed: ["a"], skipped: [], fewer: [] }];
+    assert.equal(judge({ changes: removed, settings: [], body: "", evaluation: { model: "m", error: "claude exited with 1" } }).state, "failure");
+  });
+});
+
+describe("evalsToRun", () => {
+  it("names the evals whose watched files or folders changed", () => {
+    const evals = [{ name: "test-weakening", watch: [".github/actions/test-weakening/evaluator-prompt.md", "evals/test-weakening/"] }, { name: "other", watch: ["x.mjs"] }];
+    assert.deepEqual(evalsToRun(["src/a.ts", "evals/test-weakening/cases.jsonl", ".github/actions/test-weakening/evaluator-prompt.md"], evals), [{ name: "test-weakening", changed: [".github/actions/test-weakening/evaluator-prompt.md", "evals/test-weakening/cases.jsonl"] }]);
+  });
+});
+
 describe("checker settings", () => {
   it("watches the checker, the workflows, the integration script and files that test commands import", () => {
     const scripts = { test: "node --import ./tests/setup.mjs --import tsx --test a.test.mjs", other: "node --import ./tests/unused.mjs" };
@@ -86,6 +124,7 @@ describe("collectChanges", () => {
     put("package.json", JSON.stringify({ scripts: { test: "node --test" } }));
     put("lib/a.test.mjs", 'it("a", () => { assert.ok(f()); }); it("b", () => { assert.ok(g()); });');
     put("lib/gone.test.mjs", 'it("g", () => { assert.ok(h()); });');
+    put("evals/judge/eval.json", JSON.stringify({ watch: ["lib/a.test.mjs"] }));
     git("init", "-q");
     commit("base");
     put("lib/a.test.mjs", 'it("a", () => { assert.ok(f()); });');
@@ -93,11 +132,12 @@ describe("collectChanges", () => {
     put("lib/new.test.mjs", 'it("n", () => {});');
     put(".github/workflows/check.yml", "jobs: {}\n");
     commit("change");
-    const { changes, settings } = collectChanges({ repo, base: "HEAD~1", ts });
+    const { changes, settings, evals } = collectChanges({ repo, base: "HEAD~1", ts });
     assert.deepEqual(changes, [
       { file: "lib/a.test.mjs", deleted: false, removed: ["b"], skipped: [], fewer: [] },
       { file: "lib/gone.test.mjs", deleted: true, removed: ["g"], skipped: [], fewer: [] },
     ]);
     assert.deepEqual(settings, [".github/workflows/check.yml"]);
+    assert.deepEqual(evals, [{ name: "judge", changed: ["lib/a.test.mjs"] }]);
   });
 });

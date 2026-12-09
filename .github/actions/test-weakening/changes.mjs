@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { assertionCounts, skippedTests } from "./assertions.mjs";
 import { invokedScripts, isTestFile } from "./coverage.mjs";
+import { FLAGGED } from "./evaluate.mjs";
 
 export const SECTION = "## 테스트 변경";
 const DESCRIPTION_LIMIT = 140;
@@ -51,22 +52,45 @@ export function declaredReasons(body) {
   return reasons;
 }
 
-export function judge({ changes, settings, body }) {
+export function evalsToRun(paths, evals) {
+  const watches = (file, entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry);
+  return evals.map(entry => ({ name: entry.name, changed: paths.filter(file => (entry.watch ?? []).some(watched => watches(file, watched))).sort() })).filter(entry => entry.changed.length);
+}
+
+export function judge({ changes, settings, body, evaluation = null }) {
   const listed = changes.filter(needsReason);
   const reasons = declaredReasons(body);
-  const missing = listed.filter(change => !reasons.has(change.file)).map(change => change.file);
-  const state = missing.length ? "failure" : "success";
+  const results = evaluation?.results ?? [];
+  const flagged = results.filter(result => FLAGGED.includes(result.verdict));
+  const unevaluated = results.filter(result => result.verdict === null);
+  const files = [...new Set([...listed.map(change => change.file), ...flagged.map(result => result.file)])];
+  const missing = files.filter(file => !reasons.has(file)).sort();
+  const state = missing.length ? "failure" : evaluation?.error ? "error" : "success";
   const parts = [];
   if (missing.length) parts.push(`${missing.length} test file(s) need a reason under "${SECTION}"`);
-  else if (listed.length) parts.push(`${listed.length} test file(s) weakened, each with a reason`);
+  else if (files.length) parts.push(`${files.length} test file(s) weakened, each with a reason`);
   else parts.push("No existing test was removed, skipped or lost an assertion");
+  if (evaluation?.error) parts.push("the evaluator could not run; re-run this job");
+  else if (unevaluated.length) parts.push(`not evaluated: ${unevaluated.length}`);
   if (settings.length) parts.push(`checker settings changed: ${settings.length}`);
-  return { state, description: parts.join("; ").slice(0, DESCRIPTION_LIMIT), listed: listed.map(change => change.file), missing, reasons: Object.fromEntries(reasons) };
+  return { state, description: parts.join("; ").slice(0, DESCRIPTION_LIMIT), listed: listed.map(change => change.file), flagged, unevaluated, missing, reasons: Object.fromEntries(reasons) };
 }
 
 const quote = text => text.replace(/\|/g, "\\|");
 
-export function summary({ changes, settings, verdict }) {
+function evaluationLines(evaluation, verdict) {
+  if (!evaluation) return ["", "Evaluator: not run."];
+  if (evaluation.error) return ["", `Evaluator: could not run (${evaluation.error}). Re-run this job.`];
+  const lines = ["", `Evaluator (${evaluation.model}): ${evaluation.results.length} hunk(s), ${verdict.flagged.length} looser or longer, ${verdict.unevaluated.length} not evaluated.`];
+  if (verdict.flagged.length) {
+    lines.push("", "| Hunk | Verdict | Evaluator reason | Reason |", "| --- | --- | --- | --- |");
+    for (const result of verdict.flagged) lines.push(`| ${quote(result.id)} | ${result.verdict} | ${quote(result.reason)} | ${quote(verdict.reasons[result.file] ?? "**missing**")} |`);
+  }
+  if (verdict.unevaluated.length) lines.push("", "Not evaluated:", ...verdict.unevaluated.map(result => `- ${result.id}: ${result.reason}`));
+  return lines;
+}
+
+export function summary({ changes, settings, verdict, evaluation = null, evals = [] }) {
   const lines = ["## Test changes", "", `State: ${verdict.state}. ${verdict.description}.`];
   const listed = changes.filter(needsReason);
   if (listed.length) {
@@ -77,7 +101,9 @@ export function summary({ changes, settings, verdict }) {
       lines.push(`| ${quote(change.file)}${change.deleted ? " (deleted)" : ""} | ${quote(change.removed.join("; "))} | ${quote(change.skipped.join("; "))} | ${quote(fewer.join("; "))} | ${quote(reason)} |`);
     }
   }
+  lines.push(...evaluationLines(evaluation, verdict));
   if (settings.length) lines.push("", "Checker settings changed by this pull request:", ...settings.map(file => `- ${file}`));
+  if (evals.length) lines.push("", "Run these evals before merging (report only):", ...evals.map(entry => `- \`npm run evals -- ${entry.name}\`: ${entry.changed.join(", ")}`));
   const unparsed = changes.filter(change => change.unparsed).map(change => change.file);
   if (unparsed.length) lines.push("", `Not parsed: ${unparsed.join(", ")}`);
   lines.push("", "Rules: docs/architecture/test-writing.md section 7.");
@@ -110,7 +136,24 @@ export function collectChanges({ repo, base, head = "HEAD", ts }) {
   const read = file => show(repo, `${head}:${file}`) ?? "";
   const scripts = JSON.parse(read("package.json") || "{}").scripts ?? {};
   const settings = settingChanges(paths, importedFiles(scripts, read(".github/workflows/check.yml")));
-  return { changes, settings };
+  return { changes, settings, evals: evalsToRun(paths, readEvals(repo, base)) };
+}
+
+export function readEvals(repo, base) {
+  let directories;
+  try {
+    directories = git(repo, ["ls-tree", "-d", "--name-only", base, "evals/"]).split("\n").filter(Boolean);
+  } catch {
+    return [];
+  }
+  return directories.flatMap(directory => {
+    try {
+      const entry = JSON.parse(show(repo, `${base}:${directory}/eval.json`) ?? "");
+      return [{ name: path.posix.basename(directory), watch: Array.isArray(entry.watch) ? entry.watch : [] }];
+    } catch {
+      return [];
+    }
+  });
 }
 
 function main(argv) {
@@ -129,9 +172,10 @@ function main(argv) {
     return 2;
   }
   const body = value("--body") ? readFileSync(value("--body"), "utf8") : "";
-  const { changes, settings } = collectChanges({ repo, base, head: value("--head") ?? "HEAD", ts });
-  const verdict = judge({ changes, settings, body });
-  const result = { state: verdict.state, description: verdict.description, summary: summary({ changes, settings, verdict }) };
+  const evaluation = value("--evaluation") ? JSON.parse(readFileSync(value("--evaluation"), "utf8")) : null;
+  const { changes, settings, evals } = collectChanges({ repo, base, head: value("--head") ?? "HEAD", ts });
+  const verdict = judge({ changes, settings, body, evaluation });
+  const result = { state: verdict.state, description: verdict.description, summary: summary({ changes, settings, verdict, evaluation, evals }) };
   if (out) writeFileSync(out, JSON.stringify(result));
   console.log(result.summary);
   return 0;
