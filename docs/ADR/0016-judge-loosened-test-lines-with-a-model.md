@@ -107,6 +107,6 @@ Negative / trade-offs:
 ## More Information
 
 - 사전 평가: 과거 PR 77개의 553 hunk에서 1-4·1-5가 못 잡은 완화 3건(#403 제한 시간 증가, #493 equal→includes,
-  #529 skip 제거와 좁아진 비교)을 찾았고, 두 번 돌려도 같았다. 세부는 [제안서](../proposals/active/pre-merge-test-weakening.md)의
+  #529 skip 제거와 좁아진 비교)을 찾았고, 두 번 돌려도 같았다. 세부는 [제안서](../proposals/completed/2026-12-09-pre-merge-test-weakening.md)의
   Verification Results에 있다.
 - 근거: anthropics/claude-code-security-review(diff만 보고 판정), claude-code-action 보안 안내(최소 권한, 프롬프트 주입 대비).

@@ -17,7 +17,7 @@ superseded-by: null
 삭제 자체를 막을 수는 없다. 최근 dev 병합 PR 200개 중 25개가 기존 테스트를 지우거나 skip하거나 단언을 줄였고,
 그 PR은 대부분 에이전트가 만들고 `npm run pr -- complete`로 병합했다. 무엇이 약해졌는지와 그 이유를 병합 전에
 누가, 어떻게 보게 할 것인가? 결정 과정은 [핸드북](../handbook/ci/check-required/test-weakening-plan.html)과
-[제안서](../proposals/active/pre-merge-test-weakening.md)에 있다.
+[제안서](../proposals/completed/2026-12-09-pre-merge-test-weakening.md)에 있다.
 
 ## Scope
 

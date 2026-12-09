@@ -14,7 +14,7 @@ superseded-by: null
 ## Context and Problem Statement
 
 저장소에는 모델의 판단이 맞는지 재는 평가지가 늘고 있다. 플러그인 init 스킬의 eval은 `plugin/evals/`에 있고,
-`test-changes`의 평가자(제안서 [pre-merge-test-weakening](../proposals/active/pre-merge-test-weakening.md) 3단계)에도
+`test-changes`의 평가자(제안서 [pre-merge-test-weakening](../proposals/completed/2026-12-09-pre-merge-test-weakening.md) 3단계)에도
 정답 사례가 필요하다. 평가지를 각 대상 옆에 두면 무엇이 있는지, 모델을 바꿀 때 무엇을 돌려야 하는지 한 곳에서 볼 수
 없다. 평가지를 어디에 어떤 구조로 둘 것인가?
 
