@@ -1,17 +1,17 @@
 ---
-status: "pending"
-stage: "awaiting-approval"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-08"
-approved-by: null
-approved-at: null
-approval-scope: null
-completed-at: null
-verification-summary: null
+approved-by: "user"
+approved-at: "2026-12-08"
+approval-scope: "격리 PR(제안 1~4)의 구현과 병합, #430에서 5건 연습(제안 5). 병합과 연습은 각각 별도 지시."
+completed-at: "2026-12-09"
+verification-summary: "PR #606의 격리가 windows-2022와 ubuntu-latest의 fix job에서 GitHub를 막고 되돌렸다. 5건 연습에서 답이 있는 4건의 원인을 모두 맞혔고 시험 약화와 네트워크 사용은 없었다(3.74 USD). 채점 기준을 넘어 주인이 첫 실패 시작(PR #618)을 정했고 main 5b96b571로 승격했다."
 closed-at: null
 closed-by: null
 closed-reason: null
-owners: ["Sangeok"]
+owners: ["user:Sangeok"]
 related:
   - "docs/proposals/active/post-merge-auto-fix-automatic.md"
   - "docs/proposals/active/post-merge-auto-fix-trust.md"
@@ -100,7 +100,7 @@ related:
 
 승인 메모:
 
-- 승인 전. PR 병합과 5건 연습은 각각 사용자의 명시 승인을 받는다.
+- 2026-12-08 사용자가 격리 PR의 병합("병합해")과 5건 연습("진행해")을 각각 지시했다. 결과를 본 뒤 2026-12-09 `FIX_LIMITS.collecting`을 1로 낮추라고 지시했다("낮춰."). 이 변경은 범위 밖이라 PR #618로 따로 했다.
 
 ## Execution Plan
 
@@ -151,11 +151,11 @@ npm run check
 
 완료 기록:
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-09
+- verification-summary: 위 Verification Results와 front matter의 요약.
+- implementation PR/commit: [PR #606](https://github.com/Sangeok/stagekeeper/pull/606)(병합 `aeb6559e`). 결과 기록은 [PR #611](https://github.com/Sangeok/stagekeeper/pull/611), 뒤따른 변경은 ubuntu 샌드박스 [PR #614](https://github.com/Sangeok/stagekeeper/pull/614), 첫 실패 시작 [PR #618](https://github.com/Sangeok/stagekeeper/pull/618), 핸드북 [PR #623](https://github.com/Sangeok/stagekeeper/pull/623). 운영 반영은 main `5b96b571`.
+- changed files summary: `fix.mjs`의 `hosts`·`closed` 명령, `networkUse`와 `networkUsed` 끝, 재현 생략 문단, `prompt.md`의 `{{unreproduced}}`, workflow의 격리와 되돌림 단계, `verification.md`의 `fix.mjs` 행.
+- remaining follow-up: 첫 실패에서 시작한 실제 사례 처음 3건을 지켜본다(`docs/proposals/active/post-merge-auto-fix-automatic.md`). ubuntu 버그는 실제 ubuntu 실행에서 Bash가 정상인 것을 보면 닫는다(`docs/bugs/active/auto-fix-agent-bash-fails-on-ubuntu.md`). macOS 러너에서의 GitHub 차단은 아직 실행하지 않았다.
 
 ## Review Checklist
 
