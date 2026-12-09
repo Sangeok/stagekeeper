@@ -14,7 +14,7 @@ related:
 primary-area: "ci/post-merge-auto-fix"
 observed-environments:
   - "GitHub Actions | post-merge-auto-fix fix job | ubuntu-latest hosted runner | agent claude-opus-5-5"
-fixed-by: []
+fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/614"]
 conclusion-summary: null
 follow-up: []
 ---
