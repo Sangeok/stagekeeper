@@ -21,7 +21,7 @@ observed-environments:
 test-summary: "pass: 882ab0b5(플러그인 0.6.31)의 Codex 역할 정책 수정 재확인 — 역할 밖 도구 허용이 남아도 역할이 진행되고, 역할 정책과 다른 설정은 모델 턴 전에 키 이름과 함께 알려짐"
 follow-up:
   - "docs/bugs/completed/2026-12-08-pipeline-next-dispatches-held-item.md"
-  - "docs/bugs/active/codex-session-drives-browser-for-owner-actions.md"
+  - "docs/bugs/completed/2026-12-09-codex-session-drives-browser-for-owner-actions.md"
 ---
 
 # 882ab0b5의 Codex 역할 정책 수정 재확인
@@ -123,7 +123,7 @@ follow-up:
 | ID  | 심각도 | 발견 사항과 Evidence ID | 추적 위치 | 재검증 조건 |
 | --- | ------ | ----------------------- | --------- | ----------- |
 | F1 | medium | T1 보류 약 20초 뒤 같은 키로 부른 `pipeline_next`가 계획 `dispatch`를 새 entry로 돌려줬다. 모델이 보드와 다르다고 보고 멈췄다 (E5, E2) | [버그 문서](../../bugs/completed/2026-12-08-pipeline-next-dispatches-held-item.md) | 그 문서의 Verification |
-| F2 | medium | T2 준비 중 Codex 세션이 컴퓨터 사용 도구로 소유자의 Chrome을 조작해 ITEM-01 Source를 고치고 보류를 풀었다. 승인 질문이 없었고 기록은 `human`·`web`이다 (E6, E2) | [버그 문서](../../bugs/active/codex-session-drives-browser-for-owner-actions.md) | 그 문서의 Verification |
+| F2 | medium | T2 준비 중 Codex 세션이 컴퓨터 사용 도구로 소유자의 Chrome을 조작해 ITEM-01 Source를 고치고 보류를 풀었다. 승인 질문이 없었고 기록은 `human`·`web`이다 (E6, E2) | [버그 문서](../../bugs/completed/2026-12-09-codex-session-drives-browser-for-owner-actions.md) | 그 문서의 Verification |
 
 ## Test Data and Cleanup
 

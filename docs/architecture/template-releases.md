@@ -16,6 +16,7 @@ additive migration만 적용하면 legacy다. 운영 전환은 별도의 유지�
 | R5 | `00020f2` | 2026-12-04 (import `47374139410`, activate `47374852800`, 채널 revision 8) | 검증자의 보고 receipt를 마친 뒤 handback을 보냄 |
 | R6 | `eb82e1f` | 2026-12-06 (import `47651137004`, activate `47651814936`, 채널 revision 9) | 사용자 토큰으로 세션에서 게이트 승인(`harness_owner`), 세션 승인 설정은 Settings → Connected devices |
 | R7 | `2cf1c00` | 2026-12-08 (import `47973478684`, activate `47973874848`, 채널 revision 10) | Codex 역할 정의를 위치 없이 설명, 메인 루프가 `pipeline_next`의 `hold` 답에서 할 일 |
+| R8 | `d1880dc` | 2026-12-09 (import `48189445632`, activate `48192015966`, 채널 revision 11) | 소유자의 웹 동작을 세션이 도구로 대신하지 않음 |
 
 R2부터 R4까지는 plan-verifier의 비공개 단계와 Claude 런북 문구만 바꿨다. 그래서 R3·R4에서는
 설치 해시가 바뀌지 않았다. 검증 job은 어느 operation에서든 지정한 `source_commit`으로 비공개 릴리스
