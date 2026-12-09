@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "low"
 created-at: "2026-12-09"
@@ -25,7 +25,7 @@ follow-up: []
 소유자가 Codex 세션에 보류된 항목을 재개해 달라고 하면, Codex는 웹에서 하라고 바르게 거절하지만 위치를
 "보드에서 항목을 열고 Resume"이라고 안내한다. 재개 버튼은 Inbox 카드에만 있어서, 소유자는 안내대로 가도 버튼을
 찾지 못한다. 매번 읽히는 Codex 파이프라인 스킬이 재개 위치를 적지 않고, 위치를 적은 런북은 이 답에서 읽히지
-않았다. 원인을 확인했고 수정 PR은 아직 없다.
+않았다. 수정은 스킬에 동작마다 웹의 위치를 적는다(플러그인 0.6.33).
 
 ## Symptom
 
@@ -67,8 +67,11 @@ follow-up: []
 
 ## Fix
 
-- Approach: 스킬의 웹 동작 문단에 소유자가 각 동작을 하는 곳을 적는다. 예: 보류된 항목의 재개는 Inbox,
-  백로그 추가·편집은 Backlog. 문구 시험에 위치를 더한다.
+- Approach: 스킬의 웹 동작 문단에 소유자가 각 동작을 하는 곳을 적는다. 재개와 게이트 승인은 Inbox, 보류·되돌리기·
+  버림·다시 열기·수락 재시도는 항목 페이지, 백로그는 Backlog 페이지, 파이프라인은 Pipeline 페이지, 기기는
+  Settings → Connected devices다. 위치는 화면 코드에서 확인했다(`inbox-card.tsx:67`, `board-item-page.tsx:85`,
+  `:156-157`, `src/fsd/shared/routes/project.ts`). 보류·되돌리기·버림은 게이트의 Inbox 카드에도 있지만 항목
+  페이지에는 늘 있으므로 항목 페이지로 적는다. 문구 시험에 위치 문장을 더한다.
 - Alternatives: 스킬이 재개 부탁에 `pipeline_next`를 먼저 부르게 하면 `hold` 답과 런북의 안내를 따르게 된다.
   다만 도구 호출이 하나 늘고, 모델이 그 절차를 건너뛰면 같은 일이 생긴다.
 - Affected files: `plugin/codex/skills/stagekeeper-pipeline/SKILL.md`, `plugin/bin/harness-codex.test.mjs`, 두 플러그인 매니페스트의 버전
@@ -80,7 +83,7 @@ follow-up: []
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
 | 보류 해제를 부탁받은 Codex 세션이 Inbox에서 재개하라고 안내한다 | macOS 손 확인 | Not verified yet | |
-| 스킬에 재개 위치가 있다 | 플러그인 문구 시험(수정 전 실패 확인) | Not verified yet | |
+| 스킬에 재개 위치가 있다 | 플러그인 문구 시험(수정 전 실패 확인) | 통과 | `plugin/bin/harness-codex.test.mjs`의 "Codex tells the owner where on the web each owner action happens"가 수정 전 실패, 수정 뒤 통과 |
 
 - Regression test: 문구 시험으로 스킬의 위치 문장을 확인한다. 모델이 그 문장을 따르는지는 손 확인으로 본다.
 

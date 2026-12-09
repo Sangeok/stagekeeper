@@ -171,6 +171,14 @@ it("Codex leaves the owner's web actions to the owner instead of doing them with
   assert.match(pipeline, /Browser tools given to qa-verifier test the project's own test environment, never the Stagekeeper website\./);
 });
 
+it("Codex tells the owner where on the web each owner action happens", () => {
+  const pipeline = skill("stagekeeper-pipeline");
+
+  assert.match(pipeline, /Resuming a held item and approving a gate happen in the Inbox\./);
+  assert.match(pipeline, /Holding, sending back, discarding, reopening and retrying acceptance happen on the item's page\./);
+  assert.match(pipeline, /Backlog entries are added, edited and removed on the Backlog page, the pipeline is edited on the Pipeline page, and devices are managed under Settings → Connected devices\./);
+});
+
 it("Codex init connects the device through harness-connect and never asks the owner to copy or export a token", () => {
   const init = skill("harness-init");
 
