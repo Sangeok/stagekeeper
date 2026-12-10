@@ -109,7 +109,7 @@ CI로 옮기는 유일한 안이기 때문이다.
 ### Acceptance
 
 maintainer가 2026-12-09 Claude Code 대화에서 시험 두 번(#625)과 꼭 넣을 일곱 가지를 검토하고 도입을 결정했다.
-구현은 [proposal](../proposals/active/ci-screen-capture.md)을 따른다. 연습 PR #640의 결과를 본 뒤 maintainer가 2026-12-09
+구현은 [proposal](../proposals/completed/2026-12-10-ci-screen-capture.md)을 따른다. 연습 PR #640의 결과를 본 뒤 maintainer가 2026-12-09
 구현 PR #639의 병합과 `accepted` 전환을 승인했다.
 
 ### Consequences

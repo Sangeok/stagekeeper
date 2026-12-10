@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-09"
 approved-by: "user:Sangeok"
 approved-at: "2026-12-09"
 approval-scope: "도입 결정(2026-12-09 대화). Proposal 1~11절의 구현 착수. 각 PR 병합, 연습 PR 실행, ADR-0017의 accepted 전환은 따로 승인"
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-10"
+verification-summary: "연습 PR #640에서 다섯 기준을 모두 확인했다(바꾼 화면만 두 폭에서 바뀜, 재실행 같음, 빠른 두 push는 마지막 head만 댓글, head가 뜨지 못해도 두 job 성공, 첨부 뒤 screens 성공). 구현 #639 병합 뒤 첫 실제 화면 PR #645에서 에이전트가 촬영 실행을 기다려 artifact를 받고 사진 세 장을 Screens 칸에 첨부했고, screens가 성공했다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -222,7 +222,7 @@ CI는 `src/app`의 모든 화면을 375px와 1280px로 찍어 비교한다. 바�
 
 | 경로 또는 영역 | 작업 | 판단 근거 | 리스크 |
 | --- | --- | --- | --- |
-| `docs/proposals/active/ci-screen-capture.md` | add | 이 문서 | none |
+| `docs/proposals/completed/2026-12-10-ci-screen-capture.md` | add, move | 이 문서. 완료 뒤 `completed/`로 옮겼다 | none |
 | `docs/ADR/0017-capture-changed-screens-in-ci.md`, `docs/ADR/README.md` | add, update | 결정과 기존 ADR과의 관계 기록 | none |
 | `.github/workflows/screen-capture.yml` | add | 1~8절 | medium: PR 코드 실행과 댓글 쓰기 권한을 나눠야 한다 |
 | `scripts/verify/screens.mjs`, `scripts/verify/fixed-clock.cjs`와 시험 | add | 3~6절. 화면 확인용 앱 실행 책임(`verify/`)에 둔다 | low: 촬영 중에만 쓰인다 |
@@ -305,6 +305,7 @@ npm run verify:skills
 | 구현 PR #639 첫 실행(head `83a6fa4`) | Pass, 결함 1건 수정 | 화면 파일이 없는 PR인데, 파일 수를 세는 단계가 설치 전에 `pixelmatch`를 불러오다 실패했다. 수가 비어 촬영까지 진행했다. 양쪽 36개씩 불안정 0, 36개 모두 같음, 촬영 job 5분 53초, 댓글 작성. 이미지 패키지를 비교할 때만 불러오게 고쳤고, 패키지 없이 `targets`와 `skip`이 도는지 보는 시험을 더했다(고치기 전 실패 확인) |
 | 고친 뒤 로컬 재촬영(macOS) | Pass | 36개 불안정 0. 이전 실행의 사진과 비교하면 `/p/demo/backlog`의 기본 `<select>` 화살표가 23 px 달랐다. 같은 실행 안의 두 번 촬영으로는 실행 사이의 차이를 잡지 못한다. CI(Linux)에서 따로 띄운 base와 head는 36개 모두 같았다 |
 | 연습 PR #640(병합하지 않고 닫음) | Pass | 바꾼 `/p/demo/backlog`만 375px(1236 px), 1280px(1263 px)에서 바뀜으로 나왔고 나머지 34개는 같았다. 다시 돌려도 같은 결과와 같은 크기의 artifact가 나왔다. 빠르게 두 번 push하면 앞 실행의 댓글 job이 head가 옮겨진 것을 보고 쓰지 않았다. head 앱이 뜨지 못한 커밋에서도 두 job이 성공했고 댓글에 그 사실이 적혔다. base는 dev라 깨뜨릴 수 없어 head 쪽으로 확인했다. artifact를 `gh run download`로 받아 `gh pr edit --attach`로 붙이자 `screens`가 성공했다. 촬영 job은 전체 촬영 4분 50초~6분 10초, head가 뜨지 못한 실행은 3분 52초 걸렸다. Linux에서는 실행이 달라도 `<select>` 화살표가 같았다. 댓글은 띄우기 실패의 원인 대신 "the app did not start or was not captured"만 적고, 원인은 실행 기록에 있다 |
+| 첫 실제 화면 PR #645(병합 `43593581`, 2026-12-10) | Pass | History 제목 아래에 설명 한 줄을 넣은 PR이다. 이 흐름을 지시받지 않은 새 Claude 세션이 PR을 연 뒤 촬영 실행 48456063891을 기다렸다. 댓글은 `/p/demo/history`만 1280px(26532 px)와 375px(45379 px, 높이 900에서 956)에서 바뀜, 나머지 34개는 같음이었다. 세션은 `gh run download`로 받은 사진을 열어 보고 `gh pr edit --attach`로 세 장을 붙였고, 사진이 없어 실패하던 `screens`가 성공했다. 그 세션은 작업 중 이 proposal과 에이전트 메모리를 읽었으므로 흐름을 전혀 모르는 상태의 확인은 아니다. 저장소 밖 폴더에서 실행한 첫 `gh pr edit`는 저장소를 찾지 못해 실패했고, `-R`을 붙여 다시 실행했다 |
 
 ## Risks and Rollback
 
@@ -325,21 +326,21 @@ npm run verify:skills
 
 ## Completion or Closure Notes
 
-완료 기록(`status: "completed"`일 때 작성):
+완료 기록:
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
-
-닫힘 기록(`status: "closed"`일 때 작성):
-
-- closed-at: TBD
-- closed-by: TBD
-- closed-reason: TBD
-- close summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-10
+- verification-summary: 위 Verification Results와 front matter의 요약.
+- implementation PR/commit: 제안서와 ADR [PR #633](https://github.com/Sangeok/stagekeeper/pull/633)(병합 `debba4ce`),
+  구현 [PR #639](https://github.com/Sangeok/stagekeeper/pull/639)(병합 `304e2871`), 연습
+  [PR #640](https://github.com/Sangeok/stagekeeper/pull/640)(병합하지 않고 닫음), ADR-0017 accepted
+  [PR #641](https://github.com/Sangeok/stagekeeper/pull/641)(병합 `4383f353`), 첫 실제 화면 PR
+  [PR #645](https://github.com/Sangeok/stagekeeper/pull/645)(병합 `43593581`). 구현은 2026-12-10 `4383f353` 승격으로 main에 들어갔다.
+- changed files summary: Affected Files 표의 파일. 이 문서는 `completed/`로 옮기고, 이 문서를 가리키는 ADR-0017과
+  의존성 기록의 링크를 고쳤다.
+- 계획과 달라진 것: base 띄우기 실패 기준은 base가 dev라 깨뜨릴 수 없어 head 쪽으로 확인했다. 첫 실제 화면 PR은
+  maintainer 요청으로 새 세션에 작은 화면 작업을 맡겨 만들었고, 그 PR을 병합했다.
+- 남은 일: 없음. 잔여 리스크는 Risks and Rollback 그대로다. 띄우기에 실패하면 댓글에는 원인 없이 "the app did not
+  start or was not captured"만 적히고, 원인은 실행 기록에 있다.
 
 ## Review Checklist
 
@@ -354,7 +355,7 @@ npm run verify:skills
 - [x] 영향 파일별 작업과 판단 근거가 적혀 있다.
 - [x] 안전성 분석에서 라우팅, import, 자산, 타입, 런타임 side effect를 필요한 만큼 확인했다.
 - [x] 검증 명령과 성공 기준이 적혀 있다.
-- [ ] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
+- [x] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
 - [x] 잔여 리스크를 명시했다. 없으면 "없음"이라고 적었다.
-- [ ] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 실제 수행 결과로 갱신되어 있다.
+- [x] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 실제 수행 결과로 갱신되어 있다.
 - [ ] 닫힌 문서라면 `closed-at`, `closed-by`, `closed-reason`, Completion or Closure Notes가 닫힘 결정과 일치한다.
