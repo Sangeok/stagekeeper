@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-10"
 approved-by: "user:Sangeok"
 approved-at: "2026-12-10"
 approval-scope: "2026-12-10 대화에서 정한 랜딩 변경(제품 화면 녹화 구역, 맨 아래 사실 구역 삭제, 푸터 위 시작 버튼 구역)의 구현과 dev로의 PR 작성. Vercel Blob 공개 스토어 생성과 녹화·포스터 업로드. PR 병합은 따로 승인"
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-10"
+verification-summary: "로컬에서 check, test:fsd(424개), verify 3종, test:architecture, build가 통과했다. 브라우저에서 한 번에 녹화 하나만 재생되고, 화면 밖 녹화는 0초와 포스터로 돌아가며, 버튼으로 모두 멈추고, 동작 줄이기 설정에서는 누른 녹화만 재생되는 것을 확인했다. 실제 Blob 주소 여덟 개가 200으로 응답하고 올린 파일과 내용이 같으며, 그 주소로 네 녹화가 재생됐다. PR #651의 CI가 모두 통과했다. Safari와 iOS의 자동 재생은 확인하지 못했다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -148,7 +148,15 @@ npm run build
 
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
-| 위 명령과 브라우저 확인 | Not run yet | PR 본문에 결과를 적는다 |
+| `npm run check` | 통과 | 850개 통과, 8개 건너뜀 |
+| `npm run test:fsd` | 통과 | 424개 |
+| `npm run verify:fsd`, `verify:server`, `verify:shared` | 통과 | |
+| `npm run test:architecture` | 통과 | 733개 통과, 7개 건너뜀 |
+| `npm run build` | 통과 | |
+| 브라우저(데모 데이터 빌드, 1280px·1100px·375px) | 통과 | 한 번에 하나 재생, 화면 밖 녹화는 0초와 포스터, 버튼으로 모두 멈춤, 동작 줄이기에서는 누른 녹화만 재생, 가로 넘침 없음 |
+| 실제 Blob 주소 | 통과 | 주소 여덟 개 200, 올린 파일과 같은 내용, 브라우저에서 네 녹화 재생 |
+| PR #651 CI | 통과 | macOS 작업 트리 테스트가 단계 기록 없이 15분에 취소되어 한 번 다시 실행했다 |
+| Safari, iOS 자동 재생 | 확인하지 못함 | |
 
 ## Risks and Rollback
 
@@ -166,17 +174,18 @@ npm run build
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-10
+- verification-summary: front matter와 Verification Results 그대로다.
+- implementation PR/commit: [#651](https://github.com/Sangeok/stagekeeper/pull/651)(병합 `e27072d1`)
+- changed files summary: Affected Files 표의 파일. 이 문서는 `completed/`로 옮겼다.
+- 계획과 달라진 것: 처음 만든 스토어 `stagekeeper-landing`은 Vercel 프로젝트에 연결되지 않아 명령줄로 올릴 수 없었고, 프로젝트에 연결된 `stagekeeper-landing-clips`를 새로 만들어 올렸다. 연결로 프로젝트의 Development 환경에 `BLOB_READ_WRITE_TOKEN`이 생겼고 앱은 이 값을 읽지 않는다.
+- remaining follow-up: 빈 스토어 `stagekeeper-landing`은 Vercel 명령줄이 에이전트의 스토어 삭제를 막아 남아 있다. 저장소 maintainer가 지운다. Safari와 iOS의 자동 재생은 실제 기기에서 확인한다.
 
 ## Review Checklist
 
 - [x] `status`는 `pending`, `completed`, `closed`만 사용했다.
 - [x] 문서 위치와 `status`가 일치한다.
-- [x] `stage: "approved"`이고 `approved-by`, `approved-at`, `approval-scope`가 채워져 있다.
+- [x] 완료 문서라 `stage: null`이고 `completed-at`, `verification-summary`, Completion or Closure Notes를 실제 결과로 갱신했다.
 - [x] 변경 범위와 제외 범위가 명확하다.
 - [x] 영향 파일별 작업과 판단 근거가 적혀 있다.
 - [x] 검증 명령과 성공 기준이 적혀 있다.
