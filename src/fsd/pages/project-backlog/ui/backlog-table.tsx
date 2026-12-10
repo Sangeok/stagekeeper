@@ -23,9 +23,10 @@ type Props = {
   slug: string;
   rows: BacklogRow[];
   renderRowActions?: (row: BacklogRow) => ReactNode;
+  renderRowPanel?: (row: BacklogRow) => ReactNode;
 };
 
-export function BacklogTable({ slug, rows, renderRowActions, canWrite }: Props) {
+export function BacklogTable({ slug, rows, renderRowActions, renderRowPanel, canWrite }: Props) {
   if (rows.length === 0) return (
     <p className="rounded-lg border border-rule bg-paper px-3.5 py-6 text-sm text-quiet">
       {canWrite ? "No backlog items yet. Run the pipeline in your coding client and feature-scout adds the ones it has evidence for, or add one below." : "No backlog items yet."}
@@ -57,6 +58,7 @@ export function BacklogTable({ slug, rows, renderRowActions, canWrite }: Props) 
               renderRowActions(row)
             ) : null}
           </div>
+          {canWrite && renderRowPanel && !row.removedAt ? renderRowPanel(row) : null}
         </li>
       ))}
     </ol>

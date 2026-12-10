@@ -145,7 +145,7 @@ try {
     assert.equal(await button("Save").isDisabled(), true); await button("Add first step").click(); await button("Add QA").click();
     await button("Save").click(); assert.equal((await writes()).length, 1);
     assert.deepEqual((await writes())[0].input.definition, { steps: ["qa"], gates: [] });
-    assert.equal(await button("New pipeline").isDisabled(), true); assert.equal(await button("Switch pipeline").isDisabled(), true);
+    assert.equal(await button("New pipeline").isDisabled(), true);
     await finish("success");
     await page.evaluate(() => window.fixture.update([...window.fixture.initial, { id: "created", name: "Review", isDefault: false, definition: { steps: ["qa"], gates: [] }, saved: { version: 1, createdAt: new Date(0) }, runnable: null }]));
     await page.getByRole("heading", { name: "Review", exact: true }).waitFor(); assert.equal(new URL(page.url()).searchParams.get("pipeline"), "created");
@@ -155,14 +155,14 @@ try {
   });
   await run("dirty switching prompts, archive returns to the catalog, and unknown settings do not duplicate", async () => {
     await mount("list"); await button("Delivery").click(); await add("Add Doc audit here");
-    await button("Switch pipeline").click();
-    page.once("dialog", dialog => dialog.dismiss()); await button("Default").click();
+    page.once("dialog", dialog => dialog.dismiss()); await button("← All pipelines").click();
     assert.equal(new URL(page.url()).searchParams.get("pipeline"), "delivery");
-    page.once("dialog", dialog => dialog.accept()); await button("Default").click();
+    page.once("dialog", dialog => dialog.accept()); await button("← All pipelines").click(); await button("Default").click();
     await page.getByRole("heading", { name: "Default", exact: true }).waitFor();
-    await button("Switch pipeline").click(); await button("Delivery").click();
-    await page.getByLabel("More actions for Delivery", { exact: true }).click(); await button("Archive").click();
-    assert.equal(await button("Switch pipeline").isDisabled(), true); await finish("success");
+    assert.equal(await button("Archive").count(), 0);
+    await button("← All pipelines").click(); await button("Delivery").click();
+    await button("Archive").click(); await button("Archive pipeline").click();
+    assert.equal(await button("New pipeline").isDisabled(), true); await finish("success");
     await page.evaluate(() => window.fixture.update(window.fixture.initial.filter(row => row.id !== "delivery")));
     await page.getByRole("heading", { name: "All pipelines", exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.has("pipeline"), false);

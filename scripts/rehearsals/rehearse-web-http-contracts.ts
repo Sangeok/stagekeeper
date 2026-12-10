@@ -486,7 +486,7 @@ async function acceptanceCases(context: AcceptanceContext): Promise<void> {
     }
     before = await snapshot(f);
     const pro = markup(await get("/settings/devices", cookie));
-    assert.equal((pro.match(/<th(?:\s|>)/g) ?? []).length, 6); assert.ok(pro.includes("Connected devices"), "fifth-pass assertion 31");
+    assert.equal((pro.match(/<th(?:\s|>)/g) ?? []).length, 4); assert.ok(pro.includes("Connected devices"), "fifth-pass assertion 31");
     assert.equal((pro.match(/role="switch"/g) ?? []).length, 3); assert.ok(pro.includes("Session approvals"), "fifth-pass assertion 34");
     for (const kind of ["unknown", "never", "used"]) assert.ok(pro.includes(`device-${kind}`), "fifth-pass assertion 32");
     for (const kind of ["expired", "revoked"]) assert.ok(!pro.includes(`device-${kind}`), "fifth-pass assertion 32");
@@ -494,7 +494,7 @@ async function acceptanceCases(context: AcceptanceContext): Promise<void> {
     assert.equal((pro.match(/>Disconnect</g) ?? []).length, 3); assert.equal(await snapshot(f), before);
     await db.subscription.delete({ where: { userId: f.userId } });
     before = await snapshot(f); const free = markup(await get("/settings/devices", cookie));
-    assert.equal((free.match(/<th(?:\s|>)/g) ?? []).length, 5); assert.ok(!free.includes('role="switch"'), "fifth-pass assertion 35");
+    assert.equal((free.match(/<th(?:\s|>)/g) ?? []).length, 3); assert.ok(!free.includes('role="switch"'), "fifth-pass assertion 35");
     assert.ok(free.includes("Session approvals are available on Pro and Max.") && free.includes(">Rename<"), "fifth-pass assertion 29");
     assert.equal((free.match(/>Disconnect</g) ?? []).length, 3); assert.equal(await snapshot(f), before);
   });

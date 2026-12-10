@@ -27,7 +27,7 @@ export function DeviceTable({ devices, empty, approvals, setSessionApprovals, re
     <tbody className="block sm:table-row-group">
       {devices.length === 0 ? <Tr className="block sm:table-row"><Td colSpan={showApprovals ? 4 : 3} className="block text-quiet sm:table-cell">{empty}</Td></Tr> : null}
       {devices.map((device) => {
-        const row = <Tr className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-3 sm:table-row sm:p-0">
+        const row = <Tr className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-3 has-[+[data-row-panel]]:border-b-0 sm:table-row sm:p-0">
           <Td className={cn(STACKED_CELL, "w-full min-w-0 sm:w-auto")}>
             {renderName(device)}
             <p className="mt-0.5 text-xs text-quiet"><span>{deviceOsLabel(device.deviceOs)}</span> · Connected <span className="font-mono">{day(device.createdAt)}</span></p>

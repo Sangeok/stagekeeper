@@ -497,13 +497,20 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
   "Added by feature-scout" · Area (mono; left out when empty) · "On board: <state label>" or
   "Not on board". Removed rows read quiet and show Done / Removed / Discarded on the right
   (legacy unknown removal: Removed). Other rows carry their actions on the right, unwrapped:
-  **Put on the board** on rows that are not on the board yet, then **Remove**. Empty:
+  **Put on the board** on rows that are not on the board yet, then **Remove** (accessible name
+  `Remove {key}`). A row whose item is open on the board (any state but On hold and Done) has no
+  **Remove**, because the server refuses it. Empty:
   "No backlog items yet. Run the pipeline in your coding client and feature-scout adds the ones it has evidence for, or add one below."
 - **Put on the board** opens a small form on the row: the assignee (a select over the workspace
   roster) and the evidence (default "owner", 150 characters). Toast on success:
   "Put on the board · ITEM-01". The server's own sentences are shown as they are
   ("open items: 2 (max 2)"), and a write that loses the race says
   "The board changed. Refresh and try again."
+
+- **Remove** opens a confirmation on the row: **Remove ITEM-01 from the backlog?** · "It leaves the
+  list and can't be put back. You can still see it under Show removed." · **Remove item** /
+  "Removing…" · **Cancel**. Only one row's confirmation is open at a time. Toast on success:
+  "Removed · ITEM-01". A refusal stays in the confirmation.
 
 - Form: **Add backlog item** / **Edit ITEM-01**. Fields **Title** (required) · **Type**
   (optional select: — / feat / fix / refactor / docs) · **Area** (optional, placeholder
@@ -514,7 +521,7 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
   Buttons **Add** · **Save** · "Saving…".
 - Errors: "Title is required." · "ITEM-01 doesn't exist." · "The item changed. Refresh and
   try again." · "ITEM-01 is open on the board. Finish or discard it before removing." ·
-  "Couldn't remove it. Try again." (uncaught failure, shown under the row).
+  "Couldn't remove it. Try again." (uncaught failure, shown in the confirmation).
 
 Malformed backlog keys are refused with "Invalid backlog key."
 
@@ -592,7 +599,13 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
   opposite value and the list refreshes. Free: "Session approvals are available on Pro and Max." and no switch
   column. The plan comes from the account's subscription (the same source as the header and `/billing`). A
   stored value is kept across plan changes; the server rechecks the plan on every approval.
-- **Disconnect** revokes that device's token at once: its next request is refused, and the background runner's
+- **Disconnect** (accessible name `Disconnect {name}`) opens a confirmation under the row:
+  **Disconnect {name}?** · "Its runner and sessions stop reaching Stagekeeper at once. Projects, history and
+  other devices stay as they are. Running `/harness:init` on it again connects it as a new device." ·
+  **Disconnect device** / "Disconnecting…" · **Cancel**. Toast on success: "Disconnected · {name}". An unknown
+  outcome: "Couldn't confirm the disconnect. The list will be refreshed." A row shows either the name field or
+  the confirmation, never both.
+- Disconnecting revokes that device's token at once: its next request is refused, and the background runner's
   credential ends with it. Running init on that computer again connects it as a new device. A malformed
   disconnect ID throws "Invalid device ID." on the server; production exception text is not a UI contract.
 - A session approval with the switch off is refused with "Session approvals are off for this device. Turn them
@@ -1635,6 +1648,8 @@ never existed look the same from here.
 ## 18. Pipeline tab
 
 - Title **Pipeline**. The **All pipelines** catalog shows each name, expanded step summary and step count without **Runs items** or **Used inside** badges. Sort catalog entries by name using `name.localeCompare`; keep server query order and Run rules option order unchanged. **Default** may still appear as a pipeline name or the selected default value. **New pipeline**, **Rename**, **Archive**, the **Default** selector and feat/fix/refactor/docs routing selectors share the editor's write permission. Free and unavailable projects show read-only values and the same reason as the rail.
+- A pipeline's editor has **← All pipelines** and **New pipeline** on its first line; another pipeline is opened from the catalog, and there is no switcher. Beside the name: **Run**, then **Rename** and **Archive** as small buttons. **Rename** opens the name field with **Save name** and **Cancel**. The default pipeline has no **Archive**, because the server refuses it.
+- **Archive** opens a confirmation under the name: **Archive {name}?** · "It leaves the list and no new item can run on it. Runs already started finish on their own version." · with unsaved changes, one more line "Unsaved changes are discarded." · **Archive pipeline** / "Archiving…" · **Cancel**. Toast on success: "Archived · {name}", and the catalog opens. A refusal ("Can't archive {name}: …") stays in the confirmation.
 - Put on the board has a **Pipeline** select of active runnable pipelines, preselected by the type rule or default. An unsaved virtual default is runnable and selectable. Activity cards and item pages show the run's pipeline name.
 - Version line (the selected definition version): "Version 3 · saved 2 days ago · changes apply to future runs."
 - A virtual default without a persisted version reads `Initial configuration · changes apply to future runs.` A new draft has the status line `Not saved yet` below its separate title, starts empty, and needs a step before saving. First save opens the new pipeline. Reading the page never creates Pipeline, definition or execution rows.

@@ -28,7 +28,7 @@ it("renders every locked Connected devices line across a listed and an empty pag
   assert.match(page("switch", []), /<code[^>]*>\/harness:init<\/code>/);
 });
 
-it("gives each device a Rename button and a Disconnect button of its own, and no name field before Rename is pressed", () => {
+it("gives each device a Rename button and a Disconnect button of its own, with no name field and no confirmation before either is pressed", () => {
   const html = page("hidden");
 
   assert.equal([...html.matchAll(/>Disconnect<\/button>/g)].length, 2);
@@ -37,6 +37,8 @@ it("gives each device a Rename button and a Disconnect button of its own, and no
   assert.match(html, /aria-label="Rename old laptop"/);
   assert.doesNotMatch(html, /name="label"/);
   assert.doesNotMatch(html, /Save name/);
+  for (const label of ["desk", "old laptop"]) assert.match(html, new RegExp(`<button[^>]*aria-label="Disconnect ${label}"[^>]*aria-expanded="false"[^>]*>Disconnect</button>`));
+  assert.doesNotMatch(html, /Disconnect device|<form\b[^>]*>\s*<button[^>]*>Disconnect/);
 });
 
 it("shows the session approvals switch on Pro and Max and hides it with a plan note on Free", () => {
