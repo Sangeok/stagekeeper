@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BacklogForm, RemoveBacklogButton, type BacklogFormAction, type RemoveBacklogAction } from "@/fsd/features/edit-backlog";
+import { isOpen } from "@harness/app-core/pipeline/transitions.mjs";
+import { BacklogForm, BacklogRemoveScope, RemoveBacklogButton, RemoveBacklogConfirm, type BacklogFormAction, type RemoveBacklogAction } from "@/fsd/features/edit-backlog";
 import { ProposeButton, type ProposeAction } from "@/fsd/features/propose-item";
 import { backlogHref } from "@/fsd/shared/routes/project";
 import { BacklogTable, type BacklogRow } from "./backlog-table";
@@ -18,6 +19,8 @@ type Props = {
   preselected: Record<string, string>;
 };
 
+const canRemove = (row: BacklogRow): boolean => row.status === null || !isOpen(row.status);
+
 export function ProjectBacklogPage({ slug, rows, includeRemoved, editing, add, remove, propose, roster, canWrite, pipelines, preselected }: Props) {
   return (
     <>
@@ -30,17 +33,18 @@ export function ProjectBacklogPage({ slug, rows, includeRemoved, editing, add, r
           {includeRemoved ? "Hide removed" : "Show removed"}
         </Link>
       </div>
-      <BacklogTable
+      <BacklogRemoveScope><BacklogTable
         canWrite={canWrite}
         slug={slug}
         rows={rows}
         renderRowActions={(row) => (
           <div className="flex flex-col items-end gap-2">
             {row.status === null ? <ProposeButton key={row.key} itemKey={row.key} pipelines={pipelines} preselected={preselected[row.key]} roster={roster} propose={propose} /> : null}
-            <RemoveBacklogButton itemKey={row.key} remove={remove} />
+            {canRemove(row) ? <RemoveBacklogButton itemKey={row.key} /> : null}
           </div>
         )}
-      />
+        renderRowPanel={(row) => canRemove(row) ? <RemoveBacklogConfirm itemKey={row.key} remove={remove} /> : null}
+      /></BacklogRemoveScope>
       {canWrite ? editing ? <BacklogForm key={editing.item.key} action={editing.update} item={editing.item} /> : <BacklogForm key="new" action={add} /> : null}
     </>
   );
