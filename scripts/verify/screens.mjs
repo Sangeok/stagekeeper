@@ -164,12 +164,42 @@ function failure(shot, side) {
   return null;
 }
 
+const LAUNCH_OUTPUT_LIMIT = 6000;
+
+function readText(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function launchReason({ install, exit, log }, side) {
+  if (install && install !== "success") return `installing the ${side} failed`;
+  const failedLine = log.split(/\r?\n/).find(line => line.startsWith("Launch failed at "));
+  if (failedLine) return failedLine;
+  if (exit === "124") return "the app did not start within the time limit";
+  if (exit === "0") return "the app started, but capturing stopped before it finished";
+  if (exit) return `the app did not start (exit code ${exit})`;
+  return log ? "the capture step stopped while the app was starting" : "the app did not start or was not captured";
+}
+
+function notCaptured(dir, side) {
+  const record = {
+    install: readText(join(dir, "install-outcome"))?.trim(),
+    exit: readText(join(dir, "launch-exit"))?.trim(),
+    log: readText(join(dir, "launch.log"))?.trim() ?? "",
+  };
+  const reason = launchReason(record, side);
+  return record.log && record.exit !== "0" ? { side, reason, output: record.log.slice(-LAUNCH_OUTPUT_LIMIT) } : { side, reason };
+}
+
 export async function compareCaptures(baseDir, headDir) {
   const base = readJson(join(baseDir, "manifest.json"));
   const head = readJson(join(headDir, "manifest.json"));
   const errors = [];
-  if (!base?.shots) errors.push({ side: "base", reason: base?.error ?? "the app did not start or was not captured" });
-  if (!head?.shots) errors.push({ side: "head", reason: head?.error ?? "the app did not start or was not captured" });
+  if (!base?.shots) errors.push(base?.error ? { side: "base", reason: base.error } : notCaptured(baseDir, "base"));
+  if (!head?.shots) errors.push(head?.error ? { side: "head", reason: head.error } : notCaptured(headDir, "head"));
   const skipped = head?.skipped ?? [];
   if (errors.length) return { results: [], errors, skipped };
   const before = new Map(base.shots.map(shot => [shot.name, shot]));
@@ -222,6 +252,10 @@ const DESCRIBE = {
 export function renderComment({ baseSha, headSha, runId, runUrl, artifact, results, errors, skipped }) {
   const lines = [MARKER, "### Screen capture", "", `Base \`${short(baseSha)}\` · head \`${short(headSha)}\` · widths ${WIDTHS.join(" and ")} px · [run](${runUrl})`, ""];
   for (const error of errors) lines.push(`- The ${error.side} could not be captured: ${cell(error.reason)}`);
+  for (const { side, output } of errors.filter(error => error.output)) {
+    const fence = "~".repeat(Math.max(4, ...[...output.matchAll(/~+/g)].map(([run]) => run.length + 1)));
+    lines.push("", `<details><summary>Launch output of the ${side}</summary>`, "", `${fence}text`, output, fence, "", "</details>", "");
+  }
   const listed = results.filter(entry => entry.result !== "same");
   const same = results.length - listed.length;
   if (listed.length) {

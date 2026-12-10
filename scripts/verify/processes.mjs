@@ -88,6 +88,13 @@ export async function stopOwnedProcess(pid, marker, timeoutMs = 15_000) {
   return isAlive(pid) ? "still-running" : "stopped";
 }
 
+const DETAIL_LIMIT = 3000;
+
+export function failureDetail(error) {
+  const text = String(error instanceof Error ? error.message : error).trim();
+  return text.length <= DETAIL_LIMIT ? text : `${text.split("\n")[0]}\n…\n${text.slice(-DETAIL_LIMIT)}`;
+}
+
 export async function waitFor(read, { timeoutMs, alive = () => true, what }) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {

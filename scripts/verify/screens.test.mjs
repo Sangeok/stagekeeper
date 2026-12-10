@@ -135,6 +135,91 @@ test("a side without captures is reported instead of compared", async t => {
   assert.deepEqual(comparison.errors, [{ side: "base", reason: "No launched app" }]);
 });
 
+function notCapturedSide(dir, files) {
+  mkdirSync(dir, { recursive: true });
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
+}
+
+test("a side that was not captured gets the reason its install and launch records give", async t => {
+  const root = mkdtempSync(join(tmpdir(), "screens-not-captured-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const header = "\n> stagekeeper@0.1.0 app:verify\n> node --import tsx scripts/verify/stagekeeper.ts launch\n\n";
+  const failed = `${header}Launch failed at demo data: Invalid \`tx.backlogItem.create()\` invocation in\n/repo/scripts/verify/seed.ts:15:45\n\nUnknown argument \`bogus\`.\n`;
+  const missingPackage = `${header}Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'tsx'\n\nNode.js v22.21.1\n`;
+  const cases = [
+    {
+      files: { "install-outcome": "failure\n", "launch-exit": "1\n", "launch.log": missingPackage },
+      expected: { side: "base", reason: "installing the base failed", output: missingPackage.trim() },
+    },
+    {
+      files: { "install-outcome": "success\n", "launch-exit": "1\n", "launch.log": failed },
+      expected: { side: "base", reason: "Launch failed at demo data: Invalid `tx.backlogItem.create()` invocation in", output: failed.trim() },
+    },
+    {
+      files: { "install-outcome": "success\n", "launch-exit": "124\n", "launch.log": header },
+      expected: { side: "base", reason: "the app did not start within the time limit", output: header.trim() },
+    },
+    {
+      files: { "install-outcome": "success\n", "launch-exit": "0\n", "launch.log": `${header}Stagekeeper is running at http://127.0.0.1:41397 (run abc).\n` },
+      expected: { side: "base", reason: "the app started, but capturing stopped before it finished" },
+    },
+    {
+      files: { "install-outcome": "success\n", "launch.log": header },
+      expected: { side: "base", reason: "the capture step stopped while the app was starting", output: header.trim() },
+    },
+    {
+      files: {},
+      expected: { side: "base", reason: "the app did not start or was not captured" },
+    },
+  ];
+  side(join(root, "head"), [{ name: "same.375", route: "/same", pictures: [picture(2, 2, WHITE), picture(2, 2, WHITE)] }]);
+
+  for (const [index, { files, expected }] of cases.entries()) {
+    const base = join(root, `base-${index}`);
+    notCapturedSide(base, files);
+
+    const comparison = await compareCaptures(base, join(root, "head"));
+
+    assert.deepEqual(comparison.errors, [expected], JSON.stringify(files));
+  }
+});
+
+test("only the last 6000 characters of a long launch output are kept", async t => {
+  const root = mkdtempSync(join(tmpdir(), "screens-long-launch-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cause = "Launch failed at build: Command failed: node scripts/build.mjs\n--- last log lines ---\nType error: Property 'title' does not exist";
+  notCapturedSide(join(root, "base"), { "install-outcome": "success\n", "launch-exit": "1\n", "launch.log": `${"x".repeat(8000)}\n${cause}\n` });
+  side(join(root, "head"), [{ name: "same.375", route: "/same", pictures: [picture(2, 2, WHITE), picture(2, 2, WHITE)] }]);
+
+  const [error] = (await compareCaptures(join(root, "base"), join(root, "head"))).errors;
+
+  assert.equal(error.output?.length, 6000);
+  assert.ok(error.output?.endsWith(cause));
+});
+
+test("the comment shows the launch output of a side that did not start in a block whose fence outlasts the output", t => {
+  const root = mkdtempSync(join(tmpdir(), "screens-launch-comment-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const output = "Launch failed at app: The app exited before it was ready\n--- last log lines ---\n~~~~ | ``` <b>not html</b>";
+  const comparison = { results: [], errors: [{ side: "head", reason: "Launch failed at app: The app exited before it was ready", output }], skipped: [] };
+
+  writeReport({ out: root, baseDir: root, headDir: root, comparison, meta: { baseSha: "a".repeat(40), headSha: "b".repeat(40), runId: "1", runUrl: "https://example.com/run", artifact: "screen-capture-b" } });
+
+  const comment = readFileSync(join(root, "comment.md"), "utf8");
+  assert.ok(comment.includes([
+    "- The head could not be captured: Launch failed at app: The app exited before it was ready",
+    "",
+    "<details><summary>Launch output of the head</summary>",
+    "",
+    "~~~~~text",
+    output,
+    "~~~~~",
+    "",
+    "</details>",
+    "",
+  ].join("\n")), comment);
+});
+
 test("the report keeps pictures of the listed screens only, and the comment lists them", async t => {
   const root = mkdtempSync(join(tmpdir(), "screens-report-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

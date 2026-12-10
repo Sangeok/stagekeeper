@@ -42,6 +42,7 @@ jobs:
         if: steps.target.outputs.count == '0'
         run: node scripts/verify/screens.mjs skip --out "$RUNNER_TEMP/screen-capture" --head-sha "$HEAD_SHA"
       - name: Install the head and the browser
+        id: install-head
         if: steps.target.outputs.count != '0'
         continue-on-error: true
         timeout-minutes: 10
@@ -50,6 +51,7 @@ jobs:
           node node_modules/prisma/build/index.js generate
           npx playwright-core install --with-deps --only-shell chromium
       - name: Install the base
+        id: install-base
         if: steps.target.outputs.count != '0'
         continue-on-error: true
         timeout-minutes: 10
@@ -62,24 +64,42 @@ jobs:
         if: steps.target.outputs.count != '0'
         continue-on-error: true
         timeout-minutes: 15
+        env:
+          INSTALLED: ${{ steps.install-base.outcome }}
         run: |
           set +e
+          side="$RUNNER_TEMP/shots/base"
+          mkdir -p "$side"
+          echo "$INSTALLED" > "$side/install-outcome"
           clock=scripts/verify/fixed-clock.cjs
-          (cd "$RUNNER_TEMP/base" && NODE_OPTIONS="--require $GITHUB_WORKSPACE/$clock" SCREENS_OFFLINE=1 timeout 600 npm run app:verify -- launch) \
-            && timeout 600 node scripts/verify/screens.mjs capture --repository "$RUNNER_TEMP/base" --out "$RUNNER_TEMP/shots/base"
-          status=$?
+          (cd "$RUNNER_TEMP/base" && NODE_OPTIONS="--require $GITHUB_WORKSPACE/$clock" SCREENS_OFFLINE=1 timeout 480 npm run app:verify -- launch) 2>&1 | tee "$side/launch.log"
+          status=${PIPESTATUS[0]}
+          echo "$status" > "$side/launch-exit"
+          if [ "$status" -eq 0 ]; then
+            timeout 360 node scripts/verify/screens.mjs capture --repository "$RUNNER_TEMP/base" --out "$side"
+            status=$?
+          fi
           (cd "$RUNNER_TEMP/base" && npm run app:verify -- cleanup)
           exit $status
       - name: Capture the head
         if: steps.target.outputs.count != '0'
         continue-on-error: true
         timeout-minutes: 15
+        env:
+          INSTALLED: ${{ steps.install-head.outcome }}
         run: |
           set +e
+          side="$RUNNER_TEMP/shots/head"
+          mkdir -p "$side"
+          echo "$INSTALLED" > "$side/install-outcome"
           clock=scripts/verify/fixed-clock.cjs
-          NODE_OPTIONS="--require $GITHUB_WORKSPACE/$clock" SCREENS_OFFLINE=1 timeout 600 npm run app:verify -- launch \
-            && timeout 600 node scripts/verify/screens.mjs capture --repository "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/shots/head"
-          status=$?
+          NODE_OPTIONS="--require $GITHUB_WORKSPACE/$clock" SCREENS_OFFLINE=1 timeout 480 npm run app:verify -- launch 2>&1 | tee "$side/launch.log"
+          status=${PIPESTATUS[0]}
+          echo "$status" > "$side/launch-exit"
+          if [ "$status" -eq 0 ]; then
+            timeout 360 node scripts/verify/screens.mjs capture --repository "$GITHUB_WORKSPACE" --out "$side"
+            status=$?
+          fi
           npm run app:verify -- cleanup
           exit $status
       - name: Compare the base and the head
@@ -126,6 +146,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CAPTURE_RESULT: ${{ needs.capture.result }}
         run: |
           current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
           if [ "$current" != "$SHA" ]; then
@@ -135,7 +156,7 @@ jobs:
           body="$RUNNER_TEMP/screen-capture/comment.md"
           if [ ! -s "$body" ]; then
             body="$RUNNER_TEMP/fallback.md"
-            printf '<!-- screen-capture -->\n### Screen capture\n\nThe screens of head `%s` could not be captured. See the [run](%s).\n' "${SHA::7}" "$RUN_URL" > "$body"
+            printf '<!-- screen-capture -->\n### Screen capture\n\nThe screens of head `%s` could not be captured, and no report was written (capture job: `%s`). See the [run](%s).\n' "${SHA::7}" "$CAPTURE_RESULT" "$RUN_URL" > "$body"
           fi
           ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- screen-capture -->"))) | .id')
           id=${ids%%$'\n'*}

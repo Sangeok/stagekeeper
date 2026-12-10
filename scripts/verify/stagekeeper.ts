@@ -7,7 +7,7 @@ import { parse } from "dotenv";
 import { encode } from "next-auth/jwt";
 import { controlClosed, controlStatus, requestStop, TOKEN_VARIABLE } from "./control.mjs";
 import { pingDatabase, prepareDatabase } from "./database.mjs";
-import { commandLine, freePorts, isAlive, loopbackRefusal, spawnOwned, stopOwnedProcess, waitFor } from "./processes.mjs";
+import { commandLine, failureDetail, freePorts, isAlive, loopbackRefusal, spawnOwned, stopOwnedProcess, waitFor } from "./processes.mjs";
 import { evidenceDirectory, newRunId, pointerFile, readJson, removeRun, RUN_MARKER, runFiles, runHomeEnvironment, writeJson } from "./run-files.mjs";
 import { DEMO } from "./demo.mjs";
 import { seedDemo } from "./seed";
@@ -164,7 +164,7 @@ async function launch(reuseBuild: boolean) {
     state.phase = "ready";
     writeJson(files.state, state);
   } catch (error) {
-    const detail = error instanceof Error ? `${error.message.split("\n")[0]}${"stderr" in error && error.stderr ? `\n${String(error.stderr).slice(-3000)}` : ""}` : String(error);
+    const detail = failureDetail(error);
     const log = ({ database: files.databaseLog, build: files.buildLog, app: files.appLog } as Record<string, string>)[step];
     const last = log ? tail(log, step === "build" ? 60 : 30) : "";
     await cleanup(true).catch((problem: unknown) => console.error(problem instanceof Error ? problem.message : String(problem)));
