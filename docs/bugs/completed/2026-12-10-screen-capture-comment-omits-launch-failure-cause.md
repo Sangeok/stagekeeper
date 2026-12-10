@@ -1,10 +1,10 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "low"
 created-at: "2026-12-10"
-completed-at: null
+completed-at: "2026-12-10"
 found-in: "연습 PR #640 head `e4632f73`(구현 PR #639의 `83a6fa4c` 포함)"
 owners: ["user:Sangeok"]
 related:
@@ -12,12 +12,14 @@ related:
   - "docs/ADR/0017-capture-changed-screens-in-ci.md"
   - "https://github.com/Sangeok/stagekeeper/pull/640"
   - "https://github.com/Sangeok/stagekeeper/actions/runs/48252908689"
+  - "https://github.com/Sangeok/stagekeeper/pull/649"
+  - "https://github.com/Sangeok/stagekeeper/actions/runs/48491773704"
 primary-area: "ci/screen-capture"
 observed-environments:
   - "CI | GitHub Actions ubuntu-latest | Node 22 | screen-capture의 capture screens job"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/648"
-conclusion-summary: null
+conclusion-summary: "#648이 찍지 못한 쪽의 원인 한 줄과 띄우기 출력을 댓글에 적게 했고, 연습 PR #649에서 head 데모 데이터 단계의 Prisma 오류 원인이 댓글에 나오는 것을 확인했다."
 follow-up: []
 ---
 
@@ -26,8 +28,8 @@ follow-up: []
 ## Summary
 
 PR 화면 촬영에서 base나 head 앱이 뜨지 못하면, PR 댓글에는 원인 없이 "the app did not start or was not captured"만
-적힌다. 띄우기 명령이 출력한 원인은 실행 기록에만 남고, 비교 단계는 그 출력을 읽지 않는다. 원인을 확인했고
-수정 PR #648이 열려 있다.
+적힌다. 띄우기 명령이 출력한 원인은 실행 기록에만 남고, 비교 단계는 그 출력을 읽지 않는다. #648로 고쳤고
+연습 PR #649에서 확인했다.
 
 ## Symptom
 
@@ -96,7 +98,11 @@ PR 화면 촬영에서 base나 head 앱이 뜨지 못하면, PR 댓글에는 원
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. Verification의 세 기준을 모두 확인했다.
+- Fix: #648(dev `ae5fb34a`). 커밋 `238aeff5`가 workflow, `compare`, 띄우기 오류 문구를 고쳤다.
+- Remaining risk:
+  - 실제 실행으로 확인한 것은 head의 띄우기 실패뿐이다. base는 dev라서 연습 PR로 깨뜨릴 수 없다.
+  - 설치 실패, 띄우기 시간 초과, 촬영 중단은 시험(`screens.test.mjs`)과 bash 흉내 실행으로만 확인했다.
 
 ## Review Checklist
 
