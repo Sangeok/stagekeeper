@@ -5,8 +5,9 @@ import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 
 import { devicesInstallPath } from "@/fsd/shared/routes/devices";
 import { projectPath } from "@/fsd/shared/routes/project";
-import { Button } from "@/fsd/shared/ui/button";
-import { Code } from "@/fsd/shared/ui/code";
+import { Button, ButtonLink } from "@/fsd/shared/ui/button";
+import { CodeBlock } from "@/fsd/shared/ui/code";
+import { CopyButton } from "@/fsd/shared/ui/copy-button";
 import { Field, Input } from "@/fsd/shared/ui/field";
 import { IDLE, type CreateProjectState } from "../model/create-project-state";
 import { SLUG_HINT } from "../model/project-slug";
@@ -42,19 +43,30 @@ export function ProjectRegistrationResult({ state }: { state: CompletedRegistrat
     {state.status === "created" ? <ConnectionSteps /> : <p className="text-sm text-quiet">{state.status === "disconnected"
       ? "Your data is preserved. Open the project and choose Reconnect repository."
       : "Use the existing project."}</p>}
-    <Link className="self-start text-sm underline underline-offset-2" href={projectPath(state.slug)}>Open /p/{state.slug}</Link>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <ButtonLink variant="mine" href={projectPath(state.slug)}>Open /p/{state.slug}</ButtonLink>
+      {state.status === "created" ? <Link className="text-xs text-quiet underline underline-offset-2" href={devicesInstallPath()}>Install the plugin</Link> : null}
+    </div>
   </section>;
 }
 
 function ConnectionSteps(): ReactElement {
+  const commands = [["Claude Code", clientRuntime("claude").init_command], ["Codex", clientRuntime("codex").init_command]] as const;
   return <div className="flex flex-col gap-2 text-sm text-quiet">
     <p>Connect the repository from your coding client:</p>
-    <ol className="flex list-decimal flex-col gap-1 pl-5">
-      <li>Open the repository in Claude Code or Codex and run <Code>{clientRuntime("claude").init_command}</Code> or <Code>{clientRuntime("codex").init_command}</Code>.</li>
+    <ol className="flex list-decimal flex-col gap-2 pl-5">
+      <li>
+        <p>Open the repository in Claude Code or Codex and run:</p>
+        <dl className="mt-2 flex flex-col gap-2">
+          {commands.map(([client, command]) => <div key={client} className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-2">
+            <dt className="text-xs">{client}</dt>
+            <dd className="contents"><CodeBlock className="truncate text-ink">{command}</CodeBlock><CopyButton text={command} /></dd>
+          </div>)}
+        </dl>
+      </li>
       <li>Connect this computer when your browser opens.</li>
       <li>Run the pipeline.</li>
     </ol>
-    <Link className="self-start underline underline-offset-2" href={devicesInstallPath()}>Install the plugin</Link>
   </div>;
 }
 

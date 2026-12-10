@@ -1,16 +1,9 @@
 import { countNoun } from "@/fsd/shared/lib/count-noun";
 import type { Plan } from "@harness/shared/plans/limits.mjs";
-import { planLabel } from "@/fsd/entities/account-plan";
+import { FREE_SLOT_NOTE, planLabel } from "@/fsd/entities/account-plan";
 
 
-const repositories = (n: number) => countNoun(n, "repository", "repositories");
-
-export function connectionSummary({ plan, limit, connectedCount }: { plan: Plan; limit: number | null; connectedCount: number }): { line: string; full: boolean; over: boolean } {
-  const name = planLabel(plan);
-  if (limit === null) return { line: `${repositories(connectedCount)} connected on the ${name} plan.`, full: false, over: false };
-  if (connectedCount > limit) return { line: `${repositories(connectedCount)} connected. The ${name} plan allows ${limit}.`, full: true, over: true };
-  return { line: `${connectedCount} of ${repositories(limit)} connected on the ${name} plan.`, full: connectedCount >= limit, over: false };
-}
+export { connectionSummary } from "@/fsd/entities/account-plan";
 
 export function activityLines(openItems: number, openRuns: number): string[] {
   const lines = [];
@@ -38,7 +31,7 @@ export function selectionNotice({ plan, limit, notSelectedCount, over, kept }: {
   const readOnly = `${notSelectedCount} of your connected repositories ${one ? "is" : "are"} not selected, so ${one ? "it is" : "they are"} read only.`;
   lines.push(limit === null ? readOnly : `${readOnly} The ${planLabel(plan)} plan allows ${limit} in use.`);
   const choose = "Choose Use this project to change which repositories are in use.";
-  lines.push(over ? `${choose} A new repository needs a free slot, so disconnect the ones you no longer need.` : choose);
+  lines.push(over ? `${choose} ${FREE_SLOT_NOTE}` : choose);
   return lines;
 }
 

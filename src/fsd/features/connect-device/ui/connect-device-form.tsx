@@ -62,7 +62,7 @@ export function ConnectDeviceView({ current, pending, onCode, onAnswer, focusRef
   if (current.step === "review") {
     const { request } = current;
     return <div className="flex flex-col gap-6">
-      <Intro />
+      <Intro>Check that this request is yours, then allow it.</Intro>
       <CodeSlots code={current.code} />
       <Card className="p-5">
         <dl ref={focusRef as Ref<HTMLDListElement>} tabIndex={-1} className="flex flex-col gap-3">
@@ -85,7 +85,7 @@ export function ConnectDeviceView({ current, pending, onCode, onAnswer, focusRef
     event.preventDefault();
     onCode(String(new FormData(event.currentTarget).get("code") ?? ""));
   }}>
-    <Intro />
+    <Intro>Enter the code from your terminal to connect your computer to your Stagekeeper account.</Intro>
     <CodeInput inputRef={focusRef} disabled={pending} />
     <Button variant="mine" type="submit" disabled={pending} className="h-11 w-full">Continue</Button>
     <ConnectError message={current.error} />
@@ -93,8 +93,8 @@ export function ConnectDeviceView({ current, pending, onCode, onAnswer, focusRef
   </form>;
 }
 
-function Intro(): ReactElement {
-  return <p className="text-center text-lead text-balance">Enter the code from your terminal to connect your computer to your Stagekeeper account.</p>;
+function Intro({ children }: { children: ReactNode }): ReactElement {
+  return <p className="text-center text-lead text-balance">{children}</p>;
 }
 
 function CodeInput({ inputRef, disabled }: { inputRef?: Ref<HTMLElement | null>; disabled: boolean }): ReactElement {

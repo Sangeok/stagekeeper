@@ -25,6 +25,7 @@ export function ConnectDevicePage({ login, find, decide }: Props): ReactElement 
             </span>
             <Image src={`https://github.com/${encodeURIComponent(login)}.png?size=160`} alt="" width={80} height={80} unoptimized className="size-20 shrink-0 rounded-full border border-rule bg-field" />
           </div>
+          <p className="-mt-3 text-sm text-quiet">Signed in as <span className="font-mono text-ink">{login}</span></p>
           <h1 className="text-display text-balance">Connect a device</h1>
         </div>
         <ConnectDeviceForm find={find} decide={decide} />
