@@ -12,7 +12,10 @@ export function ProjectHistoryPage(props: ProjectHistoryProps): ReactElement {
   return (
     <section className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3">
-        <h1 className="text-heading">History</h1>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-heading">History</h1>
+          <p className="text-sm text-quiet">Recorded events and reports for the items in this project, newest first.</p>
+        </div>
         <nav aria-label="History view" className="flex gap-4 text-sm">
           <Link href={'/p/' + encodeURIComponent(slug) + '/history?mode=models'}>Models</Link>
           {([ ["items", "Items"], ["events", "Events"] ] as const).map(([id, label]) => (

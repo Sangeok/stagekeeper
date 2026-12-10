@@ -1667,6 +1667,8 @@ response does not imply rollback. The explicit recovery button reloads the curre
 
 ## 19. History tab
 
+Under the **History** heading, one line says what the page shows: "Recorded events and reports for the items in this project, newest first."
+
 **Items** is the default view. Each item appears once, showing its key, title, latest round's status (or
 Discarded) and **Last activity** in UTC. Items are ordered by their latest stored event/report, with 50
 items per page. Items with history include done, held, discarded and removed backlog items. Backlog items
@@ -1702,6 +1704,7 @@ Newest remains available on an empty past page. A normal new navigation or refre
 an already open page or browser back/forward restoration does not promise an immediate update.
 
 <!-- copy-lock:history-tab -->
+> Recorded events and reports for the items in this project, newest first.
 > **Items** · **Events**
 > No item history yet.
 > **Last activity** · **Discarded**
