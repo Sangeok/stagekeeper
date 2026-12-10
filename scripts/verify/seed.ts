@@ -39,7 +39,7 @@ async function item(tx: Prisma.TransactionClient, projectId: string, userId: str
 
 export async function seedDemo(connectionString: string) {
   return withPrisma(db => db.$transaction(async tx => {
-    const user = await tx.user.create({ data: { login: DEMO.login, githubId: -1 } });
+    const user = await tx.user.create({ data: { login: DEMO.login, githubId: -1, practiceField: 1 } as never });
     await tx.subscription.create({ data: { userId: user.id, plan: "pro" } });
     const project = await tx.project.create({ data: {
       slug: DEMO.slug, name: DEMO.name, repoOwner: DEMO.repoOwner, repo: DEMO.repo, branch: "main", language: "en", ownerUserId: user.id,
