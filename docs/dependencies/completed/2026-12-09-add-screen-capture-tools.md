@@ -4,7 +4,7 @@
 
 `screen-capture` workflow가 화면 파일을 바꾼 PR의 base와 head 화면을 찍어 비교한다
 ([ADR-0017](../../ADR/0017-capture-changed-screens-in-ci.md),
-[proposal](../../proposals/active/ci-screen-capture.md)). 찍고 비교하는 `scripts/verify/screens.mjs`가 쓰는 세 패키지를
+[proposal](../../proposals/completed/2026-12-10-ci-screen-capture.md)). 찍고 비교하는 `scripts/verify/screens.mjs`가 쓰는 세 패키지를
 정확한 판으로 고정한다.
 
 ## 현재 사용 위치
