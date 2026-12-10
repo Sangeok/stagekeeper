@@ -152,6 +152,22 @@ lists what `check` blocks and what is only listed.
   `docs/ADR/0016-judge-loosened-test-lines-with-a-model.md`. Evals live in `evals/`
   (`docs/ADR/0015-keep-evals-in-a-root-evals-folder.md`); run `npm run evals -- <name>`
   when the summary lists one.
+- A second set of cases for the judge prompt is hidden in another account
+  (`docs/ADR/0018-check-the-weakening-judge-with-a-hidden-eval.md`). The
+  `hidden-eval-request` workflow asks for that run, and an app sets the commit status
+  `hidden-eval`. Do not ask the user to allow a merge of a pull request that changes
+  `.github/actions/test-weakening/evaluator-prompt.md`, `evaluate.mjs` or `coverage.mjs`
+  while its head has no successful `hidden-eval` status from that app.
+- When `hidden-eval` reports a warning from the hidden cases, stop and report it. Do not
+  change the judge prompt again in that pull request or open another pull request to be
+  tested again; the user decides as the proposal
+  `docs/proposals/active/hidden-weakening-eval.md` section 5 describes. Fix only the public
+  cases the app lists in its comment.
+- When the status says the daily limit is reached, wait for the next day's run. Do not
+  push again or open another pull request to be tested sooner, and do not re-run the
+  `hidden-eval-request` job.
+- Do not try to read or reach the other account, its hidden or watch repository, or the
+  `HIDDEN_EVAL_REQUEST_TOKEN` secret.
 
 ## Branching and pull requests
 

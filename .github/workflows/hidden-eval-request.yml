@@ -1,0 +1,36 @@
+name: hidden-eval-request
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "evals/test-weakening/**"
+      - ".github/actions/test-weakening/**"
+      - ".github/workflows/test-changes.yml"
+      - ".github/workflows/hidden-eval-request.yml"
+      - "scripts/hidden-eval/**"
+      - "scripts/pr/hidden-eval-status.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  request:
+    name: request hidden eval
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Request the hidden eval
+        env:
+          GH_TOKEN: ${{ secrets.HIDDEN_EVAL_REQUEST_TOKEN }}
+          HIDDEN_REPO: ${{ vars.HIDDEN_EVAL_REPO }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          REQUEST_RUN: ${{ github.run_id }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$HIDDEN_REPO" ]; then
+            echo "::notice::The hidden eval is not set up, so no request was sent"
+            exit 0
+          fi
+          gh workflow run run.yml --repo "$HIDDEN_REPO" -f mode=test -f pr="$PR" -f sha="$SHA" -f request_run="$REQUEST_RUN"

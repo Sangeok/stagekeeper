@@ -1,4 +1,5 @@
 import { OID, object, refuse, runCommand, remoteSnapshot, ancestor, monotonic } from "./git-workspace.mjs";
+import { hiddenEvalRefusal } from "./hidden-eval-status.mjs";
 
 const integer = n => Number.isSafeInteger(n) && n > 0;
 const endpoint = (ctx, suffix) => "repos/" + ctx.repository + suffix;
@@ -120,6 +121,8 @@ export async function preflight(ctx, record, number) {
   const ready = await github(ctx).readiness(number, head);
   if (ready.mergeable !== "MERGEABLE" || ready.mergeStateStatus !== "CLEAN" || ![null, "", "APPROVED"].includes(ready.reviewDecision)
     || !Array.isArray(ready.required) || ready.required.some(c => !object(c) || c.bucket !== "pass")) refuse("pr-not-ready");
+  const hidden = await hiddenEvalRefusal({ get: suffix => get(ctx, suffix), number, head });
+  if (hidden) refuse(hidden);
   return { pr, check: { id: latest.id, attempt: latest.run_attempt, head, conclusion: "success" } };
 }
 export async function requestMerge(ctx, record) {

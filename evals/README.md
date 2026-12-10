@@ -51,6 +51,21 @@ npm run evals -- test-weakening -- --results <폴더>
 `test-changes`는 base 커밋의 `evals/*/eval.json`에서 `watch`를 읽고, 그 경로를 바꾼 PR의 요약에 돌릴 평가지를
 적는다. 알림만 하고 막지 않는다.
 
+## 숨긴 시험지
+
+`test-weakening`의 판정 기준 글(`evaluator-prompt.md`)을 공개 시험지에만 맞게 고치는 것을 막으려고, 별도 계정의 비공개
+저장소에 숨긴 시험지를 둔다([ADR 0018](../docs/ADR/0018-check-the-weakening-judge-with-a-hidden-eval.md),
+[제안](../docs/proposals/active/hidden-weakening-eval.md)).
+
+1. 판정 기준 글, `evaluate.mjs`, `coverage.mjs`를 바꾼 PR에서 `hidden-eval-request` workflow가 숨긴 저장소에 시험을 요청한다.
+2. 숨긴 저장소가 PR의 판정 기준 글로 `dev`의 공개 시험지와 숨긴 시험지를 푼다. 결과는 App이 다는 `hidden-eval` 상태로 온다.
+3. 공개 시험지 오답은 App이 PR 댓글로 알려 준다. 고쳐서 다시 올린다.
+4. 숨긴 시험지 경고는 내용을 알려 주지 않는다. 멈추고 사용자에게 보고한다. 사용자가 다시 실행, 거절, 사례 수정, 승인 중에서 정한다.
+5. 실제 시험은 하루 3번이다. 넘으면 다음 날 자동으로 시험한다.
+
+`evals/test-weakening/`과 `test-changes.yml` 같은 관련 파일만 바꾼 PR은 시험하지 않고 변경만 기록한다. 실행기와 감시 원본은
+[`scripts/hidden-eval/`](../scripts/hidden-eval/README.md)에 있다.
+
 ## 평가지를 더할 때
 
 `evals/<이름>/`에 `eval.json`, 사례 파일, `baseline.json`, 실행 스크립트를 두고 위 목록에 행을 더한다. 평가지 둘 이상이
