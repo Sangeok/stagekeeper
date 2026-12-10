@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "low"
 created-at: "2026-12-10"
@@ -15,7 +15,8 @@ related:
 primary-area: "ci/screen-capture"
 observed-environments:
   - "CI | GitHub Actions ubuntu-latest | Node 22 | screen-capture의 capture screens job"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/648"
 conclusion-summary: null
 follow-up: []
 ---
@@ -26,7 +27,7 @@ follow-up: []
 
 PR 화면 촬영에서 base나 head 앱이 뜨지 못하면, PR 댓글에는 원인 없이 "the app did not start or was not captured"만
 적힌다. 띄우기 명령이 출력한 원인은 실행 기록에만 남고, 비교 단계는 그 출력을 읽지 않는다. 원인을 확인했고
-수정은 아직 없다.
+수정 PR #648이 열려 있다.
 
 ## Symptom
 
