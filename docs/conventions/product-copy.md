@@ -567,18 +567,23 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
 <!-- copy-lock:connected-devices -->
 > Connected devices
 > Each computer you connect with `/harness:init` (Claude Code) or `$harness-init` (Codex) appears here. Disconnect a device you no longer use.
-> Device · OS · Connected · Last used · Session approvals
-> Disconnect
+> Device · Last used · Session approvals
+> Connected
+> Rename · Disconnect
 > No devices connected yet. Run `/harness:init` in Claude Code or `$harness-init` in Codex in your repository.
 <!-- /copy-lock -->
 
 - The list shows connected devices only, newest first: disconnected and expired entries and background
   runner credentials never appear.
-- **Device** is the name, edited in place (accessible name `Device name: {name}`) with **Save name** /
-  "Saving…". A nonempty name is required and changes nothing else. Refusals: "Enter a device name." ·
-  "Device not found."; an unknown save outcome: "Could not save the name. The list will be refreshed."
-- **OS**: macOS · Windows · Linux · Other; a device connected before device connect shows "—".
-  **Connected**: `YYYY-MM-DD` (UTC). **Last used**: `YYYY-MM-DD HH:mm UTC`, **Never used** ("No
+- **Device** is the name as text with **Rename** after it (accessible name `Rename {name}`). **Rename** turns
+  the name into a field (accessible name `Device name: {name}`) and puts **Save name** / "Saving…" and **Cancel**
+  where **Disconnect** was; Escape cancels too. Saving or cancelling returns to the text and to **Rename**. A
+  nonempty name is required and changes nothing else. Refusals: "Enter a device name." · "Device not found.";
+  an unknown save outcome: "Could not save the name. The list will be refreshed." A refusal keeps the field open.
+- Under the name, one quiet line: `{OS} · Connected YYYY-MM-DD` (UTC). OS is macOS · Windows · Linux · Other; a
+  device connected before device connect shows "—". Below 640px the table becomes a list: the name, that line,
+  "Last used …", then the switch and the row's button on one line.
+  **Last used**: `YYYY-MM-DD HH:mm UTC`, **Never used** ("No
   authentication use recorded since tracking began."), or **Unknown** ("Usage before tracking began is
   unavailable."). A recorded time takes precedence; both null fields mean Unknown, only tracking start means
   Never used. "Usage reflects recorded authentication, not task completion."
@@ -1700,6 +1705,16 @@ the current non-discarded round when one exists. Item detail still opens only th
 rounds and removed backlog items; 50 events per page. A key links to item detail only when that record belongs
 to its current non-discarded round. Other keys are quiet text.
 
+**Models** lists the model run each pipeline step asked for, newest first, 25 per page, under the same heading and
+view links; its line reads "Model runs recorded for this project's pipeline steps, newest first." Each row has two
+lines: the item key (the run ID before assignment) with `<step> · <role>` and the state on the right, then
+`<client> · <host> · <requested model> → <observed model> · YYYY-MM-DD HH:MM` (UTC) in mono. A missing requested
+model reads **Client default**, a missing observed model **Unconfirmed**. The state is the stored value with a
+capital (Reserved · Running · Uncertain · Failed · Done · Paused · Retry); only **Failed** is risk. A stored reason
+shows under the row. A failed row has a model field (accessible name `Model for this retry`, placeholder
+"Same model") and **Retry**; an unknown outcome shows "Reload to check whether the retry was saved." Empty: "No
+model executions recorded." Paging: **Older model executions →**.
+
 In Events, **Key events** is the default filter; **All** includes the remaining transitions. Both omit duplicate `report` events
 because the Report record supplies the row. The inclusion rules are:
 
@@ -1723,7 +1738,7 @@ an already open page or browser back/forward restoration does not promise an imm
 
 <!-- copy-lock:history-tab -->
 > Recorded events and reports for the items in this project, newest first.
-> **Items** · **Events**
+> **Items** · **Events** · **Models**
 > No item history yet.
 > **Last activity** · **Discarded**
 > Includes past and discarded rounds.

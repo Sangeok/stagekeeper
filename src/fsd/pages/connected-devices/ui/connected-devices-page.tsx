@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import type { DeviceRow } from "@/fsd/entities/device";
 import { DeviceTable } from "@/fsd/entities/device/index.server";
-import { RenameDeviceForm, SESSION_APPROVALS_PLAN_NOTE } from "@/fsd/features/manage-device";
+import { DeviceName, DeviceRenameScope, DeviceRowActions, SESSION_APPROVALS_PLAN_NOTE } from "@/fsd/features/manage-device";
 import type { ActionResult } from "@/fsd/shared/api/result";
 import { codexInstallCommands, installCommands } from "@/fsd/shared/config/plugin-install";
 import { DEVICES_INSTALL_SECTION } from "@/fsd/shared/routes/devices";
@@ -37,8 +37,11 @@ export function ConnectedDevicesPage({ devices, approvals, disconnect, rename, s
 
       <DeviceTable devices={devices} approvals={approvals} setSessionApprovals={setSessionApprovals}
         empty={<>No devices connected yet. Run <Code className="text-ink">/harness:init</Code> in Claude Code or <Code className="text-ink">$harness-init</Code> in Codex in your repository.</>}
-        renderName={(device) => <RenameDeviceForm label={device.label} rename={rename.bind(null, device.id)} />}
-        renderDisconnect={(device) => <form action={disconnect.bind(null, device.id)}><Button size="sm" type="submit">Disconnect</Button></form>} />
+        wrapRow={(_device, row) => <DeviceRenameScope>{row}</DeviceRenameScope>}
+        renderName={(device) => <DeviceName label={device.label} rename={rename.bind(null, device.id)} />}
+        renderActions={(device) => <DeviceRowActions>
+          <form action={disconnect.bind(null, device.id)}><Button size="sm" type="submit">Disconnect</Button></form>
+        </DeviceRowActions>} />
 
       <section id={DEVICES_INSTALL_SECTION} className="flex scroll-mt-6 flex-col gap-4">
         <h2 className="font-medium">Install the plugin</h2>

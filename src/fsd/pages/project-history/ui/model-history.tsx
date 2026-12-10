@@ -1,38 +1,36 @@
-"use client";
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import type { ActionResult } from "@/fsd/shared/api/result";
-import { Button } from "@/fsd/shared/ui/button";
+import type { ReactElement } from "react";
+import { utcMinute } from "@/fsd/shared/lib/relative-time";
+import { Chip } from "@/fsd/shared/ui/chip";
+import { modelHistoryHref } from "../model/history-navigation";
+import { HistoryHeader } from "./history-header";
+import { RetryModelForm, type RetryModel } from "./retry-model-form";
 
 type Row = { id: string; runId: string; itemKey: string | null; createdAt: string; slot: string; actor: string; host: string; client: string; requestedModel: string | null;
   observedModel: string | null; state: string; reason: string | null; revision: number };
-type Retry = (id: string, revision: number, model: string | null) => Promise<ActionResult<null>>;
 
-function RetryModel({ row, retry }: { row: Row; retry: Retry }) {
-  const [model, setModel] = useState(""), [error, setError] = useState(""), [pending,start] = useTransition();
-  const router = useRouter();
-  return <form className="flex gap-2" onSubmit={event => { event.preventDefault(); if (pending) return;
-    start(async () => {
-      try { const result = await retry(row.id, row.revision, model.trim() || null); if (!result.success) setError(result.error); else router.refresh(); }
-      catch { setError("Reload to check whether the retry was saved."); }
-    });
-  }}>
-    <input aria-label="Model for this retry" placeholder="Same model" maxLength={160} value={model} disabled={pending}
-      className="rounded border border-edge bg-paper px-2" onChange={event => setModel(event.target.value)} />
-    <Button size="sm" disabled={pending}>Retry</Button>{error && <span role="alert">{error}</span>}
-  </form>;
-}
+const stateLabel = (state: string): string => state.charAt(0).toUpperCase() + state.slice(1);
 
-export function ModelHistory({ slug, page, retry }: { slug: string; page: { rows: Row[]; next: string | null }; retry: Retry }) {
-  const href = "/p/" + encodeURIComponent(slug) + "/history";
-  return <section className="flex flex-col gap-4"><h1 className="text-heading">Model executions</h1><Link className="underline" href={href}>History</Link>
-    {page.rows.length === 0 ? <p>No model executions recorded.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>
-      {["Time","Work","Role","Client","Host","Requested","Observed","Result"].map(label => <th className="p-2" key={label}>{label}</th>)}
-    </tr></thead><tbody>{page.rows.map(row => <tr className="border-t border-edge" key={row.id}>
-      <td className="p-2"><time>{row.createdAt}</time></td><td>{row.itemKey ?? row.runId}</td><td>{row.slot} · {row.actor}</td><td>{row.client}</td><td>{row.host}</td>
-      <td>{row.requestedModel ?? "Client default"}</td><td>{row.observedModel ?? "Unconfirmed"}</td><td>{row.state}{row.reason && <p>{row.reason}</p>}
-        {row.state === "failed" && <RetryModel row={row} retry={retry} />}</td></tr>)}</tbody></table></div>}
-    {page.next && <Link className="underline" href={href + "?mode=models&before=" + encodeURIComponent(page.next)}>Older model executions</Link>}
+export function ModelHistory({ slug, page, retry }: { slug: string; page: { rows: Row[]; next: string | null }; retry: RetryModel }): ReactElement {
+  return <section className="flex min-w-0 flex-col gap-4">
+    <HistoryHeader slug={slug} mode="models" />
+    {page.rows.length === 0 ? <p className="rounded-lg border border-rule bg-paper px-3.5 py-6 text-sm text-quiet">No model executions recorded.</p> : (
+      <ol aria-label="Model executions" className="rounded-lg border border-rule bg-paper">
+        {page.rows.map(row => <li key={row.id} className="flex flex-col gap-1.5 border-b border-rule px-3.5 py-3 last:border-b-0">
+          <div className="flex items-start justify-between gap-3">
+            <p className="min-w-0 break-words text-sm"><span className="mr-2.5 font-mono text-xs">{row.itemKey ?? row.runId}</span>{row.slot} · {row.actor}</p>
+            <Chip tone={row.state === "failed" ? "risk" : "done"}>{stateLabel(row.state)}</Chip>
+          </div>
+          <p className="break-words font-mono text-xs text-quiet">
+            {row.client} · {row.host} · {row.requestedModel ?? "Client default"} → {row.observedModel ?? "Unconfirmed"} · <time dateTime={row.createdAt}>{utcMinute(new Date(row.createdAt))}</time>
+          </p>
+          {row.reason ? <p className="text-sm">{row.reason}</p> : null}
+          {row.state === "failed" ? <RetryModelForm id={row.id} revision={row.revision} retry={retry} /> : null}
+        </li>)}
+      </ol>
+    )}
+    {page.next ? <nav aria-label="Model history pages" className="flex text-sm">
+      <Link href={modelHistoryHref(slug, page.next)} className="ml-auto underline underline-offset-2">Older model executions →</Link>
+    </nav> : null}
   </section>;
 }

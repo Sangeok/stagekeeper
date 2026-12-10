@@ -37,3 +37,9 @@ export function historyHref(slug: string, location: HistoryLocation = {}): strin
   const base = projectPath(slug, "/history");
   return query.size === 0 ? base : `${base}?${query}`;
 }
+
+export function modelHistoryHref(slug: string, before?: string | null): string {
+  const query = new URLSearchParams({ mode: "models" });
+  if (before) query.set("before", before);
+  return `${projectPath(slug, "/history")}?${query}`;
+}
