@@ -90,7 +90,7 @@ PR 화면 촬영에서 base나 head 앱이 뜨지 못하면, PR 댓글에는 원
 | --- | --- | --- | --- |
 | `manifest.json`이 없을 때 설치 실패, 띄우기 실패 줄, 시간 초과, 촬영 중단이 각각 다른 이유로 댓글에 적힌다 | `npm run test:scripts`의 `screens.test.mjs` | Pass | 고치기 전 코드에서 단언으로 실패했고(이유가 모두 일반 문구), 고친 뒤 통과했다(#648 `238aeff5`) |
 | 띄우기가 실패하면 출력 끝부분이 댓글의 접힌 블록에 들어간다 | `screens.test.mjs` | Pass | 끝 6,000자 유지와 출력 속 물결보다 긴 감싸기 표시를 고치기 전 코드에서 단언으로 실패하게 한 뒤 통과시켰다 |
-| 실제 실행에서 head 띄우기 실패의 원인이 댓글에 적힌다 | 연습 PR에서 head가 데모 데이터 단계의 Prisma 오류로 실패하게 만든다 | Pass | 연습 PR #649(병합하지 않고 닫음), 실행 48491773704. 댓글에 `Launch failed at demo data: Invalid 'tx.user.create()' invocation in`이 적혔고, 접힌 블록에 Prisma 오류 끝의 `Unknown argument \`practiceField\``까지 들어갔다. Prisma 출력에 물결 13개짜리 밑줄이 있어 감싸기 표시는 물결 14개가 됐다. base는 36장을 정상으로 찍었고, 두 job은 성공했다. 촬영 단계 env의 `INSTALLED`는 `success`로 넘어왔다 |
+| 실제 실행에서 head 띄우기 실패의 원인이 댓글에 적힌다 | 연습 PR에서 head가 데모 데이터 단계의 Prisma 오류로 실패하게 만든다 | Pass | 연습 PR #649(병합하지 않고 닫음), 실행 48491773704. 댓글에 `Launch failed at demo data: Invalid 'tx.user.create()' invocation in`이 적혔고, 접힌 블록에 Prisma 오류 끝의 ``Unknown argument `practiceField` ``까지 들어갔다. Prisma 출력에 물결 13개짜리 밑줄이 있어 감싸기 표시는 물결 14개가 됐다. base는 36장을 정상으로 찍었고, 두 job은 성공했다. 촬영 단계 env의 `INSTALLED`는 `success`로 넘어왔다 |
 
 - Regression test: `scripts/verify/screens.test.mjs`의 "a side that was not captured gets the reason its install and launch records give", "only the last 6000 characters of a long launch output are kept", "the comment shows the launch output of a side that did not start in a block whose fence outlasts the output"
 
