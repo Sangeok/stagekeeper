@@ -7,6 +7,9 @@ export const PUBLIC_EXACT = new Set([
   "/docs/automation",
   "/docs/approval-gates",
   "/docs/security",
+  "/pricing",
+  "/privacy",
+  "/terms",
 ]);
 export const PUBLIC_PREFIXES = ["/login"];
 export const AFTER_SIGN_IN = "/projects";

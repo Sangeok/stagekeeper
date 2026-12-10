@@ -3,7 +3,8 @@ import { it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BillingPage } from "./billing-page";
-import { BILLING_NOTE, planMatrix } from "../model/plan-matrix";
+import { planMatrix } from "@/fsd/entities/account-plan";
+import { BILLING_NOTE } from "../model/billing-note";
 
 it("renders the Billing-owned matrix in order with its existing note", () => {
   const html = renderToStaticMarkup(createElement(BillingPage, { plan: "pro", usage: { kind: "unavailable" } }));

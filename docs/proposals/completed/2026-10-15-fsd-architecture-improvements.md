@@ -216,7 +216,7 @@ fixture/spy는 사례마다 새로 만들고 서버 bootstrap은 해당 Node tes
 기존 `shared/lib/entitlement-copy.ts`·테스트를 제거한다. shared에서 새 entity를 재수출하는 호환 barrel은 상향 의존이므로 만들지 않는다.
 Billing 전용 `planMatrix`·안내·테스트는 Billing에 유지하고, `Plan`·한도·정책의 원본은 core에 유지한다.
 
-**함께 바꿀 검사:** [plan-matrix.test.ts:10](../../../src/fsd/pages/billing/model/plan-matrix.test.ts#L10)은 옛 파일을 읽고,
+**함께 바꿀 검사:** [plan-matrix.test.ts:10](../../../src/fsd/entities/account-plan/model/plan-matrix.test.ts#L10)은 옛 파일을 읽고,
 22행은 옛 `planLabel` import 경로를 고정한다. 새 위치와 공개 API에 맞게 갱신하되 Billing 표의 로컬 소유·실제 값 검증은 유지한다.
 옛 파일을 계속 읽는 검사 대신 옛 파일 부재와 새 entity public API를 확인한다.
 이동한 `plan-label.test.ts`는 `./plan-label`을 import하고 기존 세 플랜 표시·표 모델 미노출 검증을 유지한다.

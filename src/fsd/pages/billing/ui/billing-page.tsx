@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 import { PLANS } from "@harness/shared/plans/limits.mjs";
 import type { Plan } from "@harness/shared/plans/limits.mjs";
-import { planLabel } from "@/fsd/entities/account-plan";
-import { BILLING_NOTE, planMatrix } from "../model/plan-matrix";
+import { planLabel, planMatrix } from "@/fsd/entities/account-plan";
+import { BILLING_NOTE } from "../model/billing-note";
 
 type UsageView = { kind: "limited"; percent: number; resetAt: string | null } | { kind: "unlimited" } | { kind: "unavailable" };
 

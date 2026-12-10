@@ -212,7 +212,7 @@ keyed 매칭과 slots-v1 null-key entry 매칭의 차이를 그대로 유지한�
 
 ### FSD-R02 — Billing 테스트의 entity export 구조 고정 완화
 
-**근거:** [plan-matrix.test.ts:16](../../../src/fsd/pages/billing/model/plan-matrix.test.ts#L16)는 account-plan의
+**근거:** [plan-matrix.test.ts:16](../../../src/fsd/entities/account-plan/model/plan-matrix.test.ts#L16)는 account-plan의
 export 선언이 정확히 하나이며 내부 경로와 전체 export 목록이 특정 값일 것을 요구한다.
 Billing 화면이 사용하는 계약은 공개된 `planLabel`이다.
 

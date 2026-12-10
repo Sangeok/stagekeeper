@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "@/fsd/shared/lib/class-name";
 import { docsPath } from "@/fsd/shared/routes/docs";
+import { sitePath } from "@/fsd/shared/routes/site";
 
 const WIDTH = { marketing: "max-w-marketing", docs: "max-w-docs" } as const;
 
@@ -15,6 +16,7 @@ export function SiteHeader({ width, children }: { width: keyof typeof WIDTH; chi
         </Link>
         <nav aria-label="Main navigation" className="flex items-center gap-3 text-sm sm:gap-5">
           <Link href={docsPath("overview")} className="underline underline-offset-[3px]">Docs</Link>
+          <Link href={sitePath("pricing")} className="underline underline-offset-[3px]">Pricing</Link>
           {children}
         </nav>
       </div>

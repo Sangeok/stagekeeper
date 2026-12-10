@@ -27,5 +27,3 @@ export function planMatrix(): PlanRow[] {
     { label: "Background runner", values: cell((p) => (limitsFor(p).residentRunner ? "Yes" : "—")) },
   ];
 }
-
-export const BILLING_NOTE = "Pricing and checkout are being built. Plans are set by hand for now.";

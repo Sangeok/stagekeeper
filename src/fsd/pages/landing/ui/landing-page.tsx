@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { SiteFooter } from "@/fsd/widgets/site-footer";
 import { SiteHeader } from "@/fsd/widgets/site-header";
 import { statusLabel } from "@/fsd/entities/board-item";
 import { ACCEPTANCE_CHECK_LABELS, gateActionLabel, gateActionHint, nodeLabel } from "@/fsd/entities/pipeline";
@@ -77,7 +78,7 @@ export function LandingPage({ signedIn, signInAction }: SignInProps) {
         )}
       </SiteHeader>
 
-      <main className="mx-auto w-full max-w-marketing px-4 pb-[72px] md:px-6">
+      <main className="mx-auto w-full max-w-marketing px-4 pb-16 md:px-6">
         <section className="grid items-start gap-10 py-16 md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] md:gap-14 md:py-[88px]">
           <div>
             <p className="mb-4 text-sm font-medium text-quiet">A pipeline for Claude Code</p>
@@ -170,12 +171,8 @@ export function LandingPage({ signedIn, signInAction }: SignInProps) {
           <StartActions signedIn={signedIn} signInAction={signInAction} className="mt-[22px]" />
         </section>
 
-        <footer className="mt-16 flex flex-wrap justify-between gap-x-4 gap-y-2 border-t border-rule pt-5 text-xs text-quiet">
-          <span>Stagekeeper</span>
-          <Link href={docsPath("overview")} className="underline underline-offset-2">Docs</Link>
-          <span>Works with Claude Code · GitHub sign-in</span>
-        </footer>
       </main>
+      <SiteFooter width="marketing" />
     </div>
   );
 }

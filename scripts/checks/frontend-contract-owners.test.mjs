@@ -11,9 +11,9 @@ assert.equal(CONFIG.error, undefined);
 const RULES = [
   { names: ["PLUGIN_ID", "PLUGIN_MARKETPLACE", "installCommands"], publicPath: "@/fsd/shared/config/plugin-install", owner: "src/fsd/shared/config/plugin-install" },
   { names: ["ACCEPTANCE_CHECK_LABELS"], publicPath: "@/fsd/entities/pipeline", owner: "src/fsd/entities/pipeline/" },
-  { names: ["planLabel"], publicPath: "@/fsd/entities/account-plan", owner: "src/fsd/entities/account-plan/" },
+  { names: ["planLabel", "planMatrix"], publicPath: "@/fsd/entities/account-plan", owner: "src/fsd/entities/account-plan/" },
 ];
-const BILLING_NAMES = ["PlanRow", "planMatrix", "BILLING_NOTE"];
+const BILLING_NAMES = ["BILLING_NOTE"];
 const BILLING_OWNER = "src/fsd/pages/billing/";
 
 function declaredNames(statement) {
@@ -135,7 +135,7 @@ function inspectOwners(root, files, virtual = false) {
   return issues;
 }
 
-it("keeps installation values, acceptance labels and Billing contracts at their owners", () => {
+it("keeps installation values, acceptance labels, plan contracts and Billing contracts at their owners", () => {
   const files = new Map(sourceFiles(join(ROOT, "src/fsd")).map(path => [resolve(path), readFileSync(path, "utf8")]));
   assert.deepEqual(inspectOwners(ROOT, files), []);
 });
@@ -147,10 +147,12 @@ function fixture(changes = {}) {
     "src/fsd/entities/pipeline/index.ts": 'export { labels as ACCEPTANCE_CHECK_LABELS } from "./model/labels";',
     "src/fsd/entities/pipeline/model/labels.ts": 'export const labels = { 1: "Ready" };',
     "src/fsd/features/example/ui/view.ts": 'import {\n installCommands as commands, extra\n} from "@/fsd/shared/config/plugin-install"; import { ACCEPTANCE_CHECK_LABELS as labels } from "@/fsd/entities/pipeline";',
-    "src/fsd/entities/account-plan/index.ts": 'export { planLabel } from "./model/label";',
+    "src/fsd/entities/account-plan/index.ts": 'export { planLabel } from "./model/label"; export { planMatrix } from "./model/matrix"; export type { PlanRow } from "./model/matrix";',
     "src/fsd/entities/account-plan/model/label.ts": 'export function planLabel(plan: string) { return plan; }',
-    "src/fsd/pages/billing/model/matrix.ts": 'export type PlanRow = { label: string }; export function planMatrix(): PlanRow[] { return []; } export const BILLING_NOTE = "note";',
-    "src/fsd/pages/billing/ui/billing-page.tsx": 'import { planLabel as label } from "@/fsd/entities/account-plan"; import { planMatrix as rows, BILLING_NOTE as note, type PlanRow } from "../model/matrix"; export function BillingPage() { return [label("free"), rows(), note]; }',
+    "src/fsd/entities/account-plan/model/matrix.ts": 'export type PlanRow = { label: string }; export function planMatrix(): PlanRow[] { return []; }',
+    "src/fsd/pages/billing/model/note.ts": 'export const BILLING_NOTE = "note";',
+    "src/fsd/pages/billing/ui/billing-page.tsx": 'import { planLabel as label, planMatrix as rows, type PlanRow } from "@/fsd/entities/account-plan"; import { BILLING_NOTE as note } from "../model/note"; export function BillingPage() { return [label("free"), rows(), note]; }',
+    "src/fsd/pages/pricing/ui/pricing-page.tsx": 'import { planMatrix as rows } from "@/fsd/entities/account-plan"; export function PricingPage() { return rows(); }',
     "src/fsd/pages/billing/index.ts": 'export { BillingPage } from "./ui/billing-page";',
     ...changes,
   };
@@ -173,18 +175,20 @@ it("accepts formatting, aliases, extra bindings and implementation moves behind 
   }), []);
 });
 
-it("accepts label and Billing implementation moves, local aliases and unrelated public exports", () => {
+it("accepts label, matrix and Billing implementation moves, local aliases and unrelated public exports", () => {
   assert.deepEqual(fixture({
     "src/fsd/entities/account-plan/model/label.ts": null,
     "src/fsd/entities/account-plan/model/renamed-label.ts": 'export function planLabel(plan: string) { return plan; }',
-    "src/fsd/entities/account-plan/index.ts": 'export { planLabel } from "./model/renamed-label"; export type Plan = string;',
-    "src/fsd/pages/billing/model/matrix.ts": null,
-    "src/fsd/pages/billing/model/renamed-matrix.ts": 'export type PlanRow = { label: string }; export function planMatrix(): PlanRow[] { return []; } export const BILLING_NOTE = "note";',
-    "src/fsd/pages/billing/ui/billing-page.tsx": 'import {\n planLabel as displayLabel\n} from "@/fsd/entities/account-plan"; import { planMatrix as rows, BILLING_NOTE as note, type PlanRow as Row } from "../model/renamed-matrix"; export function BillingPage() { return [displayLabel("free"), rows(), note]; }',
+    "src/fsd/entities/account-plan/model/matrix.ts": null,
+    "src/fsd/entities/account-plan/model/renamed-matrix.ts": 'export type PlanRow = { label: string }; export function planMatrix(): PlanRow[] { return []; }',
+    "src/fsd/entities/account-plan/index.ts": 'export { planLabel } from "./model/renamed-label"; export { planMatrix } from "./model/renamed-matrix"; export type { PlanRow } from "./model/renamed-matrix"; export type Plan = string;',
+    "src/fsd/pages/billing/model/note.ts": null,
+    "src/fsd/pages/billing/model/renamed-note.ts": 'export const BILLING_NOTE = "note";',
+    "src/fsd/pages/billing/ui/billing-page.tsx": 'import {\n planLabel as displayLabel, planMatrix as rows, type PlanRow as Row\n} from "@/fsd/entities/account-plan"; import { BILLING_NOTE as note } from "../model/renamed-note"; export function BillingPage() { return [displayLabel("free"), rows(), note]; }',
   }), []);
 });
 
-it("allows an unrelated PlanRow component without granting access to the Billing type", () => {
+it("allows an unrelated PlanRow component beside the plan matrix row type", () => {
   assert.deepEqual(fixture({
     "src/fsd/features/example/ui/plan-row.tsx": 'export function PlanRow() { return "plan"; }',
     "src/fsd/features/example/index.ts": 'export { PlanRow } from "./ui/plan-row";',
@@ -193,11 +197,10 @@ it("allows an unrelated PlanRow component without granting access to the Billing
 });
 
 for (const name of BILLING_NAMES) {
-  for (const kind of ["value export", "type export", "clone", "public Billing export"]) it(`rejects Billing ${name} ${kind}`, () => {
-    const declaration = name === "PlanRow" ? `export type ${name} = string;` : name === "planMatrix" ? `export function ${name}() { return []; }` : `export const ${name} = "copy";`;
-    const changes = kind === "clone" ? { "src/fsd/entities/account-plan/model/copy.ts": declaration }
-      : kind === "public Billing export" ? { "src/fsd/pages/billing/index.ts": `export { ${name} } from "./model/matrix";` }
-      : { "src/fsd/entities/account-plan/index.ts": `export { planLabel } from "./model/label"; export ${kind === "type export" ? "type " : ""}{ ${name} as leaked } from "../../pages/billing/model/matrix";` };
+  for (const kind of ["value export", "clone", "public Billing export"]) it(`rejects Billing ${name} ${kind}`, () => {
+    const changes = kind === "clone" ? { "src/fsd/entities/account-plan/model/copy.ts": `export const ${name} = "copy";` }
+      : kind === "public Billing export" ? { "src/fsd/pages/billing/index.ts": `export { ${name} } from "./model/note";` }
+      : { "src/fsd/entities/account-plan/index.ts": `export { planLabel } from "./model/label"; export { planMatrix } from "./model/matrix"; export type { PlanRow } from "./model/matrix"; export { ${name} as leaked } from "../../pages/billing/model/note";` };
     assert.ok(fixture(changes).length > 0);
   });
 }
@@ -206,8 +209,12 @@ for (const [name, changes] of [
   ["missing plan label", { "src/fsd/entities/account-plan/index.ts": 'export type Plan = string;' }],
   ["foreign plan label", { "src/fsd/entities/account-plan/index.ts": 'export { planLabel } from "../../shared/lib/label";', "src/fsd/shared/lib/label.ts": 'export function planLabel(plan: string) { return plan; }' }],
   ["private plan label import", { "src/fsd/pages/billing/ui/billing-page.tsx": 'import { planLabel as label } from "@/fsd/entities/account-plan/model/label";' }],
-  ["Billing wildcard leak", { "src/fsd/entities/account-plan/index.ts": 'export { planLabel } from "./model/label"; export * from "../../pages/billing/model/matrix";' }],
-  ["foreign Billing consumer", { "src/fsd/features/example/ui/other.ts": 'import { planMatrix as rows } from "@/fsd/pages/billing/model/matrix";' }],
+  ["Billing wildcard leak", { "src/fsd/entities/account-plan/index.ts": 'export { planLabel } from "./model/label"; export { planMatrix } from "./model/matrix"; export type { PlanRow } from "./model/matrix"; export * from "../../pages/billing/model/note";' }],
+  ["foreign Billing consumer", { "src/fsd/features/example/ui/other.ts": 'import { BILLING_NOTE as note } from "@/fsd/pages/billing/model/note";' }],
+  ["missing plan matrix", { "src/fsd/entities/account-plan/index.ts": 'export { planLabel } from "./model/label"; export type { PlanRow } from "./model/matrix";' }],
+  ["cloned plan matrix in a page", { "src/fsd/pages/pricing/model/rows.ts": 'export function planMatrix() { return []; }' }],
+  ["private plan matrix import", { "src/fsd/pages/pricing/ui/pricing-page.tsx": 'import { planMatrix as rows } from "@/fsd/entities/account-plan/model/matrix";' }],
+  ["plan matrix re-export from a page", { "src/fsd/pages/billing/index.ts": 'export { BillingPage } from "./ui/billing-page"; export { planMatrix } from "@/fsd/entities/account-plan";' }],
 ]) it("rejects " + name, () => { assert.ok(fixture(changes).length > 0); });
 
 for (const [name, changes] of [
