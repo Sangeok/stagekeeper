@@ -55,7 +55,7 @@ related:
 
 - `src/fsd/pages/landing/`의 화면, 문구 자료, 테스트
 - `docs/conventions/product-copy.md` §16, `docs/conventions/design.md`
-- Vercel Blob 공개 스토어 `stagekeeper-landing`(`sangeok` 계정)과 그 안의 mp4 넷, 포스터 넷
+- Vercel Blob 공개 스토어 `stagekeeper-landing-clips`(`sangeok` 계정, Vercel 프로젝트 `stagekeeper`에 연결)과 그 안의 mp4 넷, 포스터 넷
 
 제외 범위:
 
@@ -79,7 +79,7 @@ related:
 4. 맨 아래 사실 구역을 없앤다.
 5. 푸터 위에 구역을 하나 둔다. 제목은 기존 한 줄 "Connect a GitHub repository and install the Claude Code plugin to start.", 그 아래 첫 화면과 같은 버튼(**Continue with GitHub**, 로그인 상태면 **Open projects**)과 **View setup guide**.
 6. 3번 녹화의 실패 사유를 "3 Verify command · The verify command could not start: the test database was not running."으로 정한다. 녹화가 누르는 **Run acceptance again**은 확인을 실행하지 못했을 때 쓰는 동작이라, 이전 사유(구현이 스케치와 다름)와 맞지 않았다.
-7. 파일은 `https://mgzcyiheu5wr7kle.public.blob.vercel-storage.com/landing/v1/` 아래에 둔다. mp4는 1920x1080, H.264, 소리 없음, 각 0.8~1.0MB다. 내용을 바꿀 때는 `v2`처럼 새 경로에 올리고 `model/landing-clips.ts`의 주소를 바꾼다.
+7. 파일은 `https://a8dhjssaqurnex3t.public.blob.vercel-storage.com/landing/v1/` 아래에 둔다. mp4는 1920x1080, H.264, 소리 없음, 각 0.8~1.0MB다. 내용을 바꿀 때는 `v2`처럼 새 경로에 올리고 `model/landing-clips.ts`의 주소를 바꾼다.
 8. `design.md`에 모션 예외(랜딩 녹화 하나)와 `xl` 폭에서의 줄 배치를 적는다.
 
 ## Affected Files

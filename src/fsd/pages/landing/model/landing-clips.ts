@@ -1,4 +1,4 @@
-const CLIP_STORE = "https://mgzcyiheu5wr7kle.public.blob.vercel-storage.com/landing/v1";
+const CLIP_STORE = "https://a8dhjssaqurnex3t.public.blob.vercel-storage.com/landing/v1";
 
 export type LandingClip = {
   file: string;
