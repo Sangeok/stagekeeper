@@ -4,6 +4,7 @@ import { SiteHeader } from "@/fsd/widgets/site-header";
 import { statusLabel } from "@/fsd/entities/board-item";
 import { ACCEPTANCE_CHECK_LABELS, gateActionLabel, gateActionHint, nodeLabel } from "@/fsd/entities/pipeline";
 import { PROJECT_TABS } from "@/fsd/shared/routes/project";
+import { cn } from "@/fsd/shared/lib/class-name";
 import { docsPath } from "@/fsd/shared/routes/docs";
 import { projectsPath } from "@/fsd/shared/routes/projects";
 import { ButtonLink, buttonClass } from "@/fsd/shared/ui/button";
@@ -12,7 +13,7 @@ import { Chip } from "@/fsd/shared/ui/chip";
 import { StepRail, type StepRailStep } from "@/fsd/shared/ui/step-rail";
 
 import { HEADLINE, LANDING_INTRO } from "../model/landing-copy";
-
+import { LandingClips } from "./landing-clips";
 
 const CYCLE: StepRailStep[] = [
   { key: "proposed", label: "Proposed" },
@@ -55,22 +56,11 @@ const ACCEPTANCE_CHECK_MEANINGS: Readonly<Record<string, string>> = {
   5: "The report record points to a committed file.",
 };
 
-const FACTS = [
-  {
-    title: "No pass without a record.",
-    body: "Follow each item's plans, approvals, and reports. Verified and Accepted appear only when their supporting records exist.",
-  },
-  {
-    title: "Agents can't approve themselves.",
-    body: "Where a gate exists, you open it. Work agents cannot open gates or change the pipeline.",
-  },
-  {
-    title: "Runs in your repository.",
-    body: "Claude Code runs the agents in your repository. Plans and reports are committed alongside your code; Stagekeeper keeps their references.",
-  },
-];
+const START_REQUIREMENT = "Connect a GitHub repository and install the Claude Code plugin to start.";
 
-export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; signInAction: () => Promise<void> }) {
+type SignInProps = { signedIn: boolean; signInAction: () => Promise<void> };
+
+export function LandingPage({ signedIn, signInAction }: SignInProps) {
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <SiteHeader width="marketing">
@@ -99,28 +89,18 @@ export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; sig
             <p className="mt-[22px] max-w-[52ch] text-title text-quiet">
               {LANDING_INTRO}
             </p>
-            <div className="mt-[30px] flex flex-wrap items-center gap-x-5 gap-y-3">
-              {signedIn ? (
-                <ButtonLink variant="mine" href={projectsPath()} className="px-4 py-[9px] text-lead">
-                  Open projects
-                </ButtonLink>
-              ) : (
-                <form action={signInAction}>
-                  <button type="submit" className={buttonClass("mine", "md", "px-4 py-[9px] text-lead")}>
-                    Continue with GitHub
-                  </button>
-                </form>
-              )}
-              <Link href={docsPath("getting-started")} className="text-sm underline underline-offset-[3px]">
-                View setup guide
-              </Link>
-            </div>
-            <p className="mt-3 max-w-[52ch] text-xs leading-5 text-quiet">Connect a GitHub repository and install the Claude Code plugin to start.</p>
+            <StartActions signedIn={signedIn} signInAction={signInAction} className="mt-[30px]" />
+            <p className="mt-3 max-w-[52ch] text-xs leading-5 text-quiet">{START_REQUIREMENT}</p>
           </div>
           <div className="min-w-0">
             <InboxDemo />
             <p className="mt-2.5 text-center text-xs leading-5 text-quiet">Example: a verified plan awaiting approval on Pro or Max.</p>
           </div>
+        </section>
+
+        <section className="border-t border-rule py-11">
+          <h2 className="mb-[22px] text-caption uppercase text-quiet">In the product</h2>
+          <LandingClips />
         </section>
 
         <section className="border-t border-rule py-11">
@@ -185,13 +165,9 @@ export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; sig
           </div>
         </section>
 
-        <section className="grid gap-7 border-t border-rule pt-11 md:grid-cols-3 md:gap-8">
-          {FACTS.map((fact) => (
-            <div key={fact.title}>
-              <h3 className="mb-2 text-title font-semibold">{fact.title}</h3>
-              <p className="max-w-[34ch] text-sm text-quiet">{fact.body}</p>
-            </div>
-          ))}
+        <section className="border-t border-rule pt-11">
+          <h2 className="max-w-[36ch] text-heading">{START_REQUIREMENT}</h2>
+          <StartActions signedIn={signedIn} signInAction={signInAction} className="mt-[22px]" />
         </section>
 
         <footer className="mt-16 flex flex-wrap justify-between gap-x-4 gap-y-2 border-t border-rule pt-5 text-xs text-quiet">
@@ -200,6 +176,27 @@ export function LandingPage({ signedIn, signInAction }: { signedIn: boolean; sig
           <span>Works with Claude Code · GitHub sign-in</span>
         </footer>
       </main>
+    </div>
+  );
+}
+
+function StartActions({ signedIn, signInAction, className }: SignInProps & { className: string }) {
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-3", className)}>
+      {signedIn ? (
+        <ButtonLink variant="mine" href={projectsPath()} className="px-4 py-[9px] text-lead">
+          Open projects
+        </ButtonLink>
+      ) : (
+        <form action={signInAction}>
+          <button type="submit" className={buttonClass("mine", "md", "px-4 py-[9px] text-lead")}>
+            Continue with GitHub
+          </button>
+        </form>
+      )}
+      <Link href={docsPath("getting-started")} className="text-sm underline underline-offset-[3px]">
+        View setup guide
+      </Link>
     </div>
   );
 }

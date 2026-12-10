@@ -1439,7 +1439,7 @@ with the owner on 2026-10-27.
 - After the owner confirms that session is closed, the skill stops and releases it. When release answers quiescence-required with `processLeft:false`, it asks once: "No Codex process is left for that session, but its last turn did not finish cleanly. Release this checkout so work can start here again?" Only an explicit yes runs `release --session {session} --abandoned yes`.
 - After a release: "Released this checkout." and, only when git status shows changes, "Check uncommitted changes from its last turn before you continue."
 
-## 16. Landing — public `/` (landing-v2, content updated 2026-11-25)
+## 16. Landing — public `/` (landing-v2, content updated 2026-12-10)
 
 - Headline: **Your agents build. You set the rules.** (one line each — a longer second line
   wraps to three and strands a fragment)
@@ -1449,6 +1449,9 @@ with the owner on 2026-10-27.
 - CTA: **Continue with GitHub** (signed in: **Open projects**). 두 상태 모두 옆에
   **View setup guide**를 두고 `/docs/getting-started`로 연결한다. 아래 한 줄은 저장소와
   플러그인 연결이 필요함을 알린다. 명령어와 토큰 절차는 설치 문서와 연결 화면에 둔다.
+- 푸터 바로 위에 같은 CTA를 한 번 더 둔다(2026-12-10). 제목은 새 문구 없이 위의 한 줄
+  "Connect a GitHub repository and install the Claude Code plugin to start."를 쓰고, 버튼과
+  **View setup guide**는 첫 화면과 같은 이름·같은 연결이다.
 - Header and footer link: **Docs**, to `/docs`, in both sign-in states.
 - Demo beside the thesis: 기존 README 작업의 정적 Inbox 카드를 유지한다. 설명은
   독립 계획 검증이 있는 Pro/Max 예시임을 명시한다.
@@ -1480,6 +1483,28 @@ with the owner on 2026-10-27.
 > Move work from backlog to acceptance through planning, implementation, and checks. Claude Code works in your repository; Stagekeeper tracks progress and keeps the decision history.
 > View setup guide
 > Connect a GitHub repository and install the Claude Code plugin to start.
+<!-- /copy-lock -->
+
+- In the product (2026-12-10): 첫 화면 바로 아래에 제품 화면 녹화 넷을 놓는다. 줄마다 영상 하나와 그
+  옆의 번호·제목·설명이 있고, 영상은 줄마다 좌우를 바꾼다. 1·2·4번의 제목과 설명은 이전의 맨 아래
+  "Three facts" 문구를 그대로 옮긴 것이라, 맨 아래 사실 구역은 없앴다(같은 문장이 두 번 나오지 않게 함).
+  3번은 인수 실패 화면에 맞춘 문구다. 2번 영상은 게이트를 더하는 장면이라 Pro/Max 예시임을 밝힌다.
+  영상의 재생 버튼 이름은 **Pause the demo** / **Play the demo**(읽어 주는 이름, 화면에는 아이콘만)다.
+  녹화 안의 화면은 실제 제품 화면을 그대로 옮긴 것이다. 3번 녹화의 실패 사유만 "3 Verify command ·
+  The verify command could not start: the test database was not running."으로 정했다. 이 사유에서는
+  녹화가 누르는 **Run acceptance again**이 맞는 동작이기 때문이다(§11의 힌트: 확인을 실행하지 못했을 때 쓴다).
+
+<!-- copy-lock:landing-clips -->
+> In the product
+> Runs in your repository.
+> Claude Code runs the agents in your repository. Plans and reports are committed alongside your code; Stagekeeper keeps their references.
+> Agents can't approve themselves.
+> Where a gate exists, you open it. Work agents cannot open gates or change the pipeline.
+> Example: adding a gate on Pro or Max.
+> A failed check stops the item.
+> When an acceptance check fails, the item waits for you. Run acceptance again, or reopen the work.
+> No pass without a record.
+> Follow each item's plans, approvals, and reports. Verified and Accepted appear only when their supporting records exist.
 <!-- /copy-lock -->
 
 - 흐름은 1 Proposed · 2 Plan requested · 3 Plan · 4 Verified · 5 Approved ·
@@ -1520,14 +1545,6 @@ with the owner on 2026-10-27.
   "Pro and Max"를 붙인다. 인수 확인 다섯 이름은 §14의 acceptance checks와 같은 값이고,
   이름 아래 한 줄 설명은 §14의 정의를 방문자용으로 줄인 것이다.
 
-- Three facts (not slogans):
-  - **No pass without a record.** Follow each item's plans, approvals, and reports.
-    Verified and Accepted appear only when their supporting records exist.
-  - **Agents can't approve themselves.** Where a gate exists, you open it.
-    Work agents cannot open gates or change the pipeline.
-  - **Runs in your repository.** Claude Code runs the agents in your repository. Plans and
-    reports are committed alongside your code; Stagekeeper keeps their references.
-
 랜딩 문구의 경계:
 
 - 승인 지점의 수와 위치는 기본값과 사용자가 저장한 구성을 구분한다. 모든 단계의 승인이나
@@ -1535,6 +1552,7 @@ with the owner on 2026-10-27.
 - Free는 고정 파이프라인을 사용한다. 독립 계획 검증과 파이프라인 편집은 Pro/Max 기능이다.
   세션 승인의 토큰·도구 권한 설명은 Security 문서에서 다룬다.
 - Stagekeeper가 사용자 대신 클라이언트를 호스팅하거나 에이전트를 직접 실행한다고 설명하지 않는다.
+- 제품 화면 녹화는 넷까지만 둔다. 녹화에 소리와 자막 문구를 넣지 않고, 설명은 옆의 글이 맡는다.
 - 기존 헤드라인·Inbox 예시·검증과 인수 흐름을 유지한다. 랜딩에 전체 기능 목록·요금표·설치 명령을
   추가하지 않고, 시작에 필요한 안내는 설치 문서로 연결한다.
 - 게이트를 줄이거나 없앤 구성은 Pro/Max 표시와 함께만 보여 준다. watch가 게이트를 열거나

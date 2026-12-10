@@ -193,6 +193,7 @@ containers:
 - 한 화면의 머리와 본문은 같은 폭 토큰을 쓴다. `SiteHeader`는 `width`로 `marketing`이나 `docs`를 받아, 로고와 본문 왼쪽 선을 맞춘다.
 - 앱 페이지는 `mx-auto w-full max-w-app px-5 pt-9 pb-14`로 감싼다. 공개 페이지의 좌우 여백은 `px-4 md:px-6`이다.
 - 기기 연결(`/connect`)은 셸 머리 없이 화면 가운데 `max-w-connect` 열 하나에 놓는다. 위에서부터 서비스 아이콘(모노그램) ↔ GitHub 아바타 원, `text-display` 제목, 안내 문장, 코드 칸, 확인 단계의 기기 정보 카드(`paper`), 전체 폭 버튼, ⓘ 경고 순서다. 단계마다 제목 아래만 바뀐다.
+- 랜딩의 제품 화면 녹화 줄만 `xl`(1280px) 이상에서 `marketing` 열 밖으로 한쪽 120px(`-ml-30`·`-mr-30`) 나간다. 글 열은 328px(`w-82`)로 본문 열 안에 남고, 녹화만 넓어진다. 그보다 좁으면 글 아래에 녹화를 쌓는다.
 - 간격은 Tailwind 4px spacing scale을 쓴다.
 
 ## Elevation & Depth
@@ -213,13 +214,14 @@ containers:
 
 - 새 채도색을 들이지 않는다. 에이전트 차례·완료·보류를 색으로 칠하지 않는다.
 - 모션을 더하지 않는다. 움직이는 것은 "Agents are working" 앞의 점(`animate-breathe`, 2.4s) 하나다. `prefers-reduced-motion`이면 멈춘다. 호버 리프트·스크롤 리빌·그라디언트는 없다.
+  예외는 랜딩의 제품 화면 녹화(`landing-clips.tsx`) 하나다. 화면 가운데에 온 녹화 하나만 재생하고, 녹화마다 멈춤 버튼이 있으며, `prefers-reduced-motion`이면 눌렀을 때만 재생한다. 다른 화면에는 영상이나 자동 재생을 두지 않는다.
 - 그림자로 층을 만들지 않는다.
 - 임의 크기(`text-[…]`·`leading-[…]`·`tracking-[…]`·`max-w-[…px]`)를 쓰지 않는다.
 - 결정 카드에 상태 칩을 띄우지 않는다.
 
 ## Responsive Behavior
 
-- breakpoint는 Tailwind 기본값(`sm` 640px, `md` 768px, `lg` 1024px)이다.
+- breakpoint는 Tailwind 기본값(`sm` 640px, `md` 768px, `lg` 1024px)이다. `xl`(1280px)은 랜딩의 제품 화면 녹화 줄에만 쓴다.
 - `display`·`display-hero`는 `clamp()`로 폭에 따라 커지므로 breakpoint가 필요 없다.
 - 프로젝트 탭과 랜딩 데모 탭은 좁은 화면에서 가로로 스크롤한다. 프로젝트 탭 줄은 스크롤바를 숨긴다(`scrollbar-none`).
 - 길이가 정해지지 않은 순서는 가로로 늘이지 않고 세로로 쌓는다. 파이프라인 편집기는 항상 세로이고, 읽기 전용 진행 레일은 8단계 이하일 때만 `md` 이상에서 가로로 놓는다. 앱 폭은 `app`(800px) 하나다.
@@ -243,5 +245,5 @@ containers:
   - 턴 배너·turn bar·Next 상자: `src/fsd/widgets/turn-banner/`
   - 셸 머리·탭: `src/fsd/widgets/app-header/`
   - 공개 머리: `src/fsd/widgets/site-header/`
-  - 공개 랜딩(`/`): `src/fsd/pages/landing/`. 맨 위 bar는 헤어라인이다(차례가 없다). 파란 것은 논지 둘째 줄·CTA·데모 안쪽뿐이다.
+  - 공개 랜딩(`/`): `src/fsd/pages/landing/`. 맨 위 bar는 헤어라인이다(차례가 없다). 파란 것은 논지 둘째 줄·CTA·데모 안쪽뿐이다. 제품 화면 녹화의 파일 주소는 `model/landing-clips.ts`에 있고, 파일은 저장소가 아니라 Vercel Blob에 둔다.
   - docs: `src/fsd/pages/docs/`
