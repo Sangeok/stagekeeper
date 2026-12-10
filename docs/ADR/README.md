@@ -46,6 +46,7 @@ ADR은 결정이 *왜* 내려졌는지, 어떤 대안을 비교했는지, 어떤
 | [0015](0015-keep-evals-in-a-root-evals-folder.md) | 평가지(eval)는 루트 evals/에 대상별 폴더로 모은다 | accepted |
 | [0016](0016-judge-loosened-test-lines-with-a-model.md) | 같은 줄에서 느슨해진 테스트는 모델이 판정해 test-changes에 더한다 | accepted |
 | [0017](0017-capture-changed-screens-in-ci.md) | 화면 파일을 바꾼 PR은 CI가 base와 head 화면을 찍어 바뀐 화면을 artifact로 남긴다 | accepted |
+| [0018](0018-check-the-weakening-judge-with-a-hidden-eval.md) | 판정 기준 글의 변경은 별도 계정에 숨긴 시험지로 다시 확인한다 | proposed |
 
 0008은 MIGRATE에서 활성화한 현재 경계다. 0005·0007은 역사로 보존하며 0008이 대체한다.
 
