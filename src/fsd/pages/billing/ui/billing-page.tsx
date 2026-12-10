@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { PLANS } from "@harness/shared/plans/limits.mjs";
 import type { Plan } from "@harness/shared/plans/limits.mjs";
 import { planLabel, planMatrix } from "@/fsd/entities/account-plan";
+import { cn } from "@/fsd/shared/lib/class-name";
 import { BILLING_NOTE } from "../model/billing-note";
 
 type UsageView = { kind: "limited"; percent: number; resetAt: string | null } | { kind: "unlimited" } | { kind: "unavailable" };
@@ -21,7 +22,9 @@ export function BillingPage({ plan, usage }: { plan: Plan; usage: UsageView }): 
         <h2 id="account-usage-heading" className="font-medium">Account usage</h2>
         {usage.kind === "limited" ? <>
           <p className="text-heading">{usage.percent}% used</p>
-          <progress aria-label="Account usage" value={usage.percent} max={100} className="h-2 w-full accent-ink" />
+          <div role="progressbar" aria-label="Account usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage.percent} className="h-2 w-full overflow-hidden rounded-full bg-rule">
+            <div className="h-full rounded-full bg-ink" style={{ width: `${usage.percent}%` }} />
+          </div>
           {usage.percent === 100 && usage.resetAt ? <p className="text-sm text-quiet">
             New runs available at <time dateTime={usage.resetAt}>{usage.resetAt.slice(0, 16).replace("T", " ")} UTC</time>.
           </p> : null}
@@ -33,11 +36,11 @@ export function BillingPage({ plan, usage }: { plan: Plan; usage: UsageView }): 
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-rule text-left">
-              <th scope="col" className="py-2 pr-3 font-medium text-quiet">
+              <th scope="col" className="px-3 py-2 font-medium text-quiet">
                 Limit
               </th>
               {PLANS.map((p) => (
-                <th key={p} scope="col" className="py-2 pr-3 font-medium">
+                <th key={p} scope="col" className={cn("px-3 py-2 font-medium", p === plan && "bg-field")}>
                   {planLabel(p)}
                   {p === plan ? <span className="ml-1.5 text-xs font-normal text-quiet">(current)</span> : null}
                 </th>
@@ -47,11 +50,11 @@ export function BillingPage({ plan, usage }: { plan: Plan; usage: UsageView }): 
           <tbody>
             {rows.map((row) => (
               <tr key={row.label} className="border-b border-rule last:border-b-0">
-                <th scope="row" className="py-2 pr-3 text-left font-normal text-quiet">
+                <th scope="row" className="px-3 py-2 text-left font-normal text-quiet">
                   {row.label}
                 </th>
                 {PLANS.map((p) => (
-                  <td key={p} className={p === plan ? "py-2 pr-3 font-medium" : "py-2 pr-3"}>
+                  <td key={p} className={cn("px-3 py-2", p === plan && "bg-field font-medium")}>
                     {row.values[p]}
                   </td>
                 ))}

@@ -45,7 +45,7 @@ export function UseProjectControl({ targetId, model, action }: Props) {
 
   return (
     <>
-      {!isConfirming ? <Button size="sm" variant="mine-outline" className="self-start" disabled={isPending} onClick={() => isSelectionFull ? setIsConfirming(true) : send()}>
+      {!isConfirming ? <Button size="sm" variant="mine-outline" className="w-30 whitespace-nowrap" disabled={isPending} onClick={() => isSelectionFull ? setIsConfirming(true) : send()}>
         {isPending ? "Updating…" : "Use this project"}
       </Button> : (
         <div className="order-last flex w-full flex-col gap-3 rounded-lg border border-rule bg-paper p-3 text-sm">

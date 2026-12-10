@@ -539,7 +539,7 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
 브라우저를 연다. 주소에는 코드를 넣지 않는다 — 공격자가 자기 기기에서 시작한 요청의 링크를 보내도, 소유자가
 자기 터미널의 코드를 직접 입력하지 않으면 연결되지 않는다(결정 15). 순서는 코드 입력 → 요청 확인 →
 **Allow** / **Deny**다. 화면은 셸 머리 없이 가운데 열 하나다: 서비스 아이콘 ↔ 계정(왼쪽 S 모노그램은 접근 이름
-"Stagekeeper"로 `/projects`에 가고, 오른쪽은 로그인한 사람의 GitHub 아바타 원), 제목, 안내 문장, 코드 8칸, 확인 단계의 기기 카드,
+"Stagekeeper"로 `/projects`에 가고, 오른쪽은 로그인한 사람의 GitHub 아바타 원), 그 아래 `Signed in as {login}`(로그인 이름은 mono), 제목, 안내 문장(확인 단계에서는 "Check that this request is yours, then allow it."), 코드 8칸, 확인 단계의 기기 카드,
 버튼, ⓘ 경고. 경고는 남이 보낸 링크와 코드를 입력하거나 허용하지 말라는 뜻이다. **Code from your terminal**은
 코드 칸의 접근 이름이고, 기기 카드의 **Device · OS · Requested**는 아이콘 옆에 붙는 화면 읽기용 이름이다.
 
@@ -547,6 +547,7 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
 > Connect a device
 > Code from your terminal · Continue
 > Enter the code from your terminal to connect your computer to your Stagekeeper account.
+> Check that this request is yours, then allow it.
 > Only enter a code shown in your own terminal.
 > Device · OS · Requested
 > Allow · Deny
@@ -646,8 +647,9 @@ from the shared plugin-install config (`installCommands`, `codexInstallCommands`
   `To connect another, disconnect one or compare plans.` (**compare plans** links to `/billing`), and
   **New project** drops from the filled button to the quiet one. No separate available/connected counts here.
 - Rows: name, `owner/repo` and the branch are the project link; beside it the open counts `3 open items` ·
-  `1 open agent run` (singular for one), or `Nothing open`. In-use rows carry no status word — every row is
-  in use until a downgrade leaves some **Not selected**.
+  `1 open agent run` (singular for one), or `Nothing open`. In-use rows carry no status word while every row is
+  in use. Once a downgrade leaves some **Not selected**, an in-use row reads **In use** where the others have
+  **Use this project**, at the same width, so the open counts line up.
 - Under the open counts, a connected row with a runner row or a pause adds the runner's short form (§5,
   `turn-banner-runner-short`): `Runner: watching on desk` · `Runner: no signal from desk` · `Runner: paused`.
   The host renders in mono. Disconnected rows add nothing.
@@ -700,6 +702,10 @@ from the shared plugin-install config (`installCommands`, `codexInstallCommands`
 - List at `/projects`: title **Projects**, button **New project**. Empty: "No projects yet. Connect a
   repository to get a board, a backlog, and an inbox."
 - **New project**
+  - With no free slot the page shows the Projects summary line and, under it, `To connect another, disconnect one
+    or compare plans.` (over the limit: "A new repository needs a free slot, so disconnect the ones you no longer
+    need."). The **Repository URL** field and **Create project** are disabled and neutral, and the repository list
+    is not loaded.
   - Public picker: **Repository** · search placeholder "Search 20 public repositories" · empty "No
     repository matches." · when the optional list is unavailable, footnote "Private repositories aren't listed. **Paste a URL** instead."
   - Optional list: **Connect private repositories** → "Read repository names, owners and default branches. No code access. Choose which repositories to allow on GitHub."
@@ -718,15 +724,17 @@ from the shared plugin-install config (`installCommands`, `codexInstallCommands`
   - Button **Create project** / "Creating…". Footnote: "Stagekeeper doesn't read the
     repository. It only uses the name and the default branch."
     When the optional list is available: "Stagekeeper reads repository metadata only. It does not read or write your code."
-  - Success: **Project created** + the connection steps below + link "Open /p/mathgic". Creating a project
+  - Success: **Project created** + the connection steps below + the filled button "Open /p/mathgic". Each init
+    command sits in its own copyable box with its client name before it and **Copy** after it. Creating a project
     issues no token; init connects the computer through the browser (§9). `/harness:init` and
     `$harness-init` come from the client runtime and render as code. The steps name no server address:
-    the plugin uses its default server unless one is set. Under the steps, the link **Install the plugin**
+    the plugin uses its default server unless one is set. Beside the button, the small link **Install the plugin**
     (`plugin-install-link`, §5) goes to `/settings/devices#install-the-plugin` (§9).
 
 <!-- copy-lock:project-created -->
 > Connect the repository from your coding client:
-> Open the repository in Claude Code or Codex and run `/harness:init` or `$harness-init`.
+> Open the repository in Claude Code or Codex and run:
+> Claude Code · Codex
 > Connect this computer when your browser opens.
 > Run the pipeline.
 <!-- /copy-lock -->

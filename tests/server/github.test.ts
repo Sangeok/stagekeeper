@@ -69,6 +69,23 @@ it("keeps the deadline active while reading the body and preserves the shape fai
   assert.deepEqual(await pending, { ok: false, category: "shape" });
 });
 
+it("shows the cap notice without loading repositories when no slot is free", async () => {
+  const page = loadModule<{ default(): Promise<ReactElement> }>("src/app/(app)/p/new/page.tsx", {
+    "@/fsd/features/create-project/index.server": {
+      createProject: async () => ({ status: "idle" }),
+      loadRepositoryPickerState: async () => assert.fail("the repository list is not loaded at the cap"),
+    },
+    "@/fsd/widgets/app-header": { AppHeader: () => null },
+    "@/fsd/widgets/app-header/index.server": { loadHeaderUser: async () => ({ login: "login", plan: "pro" }) },
+    "@/server/auth/guard": { requireUser: async () => ({ userId: "user" }) },
+    "@/server/projects/api.server": { loadProjectAvailability: async () => ({ plan: "pro", limit: 5, connectedCount: 5 }) },
+  });
+  const html = renderToStaticMarkup(await page.default());
+  assert.match(html, /5 of 5 repositories connected on the Pro plan\./);
+  assert.match(html, /<button[^>]* disabled=""[^>]*>Create project<\/button>/);
+  assert.doesNotMatch(html, /<form\b/);
+});
+
 it("passes a failed public list through the real loader and route into the existing form recovery", async () => {
   for (const status of ["not-connected", "connected"] as const) {
     const connection = { available: true, status, revision: status === "connected" ? 3 : null, notice: null };
@@ -86,6 +103,7 @@ it("passes a failed public list through the real loader and route into the exist
       "@/fsd/widgets/app-header": { AppHeader: () => null },
       "@/fsd/widgets/app-header/index.server": { loadHeaderUser: async () => ({ login: "login", plan: "free" }) },
       "@/server/auth/guard": { requireUser: async () => ({ userId: "user" }) },
+      "@/server/projects/api.server": { loadProjectAvailability: async (userId: string) => { assert.equal(userId, "user"); return { plan: "free", limit: 1, connectedCount: 0 }; } },
     });
     const html = renderToStaticMarkup(await page.default());
     assert.ok(rendered);
