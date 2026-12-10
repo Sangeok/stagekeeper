@@ -22,7 +22,7 @@ it("checks the fresh inbox client-reference manifest when explicitly run after b
   assert.ok(manifests.length > 0, "fresh client manifests are required");
   const allModules = manifests.flatMap(manifest => manifest.modules);
   assert.ok(!allModules.some(name => /[\\/](device-table|project-inbox-page|connected-devices-page|connect-device-page)\.tsx$/.test(name)));
-  assert.ok(allModules.some(name => name.includes("rename-device-form.tsx")));
+  assert.ok(allModules.some(name => name.includes("device-rename.tsx")));
   assert.ok(allModules.some(name => name.includes("connect-device-form.tsx")));
   for (const removed of ["src/fsd/features/manage-token", "src/fsd/features/manage-user-token", "src/fsd/entities/project-token", "src/fsd/pages/user-tokens", "src/app/(app)/settings/tokens"]) assert.equal(existsSync(removed), false, removed);
   const routes = JSON.parse(read(".next/server/app-paths-manifest.json"));
