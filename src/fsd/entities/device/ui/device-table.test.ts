@@ -10,20 +10,20 @@ const row = (id: string, fields: Partial<DeviceRow> = {}): DeviceRow => ({ id, l
 const setSessionApprovals = async () => {};
 const render = (devices: DeviceRow[], approvals: "switch" | "hidden") => renderToStaticMarkup(createElement(DeviceTable, {
   devices, empty: "nothing yet", approvals, setSessionApprovals,
-  renderName: device => `name:${device.label}`, renderDisconnect: device => `disconnect:${device.id}`,
+  renderName: device => `name:${device.label}`, renderActions: device => `actions:${device.id}`,
 }));
 const headers = (html: string) => [...html.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map(([, text]) => visibleText(text));
 const switches = (html: string) => [...html.matchAll(/<button\b[^>]*role="switch"[^>]*>/g)].map(([button]) => button);
 
-it("lists each device with its name, OS, connection day, last use and its own disconnect slot", () => {
+it("lists each device with its name, OS and connection day under it, last use and its own actions slot", () => {
   const devices = [row("desk", { lastUsedAt: new Date("2026-10-04T03:04:59Z") }), row("old", { deviceOs: null, usageTrackingStartedAt: new Date() })];
   const before = structuredClone(devices);
 
   const html = render(devices, "hidden");
 
-  assert.deepEqual(headers(html), ["Device", "OS", "Connected", "Last used", ""]);
+  assert.deepEqual(headers(html), ["Device", "Last used", ""]);
   const text = visibleText(html);
-  for (const expected of ["name:desk", "macOS", "2026-10-04", "2026-10-04 03:04 UTC", "disconnect:desk", "name:old", "—", "Never used", "disconnect:old"]) assert.ok(text.includes(expected), expected);
+  for (const expected of ["name:desk", "macOS · Connected 2026-10-04", "2026-10-04 03:04 UTC", "actions:desk", "name:old", "— · Connected 2026-10-04", "Never used", "actions:old"]) assert.ok(text.includes(expected), expected);
   assert.doesNotMatch(text, /Expires|Status|Reference|user:/);
   assert.deepEqual(devices, before);
 });
@@ -31,7 +31,7 @@ it("lists each device with its name, OS, connection day, last use and its own di
 it("puts a Session approvals switch on every row that submits the opposite of its saved value", () => {
   const html = render([row("on", { sessionApprovals: true }), row("off")], "switch");
 
-  assert.deepEqual(headers(html), ["Device", "OS", "Connected", "Last used", "Session approvals", ""]);
+  assert.deepEqual(headers(html), ["Device", "Last used", "Session approvals", ""]);
   const [on, off, ...rest] = switches(html);
   assert.deepEqual(rest, []);
   assert.match(on!, /aria-checked="true"/); assert.match(on!, /aria-label="Session approvals for on"/);
@@ -49,9 +49,22 @@ it("hides the switch and its column when session approvals are not available", (
 });
 
 it("shows the supplied empty copy across every column", () => {
-  for (const [approvals, columns] of [["hidden", 5], ["switch", 6]] as const) {
+  for (const [approvals, columns] of [["hidden", 3], ["switch", 4]] as const) {
     const html = render([], approvals);
     assert.ok(html.includes("nothing yet"), approvals);
     assert.match(html, new RegExp(`col[Ss]pan="${columns}"`), approvals);
   }
+});
+
+it("hands each row to the page to wrap, once per device", () => {
+  const wrapped: string[] = [];
+
+  const html = renderToStaticMarkup(createElement(DeviceTable, {
+    devices: [row("desk"), row("old")], empty: "nothing yet", approvals: "hidden", setSessionApprovals,
+    renderName: device => `name:${device.label}`, renderActions: device => `actions:${device.id}`,
+    wrapRow: (device, tableRow) => { wrapped.push(device.id); return tableRow; },
+  }));
+
+  assert.deepEqual(wrapped, ["desk", "old"]);
+  assert.equal([...html.matchAll(/<tr\b/g)].length, 3);
 });

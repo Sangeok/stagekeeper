@@ -44,11 +44,15 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
   };
   if (!new URLSearchParams(location.search).has("private-only") && !ackOnly) {
   for (const kind of ["hu"] as const) for (const outcome of ["success", "error", "unknown"] as const) {
-    await run(`rename ${kind} ${outcome}`, "the shared form preserves required input, one pending request, scope, reset/refresh and server label updates", async () => {
+    await run(`rename ${kind} ${outcome}`, "the name opens for editing on Rename and preserves required input, one pending request, scope, reset/refresh, focus return and server label updates", async () => {
       await mount("token-rename");
       const scope = document.getElementById(`rename-${kind}`)!;
       const selector = `#rename-${kind} input[name="label"]`;
-      const original = document.querySelector<HTMLInputElement>(selector)!.value;
+      const original = "user";
+      check(!document.querySelector(selector) && scope.textContent?.includes(original), "name field shown before Rename");
+      await click(`Rename ${original}`, scope);
+      check(document.activeElement === document.querySelector(selector), "Rename did not focus the name field");
+      check(document.querySelector<HTMLInputElement>(selector)!.value === original, "name field did not start with the saved name");
       input(selector, ""); await click("Save name", scope);
       check(controls.payloads.length === 0, "empty name reached the Action");
       input(selector, "Renamed"); await click("Save name", scope);
@@ -56,11 +60,15 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
       await click("Saving…", scope);
       check(JSON.stringify(controls.payloads) === JSON.stringify([{ kind, label: "Renamed" }]), "rename scope changed or duplicate request sent");
       controls.finishAction(outcome); await tick(); await tick();
-      check(scope.querySelector<HTMLInputElement>("input")?.value === (outcome === "success" ? "Renamed" : original), "rename result/reset differs");
+      if (outcome === "success") {
+        check(!scope.querySelector("input") && scope.textContent?.includes("Renamed"), "saved name was not shown as text");
+        check(document.activeElement === find("Rename Renamed", scope), "focus did not return to Rename");
+      } else check(scope.querySelector<HTMLInputElement>("input")?.value === original, "rename result/reset differs");
       check(controls.refreshes === (outcome === "success" ? 0 : 1), "rename refresh contract differs");
       check(outcome === "success" ? !scope.querySelector('[role="alert"]') : scope.querySelector('[role="alert"]')?.textContent === (outcome === "error" ? "Refused" : "Could not save the name. The list will be refreshed."), "rename error guidance differs");
       await click("Receive token labels");
-      check(scope.querySelector<HTMLInputElement>("input")?.value === `server-${original}`, "new server label did not update the input");
+      check(outcome === "success" ? scope.textContent?.includes(`server-${original}`) : scope.querySelector<HTMLInputElement>("input")?.value === `server-${original}`, "new server label did not update the name");
+      if (outcome !== "success") { await click("Cancel", scope); check(!scope.querySelector("input") && document.activeElement === find(`Rename server-${original}`, scope), "Cancel did not close the field and return focus"); }
     });
   }
   await run("Documents preserve duplicate links across updates", "plan and every distinct report retain their DOM identity with no duplicate-key warnings", async () => {

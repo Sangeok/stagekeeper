@@ -4,7 +4,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { NewProjectForm } from "../../../src/fsd/features/create-project";
 import { CopyButton } from "../../../src/fsd/shared/ui/copy-button";
-import { RenameDeviceForm } from "@/fsd/features/manage-device";
+import { DeviceName, DeviceRenameScope, DeviceRowActions } from "@/fsd/features/manage-device";
 import { NextStepContent } from "../../../src/fsd/widgets/turn-banner/ui/next-step";
 import { TurnBanner } from "../../../src/fsd/widgets/turn-banner/ui/turn-banner";
 import { deriveTurn, turnItemOf, type Turn } from "../../../src/fsd/widgets/turn-banner/model/turn";
@@ -171,11 +171,14 @@ function TokenRenameFixture() {
   return <>
     <button onClick={() => setLabels({ hu: "server-user" })}>Receive token labels</button>
     {(["hu"] as const).map(kind => <section id={`rename-${kind}`} key={kind}>
-      <RenameDeviceForm label={labels[kind]} rename={async label => {
-        const result = await action<ActionResult<null>>({ kind, label }, { success: { success: true, data: null }, error: { success: false, error: "Refused" }, stale: { success: false, error: "stale" } });
-        if (result.success) setLabels(previous => ({ ...previous, [kind]: label }));
-        return result;
-      }} />
+      <DeviceRenameScope>
+        <DeviceName label={labels[kind]} rename={async label => {
+          const result = await action<ActionResult<null>>({ kind, label }, { success: { success: true, data: null }, error: { success: false, error: "Refused" }, stale: { success: false, error: "stale" } });
+          if (result.success) setLabels(previous => ({ ...previous, [kind]: label }));
+          return result;
+        }} />
+        <DeviceRowActions><span>Disconnect slot</span></DeviceRowActions>
+      </DeviceRenameScope>
     </section>)}
   </>;
 }
