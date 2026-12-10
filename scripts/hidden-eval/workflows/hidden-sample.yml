@@ -1,0 +1,35 @@
+name: sample
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: Sangeok/stagekeeper
+          ref: dev
+          path: stagekeeper
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Sample the cases
+        env:
+          SAMPLE_SEED: ${{ secrets.SAMPLE_SEED }}
+        run: node runner/sample.mjs --repo stagekeeper --ref HEAD --judge judge --out cases/hidden.jsonl > /dev/null 2>&1
+      - name: Store the cases
+        run: |
+          git config user.name hidden-eval
+          git config user.email hidden-eval@users.noreply.github.com
+          git add cases/hidden.jsonl
+          git commit -q -m "Sample the hidden cases" > /dev/null 2>&1
+          git push -q > /dev/null 2>&1

@@ -790,6 +790,7 @@ private CI는 [`Sangeok/stagekeeper-codex-ci`](https://github.com/Sangeok/stagek
 | `rehearsals/pipeline/` | 파이프라인 결과 판정과 전사 봉인·복원 |
 | `rehearsals/agent-eval/` | Codex init 평가와 Claude 평가 결과 요약 |
 | `verify/` | 화면 확인용 앱 실행(임시 DB·데모 데이터·production 서버)·점검·정리와 테스트 |
+| `hidden-eval/` | 별도 계정의 숨긴 시험 실행기·감시·사례 뽑기 원본과 워크플로 견본, 테스트. 이 저장소에서는 테스트만 실행하고 사용자가 검토해 복사한다([README](../../scripts/hidden-eval/README.md)) |
 | `lib/` | 여러 책임이 실제 공유하는 Prisma 연결 등 |
 
 테스트는 도구 옆에 두며, 한 책임의 보조 모듈이나 복구 SQL을 공용 `lib/`로 분산하지 않는다.
