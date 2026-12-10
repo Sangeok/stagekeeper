@@ -15,5 +15,6 @@ it("titles the page with the locked heading and opens on the code entry", () => 
   assert.equal(copyLock("connect-device")[0], "Connect a device");
   assert.match(html, /<h1[^>]*>Connect a device<\/h1>/);
   assert.ok(visibleText(html).includes("Code from your terminal"));
+  assert.match(html, /Signed in as <span[^>]*>demo<\/span>/);
   assert.doesNotMatch(visibleText(html), /token/i);
 });

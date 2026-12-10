@@ -1,10 +1,10 @@
 import Link from "next/link";
 
 import { cn } from "@/fsd/shared/lib/class-name";
-import { billingPath } from "@/fsd/shared/routes/billing";
 import { projectPath } from "@/fsd/shared/routes/project";
 import { newProjectPath } from "@/fsd/shared/routes/projects";
 import { ButtonLink } from "@/fsd/shared/ui/button";
+import { RepositoryCapNote } from "@/fsd/entities/account-plan";
 import { UseProjectControl, selectionControlKey, type ProjectSelectionModel, type SelectProjectAction } from "@/fsd/features/select-project-for-use";
 import { ProjectConnectionControl, connectionControlKey, type ProjectConnectionSummary, type ProjectConnectionAction } from "@/fsd/features/manage-project-connection";
 import { RunnerShort, type RunnerFacts } from "@/fsd/widgets/turn-banner";
@@ -50,6 +50,7 @@ export function ProjectListPage({ model, action, disconnect, reconnect }: Props)
           {activityLines(p.openItems, p.openRuns).map((line) => <span key={line}>{line}</span>)}
           {p.runner ? <span><RunnerShort facts={p.runner} now={Date.parse(p.runner.renderedAt)} /></span> : null}
         </span> : null}
+        {!isDisconnected && p.available && notSelected.length > 0 ? <span className="w-30 text-xs text-quiet sm:text-center">In use</span> : null}
         {!isDisconnected ? <UseProjectControl key={selectionControlKey(p.id, selection)} targetId={p.id} model={selection} action={action} /> : null}
         <ProjectConnectionControl key={connectionControlKey(p.id, connection)} target={{ id: p.id, name: p.name, repoOwner: p.repoOwner, repo: p.repo, disconnectedAt: p.disconnectedAt }} summary={connection} disconnect={disconnect} reconnect={reconnect} />
       </li>
@@ -62,9 +63,7 @@ export function ProjectListPage({ model, action, disconnect, reconnect }: Props)
         <div className="flex flex-col gap-1">
           <h1 className="text-heading">Projects</h1>
           <p>{summary.line}</p>
-          {summary.full && !summary.over ? <p className="text-sm text-quiet">
-            To connect another, disconnect one or <Link href={billingPath()} className="text-mine underline underline-offset-2">compare plans</Link>.
-          </p> : null}
+          {summary.full && !summary.over ? <RepositoryCapNote /> : null}
         </div>
         <ButtonLink variant={summary.full ? "quiet" : "mine"} href={newProjectPath()}>
           New project
