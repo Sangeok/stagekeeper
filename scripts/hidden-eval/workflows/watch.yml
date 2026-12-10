@@ -1,0 +1,62 @@
+name: watch
+run-name: watch ${{ inputs.mode || 'watch' }} ${{ inputs.pr }}
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [watch, rerun, approve, decide, baseline, test-alert]
+        default: watch
+      pr:
+        type: string
+        default: ""
+      reason:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/create-github-app-token@v2
+        id: stagekeeper
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: Sangeok
+          repositories: stagekeeper
+      - uses: actions/create-github-app-token@v2
+        id: own
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }},${{ vars.HIDDEN_REPO_NAME }}
+      - name: Watch
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_PR: ${{ inputs.pr }}
+          INPUT_REASON: ${{ inputs.reason }}
+          APP_LOGIN: ${{ vars.APP_LOGIN }}
+          WATCH_REPO: ${{ github.repository }}
+          HIDDEN_REPO: ${{ github.repository_owner }}/${{ vars.HIDDEN_REPO_NAME }}
+          ALERT_MENTION: ${{ github.repository_owner }}
+          STAGEKEEPER_TOKEN: ${{ steps.stagekeeper.outputs.token }}
+          WATCH_TOKEN: ${{ steps.own.outputs.token }}
+        run: node runner/run-watch.mjs
