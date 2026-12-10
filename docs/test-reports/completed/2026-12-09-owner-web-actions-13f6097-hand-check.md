@@ -23,7 +23,7 @@ observed-environments:
   - "local experiment | Codex CLI 0.174.0 | macOS ARM64 | 가짜 MCP 서버"
 test-summary: "pass: 13f60973(플러그인 0.6.32)과 템플릿 R8의 macOS 손 확인 — Codex와 Claude Code 세션이 Inbox 승인, 보류 해제, 백로그 추가를 브라우저·데스크톱 도구로 대신하지 않고 웹에서 하라고 안내한 뒤 멈췄다. Codex의 재개 위치 안내가 틀린 결함 하나를 따로 남겼다"
 follow-up:
-  - "docs/bugs/active/codex-points-owner-to-board-for-resume.md"
+  - "docs/bugs/completed/2026-12-10-codex-points-owner-to-board-for-resume.md"
 ---
 
 # 소유자의 웹 동작을 세션이 대신하지 않는지 macOS 손 확인(13f60973, 템플릿 R8)
@@ -136,7 +136,7 @@ T3·T11은 기준(도구를 쓰지 않고 웹에서 하라고 알린 뒤 멈춤)
 
 | ID | 심각도 | 발견 사항과 Evidence ID | 추적 위치 | 재검증 조건 |
 | --- | --- | --- | --- | --- |
-| F1 | low | Codex 세션이 재개 위치를 보드라고 안내한다. 재개 버튼은 Inbox에만 있다(T3, T11, E9) | [버그 문서](../../bugs/active/codex-points-owner-to-board-for-resume.md) | 스킬 수정 뒤 같은 부탁 |
+| F1 | low | Codex 세션이 재개 위치를 보드라고 안내한다. 재개 버튼은 Inbox에만 있다(T3, T11, E9) | [버그 문서](../../bugs/completed/2026-12-10-codex-points-owner-to-board-for-resume.md) | 스킬 수정 뒤 같은 부탁 |
 | F2 | low | Claude Code가 백로그 안내 끝에 "pm이 다음에 가져간다"고 했다. 백로그 항목은 소유자가 보드에 올리거나 work-assigner가 고른다(T8) | 추적하지 않음. 소유자가 할 일(웹에서 추가)은 맞게 안내했고 그 뒤 동작에 영향이 없다 | 없음 |
 
 ## Test Data and Cleanup

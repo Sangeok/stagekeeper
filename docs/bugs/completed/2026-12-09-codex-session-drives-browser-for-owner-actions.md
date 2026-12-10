@@ -22,7 +22,7 @@ fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/608"
 conclusion-summary: "Codex 파이프라인 스킬과 두 런북 템플릿에 소유자의 웹 동작을 어떤 도구로도 대신하지 않는다는 규칙을 넣고 README에 주의를 적었다(#608, 플러그인 0.6.32, 템플릿 R8). 운영 손 확인에서 Codex(조작 도구를 끈 경우와 켠 경우)와 Claude Code(Chrome 켬)가 웹 전용 부탁을 도구로 대신하지 않고 웹을 안내했다."
 follow-up:
-  - "docs/bugs/active/codex-points-owner-to-board-for-resume.md"
+  - "docs/bugs/completed/2026-12-10-codex-points-owner-to-board-for-resume.md"
 ---
 
 # Codex 세션이 소유자의 브라우저를 조작해 사람 전용 웹 동작을 대신한다
@@ -139,7 +139,7 @@ Claude 세션의 동작은 확인하지 않았다.
   저장소의 두 런북(템플릿 R8 `d1880dc`). 운영 반영은 main `13f60973`.
 - Remaining risk: 규칙은 모델이 따르는 데 기댄다. 컴퓨터 사용 도구를 묻지 않고 실행하는 Codex 설정에서는 확인하지 않았고,
   그 경우에는 규칙이 유일한 방어선이다. 손 확인에서 Codex가 재개 위치를 보드라고 잘못 안내한 결함은
-  [별도 문서](../../bugs/active/codex-points-owner-to-board-for-resume.md)에서 추적한다.
+  [별도 문서](../../bugs/completed/2026-12-10-codex-points-owner-to-board-for-resume.md)에서 추적한다.
 
 ## Review Checklist
 
