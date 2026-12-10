@@ -63,6 +63,17 @@
     </section>
 
     <section class="chapter">
+      <h2>숨긴 시험지</h2>
+      <p>공개 시험지는 에이전트도 읽을 수 있습니다. 그래서 기준표를 공개 시험지에만 맞게 고쳐도 통과할 수 있습니다. <code>test-weakening</code>의 기준표는 다른 GitHub 계정의 비공개 저장소에 둔 <strong>숨긴 시험지</strong>로 한 번 더 확인합니다.</p>
+      <ol class="sequence">
+        <li><strong>요청.</strong> 기준표나 그 실행 코드를 바꾼 PR이 올라오면 <code>hidden-eval-request</code>가 숨긴 저장소에 시험을 요청합니다.</li>
+        <li><strong>시험.</strong> 숨긴 저장소가 PR의 기준표로 공개 시험지와 숨긴 시험지를 풀고, App이 PR에 <code>hidden-eval</code> 상태를 답니다. 공개 시험지 오답만 댓글로 알려 줍니다.</li>
+        <li><strong>경고가 나면.</strong> 숨긴 시험지의 내용은 알려 주지 않습니다. 에이전트는 멈추고 보고하며, 사용자가 다시 실행·거절·사례 수정·승인 중에서 정합니다.</li>
+      </ol>
+      <p class="note">실제 시험은 하루 3번입니다. 별도 계정의 감시 저장소가 1시간마다 빠진 시험, 위조된 상태, 시험 없이 병합된 기준표를 찾아 알립니다. 결정은 <a href="../../ADR/0018-check-the-weakening-judge-with-a-hidden-eval.md">ADR 0018</a>에 있습니다.</p>
+    </section>
+
+    <section class="chapter">
       <h2>같은 구독을 쓰는 곳</h2>
       <p>CI의 모델 실행은 모두 구독 토큰 <code>E2E_CLAUDE_OAUTH_TOKEN</code> 하나를 씁니다. <code>test-changes</code>의 평가자, <code>agent-eval</code>, <code>pipeline-smoke</code>, 병합 후 자동 수정입니다. 한도에 걸려 평가자가 돌지 못하면 <code>test-changes</code>는 error가 되고, job을 다시 돌리면 됩니다. 로컬의 <code>npm run evals</code>는 로그인한 <code>claude</code>를 씁니다.</p>
     </section>
@@ -72,6 +83,7 @@
         <a href="../../../evals/README.md">evals/README.md</a>
         <a href="../../ADR/0015-keep-evals-in-a-root-evals-folder.md">ADR 0015</a>
         <a href="../../ADR/0016-judge-loosened-test-lines-with-a-model.md">ADR 0016</a>
+        <a href="../../ADR/0018-check-the-weakening-judge-with-a-hidden-eval.md">ADR 0018</a>
         <a href="../ci/check-required/weakening.html#evaluator">평가자 설명</a>
       </nav>
       <a href="../index.html">핸드북으로 돌아가기</a>

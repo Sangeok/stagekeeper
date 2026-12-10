@@ -28,10 +28,11 @@
 
 - 숨긴 저장소: 변수 `WATCH_REPO_NAME`, 시크릿 `CLAUDE_CODE_OAUTH_TOKEN`, `SAMPLE_SEED`
 - 감시 저장소: 변수 `HIDDEN_REPO_NAME`
+- stagekeeper: 변수 `HIDDEN_EVAL_REPO`(숨긴 저장소의 `owner/name`), 시크릿 `HIDDEN_EVAL_REQUEST_TOKEN`(숨긴 저장소의 Actions 쓰기만 가진 fine-grained 토큰)
 
 ## 누가 무엇을 부르는가
 
-- stagekeeper의 요청 워크플로가 실행 요청 토큰으로 숨긴 저장소의 `run.yml`을 `mode=test`로 부른다. 이 실행은 요청 실행을 run API로 확인하고 하루 한도에 센다.
+- stagekeeper의 요청 워크플로(`.github/workflows/hidden-eval-request.yml`)가 실행 요청 토큰으로 숨긴 저장소의 `run.yml`을 `mode=test`로 부른다. 이 실행은 요청 실행을 run API로 확인하고 하루 한도에 센다.
 - 감시 저장소의 `watch.yml`은 App 토큰으로 부른다. 숨긴 실행은 `github.actor`가 App일 때만 요청 실행 확인을 건너뛴다.
   - 1시간마다 실행한다. 시험이 빠진 PR을 `mode=test`로 다시 부르고, 밀린 PR을 처리하고, 위조·취소·우회 병합·강제 push를 찾고, 주간 요약을 보낸다.
   - 사용자가 직접 고르는 `rerun`은 `mode=manual`로 부르고 한도에 세지 않는다.

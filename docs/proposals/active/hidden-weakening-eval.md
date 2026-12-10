@@ -202,7 +202,7 @@ AGENTS.md의 Test changes 절에 더한다.
 5. **시크릿 등록.** 모두 웹 화면에서 직접 넣는다.
    - 숨긴 저장소: App 개인 키, Claude 토큰, 사례 뽑기 seed.
    - 감시 저장소: App 개인 키.
-   - stagekeeper: 실행 요청 토큰(새 계정의 fine-grained 토큰, 숨긴 저장소 Actions 쓰기만).
+   - stagekeeper: 시크릿 `HIDDEN_EVAL_REQUEST_TOKEN`(실행 요청 토큰. 새 계정의 fine-grained 토큰, 숨긴 저장소 Actions 쓰기만)과 변수 `HIDDEN_EVAL_REPO`(숨긴 저장소의 `owner/name`). 토큰 값은 이 컴퓨터에 두지 않고 다른 기기의 웹 화면에서 넣는다.
 6. **실행기와 감시 코드 복사.** 에이전트가 stagekeeper에 올린 `scripts/hidden-eval/`를 검토하고 두 저장소에 복사한다. 검토할 것은 "밖으로 보내는 곳이 App 상태·댓글과 감시 저장소 기록뿐인가"이고, 에이전트가 검토 목록을 함께 준다. 이 검토는 다른 에이전트 세션에 맡겨도 된다.
 7. **숨긴 시험지 만들기.**
    1. 숨긴 저장소에서 사례 뽑기 워크플로를 실행한다. 이 워크플로가 stagekeeper의 지난 테스트 수정에서 `testHunks` 방식으로 30~40개를 뽑아(절반은 지운 줄이 더 많은 hunk) 숨긴 저장소에 바로 저장한다. seed는 5단계의 시크릿이라 에이전트는 무엇이 뽑힐지 모른다. 사례는 이 컴퓨터를 거치지 않는다.
@@ -218,7 +218,7 @@ AGENTS.md의 Test changes 절에 더한다.
 | --- | --- | --- | --- |
 | `.github/workflows/hidden-eval-request.yml` | add | 시험 대상 파일을 바꾼 PR에서 숨긴 저장소에 실행을 요청한다 | medium: 시크릿 사용. fork PR에는 시크릿이 없다 |
 | `scripts/hidden-eval/`(실행기·감시·사례 뽑기 원본과 테스트) | add | 별도 계정에 복사할 원본. 공개라 비밀이 없다 | medium: 사용자가 검토 후 복사 |
-| `scripts/pr/`의 병합 확인 | update | `statusCheckRollup`에서 App이 만든 `hidden-eval` 성공 상태를 본다 | medium: 병합 조건 변경 |
+| `scripts/pr/hidden-eval-status.mjs`, `scripts/pr/github-merge.mjs` | add/update | 시험 대상 파일을 바꾼 PR의 head 상태 목록에서 App이 만든 가장 최근 `hidden-eval` 상태가 성공인지 본다. `HIDDEN_EVAL.enforced`로 켜고 끈다 | medium: 병합 조건 변경 |
 | `AGENTS.md` | update | 8절 규칙 | low |
 | `evals/README.md`, `docs/handbook/evals/` | update | 2층 시험 절차 | low |
 | `docs/architecture/verification.md` | update | 새 워크플로를 CI 표에 더한다(`verify:ci-coverage`) | low |
@@ -285,6 +285,7 @@ npm run docs:check
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
 | `node --test "scripts/hidden-eval/*.test.mjs"` | 통과(39개) | 2단계. GitHub API와 모델은 가짜로 대체했다. 실제 계정·App·모델 실행은 연습 실행에서 확인한다 |
+| `node --test "scripts/hidden-eval/*.test.mjs" scripts/pr/hidden-eval-status.test.mjs` | 통과(41개, 7개) | 4단계. 요청 워크플로의 경로와 입력을 `paths.mjs`·`hidden-run.yml`과 대조한다. `complete` 확인은 `scripts/pr` 밖을 불러오지 않고, 시험 파일과 상태 이름이 `paths.mjs`·`watch.mjs`와 같은지 테스트가 본다. 꺼 둔 상태다 |
 | 연습 실행 | Not run yet | 6단계에서 |
 
 ## Risks and Rollback

@@ -336,6 +336,11 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   error로 남긴다. 그때는 그 job을 다시 돌린다. 평가 결과는 `test-evaluation-<PR head>-<base>` artifact(30일)로 남아 본문만
   고친 실행이 다시 쓴다. 판정 지시문이나 모델을 바꾸면 `npm run evals -- test-weakening`으로
   [평가지](../../evals/README.md)를 돌린다.
+- [hidden-eval-request](../../.github/workflows/hidden-eval-request.yml)는 판정 기준 글과 숨긴 시험 관련 파일을 바꾼 같은
+  저장소 브랜치의 PR에서, 별도 계정의 숨긴 저장소에 시험을 요청한다([ADR 0018](../ADR/0018-check-the-weakening-judge-with-a-hidden-eval.md)).
+  저장소 변수 `HIDDEN_EVAL_REPO`와 비밀값 `HIDDEN_EVAL_REQUEST_TOKEN`(숨긴 저장소의 Actions 쓰기만 가진 토큰)이 없으면 알림만
+  남기고 성공한다. 숨긴 저장소는 이 실행의 id를 run API로 확인하므로 같은 실행을 다시 돌리면 반복 요청으로 거부된다. 시험이
+  빠진 PR은 감시 저장소가 1시간마다 다시 요청한다. 결과는 App이 다는 `hidden-eval` 상태로 온다.
 - [screen-capture](../../.github/workflows/screen-capture.yml)는 화면 파일을 바꾼 PR(`pr-screens`와 같은 대상)에서 merge 커밋의
   첫 부모(base)와 merge 커밋(head)을 차례로 `npm run app:verify -- launch`로 띄워, `src/app`의 모든 화면을 375px와 1280px에서 두 번씩
   찍고 비교한다([ADR-0017](../ADR/0017-capture-changed-screens-in-ci.md)). 서버는 `scripts/verify/fixed-clock.cjs`로 `Date`를
@@ -379,6 +384,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 기본 검사의 집계 | 공통 | | | `check/required` | | |
 | 테스트 약화 검사 | 공통 | | | `check/weakening` | | |
 | PR 테스트 변경 기록 | 공통 | | | `test-changes/changes` | | |
+| PR 숨긴 시험 요청 | 공통 | | | `hidden-eval-request/request` | | |
 | PR 화면 증거 | 공통 | | | `pr-screens/screens` | | |
 | PR 화면 촬영과 비교 | 공통 | | | `screen-capture/capture`, `screen-capture/comment` | | |
 | 작업 worktree·브랜치 정리 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | `scripts/pr/lifecycle.test.mjs`, `scripts/pr/merge.test.mjs`, `scripts/pr/cleanup.test.mjs`, `scripts/pr/recovery.test.mjs`, `scripts/pr/migration.test.mjs`, `scripts/pr/preservation.test.mjs`, `scripts/pr/sweep.test.mjs`, `scripts/pr/cli-integration.test.mjs`를 파일별 필수 step으로 실행. Windows는 각 step을 네 matrix 묶음 중 정확히 하나에서 실행. 실제 Git/파일/OS, GitHub 대역. 양 OS에서 실제 사용 확인으로 자동 제거, 사용 중 보존과 해제 뒤 재시도, 링크 해제·이동 뒤 중단된 제거의 재개를 검증한다. Linux는 미지원 보존과 수동 인수를 검증한다 |
@@ -470,6 +476,9 @@ npm run pr -- resume --root <control> --task <uuid> --owner <owner> --expected-s
 
 complete는 same-repo/dev/branch/정확한 HEAD, 최신 check.yml run·attempt의 성공,
 PR 연관 정보, required checks, MERGEABLE+CLEAN 및 승인 또는 명시적 no-decision을 확인한다.
+`scripts/pr/hidden-eval-status.mjs`의 `HIDDEN_EVAL.enforced`가 켜져 있으면, 판정 기준 글이나 그 실행 코드
+(`evaluate.mjs`, `coverage.mjs`)를 바꾼 PR은 head에 App(`HIDDEN_EVAL.appLogin`)이 만든 가장 최근 `hidden-eval` 상태가
+성공이어야 병합한다(`hidden-eval-missing`). 지금은 꺼져 있다([숨긴 시험 제안](../proposals/active/hidden-weakening-eval.md) 7단계에서 켠다).
 OPEN에만 readiness를 적용한다. MERGED는 정확한 head/merge SHA와 fresh GitHub dev ref,
 Git origin/dev 및 ancestry를 확인해 인수하고 다시 PUT하지 않는다. CLOSED-unmerged는
 complete에서 보존한다. 외부 squash/rebase 병합도 이 merge 증명으로 확인한다.
