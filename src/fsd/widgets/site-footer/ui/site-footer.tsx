@@ -22,11 +22,11 @@ export function SiteFooter({ width }: { width: keyof typeof WIDTH }): ReactEleme
         <Link href="/">Stagekeeper</Link>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2">
           {LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className="underline underline-offset-4">
+            <Link key={link.href} href={link.href} className="hover:text-ink">
               {link.label}
             </Link>
           ))}
-          <a href={supportMailto()} className="underline underline-offset-4">
+          <a href={supportMailto()} className="hover:text-ink">
             Contact
           </a>
         </nav>

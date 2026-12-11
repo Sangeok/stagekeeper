@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { docsPath } from "@/fsd/shared/routes/docs";
@@ -6,6 +5,7 @@ import { docsPath } from "@/fsd/shared/routes/docs";
 import { DEFAULT_GATE_FACTS, PLAN_FACTS, REPEATED_STEP_NAMES, STEP_FACTS } from "../model/docs-facts";
 import { DocsFrame } from "./docs-frame";
 import { DocsHeading } from "./docs-heading";
+import { DocsLink } from "./docs-link";
 
 export function DocsApprovalGatesPage(): ReactElement {
   const requiredSteps = STEP_FACTS.filter((step) => step.required).map((step) => step.name);
@@ -43,12 +43,12 @@ export function DocsApprovalGatesPage(): ReactElement {
         <p className="mt-4">The project must also be available for use. A disconnected or not selected project remains read only.</p>
         <p>A session approval goes through the separate approval connection, and only while session approvals are on for that computer in Settings → Connected devices. Implementation approval from a session also requires a validation record and the exact plan commit being approved. The Inbox can approve without those two extra conditions. Both paths check the current gate and execution entry.</p>
         <p>If an error says the gate approval was recorded but the next instruction could not be loaded, read the current pipeline state before trying again. Do not repeat the approval blindly.</p>
-        <p><Link href={docsPath("security")}>Understand the approval connection and device permissions</Link>.</p>
+        <p><DocsLink href={docsPath("security")}>Understand the approval connection and device permissions</DocsLink>.</p>
       </section>
       <section>
         <DocsHeading>A pipeline can have no gates</DocsHeading>
         <p>With no gates, planning and implementation can start without your approval. Saving such a pipeline asks you to confirm that choice. Acceptance is still required; removing gates does not remove its checks or records.</p>
-        <p>Send back, hold, reopen, and discard remain web actions. Agents cannot add approval permissions to their own connection. <Link href={docsPath("automation")}>See the other reasons a pipeline may wait</Link>.</p>
+        <p>Send back, hold, reopen, and discard remain web actions. Agents cannot add approval permissions to their own connection. <DocsLink href={docsPath("automation")}>See the other reasons a pipeline may wait</DocsLink>.</p>
       </section>
     </DocsFrame>
   );

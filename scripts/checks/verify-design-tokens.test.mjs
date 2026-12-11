@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { compareTokens, findSizeOverrides, parseCssTokens, parseDesignTokens } from "./verify-design-tokens.mjs";
+import { compareTokens, findSizeOverrides, findTextUnderlines, parseCssTokens, parseDesignTokens } from "./verify-design-tokens.mjs";
 
 const design = `---
 version: alpha
@@ -102,4 +102,21 @@ it("flags sizing overrides outside the token scale, with their line", () => {
 it("allows type and container tokens, reading measures, layout expressions and other arbitrary sizes", () => {
   const source = 'const a = <div className="text-caption text-xs text-sm text-lead text-title text-heading text-display text-display-hero text-code leading-7 tracking-tight max-w-app max-w-docs max-w-[52ch] max-w-3xl grid-cols-[11rem_minmax(0,1fr)] w-[calc(100%_-_2rem)] size-[18px] min-w-[132px] text-quiet text-lg-ish" />;';
   assert.deepEqual(findSizeOverrides(source), []);
+});
+
+it("flags every text underline class, with its line", () => {
+  const source = [
+    'const a = <a className="text-sm underline underline-offset-[3px] hover:underline" />;',
+    'const b = cn("[&_a]:underline [&_a]:underline-offset-4", active && "font-medium no-underline!");',
+  ].join("\n");
+
+  assert.deepEqual(findTextUnderlines(source).map(({ line, value }) => `${line} ${value}`), [
+    "1 underline", "1 underline-offset-[3px]", "1 underline",
+    "2 underline", "2 underline-offset-4", "2 no-underline!",
+  ]);
+});
+
+it("allows tab bars, borders and words that only contain the class name", () => {
+  const source = 'const a = <a className="border-b-2 border-ink font-medium text-ink" title="underlined thunderline" />;';
+  assert.deepEqual(findTextUnderlines(source), []);
 });

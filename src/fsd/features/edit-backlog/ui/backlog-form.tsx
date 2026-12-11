@@ -51,7 +51,7 @@ export function BacklogForm({ action, item, closeHref }: Props) {
       </div>
       {error}
       <div>
-        <button type="button" onClick={() => setShowsDetails(true)} className="text-xs text-quiet underline underline-offset-2">Add type, area or source</button>
+        <Button size="sm" onClick={() => setShowsDetails(true)}>Add type, area or source</Button>
       </div>
     </form>
   );

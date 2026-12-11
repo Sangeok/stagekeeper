@@ -12,13 +12,13 @@ export function HistoryList({ rows, showReportNote = true }: {
         {rows.map(row => (
           <li key={row.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-rule px-3.5 py-2.5 text-sm last:border-b-0">
             {row.key !== undefined ? (
-              row.keyHref ? <Link href={row.keyHref} className="font-mono text-xs underline underline-offset-2">{row.key}</Link>
+              row.keyHref ? <Link href={row.keyHref} className="font-mono text-xs text-ink">{row.key}</Link>
                 : <span className="font-mono text-xs text-quiet">{row.key}</span>
             ) : null}
             <time dateTime={row.at.toISOString()} className="font-mono text-xs whitespace-nowrap text-quiet">{row.time}</time>
             <span className="font-mono text-xs break-all text-quiet">{row.actor}</span>
             {row.source === "report" ? (
-              <a href={row.href} target="_blank" rel="noreferrer" className="min-w-0 break-words underline underline-offset-2">
+              <a href={row.href} target="_blank" rel="noreferrer" className="min-w-0 break-words">
                 {row.text} · <span className="font-mono text-xs">{row.commit}</span> ↗
               </a>
             ) : (

@@ -21,7 +21,7 @@ export function DocsFrame({ id, children }: { id: DocsId; children: ReactNode })
             {DOCS_PAGES.map((entry) => (
               <li key={entry.id}>
                 <Link href={entry.path} aria-current={entry.id === id ? "page" : undefined}
-                  className={cn("inline-block py-1 underline-offset-4 hover:underline", entry.id === id ? "font-medium text-ink underline" : "text-quiet")}>
+                  className={cn("inline-block py-1 hover:text-ink", entry.id === id ? "font-medium text-ink" : "text-quiet")}>
                   {entry.nav}
                 </Link>
               </li>
@@ -35,13 +35,13 @@ export function DocsFrame({ id, children }: { id: DocsId; children: ReactNode })
             <h1 className="max-w-[28ch] text-display text-balance">{page.title}</h1>
             <p className="mt-5 max-w-[65ch] text-lead leading-7 text-quiet">{page.description}</p>
           </header>
-          <div className="mt-9 space-y-10 text-lead leading-7 [&_h2]:mb-4 [&_h2]:text-heading [&_p+p]:mt-4 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 [&_a]:underline [&_a]:underline-offset-4 [&_th]:text-left [&_th]:font-medium [&_th]:text-quiet [&_th]:align-top [&_td]:align-top">
+          <div className="mt-9 space-y-10 text-lead leading-7 [&_h2]:mb-4 [&_h2]:text-heading [&_p+p]:mt-4 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 [&_th]:text-left [&_th]:font-medium [&_th]:text-quiet [&_th]:align-top [&_td]:align-top">
             {children}
           </div>
         </article>
         <nav aria-label="Page navigation" className="mt-12 grid grid-cols-2 gap-4 border-t border-rule pt-6 pb-8 text-sm">
-          <div>{previous ? <Link href={previous.path} className="block"><span className="block text-xs text-quiet">Previous</span><span className="mt-1 block underline underline-offset-4">{previous.nav}</span></Link> : null}</div>
-          <div className="text-right">{next ? <Link href={next.path} className="block"><span className="block text-xs text-quiet">Next</span><span className="mt-1 block underline underline-offset-4">{next.nav}</span></Link> : null}</div>
+          <div>{previous ? <Link href={previous.path} className="block"><span className="block text-xs text-quiet">Previous</span><span className="mt-1 block font-medium">{previous.nav}</span></Link> : null}</div>
+          <div className="text-right">{next ? <Link href={next.path} className="block"><span className="block text-xs text-quiet">Next</span><span className="mt-1 block font-medium">{next.nav}</span></Link> : null}</div>
         </nav>
       </main>
     </div>

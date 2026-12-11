@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { docsPath } from "@/fsd/shared/routes/docs";
@@ -6,6 +5,7 @@ import { Code } from "@/fsd/shared/ui/code";
 
 import { DocsFrame } from "./docs-frame";
 import { DocsHeading } from "./docs-heading";
+import { DocsLink } from "./docs-link";
 
 export function DocsSecurityPage(): ReactElement {
   return (
@@ -21,7 +21,7 @@ export function DocsSecurityPage(): ReactElement {
         <p>Session approvals are a switch on each device in Settings → Connected devices, on Pro and Max. New devices start with them on; turn them off for a computer that should not approve. Your session approves only when you ask it to in that conversation, and your coding client asks for permission each time.</p>
         <p>The background runner and the sessions it starts cannot approve gates. They use a separate credential that cannot approve and ends when you disconnect that computer.</p>
         <p>A connected computer does not get the web&apos;s other actions: send back, hold, reopen, discard, backlog editing, and device management remain on the web.</p>
-        <p><Link href={docsPath("approval-gates")}>Read the extra conditions for session approvals</Link>.</p>
+        <p><DocsLink href={docsPath("approval-gates")}>Read the extra conditions for session approvals</DocsLink>.</p>
       </section>
       <section>
         <DocsHeading>Where the connection is saved, and how it ends</DocsHeading>
@@ -32,7 +32,7 @@ export function DocsSecurityPage(): ReactElement {
       <section>
         <DocsHeading>State here, files in your repository</DocsHeading>
         <p>Stagekeeper keeps pipeline state, approvals, and references to plans and reports. Your code, plans, and reports stay committed in your Git repository.</p>
-        <p>Your Claude Code session runs the agents. Stagekeeper coordinates their next step and records the evidence; it does not run your agents for you. <Link href={docsPath("getting-started")}>Connect your repository</Link> or <Link href={docsPath("automation")}>read how automation continues</Link>.</p>
+        <p>Your Claude Code session runs the agents. Stagekeeper coordinates their next step and records the evidence; it does not run your agents for you. <DocsLink href={docsPath("getting-started")}>Connect your repository</DocsLink> or <DocsLink href={docsPath("automation")}>read how automation continues</DocsLink>.</p>
       </section>
     </DocsFrame>
   );

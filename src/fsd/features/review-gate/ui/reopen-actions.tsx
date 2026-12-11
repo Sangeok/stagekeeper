@@ -84,9 +84,9 @@ function ReopenControls({
               {reopenLabel(primary)}
             </Button>
             {secondary !== undefined ? (
-              <button type="button" onClick={() => choose(secondary)} className="text-sm text-ink underline underline-offset-2">
+              <Button variant="quiet" onClick={() => choose(secondary)}>
                 {reopenLabel(secondary)} instead
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : (
@@ -106,18 +106,16 @@ function ReopenControls({
               <Button variant="mine-outline" disabled={isPending} onClick={() => run(chosen)}>
                 {isPending ? reopenPendingLabel() : reopenLabel(chosen)}
               </Button>
-              <button
-                type="button"
+              <Button
                 disabled={isPending}
                 onClick={() => {
                   setChosen(null);
                   setNote("");
                   setIsNoteMissing(false);
                 }}
-                className="text-xs text-quiet underline underline-offset-2 disabled:opacity-50"
               >
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         )}

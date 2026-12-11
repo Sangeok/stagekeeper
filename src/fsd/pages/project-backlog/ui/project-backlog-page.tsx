@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { isOpen } from "@harness/app-core/pipeline/transitions.mjs";
 import { BacklogForm, BacklogRemoveScope, RemoveBacklogButton, RemoveBacklogConfirm, type BacklogFormAction, type RemoveBacklogAction } from "@/fsd/features/edit-backlog";
 import { ProposeButton, type ProposeAction } from "@/fsd/features/propose-item";
@@ -27,12 +26,9 @@ export function ProjectBacklogPage({ slug, rows, includeRemoved, editing, add, r
     <>
       <div className="flex items-center justify-between">
         <h1 className="text-heading">Backlog</h1>
-        <Link
-          href={backlogHref(slug, { includeRemoved: !includeRemoved })}
-          className="text-xs text-quiet underline underline-offset-2"
-        >
+        <ButtonLink size="sm" href={backlogHref(slug, { includeRemoved: !includeRemoved })}>
           {includeRemoved ? "Hide removed" : "Show removed"}
-        </Link>
+        </ButtonLink>
       </div>
       <BacklogRemoveScope><BacklogTable
         canWrite={canWrite}

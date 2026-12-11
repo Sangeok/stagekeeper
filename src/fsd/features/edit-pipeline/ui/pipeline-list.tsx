@@ -121,7 +121,7 @@ export function PipelineList({ projectId, pipelines, rules, now, plan, roster, e
       </form> : null}
       {current || view.kind === "new" ? <>
         <p className="text-xs text-quiet">{view.kind === "new" ? "Not saved yet" : current?.saved ? `Version ${current.saved.version} · saved ${agoLabel(current.saved.createdAt, now)} · changes apply to future runs.` : "Initial configuration · changes apply to future runs."}</p>
-        {users.length ? <p className="text-xs text-quiet">Used in: {users.map((pipeline, index) => <span key={pipeline.id}>{index ? ", " : ""}<button type="button" className="underline underline-offset-2" disabled={busy} onClick={() => select(pipeline.id)}>{pipeline.name}</button></span>)}</p> : null}
+        {users.length ? <p className="text-xs text-quiet">Used in: {users.map((pipeline, index) => <span key={pipeline.id}>{index ? ", " : ""}<button type="button" className="font-medium text-ink disabled:opacity-50" disabled={busy} onClick={() => select(pipeline.id)}>{pipeline.name}</button></span>)}</p> : null}
         <PipelineRail key={`${projectId}:${selected ?? "new"}`} pipelineId={selected} name={draftName}
           definition={current?.definition ?? { steps: [], gates: [] }} expectedVersion={current?.saved?.version ?? 0}
           pipelines={pipelines} rules={rules} plan={plan} roster={roster} modelSettings={modelSettings} editable={editable && !pending && !unknown}

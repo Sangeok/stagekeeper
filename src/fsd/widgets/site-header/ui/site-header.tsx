@@ -15,8 +15,8 @@ export function SiteHeader({ width, children }: { width: keyof typeof WIDTH; chi
           Stagekeeper
         </Link>
         <nav aria-label="Main navigation" className="flex items-center gap-3 text-sm sm:gap-5">
-          <Link href={docsPath("overview")} className="underline underline-offset-[3px]">Docs</Link>
-          <Link href={sitePath("pricing")} className="underline underline-offset-[3px]">Pricing</Link>
+          <Link href={docsPath("overview")} className="text-quiet hover:text-ink">Docs</Link>
+          <Link href={sitePath("pricing")} className="text-quiet hover:text-ink">Pricing</Link>
           {children}
         </nav>
       </div>

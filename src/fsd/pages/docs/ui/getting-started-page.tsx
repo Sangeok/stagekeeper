@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { docsPath } from "@/fsd/shared/routes/docs";
@@ -9,6 +8,7 @@ import { CopyButton } from "@/fsd/shared/ui/copy-button";
 import { CLAUDE_COMMANDS, INSTALL_COMMANDS } from "../model/docs-facts";
 import { DocsFrame } from "./docs-frame";
 import { DocsHeading } from "./docs-heading";
+import { DocsLink } from "./docs-link";
 
 function Command({ text }: { text: string }): ReactElement {
   return <div className="my-3 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2"><CodeBlock className="whitespace-pre-wrap break-words text-sm leading-6">{text}</CodeBlock><CopyButton text={text} /></div>;
@@ -19,7 +19,7 @@ export function DocsGettingStartedPage(): ReactElement {
     <DocsFrame id="getting-started">
       <section>
         <DocsHeading>1. Connect a repository</DocsHeading>
-        <p><Link href={projectsPath()} prefetch={false}>Open Stagekeeper</Link> and sign in with GitHub. On Projects, choose <strong>New project</strong>, select or paste the GitHub repository, and check its branch and display name.</p>
+        <p><DocsLink href={projectsPath()} prefetch={false}>Open Stagekeeper</DocsLink> and sign in with GitHub. On Projects, choose <strong>New project</strong>, select or paste the GitHub repository, and check its branch and display name.</p>
       </section>
       <section>
         <DocsHeading>2. Install the plugin</DocsHeading>
@@ -39,12 +39,12 @@ export function DocsGettingStartedPage(): ReactElement {
         <p>On the project&apos;s Backlog tab, add an item with enough detail for the dev agent to act on it. In your connected Claude Code session, enter:</p>
         <Command text={CLAUDE_COMMANDS.watch} />
         <p>Follow the session&apos;s prompts to choose its policy. Keep that session open while it runs. With the default gates, the Inbox waits for you before planning and implementation; open the gate there, then continue in Claude Code.</p>
-        <p>A gate is one reason to wait. A commit that needs you, a recorded acceptance failure, or an execution limit can also pause progress. <Link href={docsPath("automation")}>Read what runs automatically and what waits for you</Link>.</p>
+        <p>A gate is one reason to wait. A commit that needs you, a recorded acceptance failure, or an execution limit can also pause progress. <DocsLink href={docsPath("automation")}>Read what runs automatically and what waits for you</DocsLink>.</p>
       </section>
       <section>
         <DocsHeading>Return to the same connection</DocsHeading>
         <p>Restarting a terminal or your computer does not end the connection. Each connected computer appears in Settings → Connected devices, where you can rename or disconnect it. After you disconnect a computer, run the setup there again to connect it.</p>
-        <p>One connected computer works for every repository you own. On Pro and Max, your session can also open gates while that computer&apos;s session approvals are on. <Link href={docsPath("security")}>Read how device connections and session approvals work</Link>.</p>
+        <p>One connected computer works for every repository you own. On Pro and Max, your session can also open gates while that computer&apos;s session approvals are on. <DocsLink href={docsPath("security")}>Read how device connections and session approvals work</DocsLink>.</p>
       </section>
     </DocsFrame>
   );

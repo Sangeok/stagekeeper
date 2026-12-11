@@ -35,14 +35,9 @@ export function ResumeButtons({ item, transition: moveItem }: { item: Pick<Inbox
         {resumeLabel(primary)}
       </Button>
       {secondary !== undefined ? (
-        <button
-          type="button"
-          disabled={isPending}
-          onClick={() => resume(secondary)}
-          className="text-sm text-ink underline underline-offset-2 disabled:opacity-50 max-sm:w-full max-sm:text-center"
-        >
+        <Button variant="quiet" className={CARD_BUTTON_NARROW} disabled={isPending} onClick={() => resume(secondary)}>
           {resumeLabel(secondary)} instead
-        </button>
+        </Button>
       ) : null}
     </>
   );

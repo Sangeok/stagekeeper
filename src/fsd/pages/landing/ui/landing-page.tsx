@@ -66,12 +66,12 @@ export function LandingPage({ signedIn, signInAction }: SignInProps) {
     <div className="flex min-h-full flex-1 flex-col">
       <SiteHeader width="marketing">
         {signedIn ? (
-          <Link href={projectsPath()} className="text-sm underline underline-offset-[3px]">
+          <Link href={projectsPath()} className="text-sm text-quiet hover:text-ink">
             Open projects
           </Link>
         ) : (
           <form action={signInAction}>
-            <button type="submit" className="text-sm underline underline-offset-[3px]">
+            <button type="submit" className="text-sm text-quiet hover:text-ink">
               Sign in
             </button>
           </form>
@@ -191,9 +191,9 @@ function StartActions({ signedIn, signInAction, className }: SignInProps & { cla
           </button>
         </form>
       )}
-      <Link href={docsPath("getting-started")} className="text-sm underline underline-offset-[3px]">
+      <ButtonLink href={docsPath("getting-started")} className="px-4 py-[9px] text-lead">
         View setup guide
-      </Link>
+      </ButtonLink>
     </div>
   );
 }
@@ -232,7 +232,7 @@ function InboxDemo() {
           </div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
             <span className={buttonClass("mine")}>{gateActionLabel("before-implement")}</span>
-            <span className="text-xs text-quiet underline underline-offset-2">Read the plan ↗</span>
+            <span className={buttonClass("quiet")}>Read the plan ↗</span>
           </div>
           <p className="text-xs text-quiet">{gateActionHint("before-implement")}</p>
         </div>

@@ -38,7 +38,7 @@ export function HistoryItemsList({ slug, items, before, expanded, repo }: Extrac
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-xs text-quiet">
                   <p>Includes past and discarded rounds.</p>
                   {expanded.currentRounds.has(item.key) ? (
-                    <Link href={itemPath(slug, item.key)} className="text-ink underline underline-offset-2">View current item</Link>
+                    <Link href={itemPath(slug, item.key)} className="font-medium text-ink">View current item</Link>
                   ) : null}
                 </div>
                 <HistoryList rows={toHistoryRows(expanded.events, expanded.reports, { repo, order: "desc" })} />
@@ -46,9 +46,9 @@ export function HistoryItemsList({ slug, items, before, expanded, repo }: Extrac
                 {expanded.hasBefore || expanded.nextCursor ? (
                   <nav aria-label={`${item.key} history pages`} className="mt-3 flex justify-between gap-4 text-sm">
                     {expanded.hasBefore ? <Link scroll={false} href={`${historyHref(slug, { before, item: item.key })}#${anchor}`}
-                      className="underline underline-offset-2">← Newest events</Link> : null}
+                      className="font-medium">← Newest events</Link> : null}
                     {expanded.nextCursor ? <Link scroll={false} href={`${historyHref(slug, { before, item: item.key, itemBefore: expanded.nextCursor })}#${anchor}`}
-                      className="ml-auto underline underline-offset-2">Older events →</Link> : null}
+                      className="ml-auto font-medium">Older events →</Link> : null}
                   </nav>
                 ) : null}
               </div>

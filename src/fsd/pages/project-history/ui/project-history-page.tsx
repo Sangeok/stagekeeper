@@ -17,8 +17,8 @@ export function ProjectHistoryPage(props: ProjectHistoryProps): ReactElement {
       {historyTruncated ? <p className="text-xs text-quiet">{HISTORY_TRUNCATED_NOTE}</p> : null}
       {hasBefore || nextCursor !== null ? (
         <nav aria-label="History pages" className="flex flex-wrap justify-between gap-4 text-sm">
-          {hasBefore ? <Link href={historyHref(slug, location)} className="underline underline-offset-2">← Newest</Link> : null}
-          {nextCursor !== null ? <Link href={historyHref(slug, { ...location, before: nextCursor })} className="ml-auto underline underline-offset-2">Older →</Link> : null}
+          {hasBefore ? <Link href={historyHref(slug, location)} className="font-medium">← Newest</Link> : null}
+          {nextCursor !== null ? <Link href={historyHref(slug, { ...location, before: nextCursor })} className="ml-auto font-medium">Older →</Link> : null}
         </nav>
       ) : null}
     </section>
@@ -32,14 +32,14 @@ function HistoryEvents({ slug, view, events, reports, repo, currentRounds }: Ext
       <nav aria-label="Event filter" className="mb-3 flex gap-4 text-xs">
         {([ ["key", "Key events"], ["all", "All"] ] as const).map(([id, label]) => (
           <Link key={id} href={historyHref(slug, { mode: "events", view: id })} aria-current={view === id ? "page" : undefined}
-            className={cn("text-quiet hover:text-ink", view === id && "font-medium text-ink underline underline-offset-4")}>{label}</Link>
+            className={cn("text-quiet hover:text-ink", view === id && "font-medium text-ink")}>{label}</Link>
         ))}
       </nav>
       {rows.length > 0 ? <HistoryList rows={rows} /> : (
         <div className="rounded-lg border border-rule bg-paper px-3.5 py-6 text-sm text-quiet">
           <p>{view === "key" ? "No key events yet." : "Nothing has happened yet."}</p>
           {view === "key" ? <Link href={historyHref(slug, { mode: "events", view: "all" })}
-            className="mt-2 inline-block text-ink underline underline-offset-2">Show all</Link> : null}
+            className="mt-2 inline-block font-medium text-ink">Show all</Link> : null}
         </div>
       )}
     </div>
