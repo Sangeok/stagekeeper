@@ -509,9 +509,9 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
   Type chip (feat/fix/refactor/docs; no chip when unset). Second line, quiet: "Added by You" or
   "Added by feature-scout" · Area (mono; left out when empty) · "On board: <state label>" or
   "Not on board". Removed rows read quiet and show Done / Removed / Discarded on the right
-  (legacy unknown removal: Removed). Other rows carry their actions on the right, unwrapped:
-  **Put on the board** on rows that are not on the board yet, then **Remove** (accessible name
-  `Remove {key}`). A row whose item is open on the board (any state but On hold and Done) has no
+  (legacy unknown removal: Removed). Other rows carry their actions on the right, side by side:
+  **Edit** (accessible name `Edit {key}`), **Put on the board** on rows that are not on the board
+  yet, then **Remove** (accessible name `Remove {key}`). The title is plain text, not a link. A row whose item is open on the board (any state but On hold and Done) has no
   **Remove**, because the server refuses it. Empty:
   "No backlog items yet. Run the pipeline in your coding client and feature-scout adds the ones it has evidence for, or add one below."
 - **Put on the board** opens a small form on the row: the assignee (a select over the workspace
@@ -525,7 +525,13 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
   "Removing…" · **Cancel**. Only one row's confirmation is open at a time. Toast on success:
   "Removed · ITEM-01". A refusal stays in the confirmation.
 
-- Form: **Add backlog item** / **Edit ITEM-01**. Fields **Title** (required) · **Type**
+- **Edit** opens the form inside that row, in place of the row's actions, with the cursor in
+  **Title**. **Save** closes it; **Cancel** closes it without saving. The row being edited is in the
+  address (`?edit=ITEM-01`), so one row is open at a time. The form has no heading of its own; its
+  accessible name is `Edit ITEM-01`.
+- **Add backlog item**, under the list, is one line: the title and **Add**. The link
+  "Add type, area or source" opens the other fields; after an add the form is one line again.
+- Fields **Title** (required) · **Type**
   (optional select: — / feat / fix / refactor / docs) · **Area** (optional, placeholder
   `src/server/pipeline`) · **Source** (optional). Area hint: "Leave it empty if you don't
   know — the agents will find it." Source hint: "What you want and why. Leave the code to

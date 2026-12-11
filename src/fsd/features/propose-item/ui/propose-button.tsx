@@ -62,7 +62,7 @@ export function ProposeButton({ itemKey, roster, propose, pipelines, preselected
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 py-1 text-left">
+    <div className="order-last flex basis-full flex-col items-start gap-2 py-1 text-left">
       <Field label="Pipeline" className="w-56">
         <select aria-label="Pipeline" value={pipelineId} disabled={pending} onChange={event => setPipelineId(event.target.value)} className="w-full rounded-md border border-edge bg-paper px-2.5 py-[7px] text-sm">
           {pipelines.map(pipeline => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}
