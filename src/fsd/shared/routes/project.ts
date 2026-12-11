@@ -19,6 +19,25 @@ export function itemPath(slug: string, key: string): string {
   return `${projectPath(slug)}/items/${key}`;
 }
 
+export function inboxCardAnchor(key: string): string {
+  return `item-${key}`;
+}
+
+export function inboxCardPath(slug: string, key: string): string {
+  return `${projectPath(slug, "/inbox")}#${inboxCardAnchor(key)}`;
+}
+
+export const ACCEPTANCE_FAILURE_ANCHOR = "acceptance-failure";
+
+export function acceptanceFailurePath(slug: string, key: string): string {
+  return `${itemPath(slug, key)}#${ACCEPTANCE_FAILURE_ANCHOR}`;
+}
+
+export function itemKeyOfPath(pathname: string, slug: string): string | null {
+  const prefix = `${projectPath(slug)}/items/`;
+  return pathname.startsWith(prefix) ? decodeURIComponent(pathname.slice(prefix.length)) : null;
+}
+
 const BACKLOG_EDIT = "edit";
 const BACKLOG_REMOVED = "removed";
 const BACKLOG_REMOVED_ON = "1";

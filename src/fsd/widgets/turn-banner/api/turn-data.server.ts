@@ -1,7 +1,7 @@
 import "server-only";
 
 import { limitedUntil } from "@harness/shared/execution/runner-contract.mjs";
-import { pendingInboxCount } from "@/fsd/entities/board-item";
+import { needsHumanDecision } from "@/fsd/entities/board-item";
 import { prisma } from "@/server/db";
 import { latestBoard } from "@/server/pipeline/api.server";
 import { loadExecutionFacts } from "@/server/pipeline/api";
@@ -10,7 +10,7 @@ import type { RunnerView } from "@/server/runners/contracts";
 import { signinCode, type RunnerFacts } from "../model/runner";
 import { deriveTurn, turnItemOf, type Turn } from "../model/turn";
 
-export type TurnData = { turn: Turn; inboxCount: number; runner: RunnerFacts };
+export type TurnData = { turn: Turn; inboxCount: number; inboxKeys: string[]; runner: RunnerFacts };
 
 export function runnerFacts(view: RunnerView): RunnerFacts {
   const row = view.runner;
@@ -52,9 +52,11 @@ export async function loadTurn(projectId: string): Promise<TurnData> {
     runner.renderedAt.getTime(),
   ));
 
+  const inboxKeys = items.filter((i) => needsHumanDecision({ status: i.status, gate: i.gate })).map((i) => i.key);
   return {
     turn: deriveTurn(items, { tokenIssued: tokenCount > 0, rosterSynced: workspaceCount > 0 }),
-    inboxCount: pendingInboxCount(items.map((i) => ({ status: i.status, gate: i.gate }))),
+    inboxCount: inboxKeys.length,
+    inboxKeys,
     runner: runnerFacts(runner),
   };
 }

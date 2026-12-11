@@ -1,7 +1,7 @@
 import { slotAgent, dispatcherFor, isGateId, PROJECT_AGENTS } from "@harness/app-core/pipeline/pipeline.mjs";
 import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 import { canPropose, isOpen } from "@harness/app-core/pipeline/transitions.mjs";
-import { isAwaitingAcceptance, pendingInboxCount } from "@/fsd/entities/board-item";
+import { isAcceptanceFailed, isAwaitingAcceptance, pendingInboxCount } from "@/fsd/entities/board-item";
 import { gateLabel, ranRecently } from "@/fsd/entities/pipeline";
 import { agoLabel } from "@/fsd/shared/lib/relative-time";
 import { runnerMovesWork, type RunnerFacts } from "./runner";
@@ -35,10 +35,12 @@ export type NextStep = { kind: "continue"; key: string; line: string } | { kind:
 
 export type TurnTarget = { kind: "inbox" } | { kind: "item"; key: string };
 
+export type TurnMention = { key: string; to: "inbox" | "failure" | "item" };
+
 export type Turn =
   | { kind: "setup"; steps: SetupStep[]; current: number }
-  | { kind: "mine"; count: number; detail: string; why: string | null; next: NextStep[]; open: TurnTarget }
-  | { kind: "theirs"; detail: string; next: NextStep[]; activeAt: string | null; lastActivity: string | null }
+  | { kind: "mine"; count: number; detail: string; mentions?: TurnMention[]; why: string | null; next: NextStep[]; open: TurnTarget }
+  | { kind: "theirs"; detail: string; mentions?: TurnMention[]; next: NextStep[]; activeAt: string | null; lastActivity: string | null }
   | { kind: "none"; detail: string };
 
 export type TurnView = Turn["kind"] | "idle";
@@ -112,7 +114,12 @@ const FAILED = "failed acceptance";
 const COMMIT = "is waiting for your commit";
 const atGate = (gate: string): string => `is waiting ${gateLabel(gate)}`;
 
-function mineDetail(pending: TurnItem[]): string {
+function soleMention(items: TurnItem[], to: TurnMention["to"]): TurnMention[] {
+  const only = items.length === 1 ? items[0] : undefined;
+  return only === undefined ? [] : [{ key: only.key, to }];
+}
+
+function mineDetail(pending: TurnItem[]): { detail: string; mentions: TurnMention[] } {
   const gated = pending.filter((i) => i.gate !== null);
   const approvals = gated.filter((i) => i.gate === "before-implement" && i.status === "in_review");
   const proposed = gated.filter((i) => i.gate === "before-plan");
@@ -137,7 +144,13 @@ function mineDetail(pending: TurnItem[]): string {
   if (handoffs.length > 0) {
     parts.push(countPhrase(handoffs.length, about(handoffs[0]?.key ?? "", COMMIT, "banner"), "{n} items are waiting for your commit"));
   }
-  return parts.join(" · ");
+  return {
+    detail: parts.join(" · "),
+    mentions: [
+      ...soleMention(approvals, "inbox"), ...soleMention(proposed, "inbox"), ...soleMention(elsewhere, "inbox"),
+      ...soleMention(accepting, "failure"), ...soleMention(handoffs, "item"),
+    ],
+  };
 }
 
 function workLine(w: TurnItem, form: LineForm): string {
@@ -214,7 +227,7 @@ export function deriveTurn(items: readonly TurnItem[], setup: SetupState): Turn 
     return {
       kind: "mine",
       count: pending.length,
-      detail: mineDetail(pending),
+      ...mineDetail(pending),
       why: canPropose(openCount) ? null : BLOCKED_WHY,
       next: nextSteps([...pending, ...sessionWorkItems]),
       open,
@@ -225,6 +238,7 @@ export function deriveTurn(items: readonly TurnItem[], setup: SetupState): Turn 
     return {
       kind: "theirs",
       detail: sessionWorkItems.map((i) => workLine(i, "banner")).join(" · "),
+      mentions: sessionWorkItems.map((i): TurnMention => ({ key: i.key, to: "item" })),
       next: nextSteps(sessionWorkItems),
       activeAt: latest(sessionWorkItems.map((i) => i.activeAt)),
       lastActivity: latest(sessionWorkItems.flatMap((i) => [i.updatedAt, i.activeAt])),
@@ -246,7 +260,7 @@ export function turnItemOf(row: ItemRow, execution: ItemExecution | undefined, f
     status: row.status,
     agent: row.agent,
     accepted: row.acceptedAt !== null,
-    acceptanceFailed: row.status === "done" && row.acceptedAt === null && node === "accept" && failed,
+    acceptanceFailed: isAcceptanceFailed({ status: row.status, accepted: row.acceptedAt !== null, node, hasActiveFailure: failed }),
     handoff: execution?.handoff ?? null,
     gate: at !== null && isGateId(at) ? at : null,
     node,

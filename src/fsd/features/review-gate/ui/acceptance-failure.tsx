@@ -9,6 +9,7 @@ import { Button } from "@/fsd/shared/ui/button";
 import { SectionLabel } from "@/fsd/shared/ui/section-label";
 import { ACCEPTANCE_RETRY_HINT, ACCEPTANCE_RETRY_UNKNOWN } from "../model/gate-text";
 import type { RetryAcceptanceAction } from "../model/inbox-item";
+import { ACCEPTANCE_FAILURE_ANCHOR } from "@/fsd/shared/routes/project";
 
 export type AcceptanceFailureView = {
   id: string; checks: number[]; note: string; path: string | null; href: string | null; at: string;
@@ -77,7 +78,7 @@ function FailureRecord({ itemKey, updatedAt, canWrite, failure, retryAcceptance,
     });
   };
   return (
-    <section>
+    <section id={ACCEPTANCE_FAILURE_ANCHOR} className="scroll-mt-4">
       <SectionLabel>Acceptance failed</SectionLabel>
       <p className="font-mono text-xs text-quiet">
         {failure.checks.map((check) => `${check} ${ACCEPTANCE_CHECK_LABELS[check]}`).join(" · ")} · {failure.at}

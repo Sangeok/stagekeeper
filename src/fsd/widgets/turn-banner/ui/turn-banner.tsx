@@ -8,13 +8,14 @@ import type { Plan } from "@harness/shared/plans/limits.mjs";
 import type { PauseRunnerAction } from "@/fsd/features/pause-runner";
 
 import { cn } from "@/fsd/shared/lib/class-name";
-import { activeProjectTab, itemPath, type ProjectTabId, projectPath } from "@/fsd/shared/routes/project";
+import { acceptanceFailurePath, activeProjectTab, inboxCardPath, itemKeyOfPath, itemPath, type ProjectTabId, projectPath } from "@/fsd/shared/routes/project";
 import { devicesInstallPath, devicesPath } from "@/fsd/shared/routes/devices";
 import { ButtonLink } from "@/fsd/shared/ui/button";
 import { Chip } from "@/fsd/shared/ui/chip";
 import { Code } from "@/fsd/shared/ui/code";
 import { RuntimeClientChoice } from "@/fsd/shared/ui/runtime-client-choice";
-import { HEADLINE, lastActivityLine, turnView, type SetupStep, type Turn, type TurnTarget, type TurnView } from "../model/turn";
+import { HEADLINE, lastActivityLine, turnView, type SetupStep, type Turn, type TurnMention, type TurnTarget, type TurnView } from "../model/turn";
+import type { NextStep } from "../model/turn";
 import type { RuntimeClient } from "../model/next-step";
 import { formatSetupDetail } from "../model/setup-detail";
 import { hasLiveRunner, runnerShortLine, type RunnerFacts } from "../model/runner";
@@ -24,21 +25,43 @@ import { RunnerRow, RunnerShort, useRunnerNow } from "./runner-line";
 type Tab = ProjectTabId | null;
 const OPTIONS = CLIENTS.map(parseClient).map(value => ({ value, label: value === "claude" ? "Claude Code" : "Codex" }));
 
-type TurnBannerProps = { turn: Turn; slug: string; inboxCount: number; runner?: RunnerFacts; pause?: PauseRunnerAction; plan?: Plan };
+type TurnBannerProps = { turn: Turn; slug: string; inboxCount: number; inboxKeys?: readonly string[]; runner?: RunnerFacts; pause?: PauseRunnerAction; plan?: Plan };
+type TurnBannerTailProps = Pick<TurnBannerProps, "turn" | "slug" | "inboxCount" | "runner" | "plan">;
+
+function cardsComeFirst(tab: Tab, inboxCount: number): boolean {
+  return tab === "inbox" && inboxCount > 0;
+}
 
 export function TurnBanner(props: TurnBannerProps): ReactElement {
   return <TurnBannerContent key={props.slug} {...props} />;
 }
 
-function TurnBannerContent({ turn, slug, inboxCount, runner, pause, plan }: TurnBannerProps): ReactElement {
+export function TurnBannerTail(props: TurnBannerTailProps): ReactElement | null {
+  const pathname = usePathname();
+  const { turn, slug, inboxCount } = props;
+  if (!cardsComeFirst(activeProjectTab(pathname, slug), inboxCount)) return null;
+  if (turn.kind !== "mine" && turn.kind !== "theirs") return null;
+  return <NextSteps key={slug} {...props} steps={turn.next} />;
+}
+
+function NextSteps({ steps, runner, plan, client: sharedClient, onClientChange }: Pick<TurnBannerTailProps, "runner" | "plan"> & {
+  steps: NextStep[]; client?: RuntimeClient; onClientChange?: (client: RuntimeClient) => void;
+}): ReactElement {
+  const [ownClient, setOwnClient] = useState<RuntimeClient | null>(null);
+  const now = useRunnerNow(runner?.renderedAt);
+  return <NextStepContent steps={steps} client={sharedClient ?? ownClient ?? runner?.runner?.client ?? "claude"} onClientChange={onClientChange ?? setOwnClient}
+    showWatch={!hasLiveRunner(runner, now)} showRunnerHint={runner !== undefined && runner.runner === null} showFreeLine={plan === "free"} />;
+}
+
+function TurnBannerContent({ turn, slug, inboxCount, inboxKeys = [], runner, pause, plan }: TurnBannerProps): ReactElement {
   const pathname = usePathname();
   const [selectedClient, setClient] = useState<RuntimeClient | null>(null);
   const client = selectedClient ?? runner?.runner?.client ?? "claude";
   const now = useRunnerNow(runner?.renderedAt);
   const tab = activeProjectTab(pathname, slug);
-  const isFullBanner = tab === "board" || (tab === "inbox" && inboxCount > 0);
+  const isFullBanner = tab === "board" || cardsComeFirst(tab, inboxCount);
   const view = turnView(turn, runner, now);
-  if (!isFullBanner) return <CompactBanner turn={turn} view={view} tab={tab} slug={slug} pathname={pathname} runner={runner} now={now} />;
+  if (!isFullBanner) return <CompactBanner turn={turn} view={view} tab={tab} slug={slug} pathname={pathname} inboxKeys={inboxKeys} runner={runner} now={now} />;
   const runnerRow = runner === undefined ? null : <RunnerRow facts={runner} now={now} pause={pause} />;
   if (turn.kind === "setup") return <SetupList
     steps={turn.steps.map(step => ({ ...step, detail: formatSetupDetail(step, client) }))}
@@ -46,11 +69,10 @@ function TurnBannerContent({ turn, slug, inboxCount, runner, pause, plan }: Turn
     clientChoice={<RuntimeClientChoice value={client} options={OPTIONS} onChange={setClient} />}
     runnerRow={runnerRow}
   />;
-  const nextSteps = turn.kind === "mine" || turn.kind === "theirs"
-    ? <NextStepContent steps={turn.next} client={client} onClientChange={setClient}
-      showWatch={!hasLiveRunner(runner, now)} showRunnerHint={runner !== undefined && runner.runner === null} showFreeLine={plan === "free"} />
+  const nextSteps = (turn.kind === "mine" || turn.kind === "theirs") && !cardsComeFirst(tab, inboxCount)
+    ? <NextSteps steps={turn.next} runner={runner} plan={plan} client={client} onClientChange={setClient} />
     : null;
-  return <FullBanner turn={turn} view={view} now={now} tab={tab} slug={slug} nextSteps={nextSteps} runnerRow={runnerRow} />;
+  return <FullBanner turn={turn} view={view} now={now} tab={tab} slug={slug} pathname={pathname} nextSteps={nextSteps} runnerRow={runnerRow} />;
 }
 
 function OpenTargetLink({ open, slug }: { open: TurnTarget; slug: string }) {
@@ -68,9 +90,33 @@ function OpenTargetLink({ open, slug }: { open: TurnTarget; slug: string }) {
   );
 }
 
-type FullBannerProps = { turn: Exclude<Turn, { kind: "setup" }>; view: TurnView; now: number; tab: Tab; slug: string; nextSteps: ReactNode; runnerRow: ReactNode };
+function mentionHref(mention: TurnMention, slug: string): string {
+  if (mention.to === "inbox") return inboxCardPath(slug, mention.key);
+  return mention.to === "failure" ? acceptanceFailurePath(slug, mention.key) : itemPath(slug, mention.key);
+}
 
-function FullBanner({ turn, view, now, tab, slug, nextSteps, runnerRow }: FullBannerProps) {
+function escapePattern(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function MentionText({ text, mentions, slug, pathname }: { text: string; mentions: readonly TurnMention[]; slug: string; pathname: string }) {
+  const linked = new Map(mentions.filter(mention => pathname !== itemPath(slug, mention.key)).map(mention => [mention.key, mention]));
+  if (linked.size === 0) return <>{text}</>;
+  const keys = [...linked.keys()].sort((a, b) => b.length - a.length).map(escapePattern).join("|");
+  const parts = text.split(new RegExp(`(?<![\\w-])(${keys})(?![\\w-])`));
+  return <>{parts.map((part, index) => {
+    const mention = index % 2 === 1 ? linked.get(part) : undefined;
+    return mention === undefined ? part : <Link key={index} href={mentionHref(mention, slug)} className="underline underline-offset-2">{part}</Link>;
+  })}</>;
+}
+
+function turnMentions(turn: Turn): readonly TurnMention[] {
+  return turn.kind === "mine" || turn.kind === "theirs" ? turn.mentions ?? [] : [];
+}
+
+type FullBannerProps = { turn: Exclude<Turn, { kind: "setup" }>; view: TurnView; now: number; tab: Tab; slug: string; pathname: string; nextSteps: ReactNode; runnerRow: ReactNode };
+
+function FullBanner({ turn, view, now, tab, slug, pathname, nextSteps, runnerRow }: FullBannerProps) {
   const headline = HEADLINE[view];
   const idleSince = view === "idle" && turn.kind === "theirs" ? turn.lastActivity : null;
   const inboxCardsAreBelow = turn.kind === "mine" && tab === "inbox" && turn.open.kind === "inbox";
@@ -83,7 +129,7 @@ function FullBanner({ turn, view, now, tab, slug, nextSteps, runnerRow }: FullBa
         {headline}
       </h1>
       {runnerRow}
-      {inboxCardsAreBelow ? null : <p className="max-w-[60ch] text-sm text-quiet">{turn.detail}</p>}
+      {inboxCardsAreBelow ? null : <p className="max-w-[60ch] text-sm text-quiet"><MentionText text={turn.detail} mentions={turnMentions(turn)} slug={slug} pathname={pathname} /></p>}
       {turn.kind === "mine" && turn.why !== null ? <p className="text-xs text-quiet">{turn.why}</p> : null}
       {idleSince !== null ? <p className="text-xs text-quiet">{lastActivityLine("full", idleSince, now)}</p> : null}
       {nextSteps}
@@ -105,13 +151,18 @@ function FullBanner({ turn, view, now, tab, slug, nextSteps, runnerRow }: FullBa
 
 type CompactView = { detail: string; action: { href: string; label: string } | null };
 
-function compactAction(open: TurnTarget, slug: string, pathname: string): CompactView["action"] {
-  if (open.kind === "inbox") return { href: projectPath(slug, "/inbox"), label: "Open inbox →" };
+function compactAction(open: TurnTarget, slug: string, pathname: string, inboxKeys: readonly string[]): CompactView["action"] {
+  if (open.kind === "inbox") {
+    const viewed = itemKeyOfPath(pathname, slug);
+    return viewed !== null && inboxKeys.includes(viewed)
+      ? { href: inboxCardPath(slug, viewed), label: `Open ${viewed} in Inbox →` }
+      : { href: projectPath(slug, "/inbox"), label: "Open inbox →" };
+  }
   const href = itemPath(slug, open.key);
   return pathname === href ? null : { href, label: `Open ${open.key} →` };
 }
 
-function compactView(turn: Turn, view: TurnView, now: number, tab: Tab, slug: string, pathname: string): CompactView {
+function compactView(turn: Turn, view: TurnView, now: number, tab: Tab, slug: string, pathname: string, inboxKeys: readonly string[]): CompactView {
   switch (turn.kind) {
     case "setup": {
       const step = turn.steps[turn.current - 1];
@@ -120,7 +171,7 @@ function compactView(turn: Turn, view: TurnView, now: number, tab: Tab, slug: st
     case "mine":
       return {
         detail: turn.why === null ? turn.detail : `${turn.detail} · Assign work waits until you clear one`,
-        action: compactAction(turn.open, slug, pathname),
+        action: compactAction(turn.open, slug, pathname, inboxKeys),
       };
     case "theirs":
       return {
@@ -135,11 +186,11 @@ function compactView(turn: Turn, view: TurnView, now: number, tab: Tab, slug: st
   }
 }
 
-type CompactBannerProps = { turn: Turn; view: TurnView; tab: Tab; slug: string; pathname: string; runner?: RunnerFacts; now: number };
+type CompactBannerProps = { turn: Turn; view: TurnView; tab: Tab; slug: string; pathname: string; inboxKeys: readonly string[]; runner?: RunnerFacts; now: number };
 
-function CompactBanner({ turn, view, tab, slug, pathname, runner, now }: CompactBannerProps) {
+function CompactBanner({ turn, view, tab, slug, pathname, inboxKeys, runner, now }: CompactBannerProps) {
   const isMyTurn = turn.kind === "mine";
-  const { detail, action } = compactView(turn, view, now, tab, slug, pathname);
+  const { detail, action } = compactView(turn, view, now, tab, slug, pathname, inboxKeys);
   const runnerTail = runner !== undefined && runnerShortLine(runner, now) !== null ? runner : null;
   return (
     <div
@@ -149,7 +200,7 @@ function CompactBanner({ turn, view, tab, slug, pathname, runner, now }: Compact
       )}
     >
       <b className={cn("font-medium", isMyTurn && "text-mine")}>{view === "setup" ? "Setting up" : HEADLINE[view]}</b>
-      <span className="text-quiet">{detail}{runnerTail !== null ? <>{" · "}<RunnerShort facts={runnerTail} now={now} /></> : null}</span>
+      <span className="text-quiet"><MentionText text={detail} mentions={turnMentions(turn)} slug={slug} pathname={pathname} />{runnerTail !== null ? <>{" · "}<RunnerShort facts={runnerTail} now={now} /></> : null}</span>
       {action !== null ? (
         <Link href={action.href} className={cn("ml-auto", isMyTurn ? "text-mine" : "text-ink")}>
           {action.label}

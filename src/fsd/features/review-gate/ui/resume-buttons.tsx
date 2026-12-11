@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/fsd/shared/ui/button";
 import { resumeTargetsFor } from "../model/gate-source";
+import { CARD_BUTTON_NARROW } from "./card-button";
 import { resumeLabel, resumePrimaryFor, resumeToast } from "../model/gate-text";
 import type { InboxItem, TransitionAction } from "../model/inbox-item";
 export function ResumeButtons({ item, transition: moveItem }: { item: Pick<InboxItem, "key" | "status" | "heldFrom" | "updatedAt">; transition: TransitionAction }) {
@@ -30,7 +31,7 @@ export function ResumeButtons({ item, transition: moveItem }: { item: Pick<Inbox
   if (!targets.includes(primary)) return null;
   return (
     <>
-      <Button variant="mine-outline" disabled={isPending} onClick={() => resume(primary)}>
+      <Button variant="mine-outline" className={CARD_BUTTON_NARROW} disabled={isPending} onClick={() => resume(primary)}>
         {resumeLabel(primary)}
       </Button>
       {secondary !== undefined ? (
@@ -38,7 +39,7 @@ export function ResumeButtons({ item, transition: moveItem }: { item: Pick<Inbox
           type="button"
           disabled={isPending}
           onClick={() => resume(secondary)}
-          className="text-sm text-ink underline underline-offset-2 disabled:opacity-50"
+          className="text-sm text-ink underline underline-offset-2 disabled:opacity-50 max-sm:w-full max-sm:text-center"
         >
           {resumeLabel(secondary)} instead
         </button>

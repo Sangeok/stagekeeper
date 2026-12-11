@@ -34,7 +34,7 @@ it("Board loader queries all open project runs and binds only null-key project s
     const deps = {
       "../model/briefing": { buildBriefing }, "@/server/pipeline/api.server": { latestBoard: async () => [row] },
       "@/server/db": { prisma: {
-        pipelineRun: { findMany: async (query: unknown) => { const q = query as { where: { closedAt?: null } }; if (q.where.closedAt !== null) return [{ boardItemId: "item", version: { pipeline: { name: "Named" } } }]; assert.deepEqual(JSON.parse(JSON.stringify(query)), { where: { closedAt: null, boardItem: { projectId: "owned" } }, select: { id: true, entryId: true, version: { select: { format: true } }, boardItemId: true, node: true } }); return "noPipeline" in example ? [] : [pipeline]; } },
+        acceptanceFailure: { findMany: async () => [] }, pipelineRun: { findMany: async (query: unknown) => { const q = query as { where: { closedAt?: null } }; if (q.where.closedAt !== null) return [{ boardItemId: "item", version: { pipeline: { name: "Named" } } }]; assert.deepEqual(JSON.parse(JSON.stringify(query)), { where: { closedAt: null, boardItem: { projectId: "owned" } }, select: { id: true, entryId: true, version: { select: { format: true } }, boardItemId: true, node: true } }); return "noPipeline" in example ? [] : [pipeline]; } },
         agentRun: { findMany: async (query: unknown) => { assert.deepEqual(JSON.parse(JSON.stringify((query as { where: unknown }).where)), { projectId: "owned", closedAt: null }); return "noExecution" in example || example.agent.projectId !== "owned" || example.agent.closedAt !== null ? [] : [example.agent]; } },
       } },
       "@/server/projects/api": { loadProjectRoster: async () => ["dev"] },
@@ -56,7 +56,7 @@ it("actual Board loader keeps loose key/agent dispatch and maps a gate separatel
     { id: "two", agent: "dev", status: "proposed", reason: "Evidence", results: [], proposedOn: at, updatedAt: at, backlogItem: { key: "K-2" } }];
   const deps = {
     "../model/briefing": { buildBriefing }, "@/server/pipeline/api.server": { latestBoard: async (id: string) => { assert.equal(id, "owned"); return rows; } },
-    "@/server/db": { prisma: { pipelineRun: { findMany: async () => [{ boardItemId: "one", node: "implement", version: { pipeline: null } }, { boardItemId: "two", node: "before-plan", version: { pipeline: null } }] }, agentRun: { findMany: async () => [{ key: "K-1", agent: "dev", stepId: "work", openedAt: at, steps: [] }] } } },
+    "@/server/db": { prisma: { acceptanceFailure: { findMany: async () => [] }, pipelineRun: { findMany: async () => [{ boardItemId: "one", node: "implement", version: { pipeline: null } }, { boardItemId: "two", node: "before-plan", version: { pipeline: null } }] }, agentRun: { findMany: async () => [{ key: "K-1", agent: "dev", stepId: "work", openedAt: at, steps: [] }] } } },
     "@/server/projects/api": { loadProjectRoster: async () => ["dev"] },
 "@/server/projects/api.server": { loadProjectRoster: async () => ["dev"] }, "@/server/pipeline/api": { loadExecutionFacts, loadPipelinesView: async () => ({ pipelines: [{ runnable: { nodes: ["propose", "plan", "implement", "accept"] } }], autoProposeEnabled: true }) },
   };

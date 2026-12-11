@@ -165,7 +165,7 @@ Until it is in, the main loop waits for acceptance. Only a recorded failure make
 | `<title>` | Stagekeeper |
 | meta description | Agent development pipeline with records linked to your repository. |
 | `<html lang>` | `en` |
-| App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the other projects · All projects · New project. Right: **Devices** (links to `/settings/devices`), GitHub login, mono |
+| App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the current project first, not a link, with a quiet **Current** after its name · the other projects · All projects · New project. Each name stays on one line and is cut with an ellipsis; the full name is its tooltip. Right: **Devices** (links to `/settings/devices`), GitHub login, mono |
 | Project tabs | Board · Inbox · Backlog · Pipeline · History — on a narrow screen the row scrolls sideways without a scrollbar |
 | Sign-in page | Sign in with GitHub to continue. — button **Continue with GitHub**. When a sign-in came back unfinished (`/login?error=…`), one risk line above the button: "Sign-in didn't finish. Try again." It names no cause: a cancelled authorization and a provider failure arrive the same way. After sign-in: `/projects`, or `/connect` when sign-in started there (the `callbackUrl` is this site's origin and exactly `/connect`; any other value is ignored) |
 | Landing `/` header | **Stagekeeper** · right: **Sign in** (signed in: **Open projects**) |
@@ -212,13 +212,21 @@ for a commit (a handoff, §13 `agent_next`) is yours whatever its state — comm
 session to continue.
 Actions: **Open inbox** on
 Board and in the strip when it's your turn and the Inbox has cards; on Inbox the banner drops the
-detail line — the cards say it. When your turn is only failed acceptance or a handoff (nothing on the
+detail line — the cards say it. On the page of an item that has an Inbox card, the strip's action is
+**Open FEAT-02 in Inbox →** and goes to that card (`/inbox#item-FEAT-02`).
+
+**Key links** — a key the detail sentence names is a link, in the full banner and in the strip: an item
+waiting at a gate goes to its Inbox card; "FEAT-02 failed acceptance" goes to the Acceptance failed
+block on the item page (`#acceptance-failure`); a commit handoff or an agent's work line goes to the
+item page. A counted phrase ("2 plans are ready for your approval") names no key and has no link. On
+an item's own page its key is plain text. When your turn is only failed acceptance or a handoff (nothing on the
 Inbox), the button is **Open FEAT-02** (quiet) and goes to that item's page — several such items →
 the first one; on that item's own page the strip shows no action. On an empty Inbox such a turn is
 the strip with **Open FEAT-02 →**.
 
 **Next, in Claude Code** — a box under the banner with the exact line to give your session, with
-**Copy**. One line per item that waits on the terminal:
+**Copy**. On Inbox with cards the box comes after the cards, at the end of the page: the decisions are
+what the owner came for, and on a phone the first button must be on the first screen. One line per item that waits on the terminal:
 
 The line names the **node** the run stands on, not a step number — the runbook has no numbers,
 and `pipeline_next` hands the session the same node.
@@ -407,6 +415,7 @@ Activity rows link to the item page and end with the state chip.
 | `implementing` | FEAT-07 · implementing — **before dispatch:** FEAT-07 · waiting for dev (quiet tone) |
 | `done` | FEAT-02 · *(first sentence of the latest result, or reason when results are empty)* |
 | `on_hold` | FEAT-03 · *(first sentence of the latest result, or reason when results are empty)* |
+| `done`, acceptance failed | FEAT-02 · failed acceptance (risk colour, not quiet; the chip stays **Done**) |
 
 Day count reads "1 day" / "2 days"; omitted on day 0.
 
@@ -473,6 +482,10 @@ rendered in the Team row; the row shows only the agent handle and its state.
 
 - No title of its own — the turn banner is the headline. The Inbox tab carries a count badge
   while decisions are open.
+- Top to bottom while it has cards: headline and runner line → cards → the Next box (§5).
+- Below 640px the card's buttons (**Read the plan ↗**, the gate button, the Resume button) take the
+  card's width and are 40px high; the "… instead" link sits centred under them.
+- A failed acceptance makes no card. The banner and the Board name it and link to the item page.
 - Empty: the turn banner is the one-line strip (§5), and the page body says "Nothing to decide." in
   body text with **Open board** (quiet) under it.
 - Order: `before-implement` (in_review) first, then `before-plan` (proposed), then on_hold.
@@ -786,9 +799,11 @@ Assignment decision → Documents → **Other actions** → History. No state ch
   the chosen action · "Cancel" — never two buttons with the same name on screen
 - **Hold, send back or discard** (writable Proposed or In review items, whether or not they wait at a gate): hint "For work the pipeline can't move forward, such as a plan that keeps failing verification. Send back makes dev rewrite the plan. Put on hold parks it until you resume it from the Inbox." Under it, the same **More actions** control as the Inbox card (§7) — Send back · Put on hold · Discard, with the notes, toasts and confirmation of §3. This is the owner's exit for an item that stopped at a node without a gate, such as Verify, which never reaches the Inbox.
 - Reopen has its own error boundary. Fallback: "This section couldn't be loaded. Try again to check the latest item state." Button **Try again** re-reads the item without repeating the action. Evidence, Documents, Acceptance failed and History stay visible. If the current item is still done, choose the action and enter the note again; otherwise Reopen disappears. Redirects and not-found responses keep their normal Next behavior.
-- **History**: `2026-08-30 01:49` `agent` `— → proposed` · `2026-08-30 01:52` `human` `proposed → planning` ·
-  a gate opened from the owner's session reads `human · session` (`TransitionEvent.channel`;
-  web rows stay plain `human`, agent rows carry no channel) · discard renders as `→ discarded`
+- **History**: `2026-08-30 01:49` `agent` Proposed · `2026-08-30 01:52` `you` Proposed → Planning ·
+  a gate opened from the owner's session reads `you · session` (`TransitionEvent.channel`;
+  web rows stay plain `you`, agent rows carry no channel) · discard renders as "Planning → Discarded".
+  States use the labels of §3; an unknown stored state is shown as stored. The owner is `you`, as on
+  the Inbox card. An agent row stays `agent`: the record does not say which agent wrote it.
 - A boundary the pipeline crossed on its own — the graph has no gate there — is written by
   `pipeline`, and the row reads `pipeline · auto`. A gate the owner opened carries the gate in its
   note, rendered as `gate · before Implement`. Same-state rows show **Plan submitted**, **Validation recorded**,
@@ -1761,8 +1776,8 @@ because the Report record supplies the row. The inclusion rules are:
 | TransitionEvent | note = validation | Validation recorded |
 | TransitionEvent | to = done or on_hold | Implementation completion and agent holds |
 
-Report rows show their stored actor and `<label> · <commit>`. Transition actors stay `human`, `human · session`,
-`agent` or `pipeline · auto`. Same-state labels follow §11. Time is `YYYY-MM-DD HH:MM` in UTC.
+Report rows show their stored actor and `<label> · <commit>`. Transition actors read `you`, `you · session`,
+`agent` or `pipeline · auto`, and transitions use the state labels (§11). Same-state labels follow §11. Time is `YYYY-MM-DD HH:MM` in UTC.
 Free reads the last 30 days; Pro and Max read all stored history. The cutoff note appears only when the chosen
 view has older records. Report links show the GitHub note once, only when at least one report is on the page.
 

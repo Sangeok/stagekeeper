@@ -1,7 +1,9 @@
 import type { ReactElement, ReactNode } from "react";
 
 import { DOC_LINK_NOTE, NotVerifiedChip, OverBudgetChip, isOverBudget, isPlanVerified, statusLabel } from "@/fsd/entities/board-item";
+import { cn } from "@/fsd/shared/lib/class-name";
 import { agoLabel, shortDate } from "@/fsd/shared/lib/relative-time";
+import { inboxCardAnchor } from "@/fsd/shared/routes/project";
 import { ExternalButtonLink } from "@/fsd/shared/ui/button";
 import { cardClass } from "@/fsd/shared/ui/card";
 import { Chip } from "@/fsd/shared/ui/chip";
@@ -14,6 +16,7 @@ import {
   resumePrimaryFor,
 } from "../model/gate-text";
 import { gateCardKey, slotGateEntry, type DiscardAction, type GateAction, type InboxItem, type InboxReadOnlyLabel, type TransitionAction } from "../model/inbox-item";
+import { CARD_BUTTON_NARROW } from "./card-button";
 import { GateCardLock } from "./gate-card-lock";
 import { InboxCardBoundary } from "./inbox-card-boundary";
 import { InboxApproveControl, InboxRejectControl } from "./inbox-card-controls";
@@ -37,7 +40,7 @@ function InboxCardContent({ item, now, transition, approve, discard, canWrite, r
   const overBudget = isOverBudget([item.reason, ...item.results]);
 
   return (
-        <article className={cardClass({ decision: gate !== null })}>
+        <article id={inboxCardAnchor(item.key)} className={cn(cardClass({ decision: gate !== null }), "scroll-mt-4")}>
         <header className="flex flex-col gap-[3px]">
           <p className="font-mono text-xs text-quiet">
             {item.key} · {item.area || "—"} {item.type ? <Chip tone="done">{item.type}</Chip> : null}
@@ -56,7 +59,7 @@ function InboxCardContent({ item, now, transition, approve, discard, canWrite, r
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {isInReview && item.planUrl !== null ? (
-              <ExternalButtonLink href={item.planUrl}>Read the plan ↗</ExternalButtonLink>
+              <ExternalButtonLink href={item.planUrl} className={CARD_BUTTON_NARROW}>Read the plan ↗</ExternalButtonLink>
             ) : null}
             {!canWrite ? (
               <span className="rounded-full border border-rule px-3 py-1 text-xs text-quiet">{readOnlyLabel}</span>

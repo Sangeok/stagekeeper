@@ -12,6 +12,17 @@ it("links Devices to the Connected devices page", () => {
   assert.doesNotMatch(html, /settings\/tokens|>Tokens</);
 });
 
+it("marks the current project first in the switcher and keeps each name on one line", () => {
+  const long = "An unusually long project name that keeps going";
+  const html = renderToStaticMarkup(createElement(AppHeader, { login: "owner", project: { slug: "demo", name: "Demo shop" },
+    projects: [{ slug: "demo", name: "Demo shop" }, { slug: "long", name: long }] }));
+  const menu = html.slice(html.indexOf("<ul"));
+
+  assert.match(menu, /^<ul[^>]*><li aria-current="true"[^>]*><span title="Demo shop"[^>]*>Demo shop<\/span><span[^>]*>Current<\/span><\/li>/);
+  assert.doesNotMatch(menu, /href="\/p\/demo"/);
+  assert.match(menu, new RegExp(`<a title="${long}" class="[^"]*truncate[^"]*" href="/p/long"`));
+});
+
 it("keeps only the name, linked to the projects list, when no account data can be shown", () => {
   const html = renderToStaticMarkup(createElement(BrandHeader));
 

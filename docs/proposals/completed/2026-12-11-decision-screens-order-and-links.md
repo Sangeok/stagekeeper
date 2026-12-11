@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "awaiting-approval"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-11"
-approved-by: null
-approved-at: null
-approval-scope: null
-completed-at: null
-verification-summary: null
+approved-by: "user:Sangeok"
+approved-at: "2026-12-11"
+approval-scope: "이 제안서의 구현과 dev로의 PR 작성. 이력의 agent는 권장안(그대로 둠). PR 병합은 따로 승인"
+completed-at: "2026-12-11"
+verification-summary: "타입 검사, lint, check, fsd·server·architecture·단위 테스트, 빌드와 빌드 산출물 테스트 통과. app:verify 앱에서 1280·375 라이트와 1280 다크로 Verification Plan의 화면 기준 확인. 통합 테스트는 CI"
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -202,7 +202,7 @@ CSS `order`로 바꾸지 않는 이유: 보이는 순서와 문서 순서가 달
 
 승인 메모:
 
-- 승인 전. "정할 것: 이력의 `agent`"는 권장안으로 진행하고, 다른 안을 고르면 그에 맞춰 고친다.
+- "정할 것: 이력의 `agent`"는 권장안으로 승인됐다.
 
 ## Execution Plan
 
@@ -247,7 +247,15 @@ npm run test:build-output
 
 | 명령 | 결과 | 비고 |
 | --- | --- | --- |
-| 위 검증 전체 | Not run yet | 구현 뒤 채운다 |
+| `npx tsc --noEmit`, `npm run lint` | 통과 | |
+| `npm run check` | 통과 | 845, 실패 0, 건너뜀 8 |
+| `npm run test:fsd` | 통과 | 457 |
+| `npm run test:server` | 통과 | 158. 처음에는 보드 로더 테스트 2개가 실패했다. 새 조회(`acceptanceFailure`)가 가짜 DB에 없어서였고, 가짜에 더했다 |
+| `npm run test:architecture` | 통과 | 728, 건너뜀 7 |
+| `npm test` | 통과 | 791, 건너뜀 50 |
+| `npm run build`, `npm run test:build-output` | 통과 | 15 |
+| 브라우저 | 통과 | Inbox 375에서 첫 버튼 아래끝 491px(화면 높이 812). 카드 → 명령 상자 순서가 문서 순서와 같다. 키 링크, 띠 링크, Activity 실패 줄, 전환 메뉴, 항목 이력 확인 |
+| History 탭의 사건 보기 | 브라우저 확인 안 함 | 항목 이력과 같은 코드이고 단위 테스트로 확인 |
 
 ## Risks and Rollback
 
@@ -264,11 +272,11 @@ npm run test:build-output
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-11
+- verification-summary: front matter와 Verification Results 참고
+- implementation PR/commit: 이 문서를 옮긴 PR(브랜치 `harness/ui-decision-screens`)
+- changed files summary: Affected Files와 같다. 더한 파일은 `src/fsd/features/review-gate/ui/card-button.ts`(휴대폰 폭 버튼 클래스)다. 배너 문장의 키 목록(`mentions`)은 선택 필드로 두어 기존 테스트의 `Turn` 값을 고치지 않았다. 카드와 실패 블록의 id, 그 주소는 `src/fsd/shared/routes/project.ts`에 둔다
+- remaining follow-up: 없음
 
 ## Review Checklist
 
@@ -276,12 +284,13 @@ npm run test:build-output
 - [x] `status`는 `pending`, `completed`, `closed`만 사용했다.
 - [x] 문서 위치와 `status`가 일치한다. `active/`는 `pending`, `completed/`는 `completed` 또는 `closed`다.
 - [x] `stage`는 pending 문서에서만 사용했고, `completed` 또는 `closed` 문서에서는 `stage: null`로 갱신했다.
-- [ ] `stage: "approved"`라면 `approved-by`, `approved-at`, `approval-scope`가 모두 채워져 있다.
+- [x] `stage: "approved"`라면 `approved-by`, `approved-at`, `approval-scope`가 모두 채워져 있다.
 - [x] `proposal-size`는 `small` 또는 `standard`만 사용했고, standard 강제 조건에 해당하는 작업을 small로 낮추지 않았다.
 - [x] 승인 기록은 front matter를 단일 기준으로 사용하고, 본문 `Approval` 섹션에는 승인 조건과 참고 메모만 적었다.
 - [x] 변경 범위와 제외 범위가 명확하다.
 - [x] 영향 파일별 작업과 판단 근거가 적혀 있다.
 - [x] 안전성 분석에서 라우팅, import, 자산, 타입, 런타임 side effect를 필요한 만큼 확인했다.
 - [x] 검증 명령과 성공 기준이 적혀 있다.
-- [ ] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
+- [x] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
 - [x] 잔여 리스크를 명시했다. 없으면 "없음"이라고 적었다.
+- [x] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 실제 수행 결과로 갱신되어 있다.

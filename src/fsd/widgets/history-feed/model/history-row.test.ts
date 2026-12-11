@@ -26,7 +26,7 @@ it("acceptance events retain actor/channel/key linkage while labeling only same-
   const output = toHistoryRows(events, [], { repo, order: "asc", keyLinks: { slug: "project", currentRounds: new Map([["K", "item"]]) } });
   assert.deepEqual(output.map(r => r.text).sort(), ["Acceptance failed", "Acceptance run again"].sort());
   assert.ok(output.every(r => r.keyHref === "/p/project/items/K"));
-  assert.equal(rows([event({ from: "done", to: "implementing", note: "acceptance-retry" })])[0].text, "done → implementing");
+  assert.equal(rows([event({ from: "done", to: "implementing", note: "acceptance-retry" })])[0].text, "Done → Implementing");
 });
 
 it("labels evidence and gates, retains unknown notes/statuses, and suppresses duplicate report events", () => {
@@ -43,13 +43,13 @@ it("labels evidence and gates, retains unknown notes/statuses, and suppresses du
     assert.ok(row.source === "event");
     assert.equal(row.note, note);
   }
-  assert.equal(rows([event({ from: null, to: "proposed" })])[0].text, "— → proposed");
-  assert.equal(rows([event({ to: null, note: "discard" })])[0].text, "planning → discarded");
+  assert.equal(rows([event({ from: null, to: "proposed" })])[0].text, "Proposed");
+  assert.equal(rows([event({ to: null, note: "discard" })])[0].text, "Planning → Discarded");
   assert.deepEqual(rows([event({ note: "report" })]), []);
 });
 
 it("displays stored actors, source-specific ids, UTC time, and full commit destinations", () => {
-  for (const [actor, channel, label] of [["human", "web", "human"], ["human", "session", "human · session"],
+  for (const [actor, channel, label] of [["human", "web", "you"], ["human", "session", "you · session"],
     ["agent", null, "agent"], ["pipeline", null, "pipeline · auto"]] as const) {
     assert.equal(rows([event({ actor, channel })])[0].actor, label);
   }

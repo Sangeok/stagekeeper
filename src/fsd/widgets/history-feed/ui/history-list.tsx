@@ -23,7 +23,7 @@ export function HistoryList({ rows, showReportNote = true }: {
               </a>
             ) : (
               <>
-                <span className="min-w-0 font-mono text-xs break-words">{row.text}</span>
+                <span className="min-w-0 break-words">{row.text}</span>
                 {row.note ? <span className="min-w-0 text-xs break-words text-quiet">({row.note})</span> : null}
               </>
             )}
