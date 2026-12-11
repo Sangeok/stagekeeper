@@ -167,7 +167,7 @@ Until it is in, the main loop waits for acceptance. Only a recorded failure make
 | `<html lang>` | `en` |
 | App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the other projects · All projects · New project. Right: **Devices** (links to `/settings/devices`), GitHub login, mono |
 | Project tabs | Board · Inbox · Backlog · Pipeline · History — on a narrow screen the row scrolls sideways without a scrollbar |
-| Sign-in page | Sign in with GitHub to continue. — button **Continue with GitHub**. After sign-in: `/projects`, or `/connect` when sign-in started there (the `callbackUrl` is this site's origin and exactly `/connect`; any other value is ignored) |
+| Sign-in page | Sign in with GitHub to continue. — button **Continue with GitHub**. When a sign-in came back unfinished (`/login?error=…`), one risk line above the button: "Sign-in didn't finish. Try again." It names no cause: a cancelled authorization and a provider failure arrive the same way. After sign-in: `/projects`, or `/connect` when sign-in started there (the `callbackUrl` is this site's origin and exactly `/connect`; any other value is ignored) |
 | Landing `/` header | **Stagekeeper** · right: **Sign in** (signed in: **Open projects**) |
 
 ## 5. Turn banner (top of every project tab)
@@ -1625,7 +1625,8 @@ decision was in flight.
 
 ### App shell — `src/app/(app)/error.tsx`
 
-The project layout itself failed, so the header and tabs are gone too. Give one way back.
+The project layout itself failed, so the header and tabs are gone too. A header with only the product name
+(linked to `/projects`) stays, so the screen is not a bare page. Give one way back.
 
 > **Something went wrong.**
 > Try again, or go back to your projects.
@@ -1635,12 +1636,23 @@ Button: **Try again** · link: **All projects**
 ### Not found — `src/app/(app)/not-found.tsx`
 
 The project is unknown, or it is not yours. `requireProjectOwner` answers both the same way on purpose,
-so the copy does not separate them either. This fires from the project layout, so the shell is gone.
+so the copy does not separate them either. This fires from the project layout, so the shell is gone;
+the header with only the product name stays.
 
 > **Not found.**
 > That page doesn't exist, or it isn't yours.
 
 Link: **All projects**
+
+### Not found, no such address — `src/app/not-found.tsx`
+
+An address that matches no route. It replaces the framework's default page and has the header with
+only the product name. No account data is read, so the link says where it goes instead of naming a list.
+
+> **Not found.**
+> This page doesn't exist, or it moved.
+
+Link: **Go to Stagekeeper** (to `/projects`)
 
 ### Not found, inside a project — `src/app/(app)/p/[slug]/not-found.tsx`
 
@@ -1785,6 +1797,10 @@ Each case checks its own absent copy and link destinations; mutually exclusive e
 English, public, static articles. The order is Overview → Get started → Automation →
 Approval gates → Security. Only the article body has the exception in this file's scope;
 metadata and common controls below stay locked to the rendered pages.
+
+Every section title is an `h2` with an id made from the title (lower case, hyphens, a leading step number
+left out), so a section has its own address such as `/docs/approval-gates#edit-a-pipeline`. A quiet `#`
+after the title links to it and shows on hover or keyboard focus.
 
 <!-- copy-lock:docs-meta -->
 > Stagekeeper docs — Pipeline and records for Claude Code
