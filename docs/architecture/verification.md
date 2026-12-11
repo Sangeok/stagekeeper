@@ -79,6 +79,7 @@ Production 환경에 공급한 뒤 재배포해야 한다. `tests/server/github-
 `test:server`에서 실제 route와 maintenance 대역으로 인증 실패 시 무실행, 성공 요약,
 회전 미실행, 오류 비노출과 배포 schedule 연결을 검사한다. 실제 배포의 스케줄 실행·DB 정리는
 운영 로그에서 별도로 확인한다. 로컬 실행과 명시적 key rotation은 기존 `github:maintenance` CLI를 사용한다.
+같은 route가 정리 뒤에 1년 지난 계정 삭제 기록(`AccountDeletion`)을 지운다. route 시험이 그 호출을 검사한다.
 정기 작업은 만료 인덱스로 500개씩 잠그고 `SKIP LOCKED`로 다른 작업의 행을 건너뛴다.
 최대 40라운드·60초의 새 배치 시작 예산, SQL 2초·잠금 500ms·transaction 5초 제한을 적용한다.
 `cleanupComplete=false` 경고가 이어지면 잔여량을 처리할 추가 호출 또는 주기·처리량 조정을 검토한다.
@@ -890,6 +891,7 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `templates/restore-dual-client-templates.ts` | `node --import tsx scripts/templates/restore-dual-client-templates.ts --snapshot <private 경로>` | 승인된 template 복구 | snapshot version/hash·현재 body 전체를 먼저 대조하고 whitelist 행만 한 transaction으로 복구한다. 이전에 없던 CODEX.runbook 행만 삭제하며 외부 행을 보존한다 |
 | `templates/template-seed-query.ts`, `templates/template-seed-query.test.ts` | `node --import tsx --test scripts/templates/template-seed-query.test.ts` | CI 및 seed/restore 변경 시 | 전량 검증 후 첫 쓰기·snapshot 범위·현재 판 drift 거부를 IO fixture로 검증. `test:scripts`에 포함되며 실제 DB rollback 증거는 아니다 |
 | `grant-plan.ts` | `npm run plan:grant -- <login> <free\|pro\|max> [note]` | 플랜을 붙일 때, 로컬에서 | availability service를 통한 plan/set/version/event atomic change |
+| `delete-account.ts` | `npm run account:delete -- <login\|github id> [--confirm <login>]` | 로그인할 수 없는 사람의 이메일 삭제 요청을 처리할 때 | `--confirm` 없이는 대상만 보여 준다. 웹의 계정 삭제와 같은 함수를 부르므로 배포된 앱과 같은 `AUTH_SECRET`이 필요하다 |
 | `lib/test-database.mjs`, `lib/test-database.test.mjs` | (헬퍼); 테스트는 `test:architecture` / `test:scripts` | 통합 시험·리허설의 DB 선택 | `validateTestDatabase`는 실행 전 테스트 URL과 일반 DB의 분리를 검사한다. `validateTestDatabaseUrl`은 이미 테스트 DB로 전환된 자식의 URL만 검사하며 부모 DB와 비교하지 않는다. 두 함수는 환경변수를 읽거나 바꾸지 않는다 |
 | `lib/prisma.ts`, `lib/prisma.test.ts` | (헬퍼); 테스트는 `test:scripts` | DB 스크립트·smoke 리허설 | `withPrisma(run, connectionString)`은 명시한 URL을 사용하고 생략 시 기존 `.env`/`DATABASE_URL` 선택을 유지한다. 선택한 URL이 비어 있으면 exit 2이며 callback 완료·실패 뒤 연결을 종료한다. 두 smoke 리허설은 검증한 URL을 직접 전달해 부모 `DATABASE_URL`을 테스트 DB로 덮어쓰지 않는다 |
 | `project-ownership/check-project-ownership-cleanup.ts` | `npm run check:project-ownership:cleanup -- --pre\|--post` | 소유권 무결성 점검 시 | catalog·직접 owner·exact set·event를 read-only snapshot으로 검사 |

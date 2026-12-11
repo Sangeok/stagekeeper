@@ -16,6 +16,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | 모듈 | 소유 책임 | 참조 가능한 다른 모듈 |
 | --- | --- | --- |
 | github | 선택형 저장소 목록·승인·credential 수명주기 | 없음 |
+| account | 계정 삭제·삭제 기록과 그 보관 기한 | github |
 | projects | 접근·등록·가용성·연결·워크스페이스 | 없음 |
 | tokens | 조회·이름·승인 허용·실행기 위임 자격 발급·기기 연결 요청·최근 사용 기록 | projects |
 | usage | 실행 사용량·요청 예산 | projects |
@@ -49,6 +50,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 - rest: `api.server.ts`, `templates.ts`, `runbook.ts`, `project-identity.ts`, `project-registration.ts`, `runner.ts`
 - mcp: `api.server.ts`, `deps.ts`, `owner-deps.ts`
 - auth: `index.ts`, `guard.ts`, `config.ts`
+- account: `api.server.ts`
 - Next 진입점과 기존 FSD 서버 adapter
 
 시험·리허설은 공개 진입점과 아래 내부 참조 목록을 따른다. 운영·seed 스크립트는 제품 소비자다.
@@ -68,7 +70,8 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 
 | 공개 import 경로 | symbol | 구현 소유자와 제품 소비자 |
 | --- | --- | --- |
-| `github/api.server.ts` | `listPublicRepos`, `loadRepositoryConnection`, `startRepositoryConnection`, `completeRepositoryAuthorization`, `completeRepositoryInstallation`, `loadConnectionDraft`, `acknowledgeConnectionDraft`, `cancelRepositoryConnection`, `disconnectRepositoryList`, `listAuthorizedRepositories`, `validateRepositorySelection`, `handleGitHubWebhook`, `maintainGitHubConnections` | github 내부의 주입형 서비스·provider·vault·DB 바인딩; Next 진입점·create-project adapter·운영 maintenance 명령 |
+| `github/api.server.ts` | `listPublicRepos`, `loadRepositoryConnection`, `startRepositoryConnection`, `completeRepositoryAuthorization`, `completeRepositoryInstallation`, `loadConnectionDraft`, `acknowledgeConnectionDraft`, `cancelRepositoryConnection`, `disconnectRepositoryList`, `listAuthorizedRepositories`, `validateRepositorySelection`, `handleGitHubWebhook`, `maintainGitHubConnections`, `endRepositoryConnection` | github 내부의 주입형 서비스·provider·vault·DB 바인딩; Next 진입점·create-project adapter·운영 maintenance 명령. `endRepositoryConnection`은 계정 삭제(`account/api.server.ts`)가 저장소 연결을 멈추고 토큰을 폐기할 때 쓴다 |
+| `account/api.server.ts` | `deleteUserAccount`, `purgeAccountDeletionRecords` | `deletion`; 계정 삭제 서버 Action(`features/delete-account`)·운영자 명령 `scripts/delete-account.ts`·하루 정리 route(`/api/cron/github-maintenance`). 삭제 기록과 `User` 삭제는 한 transaction이고 나머지 표는 DB의 cascade가 지운다. 주입형 `account/api.ts`는 제품 소비자가 없어 만들지 않음 |
 | `github/contracts.ts` | 저장소·상태·실패·서비스 의존성 타입 | 직접 정의한 타입; Next/FSD 서버 adapter에서 local DTO로 변환 |
 | `projects/api.ts` | `AvailabilityConflict`, `normalizePlan`, `repositoryOwner`, `READ_OPTIONS`, `readProjectAccess`, `readProjectAccessIn`, `readProjectPlanIn`, `lockProjectOwnerIn`, `withAvailabilityTransaction`, `OWNERSHIP_UNAVAILABLE_REASON`, `NOT_YOURS`, `PROJECT_REQUIRED`, `REPO_SEGMENT`, `RESERVED_SLUGS`, `SLUG_RE` | `access-query`, `availability-service`, `access-messages`, `slug-rule`; tokens·usage·templates·pipeline·agents·REST·MCP의 기존 실제 참조만 유지 |
 | `projects/api.ts` | `changeUserPlan`, `loadProjectRoster`, `loadProjectView`, `projectForUser`, `syncProject`, `registerRepositoryProject` | `availability-service`, `repository-query`, `project-view-query`, `owner-query`, `sync-workspaces`, `registration-service`; grant-plan·app/FSD roster 조회·agents·MCP·REST 등록 |
@@ -98,7 +101,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `runners/contracts.ts` | `RunnerClient`, `RunnerMode`, `RunnerStateName`, `RunnerWaitReason`, `RunnerPermission`, `RunnerStopReason`, `RunnerRecord`, `RunnerView`, `RunnerHolder`, `RunnerOp`, `RunnerOpResult` | 이 파일에서 직접 정의. REST handler와 FSD api adapter의 타입 참조. client는 Runner metadata이며 파이프라인·token identity는 바꾸지 않음 |
 | `rest/api.ts`, `rest/api.server.ts` | 주입형: `restFailureResponse`, `runnerResponse`; runtime: `projectIdentityFor`, `templatesFor`, `recordRunbook`, `registerProject`, `runnerRequest`, `publishModelCatalog`, `runnerCredentialRequest`, `connectStartRequest`, `connectReceiveRequest`, `deviceRequest` | `response`·`runner-handler`와 다섯 REST 바인딩; 동일한 `src/app/api/{project,templates,runbook,projects,runner}/route.ts`, 모델 목록 게시 경로 `/api/runner/models`와 실행기 위임 자격 경로 `/api/runner/credential`(`runner-credential-handler`), 기기 연결 경로 `POST /api/connect`·`POST /api/connect/receive`(인증 없음)와 `GET /api/device`(`device-connect-handler`, `device-connect.ts`가 조립) |
 | `mcp/api.ts`, `mcp/api.server.ts` | 주입형: `registerTools`, `registerOwnerTools`; runtime: `prismaToolDeps`, `prismaOwnerToolDeps`, `verifyUserToken` | tools·owner-tools와 deps·owner-deps; 두 MCP route가 같은 `verifyUserToken`을 사용 |
-| `auth/index.ts`, `auth/guard.ts`, `auth/config.base.ts` | `auth`, `handlers`, `signIn`; `requireUser`, `requireProjectOwner`, `requireProjectWrite`; `AFTER_SIGN_IN`, `authConfigBase` | 정의·외부 소비자·두 내부 조립 간선. `config.ts`는 비공개 |
+| `auth/index.ts`, `auth/guard.ts`, `auth/config.base.ts` | `auth`, `handlers`, `signIn`, `signOut`; `requireUser`, `requireProjectOwner`, `requireProjectWrite`; `AFTER_SIGN_IN`, `authConfigBase` | 정의·외부 소비자·두 내부 조립 간선. `config.ts`는 비공개 |
 
 ## 템플릿 release 저장 기반
 
@@ -194,6 +197,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `tests/server/integration/template-execution.test.ts` | mcp | 혼합 릴리스 overview에서 호환 항목 진행과 비호환 항목 대기·무변경을 검증 (deps) |
 | `src/server/agents/next.test.ts` | usage | 이동한 실행 사용량 창의 실제 순수 정책으로 agent 사용량 제한을 검증 |
 | `tests/server/integration/template-release-support.ts` | templates | release 저장 통합 시험의 격리 fixture에서 release 준비 정책을 사용 |
+| `tests/server/integration/account-deletion.test.ts` | account | 실제 PostgreSQL에서 계정 삭제의 cascade·삭제 기록·보관 기한 정리 검증 |
 <!-- server-internal-tests:end -->
 
 ## 검증

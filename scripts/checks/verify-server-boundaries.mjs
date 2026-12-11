@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const directions = {
-  github: [], projects: [], tokens: ["projects"], usage: ["projects"], templates: ["projects"],
+  github: [], account: ["github"], projects: [], tokens: ["projects"], usage: ["projects"], templates: ["projects"],
   pipeline: ["projects", "usage", "templates"], agents: ["projects", "usage", "templates", "pipeline"],
   auth: ["projects"], runners: ["projects"], rest: ["projects", "tokens", "usage", "templates", "runners"],
   mcp: ["projects", "tokens", "usage", "templates", "agents", "pipeline"],
@@ -14,7 +14,7 @@ const authPublic = new Set(["auth/index.ts", "auth/guard.ts", "auth/config.base.
 const authAssembly = new Set(["auth/guard.ts->auth/index.ts", "auth/config.ts->auth/config.base.ts"]);
 const runtimeAssembly = new Set([
   "rest/api.server.ts", "rest/templates.ts", "rest/runbook.ts", "rest/project-identity.ts", "rest/project-registration.ts", "rest/runner.ts", "rest/device-connect.ts",
-  "mcp/api.server.ts", "mcp/deps.ts", "mcp/owner-deps.ts", "auth/index.ts", "auth/guard.ts", "auth/config.ts",
+  "mcp/api.server.ts", "mcp/deps.ts", "mcp/owner-deps.ts", "account/api.server.ts", "auth/index.ts", "auth/guard.ts", "auth/config.ts",
 ]);
 const normalize = value => value.split(sep).join("/");
 const serverPath = file => file.startsWith("src/server/") ? file.slice("src/server/".length) : null;

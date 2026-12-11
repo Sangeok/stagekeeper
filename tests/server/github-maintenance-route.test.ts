@@ -8,8 +8,13 @@ const routePath = "src/app/api/cron/github-maintenance/route.ts";
 const secret = "test-cron-secret-".repeat(4);
 const summary = { attemptsDeleted: 2, deliveriesDeleted: 1, connectionsExpired: 3, credentialsRotated: 0, cleanupComplete: true, cleanupBatches: 4 };
 
+let purges = 0;
+
 function route(cronSecret: string | undefined, maintain: typeof maintainGitHubConnections): typeof import("../../src/app/api/cron/github-maintenance/route") {
-  return loadModule(routePath, { "@/server/github/api.server": { maintainGitHubConnections: maintain } }, {
+  return loadModule(routePath, {
+    "@/server/github/api.server": { maintainGitHubConnections: maintain },
+    "@/server/account/api.server": { purgeAccountDeletionRecords: async () => { purges++; return 0; } },
+  }, {
     process: { env: { CRON_SECRET: cronSecret } }, Buffer, Response,
   });
 }
@@ -33,6 +38,7 @@ it("rejects missing, weak or incorrect cron authentication without running maint
     assert.equal(response.headers.get("cache-control"), "no-store");
   }
   assert.equal(calls, 0);
+  assert.equal(purges, 0);
 });
 
 it("runs authenticated cleanup without key rotation and returns an uncached summary", async () => {
@@ -45,6 +51,15 @@ it("runs authenticated cleanup without key rotation and returns an uncached summ
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.deepEqual(await response.json(), summary);
   assert.deepEqual(calls, [false]);
+});
+
+it("removes expired account deletion records in the same authenticated run", async () => {
+  const before = purges;
+  const response = await route(secret, async () => summary).GET(new Request("https://stagekeeper.test/api/cron/github-maintenance", {
+    headers: { authorization: `Bearer ${secret}` },
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(purges, before + 1);
 });
 
 it("reports a failed run without exposing database errors or secrets", async () => {

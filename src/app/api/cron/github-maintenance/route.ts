@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { purgeAccountDeletionRecords } from "@/server/account/api.server";
 import { maintainGitHubConnections } from "@/server/github/api.server";
 
 export const runtime = "nodejs";
@@ -19,6 +20,7 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const result = await maintainGitHubConnections(false);
     if (!result.cleanupComplete) console.warn("GitHub repository cleanup has remaining work.", result);
+    await purgeAccountDeletionRecords();
     return Response.json(result, { headers });
   } catch {
     return Response.json({ error: "GitHub repository maintenance failed." }, { status: 500, headers });

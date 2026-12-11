@@ -580,6 +580,15 @@ model GitHubInstallation {
   @@index([installationId])
 }
 
+model AccountDeletion {
+  id           String   @id @default(cuid())
+  githubIdHash String
+  deletedAt    DateTime
+
+  @@index([deletedAt])
+  @@index([githubIdHash])
+}
+
 model GitHubWebhookDelivery {
   id String @id
   expiresAt DateTime

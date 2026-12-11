@@ -76,6 +76,13 @@ export async function disconnectRepositoryList(userId: string, body: unknown): P
   return { ok: true, value: { stopped: true, providerRevoked: connection.accessToken === null } };
 }
 
+export async function endRepositoryConnection(userId: string): Promise<{ providerRevoked: boolean }> {
+  const connection = await createGitHubStore(prisma).connection(userId);
+  if (!connection) return { providerRevoked: true };
+  const result = await disconnectRepositoryList(userId, { revision: connection.revision });
+  return { providerRevoked: result.ok ? result.value.providerRevoked : connection.accessToken === null };
+}
+
 export async function listAuthorizedRepositories(userId: string, cursor: string | null): Promise<Result<RepositoryPage>> {
   const deps = dependencies();
   return deps ? authorizedRepositories(deps, userId, cursor) : failure("UNAVAILABLE");
