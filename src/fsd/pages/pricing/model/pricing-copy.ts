@@ -1,0 +1,40 @@
+import type { Plan } from "@harness/shared/plans/limits.mjs";
+
+import { SUPPORT_EMAIL } from "@/fsd/shared/config/operator";
+
+export const PRICING_TITLE = "Pricing — Stagekeeper";
+
+export const PRICING_DESCRIPTION =
+  "Stagekeeper plans and prices: Free, Pro at $12 per month and Max at $29 per month. Claude usage runs on your own subscription.";
+
+export const PRICING_INTRO =
+  "Agents run in Claude Code on your computer, on your own Claude subscription. A Stagekeeper plan sets how many projects and runs you get, and which parts of the pipeline you can change.";
+
+export const PLAN_SUMMARIES: Readonly<Record<Plan, string>> = {
+  free: "One project on the default pipeline.",
+  pro: "Five projects, pipeline editing, plan and implementation verification, and the background runner.",
+  max: "Everything in Pro, with no limit on projects, workspaces or runs.",
+};
+
+export const UNAVAILABLE_LABEL = "Available soon";
+
+export const PRICE_NOTE = "Prices are in US dollars and do not include tax.";
+
+export const PRICING_QUESTIONS: { question: string; answer: string }[] = [
+  {
+    question: "Is Claude usage included?",
+    answer: "No. Agents run in Claude Code on your computer and use your own Claude subscription. Stagekeeper does not bill for Claude usage or resell it.",
+  },
+  {
+    question: "When can I buy Pro or Max?",
+    answer: "Checkout is not open yet. When it opens, Polar handles the payment as the merchant of record.",
+  },
+  {
+    question: "Can I cancel?",
+    answer: "Yes, at any time. Your plan stays active until the end of the period you paid for.",
+  },
+  {
+    question: "Can I get a refund?",
+    answer: `Yes. Ask within 14 days of a charge for a full refund. Write to ${SUPPORT_EMAIL}.`,
+  },
+];

@@ -1478,7 +1478,8 @@ with the owner on 2026-10-27.
 - 푸터 바로 위에 같은 CTA를 한 번 더 둔다(2026-12-10). 제목은 새 문구 없이 위의 한 줄
   "Connect a GitHub repository and install the Claude Code plugin to start."를 쓰고, 버튼과
   **View setup guide**는 첫 화면과 같은 이름·같은 연결이다.
-- Header and footer link: **Docs**, to `/docs`, in both sign-in states.
+- Header links: **Docs**, to `/docs`, and **Pricing**, to `/pricing`, in both sign-in states. The footer is the
+  shared public footer (§21).
 - Demo beside the thesis: 기존 README 작업의 정적 Inbox 카드를 유지한다. 설명은
   독립 계획 검증이 있는 Pro/Max 예시임을 명시한다.
   The card repeats three product lines by value — the banner headline (§5), the gate-2 button and its
@@ -1833,7 +1834,8 @@ after the title links to it and shows on hover or keyboard focus.
 - **Open Stagekeeper** always links to `/projects`; the existing sign-in flow handles guests.
 - Installation and session commands use the shared values, render as code, and reuse **Copy** / **Copied**.
 - Claims we do not make: fully unattended execution, automatic gate approval or push,
-  Codex or Windows support, prices, or purchase instructions. Verify is optional; Done and
+  Codex or Windows support, or purchase instructions. Docs articles state no prices; the header and footer
+  link to `/pricing` (§21). Verify is optional; Done and
   Accepted are different records. Session approvals need Pro or Max and the device's switch on.
 - Installation and acceptance names move without changing their existing values. Plan facts
   come from core policy; a repeated slot's display name comes from the pipeline entity.
@@ -1841,6 +1843,74 @@ after the title links to it and shows on hover or keyboard focus.
   checks every rendered page for AI/LLM and the listed stamp/reject/ticket/harness variants
   outside code, preformatted blocks, scripts, and styles. General words such as issue/task/model
   are checked in the article review rather than banned globally.
+
+## 21. Pricing — public `/pricing`, and the public footer
+
+English, public. Decided 2026-12-11: Pro is $12 per month or $120 per year, Max is $29 per month or $290 per
+year, in US dollars. The numbers live in `src/fsd/entities/account-plan/model/plan-prices.ts`; the limit table
+is the same one the Plan page (`/billing`) shows.
+
+<!-- copy-lock:pricing-meta -->
+> Pricing — Stagekeeper
+> Stagekeeper plans and prices: Free, Pro at $12 per month and Max at $29 per month. Claude usage runs on your own subscription.
+<!-- /copy-lock -->
+
+<!-- copy-lock:pricing-plans -->
+> Pricing
+> Free · Pro · Max
+> $0
+> $12 per month
+> or $120 per year
+> $29 per month
+> or $290 per year
+> Start free
+> Available soon
+> Prices are in US dollars and do not include tax.
+> What each plan includes
+> Questions
+<!-- /copy-lock -->
+
+- Free has the button **Start free** (signed in: **Open projects**). Until checkout exists, Pro and Max show
+  **Available soon** as text, not as a button or a link. Checkout replaces it; the page offers no other way to buy.
+- The four questions say: Claude usage is not included; checkout is not open yet and Polar will be the merchant
+  of record; cancel at any time and keep the plan to the end of the paid period; a full refund within 14 days of
+  a charge.
+- The Plan page note reads "Checkout is being built. Plans are set by hand for now."
+- Claims we do not make: a launch date for checkout, discounts, trials, team seats.
+
+The public footer (`src/fsd/widgets/site-footer`) is the same on the landing page, the docs, Pricing and the
+legal pages. **Stagekeeper** links to `/`; **Contact** is a `mailto:` link to the support address.
+
+<!-- copy-lock:site-footer -->
+> Stagekeeper
+> Docs · Pricing · Privacy · Terms · Contact
+<!-- /copy-lock -->
+
+## 22. Legal — public `/privacy`, `/terms`
+
+English only, public, static. The operator line is "Sangeok Ham, an individual based in the Republic of Korea"
+and the contact is the support address in `src/fsd/shared/config/operator.ts`. Both pages show
+"Effective {date}" under the description; change the date whenever the body changes.
+
+<!-- copy-lock:legal-meta -->
+> Privacy Policy
+> What Stagekeeper collects, where it is stored, and how to have it deleted.
+> Terms of Service
+> The terms for using Stagekeeper, including plans, refunds and governing law.
+<!-- /copy-lock -->
+
+The body is not locked line by line, like the docs articles. Two sentences of the terms are decisions and are
+locked word for word:
+
+<!-- copy-lock:legal-terms -->
+> If you ask within 14 days of a charge, that charge is refunded in full. After 14 days a charge is not refunded.
+> These terms are governed by the laws of the Republic of Korea. Any dispute will be handled by the courts of the Republic of Korea. This does not take away consumer protections you are entitled to under the law of the country where you live.
+<!-- /copy-lock -->
+
+- The privacy policy states only what the code and the hosting setup do. When a stored field, a cookie or a
+  processor changes, change the policy in the same pull request.
+- Until account deletion exists in Settings, the policy says deletion is by email within 30 days.
+- Polar is named as a processor only from the pull request that adds checkout.
 
 ## Codex 연결·재개 안내
 

@@ -1,8 +1,7 @@
-import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 
+import { SiteFooter } from "@/fsd/widgets/site-footer";
 import { SiteHeader } from "@/fsd/widgets/site-header";
-import { docsPath } from "@/fsd/shared/routes/docs";
 import { projectsPath } from "@/fsd/shared/routes/projects";
 import { ButtonLink } from "@/fsd/shared/ui/button";
 
@@ -16,12 +15,7 @@ export function DocsShell({ children }: { children: ReactNode }): ReactElement {
         <ButtonLink href={projectsPath()} prefetch={false} variant="mine" size="sm">Open Stagekeeper</ButtonLink>
       </SiteHeader>
       {children}
-      <footer className="mt-auto border-t border-rule">
-        <div className="mx-auto flex w-full max-w-docs flex-wrap justify-between gap-3 px-4 py-5 text-xs text-quiet md:px-6">
-          <Link href="/">Stagekeeper</Link>
-          <Link href={docsPath("getting-started")} className="underline underline-offset-4">Get started</Link>
-        </div>
-      </footer>
+      <SiteFooter width="docs" />
     </div>
   );
 }

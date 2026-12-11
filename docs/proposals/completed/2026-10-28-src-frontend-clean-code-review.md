@@ -256,9 +256,9 @@ UI Action 타입과 서버 매개변수가 type-only import로 소비한다.
 
 기여 렌즈: **Coupling**. 근거 확신도: High. 기존 잔여 결합의 선택적 후속이다.
 
-[plan-matrix.test.ts:40](../../../src/fsd/pages/billing/model/plan-matrix.test.ts#L40)는 다른 slice의
+[plan-matrix.test.ts:40](../../../src/fsd/entities/account-plan/model/plan-matrix.test.ts#L40)는 다른 slice의
 `entities/account-plan/model/plan-label.ts`를 직접 읽는다.
-[:50](../../../src/fsd/pages/billing/model/plan-matrix.test.ts#L50) 이후의 import 검사는 원래 symbol 대신
+[:50](../../../src/fsd/entities/account-plan/model/plan-matrix.test.ts#L50) 이후의 import 검사는 원래 symbol 대신
 로컬 binding 이름을 수집한다. 공개 API와 동작을 보존한 내부 파일 이동이나 `planLabel as label` 같은
 합법적인 별칭 변경에도 Billing 시험을 수정해야 한다.
 
