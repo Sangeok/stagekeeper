@@ -65,15 +65,19 @@ function ProjectSwitcher({ current, projects }: { current: HeaderProject; projec
           <path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
       </summary>
-      <ul className="absolute left-0 top-full z-40 mt-1 min-w-44 rounded-lg border border-rule bg-paper py-1 text-sm sm:min-w-52">
+      <ul className="absolute left-0 top-full z-40 mt-1 w-max min-w-44 max-w-[min(20rem,calc(100vw-10.5rem))] rounded-lg border border-edge bg-paper py-1 text-sm sm:min-w-52">
+        <li aria-current="true" className="flex items-baseline gap-3 px-3 py-1.5">
+          <span title={current.name} className="min-w-0 truncate font-mono text-sm">{current.name}</span>
+          <span className="ml-auto shrink-0 text-xs text-quiet">Current</span>
+        </li>
         {others.map((p) => (
           <li key={p.slug}>
-            <Link href={projectPath(p.slug)} className="block px-3 py-1.5 font-mono text-sm [overflow-wrap:anywhere] hover:bg-field">
+            <Link href={projectPath(p.slug)} title={p.name} className="block truncate px-3 py-1.5 font-mono text-sm hover:bg-field">
               {p.name}
             </Link>
           </li>
         ))}
-        {others.length > 0 ? <li aria-hidden="true" className="my-1 border-t border-rule" /> : null}
+        <li aria-hidden="true" className="my-1 border-t border-rule" />
         <li>
           <Link href={projectsPath()} className="block px-3 py-1.5 hover:bg-field">
             All projects

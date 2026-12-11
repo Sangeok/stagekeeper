@@ -15,8 +15,9 @@ type BoardRow = {
   node: string | null;
   dispatched: boolean;
   activeAt: Date | null;
+  acceptanceFailed?: boolean;
 };
-type Tone = "pending" | "active" | "done" | "hold" | "muted";
+type Tone = "pending" | "active" | "done" | "hold" | "muted" | "risk";
 
 export type ActivityItem = {
   pipelineName: string;
@@ -53,6 +54,7 @@ function activityItem(row: BoardRow, today: Date): ActivityItem {
     status: row.status,
     overBudget: isOverBudget([row.reason, ...row.results]),
   };
+  if (row.acceptanceFailed) return { ...item, line: "failed acceptance", tone: "risk" };
   const slot = slotAgent(row.node);
   const isProjectAgentOrVerifier = slot !== null && (PROJECT_AGENTS.includes(slot) || ["qa-verifier", "impl-verifier"].includes(slot));
   if (isProjectAgentOrVerifier && row.status !== "on_hold") {

@@ -143,6 +143,6 @@ it("renders descending mixed-source rows with only current-round key links", () 
   const html = render({ reports: [report], events: [
     { id: "e1", at: new Date(at.getTime() - 1), actor: "human", channel: "web", from: "proposed", to: "planning", note: null, key: "K-1", boardItemId: "previous" },
   ] });
-  assert.ok(html.indexOf("Implementation report") < html.indexOf("proposed → planning"));
+  assert.ok(html.indexOf("Implementation report") < html.indexOf("Proposed → Planning"));
   assert.equal(html.split('href="/p/sample/items/K-1"').length - 1, 1);
 });

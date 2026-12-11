@@ -1,4 +1,4 @@
-import { blobHref, reportDocLabel, reportIsAcceptance, type RepoRef } from "@/fsd/entities/board-item";
+import { blobHref, reportDocLabel, reportIsAcceptance, statusLabel, type RepoRef } from "@/fsd/entities/board-item";
 import { gateLabel } from "@/fsd/entities/pipeline";
 import { utcMinute } from "@/fsd/shared/lib/relative-time";
 import { itemPath } from "@/fsd/shared/routes/project";
@@ -35,10 +35,17 @@ function eventContent(event: HistoryEventInput): { text: string; note: string | 
     if (event.note === "validation") return { text: "Validation recorded", note: null };
     if (event.note?.startsWith("gate:")) return { text: `gate · ${gateLabel(event.note.slice(5))}`, note: null };
   }
+  const to = event.to === null ? "Discarded" : statusLabel(event.to);
   return {
-    text: `${event.from ?? "—"} → ${event.to ?? "discarded"}`,
+    text: event.from === null ? to : `${statusLabel(event.from)} → ${to}`,
     note: event.note?.startsWith("gate:") ? `gate · ${gateLabel(event.note.slice(5))}` : event.note,
   };
+}
+
+function actorLabel(event: HistoryEventInput): string {
+  if (event.actor === "pipeline") return "pipeline · auto";
+  const who = event.actor === "human" ? "you" : event.actor;
+  return event.channel === "session" ? `${who} · session` : who;
 }
 
 function identity(row: HistoryInput, source: HistoryRowView["source"], keyLinks: HistoryOptions["keyLinks"]): Omit<HistoryRowBase, "actor"> {
@@ -56,7 +63,7 @@ export function toHistoryRows(
   const rows: HistoryRowView[] = [
     ...events.filter(event => event.note !== "report").map((event): HistoryRowView => ({
       ...identity(event, "event", options.keyLinks), source: "event",
-      actor: event.actor === "pipeline" ? "pipeline · auto" : event.channel === "session" ? `${event.actor} · session` : event.actor,
+      actor: actorLabel(event),
       ...eventContent(event),
     })),
     ...reports.map((report): HistoryRowView => ({

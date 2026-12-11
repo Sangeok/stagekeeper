@@ -1,6 +1,6 @@
 import { AppHeader, ProjectTabs } from "@/fsd/widgets/app-header";
 import { loadHeaderProjects, loadHeaderUser } from "@/fsd/widgets/app-header/index.server";
-import { TurnBanner, TurnBar } from "@/fsd/widgets/turn-banner";
+import { TurnBanner, TurnBannerTail, TurnBar } from "@/fsd/widgets/turn-banner";
 import { loadTurn } from "@/fsd/widgets/turn-banner/index.server";
 import { requireProjectOwner } from "@/server/auth/guard";
 import { projectAccess } from "@/server/projects/api.server";
@@ -13,7 +13,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
   const { slug } = await params;
   const { userId, projectId } = await requireProjectOwner(slug);
 
-  const [project, user, projects, { turn, inboxCount, runner }, access] = await Promise.all([
+  const [project, user, projects, { turn, inboxCount, inboxKeys, runner }, access] = await Promise.all([
     prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true } }),
     loadHeaderUser(userId),
     loadHeaderProjects(userId),
@@ -29,8 +29,9 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
       <main className="mx-auto flex w-full max-w-app flex-1 flex-col gap-8 px-5 pt-9 pb-14">
         {!access.available && access.code === "disconnected" ? <DisconnectedProjectBanner userId={userId} projectId={projectId} />
           : !access.available ? <LockedProjectBanner userId={userId} projectId={projectId} reason={access.reason} /> : null}
-        {access.available ? <TurnBanner turn={turn} slug={slug} inboxCount={inboxCount} runner={runner} pause={saveRunnerPaused.bind(null, slug)} plan={access.plan} /> : null}
+        {access.available ? <TurnBanner turn={turn} slug={slug} inboxCount={inboxCount} inboxKeys={inboxKeys} runner={runner} pause={saveRunnerPaused.bind(null, slug)} plan={access.plan} /> : null}
         {children}
+        {access.available ? <TurnBannerTail turn={turn} slug={slug} inboxCount={inboxCount} runner={runner} plan={access.plan} /> : null}
       </main>
     </div>
   );

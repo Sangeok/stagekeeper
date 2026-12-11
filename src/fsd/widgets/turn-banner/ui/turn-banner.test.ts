@@ -8,7 +8,7 @@ import { copyLock, lockFailure, missingUnits, visibleText } from "@/fsd/shared/l
 import type { Plan } from "@harness/shared/plans/limits.mjs";
 import type { RunnerFacts, TurnRunner } from "../model/runner";
 import { deriveTurn, type Turn } from "../model/turn";
-import { TurnBanner } from "./turn-banner";
+import { TurnBanner, TurnBannerTail } from "./turn-banner";
 
 function render(turn: Turn, pathname: string, inboxCount = 1): string {
   return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, createElement(TurnBanner, { turn, slug: "alpha", inboxCount })));
@@ -39,11 +39,54 @@ it("renders both ready entries with Claude defaults and leaves compact tabs comp
     { kind: "continue", key: "K-1", line: "Continue the pipeline for K-1." },
     { kind: "handoff", key: "K-2", line: "Commit the prepared file, then continue the pipeline for K-2.", note: null },
   ] };
-  const html = render(turn, "/p/alpha/inbox");
+  const html = render(turn, "/p/alpha/inbox") + renderTail(turn, "/p/alpha/inbox");
   assert.deepEqual(missingUnits(copyLock("turn-banner-watch"), html), []);
   assert.match(html, /Continue the pipeline for K-1/);
   assert.match(html, /Commit the prepared file/);
   assert.doesNotMatch(render(turn, "/p/alpha/backlog"), /Coding client|>Copy<\/button>/);
+});
+
+function renderTail(turn: Turn, pathname: string, inboxCount = 1): string {
+  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, createElement(TurnBannerTail, { turn, slug: "alpha", inboxCount })));
+}
+
+function renderViewing(turn: Turn, pathname: string, inboxKeys: string[]): string {
+  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, createElement(TurnBanner, { turn, slug: "alpha", inboxCount: inboxKeys.length, inboxKeys })));
+}
+
+const links = (html: string) => [...html.matchAll(/<a[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, text]) => [href, text]);
+
+it("moves the next-step box below the Inbox cards and nowhere else", () => {
+  const turn: Turn = { kind: "mine", count: 1, detail: "K-1 is ready for your approval", why: null, open: { kind: "inbox" },
+    next: [{ kind: "continue", key: "K-3", line: "Continue the pipeline for K-3." }] };
+  assert.doesNotMatch(render(turn, "/p/alpha/inbox"), /Continue the pipeline for K-3/);
+  assert.match(renderTail(turn, "/p/alpha/inbox"), /Continue the pipeline for K-3/);
+  assert.match(render(turn, "/p/alpha"), /Continue the pipeline for K-3/);
+  for (const [pathname, count] of [["/p/alpha", 1], ["/p/alpha/inbox", 0], ["/p/alpha/backlog", 1], ["/p/alpha/items/K-1", 1]] as const) {
+    assert.equal(renderTail(turn, pathname, count), "");
+  }
+});
+
+it("links each named key to the place that handles it and leaves counted phrases plain", () => {
+  const item = (key: string, patch: object) => ({ key, status: "proposed", agent: "dev", acceptanceFailed: false, accepted: false, handoff: null,
+    gate: null, node: null, dispatched: false, activeAt: null, updatedAt: RENDERED, ...patch });
+  const turn = deriveTurn([
+    item("K-2", { status: "in_review", gate: "before-implement" }),
+    item("K-4", { status: "done", node: "accept", acceptanceFailed: true }),
+    item("K-21", { status: "implementing", handoff: { step: "commit", note: null } }),
+  ], { tokenIssued: true, rosterSynced: true });
+  assert.deepEqual(links(render(turn, "/p/alpha")).filter(([, text]) => text.startsWith("K-")), [
+    ["/p/alpha/inbox#item-K-2", "K-2"], ["/p/alpha/items/K-4#acceptance-failure", "K-4"], ["/p/alpha/items/K-21", "K-21"]]);
+  assert.deepEqual(links(render(turn, "/p/alpha/items/K-4")).map(([, text]) => text), ["K-2", "K-21", "Open inbox →"]);
+  const counted = deriveTurn([item("K-2", { status: "in_review", gate: "before-implement" }), item("K-3", { status: "in_review", gate: "before-implement" })],
+    { tokenIssued: true, rosterSynced: true });
+  assert.deepEqual(links(render(counted, "/p/alpha")).map(([, text]) => text), ["Open inbox"]);
+});
+
+it("sends the strip on an item page to that item's Inbox card", () => {
+  const turn: Turn = { kind: "mine", count: 1, detail: "K-2 is ready for your approval", mentions: [{ key: "K-2", to: "inbox" }], why: null, next: [], open: { kind: "inbox" } };
+  assert.deepEqual(links(renderViewing(turn, "/p/alpha/items/K-2", ["K-2"])), [["/p/alpha/inbox#item-K-2", "Open K-2 in Inbox →"]]);
+  assert.deepEqual(links(renderViewing(turn, "/p/alpha/items/K-9", ["K-2"])), [["/p/alpha/inbox#item-K-2", "K-2"], ["/p/alpha/inbox", "Open inbox →"]]);
 });
 
 const RENDERED = "2026-10-20T12:00:00.000Z";

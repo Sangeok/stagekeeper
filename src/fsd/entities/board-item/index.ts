@@ -5,5 +5,5 @@ export { FIELD_BUDGET, isOverBudget } from "./model/text-budget";
 export { NotVerifiedChip } from "./ui/not-verified-chip";
 export { OverBudgetChip } from "./ui/over-budget-chip";
 export { isPlanVerified } from "./model/verification";
-export { isAwaitingAcceptance } from "./model/acceptance";
+export { isAcceptanceFailed, isAwaitingAcceptance } from "./model/acceptance";
 export { needsHumanDecision, pendingInboxCount, resumeTargetsFor } from "./model/inbox-gate";

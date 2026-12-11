@@ -21,6 +21,13 @@ describe("firstSentence", () => {
 });
 
 describe("buildBriefing", () => {
+  it("names a failed acceptance in the risk tone instead of the done summary", () => {
+    const failed = row({ key: "K-4", status: "done", node: "accept", results: ["Shipped."], acceptanceFailed: true });
+    const [activity] = buildBriefing([failed], TODAY, ROSTER, NODE_KINDS).activity;
+    assert.deepEqual([activity.line, activity.tone, activity.status], ["failed acceptance", "risk", "done"]);
+    assert.equal(buildBriefing([{ ...failed, acceptanceFailed: false }], TODAY, ROSTER, NODE_KINDS).activity[0].tone, "done");
+  });
+
   it("puts gate items first while preserving server order within each group", () => {
     const briefing = buildBriefing(BOARD, TODAY, ROSTER, NODE_KINDS);
     assert.deepEqual(briefing.activity.map((item) => item.key),

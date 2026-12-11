@@ -1,5 +1,5 @@
 export { TurnBar } from "./ui/turn-bar";
-export { TurnBanner } from "./ui/turn-banner";
+export { TurnBanner, TurnBannerTail } from "./ui/turn-banner";
 export { ItemNextStep } from "./ui/item-next-step";
 export { RunnerShort } from "./ui/runner-line";
 export { itemNextStep, itemProgressLine, turnItemOf } from "./model/turn";
