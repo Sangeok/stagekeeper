@@ -1,13 +1,14 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-12"
-completed-at: null
+completed-at: "2026-12-12"
 found-in: "16e66e0f (Windows CI), 6236832e (격리 재현)"
 owners: []
 related:
+  - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
   - "docs/bugs/active/windows-background-test-fails-with-parallel-copies.md"
   - "docs/proposals/active/windows-process-identity.md"
   - "https://github.com/Sangeok/stagekeeper/actions/runs/44882810826/job/136781595445"
@@ -16,7 +17,7 @@ observed-environments:
   - "GitHub Actions windows-2022 | Node 22 | 실행기 비정상 종료 뒤 재시작"
   - "로컬 macOS | Node 26 | 실제 시작 명령과 PID 생존 응답 대역"
 fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/666"]
-conclusion-summary: null
+conclusion-summary: "Windows 재시작 도중 다른 프로세스가 종료된 실행기나 자식의 PID를 받아도 같은 세션의 종료 증거로 한 번만 시작한다."
 follow-up: []
 ---
 
@@ -26,7 +27,7 @@ follow-up: []
 
 Claude 상주 실행기가 종료된 뒤 다시 시작할 때, 첫 검사와 마지막 검사 사이에 다른 프로세스가
 종료된 실행기의 번호를 받으면 마지막 검사가 새 프로세스를 기존 실행기로 오인한다.
-[병렬 시험 조사](./windows-background-test-fails-with-parallel-copies.md)에서 발견했다.
+[병렬 시험 조사](../active/windows-background-test-fails-with-parallel-copies.md)에서 발견했다.
 다른 시험이 종료 신호를 보낼 필요 없이 이 검사 순서만으로 재현된다.
 
 ## Symptom
@@ -129,17 +130,25 @@ Claude 상주 실행기가 종료된 뒤 다시 시작할 때, 첫 검사와 마
 
 | 완료 기준 | 방법 | 결과 |
 | --- | --- | --- |
-| 두 검사 사이의 번호 재사용에도 새 세션이 정확히 하나 시작된다 | Windows에서 poller와 자식을 따로 재현하고 서버 요청 수를 센다 | [Windows CLI](https://github.com/Sangeok/stagekeeper/actions/runs/48941765867/job/150528208071)에서 poller 재사용 대역 통과. 자식은 로컬 응답 대역으로 확인 |
+| 두 검사 사이의 번호 재사용에도 새 세션이 정확히 하나 시작된다 | Windows에서 poller와 자식을 따로 재현하고 서버 요청 수를 센다 | Windows CLI에서 두 경우 모두 새 세션 ID와 그 ID의 시작 요청 한 건을 확인했다 |
 | 소유권이 바뀌거나 생존 여부가 불확실하면 새 잠금이 유지된다 | 검사 사이에 세션·nonce·정책·중지 요청을 바꾸고 원본 파일과 비교한다 | macOS CLI와 Windows 응답 대역 통과 |
-| 기존 해제·시작 규칙을 유지한다 | Codex, 미정산, poller 미등록, 시작 전부터 살아 있던 프로세스, macOS 회귀 시험 | Not verified yet |
+| 기존 해제·시작 규칙을 유지한다 | Codex, 미정산, poller 미등록, 시작 전부터 살아 있던 프로세스, macOS 회귀 시험 | Windows의 보존·해제 대조군과 macOS의 재시작 시험 7건 통과 |
 
 `plugin/bin/harness-background.test.mjs`에서 권한 확인 도중 주인이 교체되거나 중지 요청이 생긴 경우
 수정 전에는 시작했고 수정 후에는 기존 상태를 보존했다. `plugin/runtime/local-session.test.mjs`에서
 Windows의 번호 재사용, 권한 오류, 다른 호스트와 nonce 변경을 각각 대조했다.
 
+[Windows 2022의 CLI 시험](https://github.com/Sangeok/stagekeeper/actions/runs/48963192581/job/150596942282)에서
+생존 조회 응답만 제어했다. 재시작 7건에서 시작 요청과 잠금 상태를 확인했다.
+poller가 등록되지 않았을 때에는 자식 번호가 사용 중이면
+잠금을 보존하고 계속 비어 있으면 시작했다. macOS는 등록된 PID가 다시 사용 중이면 거부했다.
+
 ## Resolution
 
-아직 닫지 않음.
+[PR #666](https://github.com/Sangeok/stagekeeper/pull/666)이 `dev`에 병합됐다.
+한 번의 시작 명령에서 종료를 확인한 뒤 잠금·정책이 같은 경우만 고쳤다.
+최초 검사부터 번호가 사용 중인 경우와 [#412](https://github.com/Sangeok/stagekeeper/issues/412)의
+다른 병렬 실행 실패는 이 결론의 범위에서 제외한다.
 
 ## Review Checklist
 

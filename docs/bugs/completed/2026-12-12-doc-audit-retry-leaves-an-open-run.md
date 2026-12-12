@@ -1,13 +1,14 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-12"
-completed-at: null
+completed-at: "2026-12-12"
 found-in: "5faf73f, 6236832e"
 owners: []
 related:
+  - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
   - "docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md"
   - "docs/architecture/protocol.md"
   - "docs/proposals/active/doc-audit-bound-dispatch.md"
@@ -15,7 +16,7 @@ primary-area: "server/agent-next"
 observed-environments:
   - "로컬 macOS | MCP Streamable HTTP | SDK 2.3.1, PostgreSQL 18.7 | doc-auditor"
 fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/666"]
-conclusion-summary: null
+conclusion-summary: "같은 배정에서 감사 완료 직후 다시 요청해도 사용량과 실행이 한 번만 기록된다."
 follow-up: []
 ---
 
@@ -27,7 +28,7 @@ follow-up: []
 두 번째 실행을 만들고 사용량을 한 번 더 센다. 이어서 `pipeline_next`가 첫 실행을 근거로 파이프라인을
 닫으면 두 번째 실행은 열린 채 재개와 결과 제출이 모두 막힌다.
 
-[#513 조사](./doc-auditor-first-agent-next-refused-as-stale.md) 중 별도로 재현했다.
+[#513 조사](../active/doc-auditor-first-agent-next-refused-as-stale.md) 중 별도로 재현했다.
 #513의 원래 실행에서 같은 순서로 요청했다는 근거는 없다.
 
 ## Symptom
@@ -88,9 +89,8 @@ Pro 프로젝트에 게이트 없이 정의를 저장하고 `slots-v1`의 `accep
 
 ## Fix
 
-- 완료된 감사 entry를 다시 요청해도 결과를 제출할 수 없는 실행과 추가 사용량이 생기지 않게 한다.
-  확인할 곳은 `src/server/agents/run-service.ts`의 실행 생성 직전과
-  `src/server/pipeline/run-service.ts`의 단계 완료 판정이다.
+- `src/server/agents/run-service.ts`에서 새 감사를 만들기 전에 같은 배정으로 이미 끝난 실행을
+  조회한다. 끝난 실행이 있으면 새 사용량을 기록하지 않고 메인 루프에서 다음 단계를 조회하도록 안내한다.
 - 파이프라인이 닫힌 뒤의 거부 검사만 완화하면 이전 단계의 결과가 반영될 수 있다.
 - 일반 독립 실행과 새 entry의 요청은 범위에서 제외한다.
   [배정 고정과 재시도 처리 제안](../../proposals/active/doc-audit-bound-dispatch.md)에 서버와 클라이언트의
@@ -108,10 +108,14 @@ Pro 프로젝트에 게이트 없이 정의를 저장하고 `slots-v1`의 `accep
 실행했다. 서버는 이미 종료된 감사의 배정에 새 실행을 만들지 않고 메인 루프에 재조회를 안내한다.
 커밋 `43b436e9`에서도 같은 프로젝트의 두 감사에서 첫 읽기와 완료 응답을 각각 유실시켰다.
 한 단계와 두 단계 시험 모두 사용량 2회, 완료 이벤트 2건, 열린 감사 0건으로 끝났다.
+병합 뒤 같은 서버 코드와 마이그레이션으로 `npm run test:server:integration`을 실행했다.
+격리된 PostgreSQL 18.7에서 재시도·독립 실행과 반복 슬롯·입력 교정 세 시험을 포함해 211건이 통과했다.
 
 ## Resolution
 
-아직 닫지 않음.
+[PR #666](https://github.com/Sangeok/stagekeeper/pull/666)이 `dev`에 병합됐다.
+수정 전 두 번째 실행을 만들던 순서에서 완료한 감사의 사용량과 완료 이벤트가 각각 한 건으로 유지된다.
+[#513](https://github.com/Sangeok/stagekeeper/issues/513)의 최초 거부 조건은 이 시험으로 판별할 수 없다.
 
 ## Review Checklist
 

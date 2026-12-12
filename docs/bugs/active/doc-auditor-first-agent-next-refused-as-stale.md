@@ -8,11 +8,12 @@ completed-at: null
 found-in: "dev `5faf73f`, 템플릿 `7b3370f`"
 owners: ["user:Sangeok"]
 related:
+  - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
   - "https://github.com/Sangeok/stagekeeper/issues/513"
   - "https://github.com/Sangeok/stagekeeper/issues/512"
   - "https://github.com/Sangeok/stagekeeper/pull/519"
   - "https://github.com/Sangeok/stagekeeper/pull/666"
-  - "docs/bugs/active/doc-audit-retry-leaves-an-open-run.md"
+  - "docs/bugs/completed/2026-12-12-doc-audit-retry-leaves-an-open-run.md"
   - "docs/proposals/active/doc-audit-bound-dispatch.md"
 primary-area: "server/agent-next"
 observed-environments:
@@ -33,7 +34,7 @@ follow-up: []
 
 2026-12-12에 당시 버전과 최신 버전에서 정상 요청은 통과했고, 추가 인자나 실행 상태에 따라 같은
 거부 문구가 나왔다. 원래 실행의 요청 인자와 상태를 대조할 자료가 없어 #513의 원인은 아직 모른다.
-조사 중 재현한 [완료 직후 중복 실행](./doc-audit-retry-leaves-an-open-run.md)은 따로 추적한다.
+조사 중 재현한 [완료 직후 중복 실행](../completed/2026-12-12-doc-audit-retry-leaves-an-open-run.md)은 따로 추적한다.
 
 ## Symptom
 
@@ -156,8 +157,8 @@ follow-up: []
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| 거부의 원인 조건을 안다 | 재발한 실행의 서버 기록 | Not verified yet | |
-| doc-audit 단계가 doc-auditor 실행으로 기록된다 | 재발한 실행의 보드 기록 확인 | Not verified yet | |
+| 거부의 원인 조건을 안다 | 재발한 실행의 서버 기록 | 미확인 | 최초 요청의 입력·거부 분기 원본이 없고 같은 현상이 재발하지 않았다 |
+| doc-audit 단계가 doc-auditor 실행으로 기록된다 | 현재 스모크의 보드·역할 실행·전환 이벤트 확인 | 병합 뒤 Windows 통과 | [실제 실행](https://github.com/Sangeok/stagekeeper/actions/runs/48963094587/job/150596610702)의 `roles-ran` |
 
 - 2026-12-12에 `tests/server/integration/doc-audit-dispatch.test.ts`에서 잘못된 첫 요청이
   실행·사용량을 바꾸지 않으며, 교정 뒤 감사가 한 번만 기록되는 것을 확인했다.
@@ -165,11 +166,14 @@ follow-up: []
   서로 다른 두 감사의 entry·receipt 혼용과 독립 실행으로의 전환을 검사한다.
 - 스모크는 감사 실행 한 건의 부모 연결과 승인된 마지막 결과, 완료 이벤트 한 건을 요구한다.
   조회 중 entry를 관측했으면 ID도 대조한다. 일반 Claude 훅은 첫 호출 전의 배정 의도까지 추론할 수 없으므로
-  실제 Windows 모델의 배정 전달은 별도 확인이 필요하다.
+  확인 범위는 서버에 남은 실행과 완료 기록이다.
 - [2026-12-12 Windows 실행](https://github.com/Sangeok/stagekeeper/actions/runs/48942090453/job/150529230101)에서
   `43b436e9`, 템플릿 `d1880dc`, Claude Code 2.1.346과 플러그인 0.6.34로 `slug`를 실행했다.
   `item-done`과 강화된 `roles-ran`이 통과했다. `harnessErrors`는 비었고 `stepRefusals`는 0이었다.
   별도 권한 거부 집계 `denials`는 1이었다. 이 기록으로 과거 요청의 입력을 소급해 알 수는 없다.
+- [병합 뒤 재검증](../../test-reports/completed/2026-12-12-background-and-doc-audit-regression.md)에서
+  Windows와 macOS 모두 연결된 감사를 완료했고 하네스 오류·단계 거부·권한 거부가 없었다.
+  Codex는 [QA 보고서 제출](./codex-qa-report-handoff-does-not-finish.md)에서 멈춰 문서 감사에 도달하지 못했다.
 
 ## Resolution
 
