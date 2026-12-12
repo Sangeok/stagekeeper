@@ -8,6 +8,7 @@ completed-at: null
 found-in: "8f6722e0, plugin 0.6.34"
 owners: []
 related:
+  - "docs/proposals/active/codex-qa-handoff-binding.md"
   - "docs/architecture/pipeline-execution.md"
   - "docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md"
   - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
@@ -69,18 +70,23 @@ follow-up: []
 절대 경로, 구현 커밋, 축약 커밋, 다른 실행의 receipt를 각각 주면 모두 `unclassified`였다.
 명시적인 runId만 바꾸면 `binding`으로 구분됐다. 서버에 요청을 보내거나 결과를 등록하지 않았다.
 
+추가 조사에서 전용 CI 클라이언트에 남은 `report_submit` 실패 한 건은 브리지 일반 오류
+`-32000`이었다. 도구 인자는 남지 않았다. 이 응답은 명시적인 입력 형식 오류나 서버의
+업무 규칙 거부와 구별된다. 이것만으로 서버 요청이 전송됐는지는 판단할 수 없다.
+
 ## Fix
 
 - `plugin/runtime/commit-handoff.mjs`와 `plugin/runtime/role-tool-diagnostics.mjs`에서 경로, 커밋,
   실행, 파일 내용의 불일치와 전송 단계를 구분하는 진단을 검토한다. 원문이나 실제 식별자는 남기지 않는다.
 - 해결 조건이 밝혀질 때까지 제출 검사를 유지한다. 대기 시간 연장만으로는 거부된 제출이 복구되지 않는다.
-- 감사 실행과 운영 데이터 변경은 범위에서 제외한다. 새 복구 동작을 정하면 제안서를 연결한다.
+- [QA 제출 인자 고정 제안](../../proposals/active/codex-qa-handoff-binding.md)에서 처리 범위를 정한다.
+  감사 실행과 운영 데이터 변경은 범위에서 제외한다.
 
 ## Verification
 
 | 완료 기준 | 방법 | 결과 |
 | --- | --- | --- |
-| 잘못된 인계의 거부 위치를 구분하고 잘못된 결과를 기록하지 않는다 | 경로·커밋·실행별 대조와 전송 횟수 확인 | Not verified yet |
+| 잘못된 인계의 거부 위치를 구분하고 잘못된 결과를 기록하지 않는다 | 경로·커밋·실행별 대조와 전송 횟수 확인 | 로컬 HTTP 브리지 대조 통과. `plugin/runtime/commit-handoff.test.mjs`에서 잘못된 식별자·파일 변경·이전 단계의 결과 전송 0건 |
 | 실제 QA 인계가 완료된다 | 동일 실행의 QA 보고서 한 건과 종료, 수락 및 연결된 감사 완료 확인 | Not verified yet |
 
 ## Resolution

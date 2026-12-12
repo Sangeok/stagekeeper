@@ -54,7 +54,9 @@ export function assertHandoffSubmission(root, dispatch, name, args, stepResponse
   if (!["plan_submit", "report_submit"].includes(name)) return;
   if (!handoff) throw new CommitHandoffRequired();
   const expected = handoff.path.startsWith("docs/plans/") ? "plan_submit" : "report_submit";
-  if (name !== expected || args.path !== handoff.path || args.commit !== handoff.commit
-    || stepResponse?.receipt?.runId !== handoff.agentRunId) throw new Error("Submission differs from confirmed handoff");
+  if (name !== expected) throw new Error("Handoff submission tool mismatch");
+  if (args.path !== handoff.path) throw new Error("Handoff submission path mismatch");
+  if (args.commit !== handoff.commit) throw new Error("Handoff submission commit mismatch");
+  if (stepResponse?.receipt?.runId !== handoff.agentRunId) throw new Error("Handoff submission receipt mismatch");
   assertCommitHandoff(root, dispatch);
 }
