@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   trials:
-    if: github.event.before == '5074bee5421f725d2a898309a3e4487a34219e4a' && github.head_ref == 'harness/windows-background-recheck' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.before == '68df350057e634064b58563da1d493c3e610827c' && github.head_ref == 'harness/windows-background-recheck' && github.event.pull_request.head.repo.full_name == github.repository
     name: Windows x${{ matrix.width }} shard ${{ matrix.shard }}
     runs-on: windows-2022
     timeout-minutes: 85
@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: d880a433a44741add9589034e50345767e8c96ce
+          ref: 589ff1f69e09ab70ef8bed189667253474a88f8a
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v5
