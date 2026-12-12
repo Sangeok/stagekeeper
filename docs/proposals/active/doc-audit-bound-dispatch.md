@@ -14,7 +14,7 @@ closed-reason: null
 owners: []
 related:
   - "docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md"
-  - "docs/bugs/active/doc-audit-retry-leaves-an-open-run.md"
+  - "docs/bugs/completed/2026-12-12-doc-audit-retry-leaves-an-open-run.md"
   - "docs/architecture/protocol.md"
   - "docs/architecture/pipeline-execution.md"
   - "https://github.com/Sangeok/stagekeeper/issues/513"
@@ -53,7 +53,7 @@ related:
   같은 프로젝트의 두 감사 중 어느 쪽에 배정됐는지 결정할 정보는 이 훅에 없다.
 - `plugin/runtime/codex-thread.mjs`의 `roleBridge`는 이미 배정된 entry와 receipt를 확인한다.
   일반 Claude의 직접 도구 호출에도 똑같이 적용된다고 가정할 수 없다.
-- [중복 실행 결함](../../bugs/active/doc-audit-retry-leaves-an-open-run.md)은 종료한 감사 실행과
+- [중복 실행 결함](../../bugs/completed/2026-12-12-doc-audit-retry-leaves-an-open-run.md)은 종료한 감사 실행과
   아직 전진하지 않은 부모 단계가 동시에 남아 있을 때 재현된다.
 - 현재 스모크의 `roles-ran`은 프로젝트에 역할이 나타났는지를 확인한다.
   `done`이나 역할 이름만으로 어느 실행이 감사를 끝냈는지는 알 수 없다.
@@ -208,7 +208,14 @@ macOS, Node 26.4.0, PostgreSQL 18.7, MCP SDK 2.3.1과 실제 HTTP 라우트를 �
   교체·종료·보류, 반복 슬롯도 확인했다.
 - 새 참조 실험본에서 서버 시험 695건 통과, 아키텍처 시험 733건 통과·7건 건너뜀,
   빌드·타입·린트·문서·경계 검사 통과. 최소 변경 실험본은 위 두 항목 통합 시험으로 비교했다.
-- 원래 Windows 실행에서 어떤 값이 잘못됐는지는 증명할 수 없다. 실제 모델과 설치본의 인수 시험은 남아 있다.
+- 원래 Windows 실행에서 어떤 값이 잘못됐는지는 증명할 수 없다.
+
+### PR #666 병합 뒤
+
+[병합본 확인](../../test-reports/completed/2026-12-12-background-and-doc-audit-regression.md)에서
+배정별 중복 실행 방지와 실제 Windows·macOS Claude의 연결된 감사 완료를 확인했다.
+전용 macOS Codex 실행은 [QA 인계 단계](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)에서 멈췄다.
+실제 Codex의 감사와 두 항목 동시 실행·응답 유실을 포함한 전체 모델 조합은 확인하지 못했다.
 
 ## Risks and Rollback
 
@@ -223,7 +230,7 @@ macOS, Node 26.4.0, PostgreSQL 18.7, MCP SDK 2.3.1과 실제 HTTP 라우트를 �
 기존 entry를 유지하면서 `agentNext`에 역할명과 entry를 제공한다. 역할별 연결의 호출 인자를
 제한하고 같은 감사의 재개설을 거부한다. 일반 Claude는 하위 에이전트별로 첫 실행 문맥의 해시를
 기록한다. [호환성과 재개 규칙](../../architecture/protocol.md)을 따른다.
-로컬 검증 결과는 두 버그 문서에 기록한다. 실제 설치본의 인수와 배포는 남아 있다.
+배정별 중복 실행 결함은 닫았다. 최초 거부 사건의 조사, 남은 모델 조건 확인과 배포는 별도로 추적한다.
 
 ## Review Checklist
 

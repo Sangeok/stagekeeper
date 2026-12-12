@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createLifetimeServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -154,13 +155,25 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
   const env = { ...BASE_ENV, HARNESS_TOKEN: TOKEN, HARNESS_SERVER: url, STAGEKEEPER_TEST_CLAUDE: fake, STAGEKEEPER_TEST_NOTIFY_FILE: notices,
     FAKE_PLAN: planFile, FAKE_RECORD: record, FAKE_CHECK: checks, FAKE_SESSION_BIN: SESSION_BIN, ...extra };
   const crashCheckpoint = path.join(tools, "crash-checkpoint.json");
+  const lifetimeServer = createLifetimeServer(socket => {
+    socket.on("error", error => {
+      if (error.code !== "ECONNRESET") throw error;
+    });
+  });
+  lifetimeServer.listen(0, "127.0.0.1");
+  await once(lifetimeServer, "listening");
   const lifetimeModule = path.join(tools, "lifetime.mjs");
   writeFileSync(lifetimeModule, `
+import { once } from "node:events";
 import { existsSync } from "node:fs";
+import { connect } from "node:net";
 if (process.argv.includes("--run") || process.argv[1] === process.env.STAGEKEEPER_TEST_CLAUDE) {
   const lifetime = process.env.STAGEKEEPER_TEST_LIFETIME;
   const check = () => { if (!existsSync(lifetime)) process.exit(1); };
   check();
+  const connection = connect(${lifetimeServer.address().port}, "127.0.0.1");
+  await once(connection, "connect");
+  connection.unref();
   setInterval(check, 50).unref();
 }
 `);
@@ -179,7 +192,10 @@ const remove = fs.rmdirSync;
 fs.rmdirSync = function(directory, ...args) {
   const result = remove.call(this, directory, ...args);
   if (!process.argv.includes("--run") || path.basename(directory) !== "watch.guard") return result;
-  const lock = JSON.parse(fs.readFileSync(path.join(path.dirname(directory), "watch.lock.json"), "utf8"));
+  const file = path.join(path.dirname(directory), "watch.lock.json");
+  let lock;
+  try { lock = JSON.parse(fs.readFileSync(file, "utf8")); }
+  catch (error) { if (error.code === "ENOENT") return result; throw error; }
   if (lock.poller?.pid !== process.pid || !lock.children?.length) return result;
   try {
     const client = JSON.parse(fs.readFileSync(process.env.STAGEKEEPER_TEST_CRASH_CLIENT, "utf8"));
@@ -222,6 +238,7 @@ syncBuiltinESMExports();
       await waitFor(() => !existsSync(lockPath), 15000, "runner stop").catch(() => {});
     }
     endLifetime();
+    await new Promise(resolve => lifetimeServer.close(resolve));
     await new Promise(resolve => server.close(resolve));
     for (const dir of [root, tools]) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
@@ -574,7 +591,8 @@ it("stops instead of running Claude with its own token when the resident runner 
   const started = await f.run(START);
   release();
   assert.equal(started.event.event, "started", started.text.join("\n"));
-  await f.waitFor(() => f.status()?.state === "stopped" && !existsSync(f.lockPath), 30000, "the runner to stop");
+  await f.waitFor(() => f.status()?.state === "stopped" && !existsSync(f.lockPath)
+    && f.notices().some(notice => notice.kind === "error"), 30000, "the runner to stop and write its error notice");
   assert.equal(f.status().stopReason, "runner-credential");
   assert.deepEqual(f.record().map(entry => entry.args[1]), ["Reply with OK."]);
   assert.ok(f.runnerCalls.some(call => call.op === "stop" && call.reason === "error" && call.session === started.event.session));
@@ -952,13 +970,23 @@ it("refuses to release a runner that is still running", async t => {
   assert.equal(JSON.parse(readFileSync(f.lockPath, "utf8")).id, started.event.session);
 });
 
-for (const change of ["owner", "stop", "reuse", "unknown"]) {
+const pollerPid = 2147483644, childPid = 2147483643;
+for (const { change, registered = true, withChild = false, reusedPid = null, startsOn } of [
+  { change: "owner" },
+  { change: "stop" },
+  { change: "reuse", reusedPid: pollerPid, startsOn: "win32" },
+  { change: "unknown" },
+  { change: "child-reuse", withChild: true, reusedPid: childPid, startsOn: "win32" },
+  { change: "unregistered-child-reuse", registered: false, withChild: true, reusedPid: childPid },
+  { change: "unregistered-dead", registered: false, withChild: true, startsOn: "all" },
+]) {
   it(`rechecks the observed dead session after the permission probe (${change})`, async t => {
     const f = await fixture(t), files = stateFiles(f.directory);
     f.setOverview(EMPTY);
     const binding = { root: f.root, server: f.url, project: "owner-repo", configHash: "a".repeat(64), tokenHash: "b".repeat(64) };
     const lock = residentLock({ session: randomUUID(), binding, client: "claude", host: runnerHost(), at: new Date().toISOString() });
-    lock.poller = { pid: 2147483644, nonce: randomUUID(), at: lock.startedAt };
+    if (registered) lock.poller = { pid: pollerPid, nonce: randomUUID(), at: lock.startedAt };
+    if (withChild) lock.children.push({ pid: childPid, nonce: randomUUID(), at: lock.startedAt });
     const policy = { schemaVersion: 1, session: lock.id, commit: true, propose: false };
     mkdirSync(f.directory, { recursive: true });
     atomicWrite(files.lock, lock);
@@ -968,9 +996,9 @@ for (const change of ["owner", "stop", "reuse", "unknown"]) {
 import { existsSync } from "node:fs";
 const kill = process.kill;
 process.kill = (pid, signal) => {
-  if (pid !== 2147483644 || signal !== 0) return kill(pid, signal);
+  if (![ ${pollerPid}, ${childPid} ].includes(pid) || signal !== 0) return kill(pid, signal);
   const after = existsSync(${JSON.stringify(marker)});
-  if (after && ${change === "reuse"}) return true;
+  if (after && pid === ${reusedPid}) return true;
   const code = after && ${change === "unknown"} ? "EPERM" : "ESRCH";
   throw Object.assign(new Error(code), { code });
 };
@@ -994,7 +1022,7 @@ process.kill = (pid, signal) => {
     const result = await f.run(START, { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
     assert.ok(changed);
     const starts = f.runnerCalls.filter(body => body.op === "start");
-    if (change === "reuse" && process.platform === "win32") {
+    if (startsOn === "all" || startsOn === process.platform) {
       assert.equal(result.event.event, "started");
       assert.notEqual(result.event.session, lock.id);
       assert.deepEqual(starts.map(body => body.session), [result.event.session]);

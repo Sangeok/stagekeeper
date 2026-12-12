@@ -13,7 +13,7 @@ closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/bugs/active/windows-restart-locked-after-runner-exit.md"
+  - "docs/bugs/completed/2026-12-12-windows-restart-locked-after-runner-exit.md"
   - "docs/proposals/completed/2026-11-22-post-merge-failure-record.md"
   - "docs/architecture/protocol.md"
   - "docs/investigations/active/ci-management-practices-investigation.md"
@@ -217,10 +217,15 @@ Windows는 죽은 프로세스의 번호를 몇 초 안에 새 프로세스에 �
 
 ## Execution Plan
 
-2026-12-12에 [재시작 거절](../../bugs/active/windows-restart-locked-after-runner-exit.md)에서
+2026-12-12에 [재시작 거절](../../bugs/completed/2026-12-12-windows-restart-locked-after-runner-exit.md)에서
 확인된 두 검사 사이의 번호 재사용만 별도로 처리한다. 같은 명령의 첫 보호 구간에서 모든 기존 PID가
 사라졌음을 확인했고 마지막 보호 구간에서도 상태가 같은 경우다. 최초 조회 때 살아 있던 번호를
 생성 시각만으로 자동 회수하는 2단계와 watch·foreground 변경은 보류한다.
+
+[병합본 반복 실험](../../test-reports/completed/2026-12-12-background-and-doc-audit-regression.md)에서
+병렬 파일 실행 실패가 36/200회에서 7/200회로 줄었다. 추가로 확인한 폴더 정리와 알림 기록의
+순서는 시험에서 처리한다. 미정산 실행의 수동 해제는 [#412 조사](../../bugs/active/windows-background-test-fails-with-parallel-copies.md)에서
+계속 추적한다. 이 관찰만으로 살아 있을 수 있는 실행기의 자동 회수 범위를 넓히지 않는다.
 
 1. 구현 전 실험. 기본 명령으로 쓴 질의의 시간, 시간 한도의 값, 관리자가 아닌
    권한에서의 결과를 `windows-2022`에서 잰다. 임시 PR #405에서 한다.
