@@ -106,6 +106,35 @@ commit. Failed closure, unbound audit reports and old passes cannot complete QA.
 return wait-on-QA instead of repeatedly dispatching. A failure report's terminal ok only
 means evidence recording finished. It never changes the QA verdict.
 
+## 보고서 재전송과 제출 상태
+
+현재 열린 QA 역할의 보고서를 재전송하면 서버는 기존 검사를 통과한 요청을 프로젝트 쓰기
+트랜잭션에서 저장된 보고서와 대조한다. 보드 행, 역할 실행, 경로, 보고서 커밋, 정규화된 `qa`
+내용이 모두 일치하면 기존 보고서를 반환한다. 내용이 다르거나 같은 역할 실행에 보고서가
+둘 이상이면 거부한다. 관리형 영수증의 재전송은 기존과 같이 같은 시도와 같은 호출에 한정한다.
+클라이언트의 인계 파일·커밋·해시 검사도 그대로 적용한다.
+
+`outcome` 없이 `agentRunId`를 지정한 QA `agent_next` 재개는 템플릿 채널에 관계없이 그 ID가
+현재 열린 역할 실행과 일치할 때만 허용한다. 일치하지 않으면 단계·역할 실행·사용량을
+기록하기 전에 거부한다. 명시적인 새 QA 재시도는 기존 경로를 따른다.
+
+`board_get({project, key, qaSubmission: {agentRunId, entry: {runId, entryId, slotId: "qa"}}})`는
+프로젝트, 현재 보드의 항목과 실행, QA entry와 역할 실행을 대조하고 `{qaSubmission: {state}}`만 반환한다.
+`qaSubmission`을 생략하면 일반 보드 조회 응답을 반환한다.
+
+| `state` | 의미 |
+| --- | --- |
+| `unsubmitted` | 현재 열린 QA 역할이 보고 단계에 있고 저장된 보고서가 없다. |
+| `submitted` | 보고서가 저장됐고 해당 역할은 아직 열려 있다. |
+| `closed` | 보고서가 저장됐고 해당 보고 단계가 정상적으로 끝났다. 같은 파이프라인 실행이 QA를 정상적으로 지나간 뒤에도 확인할 수 있다. |
+| `conflict` | 보고서가 여러 건이거나 보고·단계·실행 증거가 서로 맞지 않는다. |
+| `stale` | 실행·배정이 바뀌었거나 조회 기간 안에서 현재 증거를 확인할 수 없다. |
+
+기존 인증·프로젝트 접근·요청 한도와 요금제의 History 조회 기간을 적용한다. 조회는 도메인
+데이터를 쓰거나 단계를 전진시키지 않는다. 조회 상태만으로 로컬 파일이나 요청한 내용이 저장된
+보고서와 같은지는 알 수 없다. 재전송에는 기존 제출 검사가 필요하며 최종 인수는 메인 루프가
+`accept`에서 별도로 기록한다.
+
 ## Rollout and verification
 
 Update the watcher/plugin first so it recognizes wait-on-QA without stopping other items.

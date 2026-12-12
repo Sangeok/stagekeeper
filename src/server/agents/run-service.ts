@@ -125,6 +125,9 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
           await tx.$queryRaw`SELECT "id" FROM "AgentRun" WHERE "id" = ${selectedId} FOR UPDATE`;
           if (!closedTerminal) open = await tx.agentRun.findFirst({ where: { ...where, id: selectedId, closedAt: null } });
         }
+        if (input.agent === "qa-verifier" && input.outcome === undefined && input.agentRunId !== undefined && open?.id !== input.agentRunId) {
+          throw new StaleCursor("agent-run-differs");
+        }
         if (entry && claim && !closedTerminal && (!open || open.id !== claim.runId || open.stepId !== claim.stepId || open.revision !== claim.revision)) throw new StaleCursor("claim-not-open-run");
         let pin: TemplatePin | null = null;
         let templateRelease: TemplateMetadata | undefined;
