@@ -60,17 +60,26 @@ jobs:
             'process.once("exit", () => process.stderr.write("OBSERVATIONS_" + seen.join("") + "_END"));',
           ].join("\n"));
           const originalTest = readFileSync("plugin/bin/harness-background.test.mjs", "utf8");
-          const site = 'const released = await f.run(["--release", "--session", lock.id]);';
-          assert.equal(originalTest.split(site).length, 2);
-          const instrumented = originalTest.replace(site, [
-            'const released = await f.run(["--release", "--session", lock.id], {',
+          const begin = originalTest.indexOf('it("holds an unconfirmed child settlement');
+          const end = originalTest.indexOf('it("refuses to release a runner',begin);
+          assert.ok(begin>0 && end>begin);
+          const selected = originalTest.slice(begin,end);
+          const site = 'const check = await f.run(["--release"]);';
+          assert.equal(selected.split(site).length,2);
+          const revised = selected.replace(site, [
+            'async function observeRelease(args) {',
+            'const value = await f.run(args, {',
             '  NODE_OPTIONS: "--import=' + pathToFileURL(probe).href + '", POLLER_PID: String(lock.poller.pid), CHILD_PID: String(recordedChildren(lock)[0].pid),',
             '});',
-            'const samples = released.stderr.match(/OBSERVATIONS_([PC01X]*)_END/)?.[1] ?? "none";',
-            'const codes = ["still-running", "held", "release-changed", "guard-busy", "not-running", "corrupt-state", "released"];',
-            'const code = released.event.code ?? released.event.event;',
+            'const samples = value.stderr.match(/OBSERVATIONS_([PC01X]*)_END/)?.[1] ?? "none";',
+            'const codes = ["still-running", "held", "release-check", "release-changed", "guard-busy", "not-running", "corrupt-state", "released"];',
+            'const code = value.event.code ?? value.event.event;',
             'console.log("RELEASE_SAMPLE " + (codes.includes(code) ? code : "other") + " " + samples);',
-          ].join("\n"));
+            'return value;',
+            '}',
+            'const check = await observeRelease(["--release"]);',
+          ].join("\n")).replaceAll('await f.run(["--release", "--session",','await observeRelease(["--release", "--session",');
+          const instrumented = originalTest.slice(0,begin) + revised + originalTest.slice(end);
           writeFileSync("plugin/bin/release-observation.test.mjs", instrumented);
           const width = Number(process.env.WIDTH);
           const shard = Number(process.env.SHARD);
@@ -89,15 +98,16 @@ jobs:
             const failures = [...out.matchAll(/^not ok \d+ - (.+)$/gm)].map(m => m[1].replace(/[^a-zA-Z0-9 .,'#()\-]/g,"").slice(0,140));
             const counts = Object.fromEntries([...out.matchAll(/^# (tests|pass|fail|cancelled|skipped|todo) (\d+)/gm)].map(m => [m[1], Number(m[2])]));
             const reasons = ["locked","still-running","corrupt-state","invalid-config","claude-failed","runner-exited","runner-credential","unsettled","EPERM","EACCES","ESRCH","Timed out waiting","invalid JSON","ERR_ASSERTION","SIGTERM","stale"].filter(label => out.split(/^not ok /m).slice(1).some(section => section.split(/^(?:ok |# Subtest:)/m)[0].includes(label)));
-            const sample = out.match(/RELEASE_SAMPLE ([a-z-]+) ([PC01X]+|none)/);
-            const passed = code === 0 && signal === null && counts.tests === 1 && counts.skipped === 0 && sample?.[1] === "released" && sample?.[2] !== "none" && counts.fail === 0 && counts.cancelled === 0 && counts.pass > 0 && counts.pass + counts.skipped === counts.tests && counts.todo === 0;
+            const samples = [...out.matchAll(/RELEASE_SAMPLE ([a-z-]+) ([PC01X]+|none)/g)];
+            const sample = samples.at(-1);
+            const passed = code === 0 && signal === null && counts.tests === 1 && counts.skipped === 0 && samples.length === 3 && sample?.[1] === "released" && sample?.[2] !== "none" && counts.fail === 0 && counts.cancelled === 0 && counts.pass > 0 && counts.pass + counts.skipped === counts.tests && counts.todo === 0;
             const diagnostics = out.split(/^not ok /m).slice(1).map(part => {
               const section = part.split(/^(?:ok |# Subtest:)/m)[0];
               const labels = ["ERR_ASSERTION","ENOENT","EBUSY","ENOTEMPTY","EPERM","EACCES","ENOTDIR","EEXIST","ESRCH","ECONNRESET","ETIMEDOUT","invalid JSON","SyntaxError","hookFailed","testCodeFailure","cancelledByParent","failureType","readFileSync","unlink","rmdir","rename","open","lstat","rmSync","scandir","mkdir","watch.guard","watch.lock","harness-background-tools-","background.log","background.json",".git","credential","timed out","the killed runner","outside its state guard","a run in progress","the running client","the cut-off result","a dirty wait","checkout-in-use","start refused","still-running","runner-exited","locked","failed","refused","held","started","guard-busy","corrupt-state","claude-failed","invalid-config","was not valid JSON","Unexpected end","SIGTERM","SIGKILL","undefined"];
               const locations = Array.from(section.matchAll(/(?:release-observation|harness-background)(?:\.test)?\.mjs:\d+:\d+/g), match => match[0]);
               return { labels: labels.filter(label => section.includes(label)), locations: locations.slice(0, 7), size: section.length };
             });
-            const row = { result:sample?.[1], samples:sample?.[2], diagnostics, width, shard, round, lane, code, signal, passed, counts, failures, reasons };
+            const row = { sequence:samples.map(m=>[m[1],m[2]]), result:sample?.[1], samples:sample?.[2], diagnostics, width, shard, round, lane, code, signal, passed, counts, failures, reasons };
             console.log("BACKGROUND_TRIAL " + JSON.stringify(row));
             return row;
           }
