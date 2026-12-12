@@ -8,7 +8,7 @@ import { loadModule } from "./fixtures/load-module";
 
 const actionPath = "src/fsd/features/delete-account/api/delete-account.server.ts";
 
-function action(options: { login?: string | null; revoked?: boolean; fails?: boolean } = {}) {
+function action(options: { login?: string | null; revoked?: boolean; fails?: boolean; subscriptionStays?: boolean } = {}) {
   const calls: string[] = [];
   const loaded = loadModule<typeof import("@/fsd/features/delete-account/index.server")>(actionPath, {
     "next/navigation": { redirect },
@@ -21,7 +21,8 @@ function action(options: { login?: string | null; revoked?: boolean; fails?: boo
     "@/server/account/api.server": { deleteUserAccount: async (userId: string) => {
       calls.push(`delete:${userId}`);
       if (options.fails) throw new Error("database down");
-      return { deleted: true, githubAccessRevoked: options.revoked ?? true };
+      if (options.subscriptionStays) return { deleted: false, githubAccessRevoked: false, subscriptionEnded: false };
+      return { deleted: true, githubAccessRevoked: options.revoked ?? true, subscriptionEnded: true };
     } },
   });
   return { calls, deleteAccount: loaded.deleteAccount };
@@ -55,5 +56,12 @@ it("carries an unconfirmed GitHub revocation to the finished page", async () => 
 it("keeps the session and says so when the deletion fails", async () => {
   const fixture = action({ fails: true });
   assert.deepEqual(await fixture.deleteAccount("octo-owner"), results.failure(messages.DELETE_FAILED));
+  assert.deepEqual(fixture.calls, ["guard", "delete:viewer"]);
+});
+
+it("keeps the session and names the subscription when Polar did not end it", async () => {
+  const fixture = action({ subscriptionStays: true });
+  assert.deepEqual(await fixture.deleteAccount("octo-owner"), results.failure(messages.SUBSCRIPTION_NOT_ENDED));
+  assert.match(messages.SUBSCRIPTION_NOT_ENDED, /^Could not end your subscription\. Try again, or write to \S+@\S+\.$/);
   assert.deepEqual(fixture.calls, ["guard", "delete:viewer"]);
 });

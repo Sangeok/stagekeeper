@@ -8,7 +8,17 @@ export const GOVERNING_LAW =
 export const REFUND_TERMS =
   "If you ask within 14 days of a charge, that charge is refunded in full. After 14 days a charge is not refunded.";
 
-export const TERMS_SECTIONS: LegalSection[] = [
+const PAYMENT_BEFORE_CHECKOUT =
+  "Paid plans can be bought once checkout opens. Payments are then processed by Polar as the merchant of record, and your purchase is also subject to Polar's terms. A subscription renews each month or each year until you cancel it.";
+
+const PAYMENT_WITH_CHECKOUT = [
+  "Paid plans are bought on the Plan page. Payments are processed by Polar as the merchant of record, and your purchase is also subject to Polar's terms. A subscription renews each month or each year until you cancel it.",
+  "You cancel, change the card, switch plans and get invoices under Manage subscription on the Plan page. When a renewal payment fails, the plan stays active while the payment is retried, and ends if it is not paid.",
+  "Deleting your account ends a paid subscription at once. The rest of the paid period is not refunded.",
+];
+
+export function termsSections(checkoutOpen: boolean): LegalSection[] {
+  return [
   {
     heading: "The service and who provides it",
     blocks: [
@@ -50,7 +60,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
     heading: "Plans and payment",
     blocks: [
       "The plans, their limits and their prices are listed on the Pricing page. Prices can change; a change applies to your subscription from its next renewal, after notice.",
-      "Paid plans can be bought once checkout opens. Payments are then processed by Polar as the merchant of record, and your purchase is also subject to Polar's terms. A subscription renews each month or each year until you cancel it.",
+      ...(checkoutOpen ? PAYMENT_WITH_CHECKOUT : [PAYMENT_BEFORE_CHECKOUT]),
       "You can cancel at any time. Your plan stays active until the end of the period you paid for.",
       `${REFUND_TERMS} To ask, write to ${SUPPORT_EMAIL}.`,
     ],
@@ -78,4 +88,5 @@ export const TERMS_SECTIONS: LegalSection[] = [
       `Changes are published on this page with a new effective date. If you keep using Stagekeeper after a change takes effect, you accept it. Questions: ${SUPPORT_EMAIL}.`,
     ],
   },
-];
+  ];
+}

@@ -1,4 +1,5 @@
 export type { Plan } from "./access-query";
+export type { PlanBilling } from "./availability-service";
 export type { ProjectAccess } from "./access-query";
 export type { TransactionHost } from "./access-query";
 

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { purgeAccountDeletionRecords } from "@/server/account/api.server";
+import { reconcilePolarSubscriptions } from "@/server/billing/api.server";
 import { maintainGitHubConnections } from "@/server/github/api.server";
 
 export const runtime = "nodejs";
@@ -21,6 +22,12 @@ export async function GET(request: Request): Promise<Response> {
     const result = await maintainGitHubConnections(false);
     if (!result.cleanupComplete) console.warn("GitHub repository cleanup has remaining work.", result);
     await purgeAccountDeletionRecords();
+    try {
+      const billing = await reconcilePolarSubscriptions();
+      if (billing?.failed) console.warn("Polar subscription reconciliation has failures.", billing);
+    } catch {
+      console.error("Polar subscription reconciliation failed.");
+    }
     return Response.json(result, { headers });
   } catch {
     return Response.json({ error: "GitHub repository maintenance failed." }, { status: 500, headers });

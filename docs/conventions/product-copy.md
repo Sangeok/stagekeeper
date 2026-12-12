@@ -1891,12 +1891,57 @@ is the same one the Plan page (`/billing`) shows.
 > Questions
 <!-- /copy-lock -->
 
-- Free has the button **Start free** (signed in: **Open projects**). Until checkout exists, Pro and Max show
-  **Available soon** as text, not as a button or a link. Checkout replaces it; the page offers no other way to buy.
-- The four questions say: Claude usage is not included; checkout is not open yet and Polar will be the merchant
-  of record; cancel at any time and keep the plan to the end of the paid period; a full refund within 14 days of
-  a charge.
-- The Plan page note reads "Checkout is being built. Plans are set by hand for now."
+Checkout is open only when every `POLAR_` setting is present (docs/architecture/verification.md). The screens
+have two states, and both are tested. Decided 2026-12-12 (docs/proposals/active/polar-checkout.md).
+
+- Free has the button **Start free** (signed in: **Open projects**). While checkout is closed, Pro and Max show
+  **Available soon** as text, not as a button or a link. When it is open, they show the links below, which go to
+  the Plan page; a visitor who is not signed in passes through sign-in. The page offers no other way to buy.
+
+<!-- copy-lock:pricing-checkout -->
+> Get Pro
+> Get Max
+<!-- /copy-lock -->
+
+- The four questions say: Claude usage is not included; how to buy; cancel at any time and keep the plan to the
+  end of the paid period; a full refund within 14 days of a charge. The second one is "When can I buy Pro or
+  Max?" while checkout is closed (not open yet, Polar will be the merchant of record) and "How do I pay?" when
+  it is open (sign in and choose a plan on the Plan page; Polar is the merchant of record; card details do not
+  reach Stagekeeper).
+
+The Plan page (`/billing`) shows one of four things under the limit table:
+
+- Checkout closed: the note "Checkout is being built. Plans are set by hand for now."
+- A paid plan set by hand: "This plan was set by hand and has no subscription. To change it, write to {support
+  address}." No button.
+- Free, checkout open: the heading, the two plans with "{monthly price} {yearly price}", and the buttons.
+
+<!-- copy-lock:billing-checkout -->
+> Paid plans
+> Get Pro
+> Get Max
+> You choose monthly or yearly at checkout. Polar handles the payment as the merchant of record.
+<!-- /copy-lock -->
+
+- A Polar subscription: one status line and one button. The line is "Renews on {date}.", or "Ends on {date}. You
+  keep {plan} until then." after a cancellation, or in risk "The last payment failed. Update your card to keep
+  {plan}." Dates are written like "January 21, 2027" (UTC).
+
+<!-- copy-lock:billing-subscription -->
+> Subscription
+> Cancel, change the card, switch plans and get invoices in the Polar customer portal.
+> Manage subscription
+<!-- /copy-lock -->
+
+Under "You are on {plan}." one notice can appear, as a status message:
+
+<!-- copy-lock:billing-notices -->
+> We are confirming your payment. Refresh in a moment.
+> Couldn't reach the payment service. Try again.
+<!-- /copy-lock -->
+
+- The first shows after returning from checkout while Polar does not report the subscription yet; the second,
+  in risk, when a checkout or the portal could not be opened.
 - Claims we do not make: a launch date for checkout, discounts, trials, team seats.
 
 The public footer (`src/fsd/widgets/site-footer`) is the same on the landing page, the docs, Pricing and the
@@ -1932,7 +1977,12 @@ locked word for word:
   processor changes, change the policy in the same pull request.
 - The policy names Settings → Account as the way to delete an account, and keeps deletion by email within 30 days
   for a person who cannot sign in. It says the deletion record (time and a hash of the GitHub ID) is kept one year.
-- Polar is named as a processor only from the pull request that adds checkout.
+- Both pages have two states. While checkout is closed they keep the effective date in `legal-pages.ts` and
+  speak of Polar in the future tense. When it is open, the effective date is `POLAR_OPENED_ON`, the terms say
+  that plans are bought on the Plan page, managed under **Manage subscription**, and that deleting the account
+  ends a subscription at once without a refund for the rest of the period; the policy names Polar as a
+  processor, what is sent to it (the internal account ID and the IP address of the request that starts a
+  checkout), what Polar collects itself, and the subscription facts Stagekeeper stores.
 
 ## 23. Account — `/settings/account`, public `/account-deleted`
 
@@ -1959,6 +2009,14 @@ locked word for word:
   typed value equals the login shown; while it runs it reads "Deleting…". The server compares again and answers
   "Type your GitHub username exactly as shown." A failed deletion says "Couldn't delete the account. Try again."
 - Typed confirmation is for this screen only (design.md, Do's and Don'ts).
+- With a Polar subscription, one more paragraph above the field: the first sentence in risk with the plan's
+  name, the second in quiet with the support address. When Polar does not end the subscription, nothing is
+  deleted and the form says "Could not end your subscription. Try again, or write to {support address}."
+
+<!-- copy-lock:account-subscription -->
+> Your Pro subscription ends now. The rest of the paid period is not refunded.
+> If a charge is less than 14 days old and you want it refunded, write to hamsoo159@gmail.com before you delete the account.
+<!-- /copy-lock -->
 
 After deletion the browser is signed out and lands on `/account-deleted`, which opens without sign-in and is not
 in the sitemap.

@@ -88,7 +88,7 @@ describe("narrow connection snapshot", () => {
 });
 
 function fixture(plan: string, projects = [project("a"), project("b", false)]) {
-  let state = { plan, version: 7, projects, events: [] as Event[] };
+  let state = { plan, version: 7, projects, events: [] as Event[], writes: [] as unknown[] };
   const options: unknown[] = [];
   const client = {
     async $transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>, option: unknown): Promise<T> {
@@ -112,7 +112,7 @@ function fixture(plan: string, projects = [project("a"), project("b", false)]) {
             for (const p of state.projects) if (where.id.in.includes(p.id)) p.available = data.available;
           },
         },
-        subscription: { upsert: async ({ update }: { update: { plan: string } }) => { state.plan = update.plan; } },
+        subscription: { upsert: async ({ update }: { update: { plan: string } }) => { state.plan = update.plan; state.writes.push(update); } },
         projectAvailabilityEvent: { create: async ({ data }: { data: Event }) => { state.events.push(data); } },
         agentRun: { findMany: async () => [] },
       };
@@ -176,6 +176,20 @@ describe("project availability transactions", () => {
     const f = fixture("free");
     assert.deepEqual(await changeUserPlan(f.client, { userId: "u", plan: "max" }), { plan: "max", version: 7, availableProjectIds: ["a"] });
     assert.equal(f.state().events.length, 0); assert.equal(f.state().projects[1].available, false);
+  });
+  it("records a hand-set plan as manual and a Polar plan with its subscription facts", async () => {
+    const manual = fixture("free");
+    await changeUserPlan(manual.client, { userId: "u", plan: "pro", note: "beta" });
+    assert.deepEqual(manual.state().writes, [{ plan: "pro", source: "manual", note: "beta" }]);
+    const syncedAt = new Date("2026-12-21"), currentPeriodEnd = new Date("2027-01-21");
+    const polar = fixture("free");
+    await changeUserPlan(polar.client, { userId: "u", plan: "pro", billing: { syncedAt, subscription: { id: "s1", status: "active", interval: "month", currentPeriodEnd, cancelAtPeriodEnd: false } } });
+    assert.deepEqual(polar.state().writes, [{
+      plan: "pro", source: "polar", syncedAt, polarSubscriptionId: "s1", polarStatus: "active", billingInterval: "month", currentPeriodEnd, cancelAtPeriodEnd: false,
+    }]);
+    const ended = fixture("pro", [project("a")]);
+    await changeUserPlan(ended.client, { userId: "u", plan: "free", billing: { syncedAt, subscription: null } });
+    assert.deepEqual(ended.state().writes, [{ plan: "free", source: "polar", syncedAt }]);
   });
   it("downgrades only the current set and preserves selection timestamps", async () => {
     const a = project("a"); a.lastSelectedAt = new Date("2026-01-10");

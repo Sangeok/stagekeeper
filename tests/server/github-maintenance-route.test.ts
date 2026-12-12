@@ -9,11 +9,14 @@ const secret = "test-cron-secret-".repeat(4);
 const summary = { attemptsDeleted: 2, deliveriesDeleted: 1, connectionsExpired: 3, credentialsRotated: 0, cleanupComplete: true, cleanupBatches: 4 };
 
 let purges = 0;
+let reconciliations = 0;
+let reconcile: () => Promise<{ checked: number; failed: number; purged: number } | null> = async () => null;
 
 function route(cronSecret: string | undefined, maintain: typeof maintainGitHubConnections): typeof import("../../src/app/api/cron/github-maintenance/route") {
   return loadModule(routePath, {
     "@/server/github/api.server": { maintainGitHubConnections: maintain },
     "@/server/account/api.server": { purgeAccountDeletionRecords: async () => { purges++; return 0; } },
+    "@/server/billing/api.server": { reconcilePolarSubscriptions: async () => { reconciliations++; return reconcile(); } },
   }, {
     process: { env: { CRON_SECRET: cronSecret } }, Buffer, Response,
   });
@@ -39,6 +42,7 @@ it("rejects missing, weak or incorrect cron authentication without running maint
   }
   assert.equal(calls, 0);
   assert.equal(purges, 0);
+  assert.equal(reconciliations, 0);
 });
 
 it("runs authenticated cleanup without key rotation and returns an uncached summary", async () => {
@@ -60,6 +64,30 @@ it("removes expired account deletion records in the same authenticated run", asy
   }));
   assert.equal(response.status, 200);
   assert.equal(purges, before + 1);
+});
+
+it("re-reads Polar subscriptions in the same run and keeps the GitHub answer when that step fails", async t => {
+  const warning = t.mock.method(console, "warn", () => undefined);
+  const failure = t.mock.method(console, "error", () => undefined);
+  const before = reconciliations;
+  const get = () => route(secret, async () => summary).GET(new Request("https://stagekeeper.test/api/cron/github-maintenance", {
+    headers: { authorization: `Bearer ${secret}` },
+  }));
+  try {
+    reconcile = async () => ({ checked: 2, failed: 1, purged: 0 });
+    const partial = await get();
+    reconcile = async () => { throw new Error("polar down"); };
+    const failed = await get();
+    for (const response of [partial, failed]) {
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), summary);
+    }
+    assert.equal(reconciliations, before + 2);
+    assert.equal(warning.mock.callCount(), 1);
+    assert.equal(failure.mock.callCount(), 1);
+  } finally {
+    reconcile = async () => null;
+  }
 });
 
 it("reports a failed run without exposing database errors or secrets", async () => {

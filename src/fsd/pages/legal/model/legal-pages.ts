@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { longDate } from "@/fsd/shared/lib/long-date";
 import { sitePath } from "@/fsd/shared/routes/site";
 
 export type LegalId = "privacy" | "terms";
@@ -7,6 +8,10 @@ export type LegalId = "privacy" | "terms";
 export type LegalSection = { heading: string; blocks: (string | string[])[] };
 
 export const EFFECTIVE_DATE = "December 11, 2026";
+
+export function effectiveDate(checkoutOpenedOn: string | null): string {
+  return checkoutOpenedOn === null ? EFFECTIVE_DATE : longDate(checkoutOpenedOn);
+}
 
 export const LEGAL_PAGES = {
   privacy: {

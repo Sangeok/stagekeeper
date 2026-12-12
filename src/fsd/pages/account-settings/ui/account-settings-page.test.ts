@@ -10,7 +10,8 @@ const actions = {
   signOut: async () => assert.fail("rendering must not sign out"),
   deleteAccount: async () => assert.fail("rendering must not delete"),
 };
-const page = (inProgress: number) => renderToStaticMarkup(createElement(AccountSettingsPage, { ...actions, login: "octo-owner", inProgress }));
+const page = (inProgress: number, subscription: string | null = null) =>
+  renderToStaticMarkup(createElement(AccountSettingsPage, { ...actions, login: "octo-owner", inProgress, subscription }));
 
 it("renders every locked Account line", () => {
   const missing = missingUnits(copyLock("account-settings"), page(2));
@@ -31,4 +32,13 @@ it("counts work in progress only when there is some", () => {
   assert.ok(visibleText(page(1)).includes(inProgressNote(1)));
   assert.equal(inProgressNote(1), "1 item is in progress. Deleting the account stops it.");
   assert.ok(visibleText(page(3)).includes("3 items are in progress. Deleting the account stops them."));
+});
+
+it("says that deleting ends a paid subscription without a refund, only when there is one", () => {
+  const [ends, refundFirst] = copyLock("account-subscription");
+  assert.ok(!visibleText(page(0)).includes("subscription"));
+  const text = visibleText(page(0, "Pro"));
+  assert.ok(text.includes(ends), ends);
+  assert.ok(text.includes(refundFirst), refundFirst);
+  assert.ok(visibleText(page(0, "Max")).includes("Your Max subscription ends now."));
 });

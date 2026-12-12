@@ -33,6 +33,12 @@ model Subscription {
   note      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  polarSubscriptionId String? @unique
+  polarStatus         String?
+  billingInterval     String?
+  currentPeriodEnd    DateTime?
+  cancelAtPeriodEnd   Boolean?
+  syncedAt            DateTime?
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
@@ -578,6 +584,13 @@ model GitHubInstallation {
 
   @@id([userId, installationId])
   @@index([installationId])
+}
+
+model PolarWebhookDelivery {
+  id        String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model AccountDeletion {

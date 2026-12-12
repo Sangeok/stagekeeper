@@ -10,8 +10,9 @@ import { EFFECTIVE_DATE, LEGAL_PAGES } from "../model/legal-pages";
 import { GOVERNING_LAW, REFUND_TERMS } from "../model/terms-sections";
 import { PrivacyPage, TermsPage } from "./legal-page";
 
-const privacy = () => visibleText(renderToStaticMarkup(createElement(PrivacyPage)));
-const terms = () => visibleText(renderToStaticMarkup(createElement(TermsPage)));
+const OPENED_ON = "2026-12-20";
+const privacy = (checkoutOpenedOn: string | null = null) => visibleText(renderToStaticMarkup(createElement(PrivacyPage, { checkoutOpenedOn })));
+const terms = (checkoutOpenedOn: string | null = null) => visibleText(renderToStaticMarkup(createElement(TermsPage, { checkoutOpenedOn })));
 
 it("the titles and descriptions are the lines product-copy.md locks", () => {
   assert.deepEqual(
@@ -57,4 +58,34 @@ it("the terms carry the decided refund rule and governing law word for word", ()
   assert.ok(text.includes(GOVERNING_LAW));
   assert.ok(text.includes("merchant of record"));
   assert.ok(text.includes("does not provide, bill for or resell Claude usage"));
+});
+
+it("before checkout opens, both documents keep their date and speak of Polar in the future", () => {
+  assert.ok(terms().includes("Paid plans can be bought once checkout opens."));
+  assert.ok(privacy().includes("Paid plans are not sold yet."));
+  for (const text of [privacy(), terms()]) {
+    assert.ok(text.includes(`Effective ${EFFECTIVE_DATE}`));
+    assert.ok(!text.includes("Manage subscription"));
+  }
+  assert.ok(!privacy().includes("Polar subscription ID"));
+});
+
+it("once checkout is open, both documents take the opening date and describe what happens now", () => {
+  for (const text of [privacy(OPENED_ON), terms(OPENED_ON)]) {
+    assert.ok(text.includes("Effective December 20, 2026"));
+    assert.ok(!text.includes(`Effective ${EFFECTIVE_DATE}`));
+    assert.doesNotMatch(text, /once checkout opens|not sold yet|When checkout opens/);
+  }
+  const opened = terms(OPENED_ON);
+  for (const fact of [
+    "Paid plans are bought on the Plan page.", "Polar as the merchant of record", "under Manage subscription on the Plan page",
+    "Deleting your account ends a paid subscription at once. The rest of the paid period is not refunded.", REFUND_TERMS, GOVERNING_LAW,
+  ]) assert.ok(opened.includes(fact), fact);
+  const policy = privacy(OPENED_ON);
+  for (const fact of [
+    "Polar: sells paid plans as the merchant of record.", "your internal account ID and the IP address of the request that starts a checkout",
+    "email address, name, billing address and payment method; they do not reach Stagekeeper",
+    "the Polar subscription ID, its status, whether it is billed monthly or yearly, and when the current period ends",
+    "asks Polar to delete your customer record", "anonymized order records",
+  ]) assert.ok(policy.includes(fact), fact);
 });

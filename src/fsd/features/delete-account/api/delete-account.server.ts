@@ -6,18 +6,19 @@ import { deleteUserAccount } from "@/server/account/api.server";
 import { requireUser } from "@/server/auth/guard";
 import { signOut } from "@/server/auth/index";
 import { prisma } from "@/server/db";
-import { DELETE_FAILED, USERNAME_MISMATCH } from "../model/messages";
+import { DELETE_FAILED, SUBSCRIPTION_NOT_ENDED, USERNAME_MISMATCH } from "../model/messages";
 
 export async function deleteAccount(confirmation: string): Promise<ActionResult<never>> {
   const { userId } = await requireUser();
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { login: true } });
   if (!user || typeof confirmation !== "string" || confirmation.trim() !== user.login) return failure(USERNAME_MISMATCH);
-  let githubAccessRevoked: boolean;
+  let result: Awaited<ReturnType<typeof deleteUserAccount>>;
   try {
-    ({ githubAccessRevoked } = await deleteUserAccount(userId));
+    result = await deleteUserAccount(userId);
   } catch {
     return failure(DELETE_FAILED);
   }
+  if (!result.subscriptionEnded) return failure(SUBSCRIPTION_NOT_ENDED);
   await signOut({ redirect: false });
-  redirect(accountDeletedPath(githubAccessRevoked));
+  redirect(accountDeletedPath(result.githubAccessRevoked));
 }

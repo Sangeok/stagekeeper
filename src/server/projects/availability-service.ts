@@ -99,9 +99,26 @@ export async function appendAvailabilityEventIn(
   return version;
 }
 
+export type PlanBilling = {
+  syncedAt: Date;
+  subscription: { id: string; status: string; interval: string; currentPeriodEnd: Date | null; cancelAtPeriodEnd: boolean } | null;
+};
+
+function subscriptionWrite(toPlan: Plan, input: { note?: string | null; billing?: PlanBilling }) {
+  if (!input.billing) return { plan: toPlan, source: "manual", note: input.note ?? null };
+  const { syncedAt, subscription } = input.billing;
+  return {
+    plan: toPlan, source: "polar", syncedAt,
+    ...(subscription ? {
+      polarSubscriptionId: subscription.id, polarStatus: subscription.status, billingInterval: subscription.interval,
+      currentPeriodEnd: subscription.currentPeriodEnd, cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+    } : {}),
+  };
+}
+
 export async function changeUserPlan(
   client: TransactionHost,
-  input: { userId: string; plan: string; note?: string | null },
+  input: { userId: string; plan: string; note?: string | null; billing?: PlanBilling },
 ): Promise<{ plan: Plan; version: number; availableProjectIds: string[] }> {
   if (!isPlan(input.plan)) throw new Error("Invalid plan.");
   const toPlan = normalizePlan(input.plan);
@@ -124,11 +141,8 @@ export async function changeUserPlan(
       fromPlan: owner.plan, toPlan, currentIds: current.map((p) => p.id),
       candidates: current.map((p) => ({ ...p, lastAgentActivityAt: activity.get(p.id) ?? null })),
     });
-    await tx.subscription.upsert({
-      where: { userId: owner.userId },
-      create: { userId: owner.userId, plan: toPlan, source: "manual", note: input.note ?? null },
-      update: { plan: toPlan, source: "manual", note: input.note ?? null },
-    });
+    const write = subscriptionWrite(toPlan, input);
+    await tx.subscription.upsert({ where: { userId: owner.userId }, create: { userId: owner.userId, ...write }, update: write });
     let version = owner.version;
     if (decision.changed) {
       await tx.project.updateMany({ where: { ownerUserId: owner.userId, id: { in: decision.removedProjectIds } }, data: { available: false } });

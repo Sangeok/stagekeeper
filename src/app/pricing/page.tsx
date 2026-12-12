@@ -4,6 +4,7 @@ import { PRICING_DESCRIPTION, PRICING_TITLE, PricingPage } from "@/fsd/pages/pri
 import { sitePath } from "@/fsd/shared/routes/site";
 import { auth, signIn } from "@/server/auth/index";
 import { AFTER_SIGN_IN } from "@/server/auth/config.base";
+import { checkoutOpenedOn } from "@/server/billing/api.server";
 
 export const metadata: Metadata = {
   title: { absolute: PRICING_TITLE },
@@ -17,6 +18,7 @@ export default async function Page(): Promise<ReactElement> {
   return (
     <PricingPage
       signedIn={!!session?.user?.id}
+      checkoutOpen={checkoutOpenedOn() !== null}
       signInAction={async () => {
         "use server";
         await signIn("github", { redirectTo: AFTER_SIGN_IN });

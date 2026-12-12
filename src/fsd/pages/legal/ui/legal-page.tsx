@@ -5,13 +5,14 @@ import { ButtonLink } from "@/fsd/shared/ui/button";
 import { SiteFooter } from "@/fsd/widgets/site-footer";
 import { SiteHeader } from "@/fsd/widgets/site-header";
 
-import { EFFECTIVE_DATE, LEGAL_PAGES, type LegalId, type LegalSection } from "../model/legal-pages";
-import { PRIVACY_SECTIONS } from "../model/privacy-sections";
-import { TERMS_SECTIONS } from "../model/terms-sections";
+import { LEGAL_PAGES, effectiveDate, type LegalId, type LegalSection } from "../model/legal-pages";
+import { privacySections } from "../model/privacy-sections";
+import { termsSections } from "../model/terms-sections";
 
-const SECTIONS: Record<LegalId, LegalSection[]> = { privacy: PRIVACY_SECTIONS, terms: TERMS_SECTIONS };
+type Props = { checkoutOpenedOn: string | null };
+const SECTIONS: Record<LegalId, (checkoutOpen: boolean) => LegalSection[]> = { privacy: privacySections, terms: termsSections };
 
-function LegalPage({ id }: { id: LegalId }): ReactElement {
+function LegalPage({ id, checkoutOpenedOn }: Props & { id: LegalId }): ReactElement {
   const page = LEGAL_PAGES[id];
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -23,10 +24,10 @@ function LegalPage({ id }: { id: LegalId }): ReactElement {
           <header className="border-b border-rule pb-8">
             <h1 className="text-display text-balance">{page.title}</h1>
             <p className="mt-5 max-w-[65ch] text-lead leading-7 text-quiet">{page.description}</p>
-            <p className="mt-3 text-sm text-quiet">Effective {EFFECTIVE_DATE}</p>
+            <p className="mt-3 text-sm text-quiet">Effective {effectiveDate(checkoutOpenedOn)}</p>
           </header>
           <div className="mt-9 space-y-10 text-lead leading-7">
-            {SECTIONS[id].map((section) => (
+            {SECTIONS[id](checkoutOpenedOn !== null).map((section) => (
               <section key={section.heading}>
                 <h2 className="mb-4 text-heading">{section.heading}</h2>
                 <div className="space-y-4">
@@ -52,10 +53,10 @@ function LegalPage({ id }: { id: LegalId }): ReactElement {
   );
 }
 
-export function PrivacyPage(): ReactElement {
-  return <LegalPage id="privacy" />;
+export function PrivacyPage({ checkoutOpenedOn }: Props): ReactElement {
+  return <LegalPage id="privacy" checkoutOpenedOn={checkoutOpenedOn} />;
 }
 
-export function TermsPage(): ReactElement {
-  return <LegalPage id="terms" />;
+export function TermsPage({ checkoutOpenedOn }: Props): ReactElement {
+  return <LegalPage id="terms" checkoutOpenedOn={checkoutOpenedOn} />;
 }
