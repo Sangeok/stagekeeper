@@ -16,7 +16,8 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | 모듈 | 소유 책임 | 참조 가능한 다른 모듈 |
 | --- | --- | --- |
 | github | 선택형 저장소 목록·승인·credential 수명주기 | 없음 |
-| account | 계정 삭제·삭제 기록과 그 보관 기한 | github |
+| billing | Polar 결제 설정·구독 맞추기·웹훅·결제 화면과 포털 주소 | projects |
+| account | 계정 삭제·삭제 기록과 그 보관 기한 | github, billing |
 | projects | 접근·등록·가용성·연결·워크스페이스 | 없음 |
 | tokens | 조회·이름·승인 허용·실행기 위임 자격 발급·기기 연결 요청·최근 사용 기록 | projects |
 | usage | 실행 사용량·요청 예산 | projects |
@@ -51,6 +52,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 - mcp: `api.server.ts`, `deps.ts`, `owner-deps.ts`
 - auth: `index.ts`, `guard.ts`, `config.ts`
 - account: `api.server.ts`
+- billing: `api.server.ts`
 - Next 진입점과 기존 FSD 서버 adapter
 
 시험·리허설은 공개 진입점과 아래 내부 참조 목록을 따른다. 운영·seed 스크립트는 제품 소비자다.
@@ -71,12 +73,14 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | 공개 import 경로 | symbol | 구현 소유자와 제품 소비자 |
 | --- | --- | --- |
 | `github/api.server.ts` | `listPublicRepos`, `loadRepositoryConnection`, `startRepositoryConnection`, `completeRepositoryAuthorization`, `completeRepositoryInstallation`, `loadConnectionDraft`, `acknowledgeConnectionDraft`, `cancelRepositoryConnection`, `disconnectRepositoryList`, `listAuthorizedRepositories`, `validateRepositorySelection`, `handleGitHubWebhook`, `maintainGitHubConnections`, `endRepositoryConnection` | github 내부의 주입형 서비스·provider·vault·DB 바인딩; Next 진입점·create-project adapter·운영 maintenance 명령. `endRepositoryConnection`은 계정 삭제(`account/api.server.ts`)가 저장소 연결을 멈추고 토큰을 폐기할 때 쓴다 |
-| `account/api.server.ts` | `deleteUserAccount`, `purgeAccountDeletionRecords` | `deletion`; 계정 삭제 서버 Action(`features/delete-account`)·운영자 명령 `scripts/delete-account.ts`·하루 정리 route(`/api/cron/github-maintenance`). 삭제 기록과 `User` 삭제는 한 transaction이고 나머지 표는 DB의 cascade가 지운다. 주입형 `account/api.ts`는 제품 소비자가 없어 만들지 않음 |
+| `account/api.server.ts` | `deleteUserAccount`, `purgeAccountDeletionRecords` | `deletion`; 계정 삭제 서버 Action(`features/delete-account`)·운영자 명령 `scripts/delete-account.ts`·하루 정리 route(`/api/cron/github-maintenance`). 먼저 `billing`의 `endPolarCustomer`로 Polar 구독을 끝내고, 실패하면 아무것도 지우지 않는다. 삭제 기록과 `User` 삭제는 한 transaction이고 나머지 표는 DB의 cascade가 지운다. 주입형 `account/api.ts`는 제품 소비자가 없어 만들지 않음 |
+| `billing/api.server.ts` | `billingView`, `checkoutOpenedOn`, `syncUserSubscription`, `startCheckout`, `openPortal`, `handlePolarWebhook`, `endPolarCustomer`, `reconcilePolarSubscriptions` | `config`(환경 변수 여덟이 모두 맞을 때만 열림), `polar`(SDK를 부르는 유일한 파일), `sync`, `webhook`, `view`; Plan 화면과 구독 서버 Action(`features/subscription`)·`/api/polar/webhook`·하루 정리 route·`account`·공개 요금제와 약관 route. 요금제는 Polar에서 다시 읽은 구독으로만 정하고 `projects`의 `changeUserPlan`으로 쓴다. 주입형 `billing/api.ts`는 제품 소비자가 없어 만들지 않음 |
+| `billing/contracts.ts` | `BillingView`, `BillingRedirect`, `PaidPlan` | 직접 정의·`config`; Plan 화면 route와 구독 서버 Action의 타입 참조 |
 | `github/contracts.ts` | 저장소·상태·실패·서비스 의존성 타입 | 직접 정의한 타입; Next/FSD 서버 adapter에서 local DTO로 변환 |
 | `projects/api.ts` | `AvailabilityConflict`, `normalizePlan`, `repositoryOwner`, `READ_OPTIONS`, `readProjectAccess`, `readProjectAccessIn`, `readProjectPlanIn`, `lockProjectOwnerIn`, `withAvailabilityTransaction`, `OWNERSHIP_UNAVAILABLE_REASON`, `NOT_YOURS`, `PROJECT_REQUIRED`, `REPO_SEGMENT`, `RESERVED_SLUGS`, `SLUG_RE` | `access-query`, `availability-service`, `access-messages`, `slug-rule`; tokens·usage·templates·pipeline·agents·REST·MCP의 기존 실제 참조만 유지 |
-| `projects/api.ts` | `changeUserPlan`, `loadProjectRoster`, `loadProjectView`, `projectForUser`, `syncProject`, `registerRepositoryProject` | `availability-service`, `repository-query`, `project-view-query`, `owner-query`, `sync-workspaces`, `registration-service`; grant-plan·app/FSD roster 조회·agents·MCP·REST 등록 |
+| `projects/api.ts` | `changeUserPlan`, `loadProjectRoster`, `loadProjectView`, `projectForUser`, `syncProject`, `registerRepositoryProject` | `availability-service`, `repository-query`, `project-view-query`, `owner-query`, `sync-workspaces`, `registration-service`; grant-plan·billing(Polar 구독으로 요금제 쓰기)·app/FSD roster 조회·agents·MCP·REST 등록 |
 | `projects/api.server.ts` | `planForUser`, `planForProject`, `projectAccess`, `loadProjectAvailability`, `loadProjectConnection`, `selectProjectForUse`, `disconnectProject`, `reconnectProject`, `loadProjectRepository`, `projectForUser`, `registerWebProject` | 기존 facade·연결/선택 바인딩과 새 조회/등록 바인딩; 웹·auth·REST 조립부. 주입형 roster는 이곳이 아닌 `api.ts` 사용 |
-| `projects/contracts.ts` | `Plan`, `ProjectAccess`, `TransactionHost`, `WorkspaceInput` | 앞의 셋은 `access-query`의 타입(`entitlement` 재수출도 이곳으로 통합), 마지막은 이 파일에서 직접 정의. 기존 모듈 밖 타입 소비자와 MCP tools가 사용 |
+| `projects/contracts.ts` | `Plan`, `ProjectAccess`, `TransactionHost`, `PlanBilling`, `WorkspaceInput` | 앞의 셋은 `access-query`의 타입(`entitlement` 재수출도 이곳으로 통합), `PlanBilling`은 `availability-service`의 타입으로 billing이 쓰고, 마지막은 이 파일에서 직접 정의. 기존 모듈 밖 타입 소비자와 MCP tools가 사용 |
 | `tokens/api.ts` | `renameUserToken`, `setUserTokenSessionApprovals`, `tryRecordTokenUsage`, `findUserTokenByHash`, `activeUserCredential` | `rename-token`, `session-approvals`, `usage-recorder`, `user-query`, `user-credential`; Connected devices의 기기 관리 서버 Action(`features/manage-device`)·REST/MCP 주입형 인증 |
 | `tokens/api.ts` | `issueRunnerCredential` | `runner-credential`; REST 조립부(`rest/runner.ts`)가 DB를 넘겨 백그라운드 실행기의 승인 불가 위임 자격을 발급 |
 | `tokens/api.ts` | `newToken`, `hashToken` | `token-crypto`; MCP/REST 인증의 해시와 토큰 fixture를 만드는 리허설. 발급은 tokens 내부 `device-connect`가 쓴다. DB 초기화 없음 |

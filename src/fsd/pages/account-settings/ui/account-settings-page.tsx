@@ -3,16 +3,18 @@ import { DeleteAccountForm } from "@/fsd/features/delete-account";
 import type { ActionResult } from "@/fsd/shared/api/result";
 import { Button } from "@/fsd/shared/ui/button";
 import { Code } from "@/fsd/shared/ui/code";
-import { DELETED_WITH_ACCOUNT, inProgressNote } from "../model/copy";
+import { SUPPORT_EMAIL } from "@/fsd/shared/config/operator";
+import { DELETED_WITH_ACCOUNT, inProgressNote, refundFirstNote, subscriptionEndNote } from "../model/copy";
 
 type Props = {
   login: string;
   inProgress: number;
+  subscription: string | null;
   signOut: () => Promise<void>;
   deleteAccount: (confirmation: string) => Promise<ActionResult<never>>;
 };
 
-export function AccountSettingsPage({ login, inProgress, signOut, deleteAccount }: Props): ReactElement {
+export function AccountSettingsPage({ login, inProgress, subscription, signOut, deleteAccount }: Props): ReactElement {
   return (
     <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">
       <section className="flex flex-col gap-1">
@@ -39,6 +41,11 @@ export function AccountSettingsPage({ login, inProgress, signOut, deleteAccount 
           {DELETED_WITH_ACCOUNT.map((line) => <li key={line}>{line}</li>)}
         </ul>
         <p className="text-sm text-quiet">Your repositories and the files in them are yours and are not changed.</p>
+        {subscription ? (
+          <p className="text-sm text-risk">
+            {subscriptionEndNote(subscription)} <span className="text-quiet">{refundFirstNote(SUPPORT_EMAIL)}</span>
+          </p>
+        ) : null}
         {inProgress > 0 ? <p className="text-sm text-risk">{inProgressNote(inProgress)}</p> : null}
         <DeleteAccountForm login={login} deleteAccount={deleteAccount} />
       </section>

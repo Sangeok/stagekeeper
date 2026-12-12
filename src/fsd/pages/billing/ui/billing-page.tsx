@@ -1,13 +1,73 @@
 import type { ReactElement } from "react";
 import { PLANS } from "@harness/shared/plans/limits.mjs";
 import type { Plan } from "@harness/shared/plans/limits.mjs";
-import { planLabel, planMatrix } from "@/fsd/entities/account-plan";
+import { monthlyPriceText, planLabel, planMatrix, yearlyPriceText } from "@/fsd/entities/account-plan";
 import { cn } from "@/fsd/shared/lib/class-name";
-import { BILLING_NOTE } from "../model/billing-note";
+import { longDate } from "@/fsd/shared/lib/long-date";
+import { Button } from "@/fsd/shared/ui/button";
+import {
+  BILLING_NOTE, CHECKOUT_NOTE, CONFIRMING_NOTICE, MANAGE_LABEL, MANAGE_NOTE, MANUAL_PLAN_NOTE, UNAVAILABLE_NOTICE,
+  endsLine, paymentFailedLine, renewsLine,
+} from "../model/billing-note";
 
 type UsageView = { kind: "limited"; percent: number; resetAt: string | null } | { kind: "unlimited" } | { kind: "unavailable" };
 
-export function BillingPage({ plan, usage }: { plan: Plan; usage: UsageView }): ReactElement {
+type PaidPlan = "pro" | "max";
+type BillingView =
+  | { kind: "closed" }
+  | { kind: "available" }
+  | { kind: "manual" }
+  | { kind: "subscribed"; plan: PaidPlan; state: "renews" | "ends" | "past_due"; date: string | null };
+type BillingActions = { getPro: () => Promise<void>; getMax: () => Promise<void>; manageSubscription: () => Promise<void> };
+type Props = { plan: Plan; usage: UsageView; billing: BillingView; notice: "confirming" | "unavailable" | null; actions: BillingActions };
+
+const PAID_PLANS: readonly PaidPlan[] = ["pro", "max"];
+
+function subscriptionLine(billing: Extract<BillingView, { kind: "subscribed" }>): { text: string; risk: boolean } | null {
+  if (billing.state === "past_due") return { text: paymentFailedLine(planLabel(billing.plan)), risk: true };
+  if (!billing.date) return null;
+  const date = longDate(billing.date);
+  return { text: billing.state === "ends" ? endsLine(date, planLabel(billing.plan)) : renewsLine(date), risk: false };
+}
+
+function SubscriptionSection({ billing, actions }: Pick<Props, "billing" | "actions">): ReactElement | null {
+  if (billing.kind === "closed") return <p className="text-sm text-quiet">{BILLING_NOTE}</p>;
+  if (billing.kind === "manual") return <p className="text-sm text-quiet">{MANUAL_PLAN_NOTE}</p>;
+  if (billing.kind === "subscribed") {
+    const line = subscriptionLine(billing);
+    return (
+      <section aria-labelledby="subscription-heading" className="flex flex-col items-start gap-2">
+        <h2 id="subscription-heading" className="font-medium">Subscription</h2>
+        {line ? <p className={cn("text-sm", line.risk ? "text-risk" : "text-quiet")}>{line.text}</p> : null}
+        <p className="text-sm text-quiet">{MANAGE_NOTE}</p>
+        <form action={actions.manageSubscription}>
+          <Button type="submit">{MANAGE_LABEL}</Button>
+        </form>
+      </section>
+    );
+  }
+  return (
+    <section aria-labelledby="subscription-heading" className="flex flex-col gap-3">
+      <h2 id="subscription-heading" className="font-medium">Paid plans</h2>
+      <ul className="flex flex-col divide-y divide-rule border-y border-rule">
+        {PAID_PLANS.map((paid) => (
+          <li key={paid} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <p className="text-sm">
+              <span className="font-medium">{planLabel(paid)}</span>
+              <span className="ml-2 text-quiet">{monthlyPriceText(paid)} {yearlyPriceText(paid)}</span>
+            </p>
+            <form action={paid === "pro" ? actions.getPro : actions.getMax}>
+              <Button type="submit" variant={paid === "pro" ? "mine" : "quiet"}>Get {planLabel(paid)}</Button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      <p className="text-sm text-quiet">{CHECKOUT_NOTE}</p>
+    </section>
+  );
+}
+
+export function BillingPage({ plan, usage, billing, notice, actions }: Props): ReactElement {
   const rows = planMatrix();
   return (
     <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">
@@ -16,6 +76,11 @@ export function BillingPage({ plan, usage }: { plan: Plan; usage: UsageView }): 
         <p className="text-sm text-quiet">
           You are on <span className="font-medium text-ink">{planLabel(plan)}</span>.
         </p>
+        {notice ? (
+          <p role="status" className={cn("text-sm", notice === "unavailable" ? "text-risk" : "text-quiet")}>
+            {notice === "unavailable" ? UNAVAILABLE_NOTICE : CONFIRMING_NOTICE}
+          </p>
+        ) : null}
       </div>
 
       <section aria-labelledby="account-usage-heading" className="flex flex-col gap-3 border-y border-rule py-5">
@@ -64,7 +129,7 @@ export function BillingPage({ plan, usage }: { plan: Plan; usage: UsageView }): 
         </table>
       </section>
 
-      <p className="text-sm text-quiet">{BILLING_NOTE}</p>
+      <SubscriptionSection billing={billing} actions={actions} />
     </main>
   );
 }

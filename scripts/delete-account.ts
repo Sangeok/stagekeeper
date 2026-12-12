@@ -38,6 +38,11 @@ async function main(): Promise<void> {
     return;
   }
   const result = await deleteUserAccount(user.id);
+  if (!result.subscriptionEnded) {
+    console.error("nothing deleted: the Polar subscription could not be ended. Check the POLAR_ settings and try again.");
+    process.exitCode = 1;
+    return;
+  }
   console.log(result.deleted ? "deleted." : "nothing deleted: the account was already gone.");
   if (!result.githubAccessRevoked) console.log("GitHub did not confirm that access was revoked. Tell the person to remove Stagekeeper in their GitHub settings.");
 }

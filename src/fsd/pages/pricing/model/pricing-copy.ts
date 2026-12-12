@@ -20,15 +20,25 @@ export const UNAVAILABLE_LABEL = "Available soon";
 
 export const PRICE_NOTE = "Prices are in US dollars and do not include tax.";
 
-export const PRICING_QUESTIONS: { question: string; answer: string }[] = [
+type PricingQuestion = { question: string; answer: string };
+
+const BEFORE_CHECKOUT: PricingQuestion = {
+  question: "When can I buy Pro or Max?",
+  answer: "Checkout is not open yet. When it opens, Polar handles the payment as the merchant of record.",
+};
+
+const WITH_CHECKOUT: PricingQuestion = {
+  question: "How do I pay?",
+  answer: "Sign in and choose a plan on the Plan page. Polar handles the payment as the merchant of record, and your card details do not reach Stagekeeper.",
+};
+
+export function pricingQuestions(checkoutOpen: boolean): PricingQuestion[] {
+  return [
   {
     question: "Is Claude usage included?",
     answer: "No. Agents run in Claude Code on your computer and use your own Claude subscription. Stagekeeper does not bill for Claude usage or resell it.",
   },
-  {
-    question: "When can I buy Pro or Max?",
-    answer: "Checkout is not open yet. When it opens, Polar handles the payment as the merchant of record.",
-  },
+  checkoutOpen ? WITH_CHECKOUT : BEFORE_CHECKOUT,
   {
     question: "Can I cancel?",
     answer: "Yes, at any time. Your plan stays active until the end of the period you paid for.",
@@ -37,4 +47,5 @@ export const PRICING_QUESTIONS: { question: string; answer: string }[] = [
     question: "Can I get a refund?",
     answer: `Yes. Ask within 14 days of a charge for a full refund. Write to ${SUPPORT_EMAIL}.`,
   },
-];
+  ];
+}

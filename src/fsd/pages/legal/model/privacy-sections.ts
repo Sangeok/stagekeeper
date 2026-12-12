@@ -2,7 +2,20 @@ import { OPERATOR, SUPPORT_EMAIL } from "@/fsd/shared/config/operator";
 
 import type { LegalSection } from "./legal-pages";
 
-export const PRIVACY_SECTIONS: LegalSection[] = [
+const POLAR_BEFORE_CHECKOUT =
+  "Paid plans are not sold yet. When checkout opens, Polar will process payments as the merchant of record, and this page will name it before that happens.";
+
+const POLAR_PROCESSOR =
+  "Polar: sells paid plans as the merchant of record. Stagekeeper sends Polar your internal account ID and the IP address of the request that starts a checkout. Polar itself collects your email address, name, billing address and payment method; they do not reach Stagekeeper.";
+
+const SUBSCRIPTION_STORED =
+  "Subscription, when you buy a plan: the Polar subscription ID, its status, whether it is billed monthly or yearly, and when the current period ends.";
+
+const POLAR_ON_DELETION =
+  "If you have a paid subscription, deleting your account ends it and asks Polar to delete your customer record. Polar keeps anonymized order records that tax law requires.";
+
+export function privacySections(checkoutOpen: boolean): LegalSection[] {
+  return [
   {
     heading: "Who operates Stagekeeper",
     blocks: [
@@ -18,6 +31,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
         "Connected computers: the name and operating system each computer reports, a hash of its connection secret, and when it was last used. When a computer asks to connect, a one-way hash of its IP address is stored with the request to limit repeated requests.",
         "Project records: the repository name, owner and branch; backlog items; board status and history; notes; the file paths and commit hashes of plans and reports; pipeline settings; workspace paths; and the background runner's status, including the computer's host name and a short status text.",
         "Plan: the name of your plan and how it was granted.",
+        ...(checkoutOpen ? [SUBSCRIPTION_STORED] : []),
       ],
       "Stagekeeper does not store your source code. Agents read and change code on your computer, in your repository. The records above point to files and commits by path and hash.",
       "The hosting provider records the IP address, browser and time of each request in its logs.",
@@ -43,8 +57,9 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
         "Vercel: hosts the website and the server, keeps request logs, and serves the recordings on the home page.",
         "Neon: hosts the database, in the United States.",
         "GitHub: signs you in and provides the repository connection.",
+        ...(checkoutOpen ? [POLAR_PROCESSOR] : []),
       ],
-      "Paid plans are not sold yet. When checkout opens, Polar will process payments as the merchant of record, and this page will name it before that happens.",
+      ...(checkoutOpen ? [] : [POLAR_BEFORE_CHECKOUT]),
     ],
   },
   {
@@ -64,6 +79,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "Deleting your account",
     blocks: [
       "You can delete your account yourself in Settings → Account. The account and its records are deleted at once, and this cannot be undone.",
+      ...(checkoutOpen ? [POLAR_ON_DELETION] : []),
       `If you cannot sign in, write to ${SUPPORT_EMAIL} with your GitHub username. Your account and its records are deleted within 30 days.`,
       "Deleting your account does not uninstall the Stagekeeper GitHub App from your GitHub account. Remove it in your GitHub settings.",
       "You can disconnect a computer at any time in Settings → Connected devices.",
@@ -83,4 +99,5 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "Changes to this policy",
     blocks: ["Changes are published on this page with a new effective date. A change that affects how your information is used is published here before it takes effect."],
   },
-];
+  ];
+}

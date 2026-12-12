@@ -2,16 +2,17 @@ import type { ReactElement } from "react";
 import { PLANS } from "@harness/shared/plans/limits.mjs";
 
 import { monthlyPriceText, planLabel, planMatrix, yearlyPriceText } from "@/fsd/entities/account-plan";
+import { billingPath } from "@/fsd/shared/routes/billing";
 import { projectsPath } from "@/fsd/shared/routes/projects";
 import { ButtonLink, buttonClass } from "@/fsd/shared/ui/button";
 import { SiteFooter } from "@/fsd/widgets/site-footer";
 import { SiteHeader } from "@/fsd/widgets/site-header";
 
-import { PLAN_SUMMARIES, PRICE_NOTE, PRICING_INTRO, PRICING_QUESTIONS, UNAVAILABLE_LABEL } from "../model/pricing-copy";
+import { PLAN_SUMMARIES, PRICE_NOTE, PRICING_INTRO, UNAVAILABLE_LABEL, pricingQuestions } from "../model/pricing-copy";
 
-type SignInProps = { signedIn: boolean; signInAction: () => Promise<void> };
+type Props = { signedIn: boolean; checkoutOpen: boolean; signInAction: () => Promise<void> };
 
-export function PricingPage({ signedIn, signInAction }: SignInProps): ReactElement {
+export function PricingPage({ signedIn, checkoutOpen, signInAction }: Props): ReactElement {
   const rows = planMatrix();
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -50,6 +51,8 @@ export function PricingPage({ signedIn, signInAction }: SignInProps): ReactEleme
                       <button type="submit" className={buttonClass("mine", "md", "w-full")}>Start free</button>
                     </form>
                   )
+                ) : checkoutOpen ? (
+                  <ButtonLink href={billingPath()} prefetch={false}>Get {planLabel(plan)}</ButtonLink>
                 ) : (
                   <p className="rounded-md border border-rule px-3 py-[7px] text-center text-sm text-quiet">{UNAVAILABLE_LABEL}</p>
                 )}
@@ -88,7 +91,7 @@ export function PricingPage({ signedIn, signInAction }: SignInProps): ReactEleme
         <section aria-labelledby="pricing-questions-heading" className="mt-12 border-t border-rule pt-11">
           <h2 id="pricing-questions-heading" className="mb-5 text-caption uppercase text-quiet">Questions</h2>
           <dl className="grid gap-x-14 gap-y-7 md:grid-cols-2">
-            {PRICING_QUESTIONS.map((entry) => (
+            {pricingQuestions(checkoutOpen).map((entry) => (
               <div key={entry.question}>
                 <dt className="text-title font-semibold">{entry.question}</dt>
                 <dd className="mt-2 max-w-[52ch] text-sm text-quiet">{entry.answer}</dd>
