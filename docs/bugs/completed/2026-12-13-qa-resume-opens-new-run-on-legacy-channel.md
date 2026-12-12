@@ -1,21 +1,21 @@
 ---
-status: "active"
-stage: "confirmed"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-13"
-completed-at: null
+completed-at: "2026-12-13"
 found-in: "d7b8dab0"
 owners: []
 related:
-  - "docs/proposals/active/qa-submission-integrity.md"
+  - "docs/proposals/completed/2026-12-13-qa-submission-integrity.md"
   - "docs/architecture/qa-verifier.md"
   - "docs/architecture/protocol.md"
 primary-area: "server/agent-next"
 observed-environments:
   - "격리 macOS | 역할 HTTP 브리지와 MCP 처리기 | PostgreSQL 18.7 | qa-verifier"
-fixed-by: []
-conclusion-summary: null
+fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/674"]
+conclusion-summary: "QA 재개 요청에 명시한 역할 실행 ID가 현재 열린 역할과 다르면 새 실행과 사용량 생성 전에 거부한다."
 follow-up: []
 ---
 
@@ -53,20 +53,29 @@ follow-up: []
 
 ## Fix
 
-[제출 무결성 제안](../../proposals/active/qa-submission-integrity.md)에 따라 기존 QA 실행을 지정한
-읽기는 역할 생성 전에 확인한다. 사용자가 요청한 새 검증과 다른 역할의 기존 동작은 유지한다.
+[제출 무결성 제안](../../proposals/completed/2026-12-13-qa-submission-integrity.md)에 따라
+채널에 관계없이 결과 없는 `agent_next`의 명시된 QA 실행 ID를 역할 생성 전에 확인한다.
+사용자가 요청한 새 검증과 다른 역할의 기존 동작은 유지한다.
 
 ## Verification
 
-종료·다른 역할·잘못된 ID는 새 역할·사용량·단계·전환 없이 거부한다. 같은 열린 실행의 재조회와
-실행 ID를 생략한 정상 시작, 명시적 재시도는 계속 가능해야 한다.
+- 구형·버전형 채널의 실패·차단에서 종료되거나 다른 역할 ID, 빈 ID, 알 수 없는 ID를
+  지정하면 `stale`로 거부됐다. 전후 역할·단계·전환·사용량이 같았고 다음 안내는
+  `wait/qa`였다. 구형 채널의 통과가 인수로 넘어간 뒤에도 과거 ID는 `stale`였고
+  새 QA 실행과 사용량은 각각 0건이었다.
+- 같은 열린 역할을 다시 조회하면 같은 단계를 받았다. 실행 ID 없이 명시적으로 다시
+  시작하면 새 QA가 열리고 새 역할의 보고서는 별도로 저장됐다.
+  [제출·재개 회귀 시험](../../../tests/server/integration/qa-report-integrity.test.ts)
 
 ## Resolution
 
-제품 반영과 병합 확인 후 판정한다.
+위 회귀 기준을 확인하고 [PR #674](https://github.com/Sangeok/stagekeeper/pull/674)를
+`c95355d7`로 `dev`에 병합해 종결했다. 실제 모델의 인계 중단은
+[별도 검증 기록](../active/codex-qa-report-handoff-does-not-finish.md)에서 추적한다.
 
 ## Review Checklist
 
 - [x] 격리 실험과 실제 CI 관찰의 범위를 구분했다.
 - [x] 관련 코드와 도입 시점, 회귀 조건을 적었다.
 - [x] 인증 정보와 비공개 원문을 제외했다.
+- [x] 회귀 시험 결과와 `dev` 병합을 확인했다.
