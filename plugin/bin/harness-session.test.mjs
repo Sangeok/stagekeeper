@@ -387,6 +387,25 @@ it("keeps a live child and a resident lock out of the abandoned release", async 
   assert.equal(existsSync(resident.files.lock), true);
 });
 
+it("pins the exact doc audit slot and rejects inconsistent first calls before invoking a role", () => {
+  const agent = "doc-auditor", entry = { runId: "pipeline", entryId: "epoch", slotId: "doc-auditor#2" };
+  const next = { action: "dispatch", key: "ITEM-2", agent, node: entry.slotId, format: "slots-v1", entry, agentNext: { agent, entry: { ...entry } } };
+  for (const agentNext of [
+    { agent: "feature-scout", entry }, { agent, entry, key: next.key },
+    { agent, entry: { ...entry, entryId: "another" } }, { agent, entry: { ...entry, slotId: "doc-auditor" } },
+  ]) assert.throws(() => dispatchBinding({ ...next, agentNext }, []), /audit/i);
+  const binding = dispatchBinding(next, []);
+  const owned = { ...entry };
+  entry.entryId = "later";
+  const request = boundArguments("agent_next", {}, binding, null);
+  assert.equal(request.key, undefined);
+  assert.deepEqual(request.entry, owned);
+  for (const args of [{ key: next.key }, { entry }, { execution: { kind: "standalone" } }, { agentRunId: entry.runId },
+    { receipt: { runId: "wrong", revision: 0, stepId: "one" } }, { modelProof: {} }, { dispatchRef: "wrong" }]) {
+    assert.throws(() => boundArguments("agent_next", args, binding, null));
+  }
+});
+
 it("binds the original legacy/slots key and receipt while refusing owner and other-run writes", () => {
   const entry = { runId: "pipeline", entryId: "entry", slotId: "verify" };
   assert.throws(() => dispatchBinding({ action: "dispatch", agent: "web-dev", key: "A", format: "unknown" }, [{ agent: "web-dev" }]));

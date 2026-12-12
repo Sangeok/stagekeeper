@@ -62,6 +62,15 @@ export function rolePermissions(input, agent, key, scratch, managed = false) {
   return filesystem;
 }
 
+const auditFields = new Set(["agent", "outcome", "receipt", "note"]);
+const isBoundAudit = dispatch => dispatch.agent === "doc-auditor" && dispatch.key && dispatch.entry;
+
+function auditTool(tool) {
+  const properties = Object.fromEntries(Object.entries(tool.inputSchema?.properties ?? {}).filter(([name]) => auditFields.has(name)));
+  return { ...tool, description: "This audit is already bound. Call agent_next with agent doc-auditor only to read. Submit the current receipt with each outcome. Return to the parent if the assignment has changed.",
+    inputSchema: { type: "object", properties, required: ["agent"], additionalProperties: false } };
+}
+
 export function boundArguments(name, args, dispatch, stepResponse) {
   if (args.project !== undefined && args.project !== dispatch.project) throw new Error("Role project mismatch");
   if (name === "agent_next") {
@@ -73,6 +82,14 @@ export function boundArguments(name, args, dispatch, stepResponse) {
     if (args.entry && !isDeepStrictEqual(args.entry, binding.entry)) throw new Error("Pipeline entry mismatch");
     if (args.execution && !isDeepStrictEqual(args.execution, binding.execution)) throw new Error("Pipeline execution mismatch");
     if (args.agentRunId && args.agentRunId !== binding.agentRunId) throw new Error("Agent run mismatch");
+    if (isBoundAudit(dispatch)) {
+      if (args.modelProof !== undefined || args.dispatchRef !== undefined || args.execution != null
+        || (args.stepId != null && args.stepId !== stepReceipt?.stepId)
+        || (!args.outcome && (args.receipt != null || args.note != null))) throw new McpInputError();
+      return { agent: dispatch.agent, entry: dispatch.entry, client: dispatch.roleClient ?? "codex",
+        ...(binding.agentRunId && { agentRunId: binding.agentRunId }),
+        ...(args.outcome && { outcome: args.outcome, receipt: stepReceipt, stepId: stepReceipt.stepId, note: args.note }) };
+    }
     const normalized = { ...args };
     for (const field of ["entry", "execution", "agentRunId", "outcome", "note", "receipt", "stepId"]) if (normalized[field] === null) delete normalized[field];
     return { ...normalized, agent: dispatch.agent, key: dispatch.agentKey,
@@ -102,7 +119,8 @@ export async function roleBridge(input, files, session, dispatch, operations = {
   const noteLimit = domainTools.find(tool => tool.name === "agent_next")?.inputSchema?.properties?.note?.maxLength;
   const localTools = (fileBroker?.tools ?? []).map(tool => ({ ...tool, inputSchema: { type: "object", ...tool.inputSchema,
     properties: { ...tool.inputSchema?.properties, project: { type: "string", description: "Optional project slug; must match this role's bound project." } } } }));
-  const presentedDomainTools = domainTools.map(tool => tool.name === "agent_next" && Number.isInteger(noteLimit) && noteLimit >= 0 && noteLimit <= 10000
+  const presentedDomainTools = domainTools.map(tool => tool.name === "agent_next" && isBoundAudit(dispatch) ? auditTool(tool)
+    : tool.name === "agent_next" && Number.isInteger(noteLimit) && noteLimit >= 0 && noteLimit <= 10000
     ? { ...tool, description: `${tool.description ?? ""} Each note must be at most ${noteLimit} characters; put detailed evidence in the report. Input validation errors may be corrected within the same current receipt and binding.` }
     : tool);
   const tools = [...presentedDomainTools, ...localTools], names = tools.map(tool => tool.name);

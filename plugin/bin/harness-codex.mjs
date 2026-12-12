@@ -5,6 +5,7 @@ import { modelCaller } from "../runtime/runner-client.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { gitRoot, stateFiles, checkSession, startSession, requestStop, releaseSession } from "../runtime/local-session.mjs";
 import { connectionInput, verifyProject, verifyCodexSupport, callTool } from "../runtime/mcp-client.mjs";
 import { codexExecutable, dispatchFreshRole, RoleExecutionUnavailable } from "../runtime/codex-thread.mjs";
@@ -61,6 +62,13 @@ export function dispatchBinding(next, workspaces) {
   const item = next.key !== undefined;
   if (item && next.format !== null && next.format !== "slots-v1") throw new Error("Unsupported item pipeline format");
   if (next.format === "slots-v1" && (!next.entry?.runId || !next.entry?.entryId || !next.entry?.slotId)) throw new Error("Bound dispatch missing entry");
+  if (item && next.agent === "doc-auditor" && next.format === "slots-v1") {
+    const { agent, entry, key, templateRelease, modelTarget } = next;
+    if (entry.slotId !== next.node || (next.agentNext !== undefined && !isDeepStrictEqual(next.agentNext, { agent, entry }))) {
+      throw new Error("Document audit assignment mismatch. Refresh pipeline_next.");
+    }
+    return { agent, key, entry: { ...entry }, ...(templateRelease && { templateRelease }), ...(modelTarget && { modelTarget }) };
+  }
   const keyed = workspaces.some(ws => ws.agent === next.agent) || ["plan-verifier", "qa-verifier", "impl-verifier"].includes(next.agent);
   if (keyed && !next.key) throw new Error("Workspace/verifier requires an item key");
   return { ...(next.modelTarget ? { modelTarget: next.modelTarget } : {}), agent: next.agent, key: next.key, agentKey: keyed ? next.key : undefined, entry: next.entry, ...(next.execution ? { execution: next.execution } : {}), ...(next.templateRelease ? { templateRelease: next.templateRelease } : {}), ...(next.agentRunId ? { agentRunId: next.agentRunId } : {}) };

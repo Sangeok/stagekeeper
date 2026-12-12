@@ -535,9 +535,15 @@ Codex 자동 watch/sign-in과 검증되지 않은 OS의 공개 지원은 활성�
     프로세스의 생성 시각을 얻는다. 생성 시각이 `at`보다 2초 넘게 늦으면 PID를 물려받은 다른 프로세스이므로 끝났다고
     본다. 질의 실패·5초 시간 한도 초과·답 없음과 `at`이 없는 항목은 살아 있음으로 남는다. 질의는 guard 밖에서 하고,
     guard 안에서는 `kill(pid, 0)`만 다시 확인하며 guard 밖에서 판정하지 않은 항목은 PID만으로 판단한다. 다른 OS는
-    질의하지 않는다. 자동 회수, 상주 실행기 시작 때의 poller 확인, watch의 `poller-active`, foreground release는
-    아직 PID만 본다. 그래서 PID를 물려받은 죽은 Claude runner의 잠금은 자동으로 지워지지 않고 `held`로 남아 owner가
-    `--release`로 푼다.
+    질의하지 않는다. 시작 전부터 PID가 재사용된 경우 자동 회수는 하지 않는다.
+  - 0.6.34부터 시작 명령은 첫 guard에서 이전 실행기와 기록된 자식의 생존 여부를 확인한다.
+    시작 준비를 마친 뒤 guard 안에서 다시 읽은 잠금·정책·해당 세션의 중지 요청 여부가 달라졌으면
+    기존 관찰로 그 상태를 지우지 않는다. Windows에서 같은 호스트의 활성 Claude 상주 실행기이고
+    v1 잠금에 poller가 등록됐으며 미정산 상태나 호환용 보호 항목이 없을 때만 다음 예외를 적용한다.
+    첫 검사에서 poller와 모든 자식이 `ESRCH`였으면 두 번째 검사에서 같은 PID가 사용 중이어도
+    이전 실행기는 종료된 상태로 본다. 생존 조회가 권한 오류 등으로 불명확하면 잠금을 보존한다.
+    이 판정은 한 번의 시작 명령 안에서만 유효하며 PID에 종료 신호를 보내지 않는다.
+    watch의 `poller-active`, foreground release와 소유자 해제 절차는 유지한다.
 - 로컬 파일(공통 Git 디렉터리의 `harness/`):
   - `background.json`: 상태(`--status`가 읽음)
   - `background-settings.json`: 허용·거부 목록
@@ -732,6 +738,24 @@ verify/ok·정상 report/ok로 닫힌 run과 그 run에 묶인 보고가 있어�
 - **구간 종료와 인수.** 구현 구간의 마지막 슬롯을 지난 뒤, before-accept를 기다리기 전에 서버가 pipeline:<versionId>로 done을 기록하고 result에 "Implementation span completed."를 추가한다. agent의 done 전이는 없다. accept는 acceptedAt이라는 별도 증거이며 생략할 수 없다. 인수 뒤 슬롯도 계속 진행한다.
 - **저장과 상한.** 실제 run 개설은 소유자 User→PipelineRun→AgentRun 순서의 잠금 아래 fresh access·plan·소유자 전체 rolling 30일 수를 확인하고 생성한다. 열린 실행 재개는 계수하지 않는다. 단계 기록과 커서 CAS는 같은 짧은 transaction이고 템플릿·변수 렌더는 밖에서 한다. 실패 CAS는 원장까지 rollback한다. 계획 제출/hold로 닫힌 정확한 실행의 마지막 terminal outcome만 한 번 보충할 수 있다.
 - **보고 식별자.** report_submit.runId는 AgentRun ID다. entry.runId와 혼동하지 않는다. 결합 없는 기존 보고도 감사 행으로 남지만 새 형식의 성공 증거는 아니다. 삭제 관계는 PipelineRun→AgentRun cascade, AgentRun→Report 참조 set-null이다.
+
+### 문서 감사의 첫 요청과 재개
+
+항목의 `slots-v1` 감사 배정에는 `agentNext`가 있다. 이 객체에는 `agent`와 발급된 `entry`만 들어 있다.
+첫 호출에는 검증된 프로젝트·설치·클라이언트 문맥을 함께 쓴다. 배정 응답의 최상위 key는
+메인 루프가 항목을 조회하는 데 쓰며 감사 역할에 전달하지 않는다. 구버전 서버에서도 같은
+역할명과 원래 entry를 사용한다. 부모의 runId와 단계 응답의 agentRunId를 바꾸어 쓰지 않는다.
+
+역할별 브리지가 entry와 현재 receipt를 확인한다. Claude의 기본 도구 훅은 하위 에이전트 ID와
+세션 ID가 있으면 첫 감사 호출의 문맥을 고정한다. 공통 Git 디렉터리 아래 `harness/audit-bindings/`에
+세션·하위 에이전트 ID의 해시를 파일명으로, 서버·프로젝트·실행 문맥의 해시를 내용으로 저장한다.
+같은 역할 실행이 다른 entry나 독립 실행으로 바뀌면 거부한다. 파일은 권한 증명이 아니며 토큰과
+본문을 포함하지 않는다. 구버전 플러그인은 이 디렉터리를 읽지 않는다.
+
+서버는 동일 감사 entry의 닫힌 실행이 있으면 부모가 아직 다음 단계로 전진하지 않았더라도 재개설하지 않는다.
+거부나 응답 유실 뒤에는 메인 루프가 해당 항목의 `pipeline_next`를 다시 확인한다. 같은 배정이
+유효할 때만 결과 없이 재조회하며 이전 결과를 새 단계에 제출하지 않는다. 독립 감사의 완료는
+해당 entry의 완료 증거가 되지 않는다.
 
 ## 보드 기록 규약
 

@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -128,9 +129,12 @@ export async function readStateWithGuard(files) {
   if (!existsSync(path.dirname(files.lock))) return null;
   return withGuard(files, () => readState(files));
 }
+function processPresence(pid) {
+  try { process.kill(pid, 0); return "alive"; }
+  catch (error) { return error.code === "ESRCH" ? "absent" : "unknown"; }
+}
 export function isAlive(pid) {
-  try { process.kill(pid, 0); return true; }
-  catch (error) { return error.code !== "ESRCH"; }
+  return processPresence(pid) !== "absent";
 }
 
 export const PROCESS_START_LIMIT = 5000;
@@ -214,6 +218,33 @@ export function writeStopRequest(files, session) { atomicWrite(files.stop, { sch
 const LEGACY_RECLAIM_GUARD_NONCE = "legacy-reclaim-guard";
 export const LEGACY_RECLAIM_GUARD = Object.freeze({ pid: process.platform === "win32" ? 4 : 1, nonce: LEGACY_RECLAIM_GUARD_NONCE });
 export const recordedChildren = lock => (lock.children ?? []).filter(child => child.nonce !== LEGACY_RECLAIM_GUARD_NONCE);
+
+export function staleResident(state) {
+  const { lock } = state;
+  return lock.client !== "codex" && lock.mode === "resident" && lock.unsettled !== true
+    && !(lock.poller && isAlive(lock.poller.pid)) && recordedChildren(lock).every(child => !isAlive(child.pid));
+}
+
+export async function inspectResidentStart(files, host) {
+  if (!existsSync(path.dirname(files.lock))) return null;
+  return withGuard(files, () => {
+    const state = readState(files);
+    if (!state) return null;
+    const { lock } = state;
+    const stale = staleResident(state);
+    const observedExit = stale && process.platform === "win32" && lock.client === "claude" && lock.schemaVersion === 1
+      && lock.host === host && host !== "unknown" && lock.poller !== null && lifecycleOf(state) === "active"
+      && (lock.children ?? []).length === recordedChildren(lock).length;
+    return { state, stale, observedExit };
+  });
+}
+
+export function canReclaimResident(previous, current) {
+  if (!previous?.stale || !isDeepStrictEqual(previous.state, current)) return false;
+  if (!previous.observedExit) return staleResident(current);
+  return [current.lock.poller, ...recordedChildren(current.lock)].every(record => processPresence(record.pid) !== "unknown");
+}
+
 export function guardLegacyReclaim(lock) {
   if (recordedChildren(lock).length === (lock.children ?? []).length) lock.children = [...(lock.children ?? []), { ...LEGACY_RECLAIM_GUARD }];
   return lock;

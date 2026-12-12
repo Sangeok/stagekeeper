@@ -7,7 +7,7 @@ import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpa
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { atomicWrite, PROCESS_START_LIMIT, PROCESS_START_TOLERANCE, readState, recordAlive, replacedProcesses, residentLock, stateFiles, WatchFailure, withGuard } from "./local-session.mjs";
+import { atomicWrite, canReclaimResident, inspectResidentStart, PROCESS_START_LIMIT, PROCESS_START_TOLERANCE, readState, recordAlive, replacedProcesses, residentLock, stateFiles, WatchFailure, withGuard } from "./local-session.mjs";
 
 const systemError = code => Object.assign(new Error(code), { code });
 
@@ -168,6 +168,50 @@ const probe = answer => {
   return { calls, starts: pids => { calls.push(pids); if (answer instanceof Error) throw answer; return answer(pids); } };
 };
 const judged = (record, options) => recordAlive(record, replacedProcesses([record], options));
+
+it("uses only confirmed exits from the same Windows start and never carries them over to a changed lock", async t => {
+  const files = guardFixture(t, "win32");
+  const at = new Date().toISOString();
+  const binding = { root: path.dirname(files.lock), server: "local", project: "test", configHash: "a".repeat(64), tokenHash: "b".repeat(64) };
+  const lock = residentLock({ session: "owner", binding, client: "claude", host: "host", at });
+  lock.poller = { pid: 101, nonce: "poller", at };
+  lock.children.push({ pid: 102, nonce: "child", at });
+  atomicWrite(files.lock, lock);
+  atomicWrite(files.policy, { schemaVersion: 1, session: lock.id, commit: false, propose: false });
+  const replies = new Map([[101, "ESRCH"], [102, "ESRCH"]]);
+  const samples = [];
+  t.mock.method(process, "kill", (pid, signal) => {
+    samples.push({ pid, signal, guarded: existsSync(files.guard) });
+    const code = replies.get(pid);
+    if (code !== "alive") throw systemError(code);
+    return true;
+  });
+  const first = await inspectResidentStart(files, "host");
+  const foreign = await inspectResidentStart(files, "different");
+  const check = (observed, edit = () => {}) => withGuard(files, () => {
+    const current = readState(files);
+    edit(current);
+    return canReclaimResident(observed, current);
+  });
+  for (const pid of [101, 102]) {
+    replies.set(pid, "alive");
+    assert.equal(await check(first), true);
+    assert.equal(await check(foreign), false);
+    assert.equal(await check(await inspectResidentStart(files, "host")), false);
+    replies.set(pid, "EPERM");
+    assert.equal(await check(first), false);
+    assert.equal(await check(await inspectResidentStart(files, "host")), false);
+    replies.set(pid, "ESRCH");
+  }
+  for (const edit of [
+    state => { state.lock.poller.nonce = "other"; }, state => { state.lock.children[0].nonce = "other"; },
+    state => { state.lock.host = "other"; }, state => { state.lock.unsettled = true; },
+    state => { state.lock.client = "codex"; }, state => { state.lock.lifecycle = "stopping"; },
+    state => { state.policy.commit = true; }, state => { state.stopRequested = true; },
+  ]) assert.equal(await check(first, edit), false);
+  assert.deepEqual(samples.slice(0, 2).map(sample => sample.pid), [101, 102]);
+  assert.ok(samples.every(sample => sample.guarded && sample.signal === 0));
+});
 
 it("treats a recorded live number whose current process started later than the record as a different process on Windows", async t => {
   const pid = await liveHelper(t), at = new Date(Date.now() - 60_000).toISOString();

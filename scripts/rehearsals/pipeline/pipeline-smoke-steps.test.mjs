@@ -9,9 +9,26 @@ import { it } from "node:test";
 import { runInNewContext } from "node:vm";
 import { gzipSync } from "node:zlib";
 import { containsSecret } from "../client-init/client-init-smoke-steps.mjs";
+import { auditCompletionRecorded } from "./audit-completion.mjs";
 import { BACKLOG_ITEM, HANDOFF_LIMIT_MS, INDEPENDENT_CASES, RUNNER_WAIT_LIMIT_MS, SMOKE_SCENARIOS, caseResults, openTranscripts, planVerificationBounded, runFindings, sealTranscripts, smokeTriggerPaths, summarizePipeline, transcriptKey, waitVerdict, writeTranscripts } from "./pipeline-smoke-steps.mjs";
 
 const line = value => JSON.stringify(value);
+
+it("requires the one accepted audit for the smoke item's completed pipeline, even if the board already says done", () => {
+  const terminal = { accepted: true, stepId: "report", outcome: "ok", receiptRevision: 1 };
+  const audit = { pipelineRunId: "p", pipelineEntryId: "a", key: null, closedAt: new Date(), stepId: "report", revision: 2, steps: [terminal] };
+  const pipeline = { id: "p", node: "doc-audit", closedAt: new Date() };
+  const observed = { runId: "p", entryId: "a", slotId: "doc-audit" };
+  assert.equal(auditCompletionRecorded(pipeline, [audit], 1, observed), true);
+  assert.equal(auditCompletionRecorded(pipeline, [audit], 1, null), true);
+  for (const runs of [[], [audit, audit], [audit, { ...audit, closedAt: null }], [{ ...audit, pipelineRunId: null, pipelineEntryId: null }],
+    [{ ...audit, pipelineRunId: "other" }], [{ ...audit, pipelineEntryId: "other" }], [{ ...audit, closedAt: null }], [{ ...audit, steps: [] }],
+    ...[{ accepted: false }, { outcome: "failed" }, { stepId: "start" }, { receiptRevision: 0 }].map(change => [{ ...audit, steps: [{ ...terminal, ...change }] }])]) {
+    assert.equal(auditCompletionRecorded(pipeline, runs, 1, observed), false);
+  }
+  for (const count of [0, 2]) assert.equal(auditCompletionRecorded(pipeline, [audit], count, observed), false);
+  assert.equal(auditCompletionRecorded({ ...pipeline, closedAt: null }, [audit], 1, observed), false);
+});
 const toolUse = (id, name) => line({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input: {} }] } });
 const toolError = (id, content = "refused") => line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content }] } });
 const result = (turns, cost) => line({ type: "result", num_turns: turns, permission_denials: [], total_cost_usd: cost });
