@@ -952,13 +952,23 @@ it("refuses to release a runner that is still running", async t => {
   assert.equal(JSON.parse(readFileSync(f.lockPath, "utf8")).id, started.event.session);
 });
 
-for (const change of ["owner", "stop", "reuse", "unknown"]) {
+const pollerPid = 2147483644, childPid = 2147483643;
+for (const { change, registered = true, withChild = false, reusedPid = null, startsOn } of [
+  { change: "owner" },
+  { change: "stop" },
+  { change: "reuse", reusedPid: pollerPid, startsOn: "win32" },
+  { change: "unknown" },
+  { change: "child-reuse", withChild: true, reusedPid: childPid, startsOn: "win32" },
+  { change: "unregistered-child-reuse", registered: false, withChild: true, reusedPid: childPid },
+  { change: "unregistered-dead", registered: false, withChild: true, startsOn: "all" },
+]) {
   it(`rechecks the observed dead session after the permission probe (${change})`, async t => {
     const f = await fixture(t), files = stateFiles(f.directory);
     f.setOverview(EMPTY);
     const binding = { root: f.root, server: f.url, project: "owner-repo", configHash: "a".repeat(64), tokenHash: "b".repeat(64) };
     const lock = residentLock({ session: randomUUID(), binding, client: "claude", host: runnerHost(), at: new Date().toISOString() });
-    lock.poller = { pid: 2147483644, nonce: randomUUID(), at: lock.startedAt };
+    if (registered) lock.poller = { pid: pollerPid, nonce: randomUUID(), at: lock.startedAt };
+    if (withChild) lock.children.push({ pid: childPid, nonce: randomUUID(), at: lock.startedAt });
     const policy = { schemaVersion: 1, session: lock.id, commit: true, propose: false };
     mkdirSync(f.directory, { recursive: true });
     atomicWrite(files.lock, lock);
@@ -968,9 +978,9 @@ for (const change of ["owner", "stop", "reuse", "unknown"]) {
 import { existsSync } from "node:fs";
 const kill = process.kill;
 process.kill = (pid, signal) => {
-  if (pid !== 2147483644 || signal !== 0) return kill(pid, signal);
+  if (![ ${pollerPid}, ${childPid} ].includes(pid) || signal !== 0) return kill(pid, signal);
   const after = existsSync(${JSON.stringify(marker)});
-  if (after && ${change === "reuse"}) return true;
+  if (after && pid === ${reusedPid}) return true;
   const code = after && ${change === "unknown"} ? "EPERM" : "ESRCH";
   throw Object.assign(new Error(code), { code });
 };
@@ -994,7 +1004,7 @@ process.kill = (pid, signal) => {
     const result = await f.run(START, { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
     assert.ok(changed);
     const starts = f.runnerCalls.filter(body => body.op === "start");
-    if (change === "reuse" && process.platform === "win32") {
+    if (startsOn === "all" || startsOn === process.platform) {
       assert.equal(result.event.event, "started");
       assert.notEqual(result.event.session, lock.id);
       assert.deepEqual(starts.map(body => body.session), [result.event.session]);
