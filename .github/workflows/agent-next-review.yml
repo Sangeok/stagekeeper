@@ -2,13 +2,13 @@ name: agent-next-review
 on:
   pull_request:
     branches: [dev]
-    types: [opened]
+    types: [synchronize]
     paths: [.github/workflows/agent-next-review.yml]
 permissions:
   actions: read
 jobs:
   classify:
-    if: github.repository == 'Sangeok/stagekeeper' && github.actor == 'Sangeok' && github.triggering_actor == 'Sangeok' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'harness/verified-runner-audit' && github.run_attempt == '1'
+    if: github.event.before == 'bed2adbbecac88e8aced478f65e0791d5f8020a0' && github.repository == 'Sangeok/stagekeeper' && github.actor == 'Sangeok' && github.triggering_actor == 'Sangeok' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'harness/verified-runner-audit' && github.run_attempt == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -54,7 +54,9 @@ jobs:
               ["transport",/connect|timed out|timeout|socket/i],
             ];
             const inputs = new Map(), failures = new Map(), denied = new Set();
-            const counts = new Map();
+            const groups = new Map(), owners = new Map(), parents = new Map();
+          const knownRole = value => roles.find(r=>value===r || typeof value==="string" && value.endsWith(":"+r));
+          const counts = new Map();
             function add(role, cause) {
               const label = (roles.includes(role) ? role : "unknown") + "/" + cause;
               counts.set(label, (counts.get(label) ?? 0)+1);
@@ -65,7 +67,17 @@ jobs:
                 let obj;
                 try{obj=JSON.parse(line);}catch{continue;}
                 for(const block of Array.isArray(obj?.message?.content)?obj.message.content:[]){
-                  if(block?.type==="tool_use" && block.name==="mcp__harness__agent_next" && typeof block.id==="string") inputs.set(block.id,block.input??{});
+                  if(block?.type==="tool_use" && ["Agent","Task"].includes(block.name)) owners.set(block.id,knownRole(block.input?.subagent_type));
+                  if(block?.type==="tool_use" && block.name==="mcp__harness__agent_next" && typeof block.id==="string"){
+                    const args=block.input??{};
+                    if(!inputs.has(block.id)||Object.keys(args).length>Object.keys(inputs.get(block.id)).length) inputs.set(block.id,args);
+                    if(obj.parent_tool_use_id)parents.set(block.id,obj.parent_tool_use_id);
+                    if(name.includes("/subagents/") || obj.agentId || obj.parent_tool_use_id){
+                      const key = obj.parent_tool_use_id ?? obj.agentId ?? name;
+                      if(!groups.has(key)) groups.set(key,new Set());
+                      groups.get(key).add(block.id);
+                    }
+                  }
                   if(block?.type==="tool_result" && block.is_error===true && typeof block.tool_use_id==="string" && !failures.has(block.tool_use_id)){
                     failures.set(block.tool_use_id,JSON.stringify(block.content??""));
                   }
@@ -74,10 +86,42 @@ jobs:
               }
             }
             for (const [id,args] of inputs) {
-              const role=args.agent;
+              const role=knownRole(args.agent);
               if(role==="doc-auditor")add(role, args.outcome ? "outcome" : "read");
               if(!failures.has(id)) continue;
               const err=failures.get(id);
+            const who=new Set();
+            if(parents.has(id) && owners.get(parents.get(id)))who.add(owners.get(parents.get(id)));
+            let prior=false, later=false;
+            for(const set of groups.values()){
+              if(!set.has(id))continue;
+              let before=true;
+              for(const other of set){
+                if(other===id){ before=false; continue; }
+                const named = knownRole(inputs.get(other)?.agent);
+                if(named && !failures.has(other)){
+                  who.add(named);
+                  if(before)prior=true;
+                  else later=true;
+                }
+              }
+            }
+            const associated=who.size===1 ? [...who][0] : role;
+            add(associated,who.size===1?"same-role-thread":who.size>1?"mixed-thread":"no-thread-match");
+            if(prior)add(associated,"success-before");
+            if(later)add(associated,"success-after");
+            if(!Object.keys(args).length)add(associated,"empty-input");
+            if(!Object.hasOwn(args,"agent"))add(associated,"agent-omitted");
+            else if(!role)add(associated,"unknown-agent");
+            if(args.agentRunId)add(associated,"role-run-present");
+            if(args.stepId)add(associated,"step-present");
+            for(const [cause,pat] of [
+              ["required-field",/\brequired\b/i],["missing-field",/\bmissing\b/i],["agent-field",/\bagent\b/i],["field-type",/expected|type mismatch/i],
+              ["validation",/validation|invalid arguments|invalid input/i],["empty-value",/undefined|null|empty/i],["invalid-params",/-32602/],
+              ["invalid-receipt",/receipt/i],["entry-field",/\bentry\b/i],["handoff",/handoff/i],["stale-cursor",/\bstale\b/i],
+              ["hook",/PreToolUse|hook/i],["request-denied",/denied|permission/i],["schema",/schema/i],
+              ["parallel-cancelled",/sibling|parallel|cancelled/i],["max-length",/too long|maximum|at most/i],
+            ]) if(pat.test(err)) add(associated,cause);
               add(role,rules.find(([,pattern])=>pattern.test(err))?.[0]??"unclassified");
               add(role,args.outcome?"failed-outcome":"failed-read");
               if(denied.has(id))add(role,"permission-denial");
