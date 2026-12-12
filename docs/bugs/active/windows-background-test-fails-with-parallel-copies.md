@@ -11,6 +11,7 @@ related:
   - "docs/test-reports/completed/2026-12-12-windows-background-cleanup-regression.md"
   - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
   - "https://github.com/Sangeok/stagekeeper/pull/667"
+  - "https://github.com/Sangeok/stagekeeper/pull/668"
   - "https://github.com/Sangeok/stagekeeper/issues/412"
   - "https://github.com/Sangeok/stagekeeper/issues/533"
   - "https://github.com/Sangeok/stagekeeper/pull/666"
@@ -110,6 +111,18 @@ follow-up: []
 후속 실험에서는 `replacedProcesses`가 생성 시각을 받았는지와 2초 허용 오차를 넘었는지를
 구분해 기록한다. 번호가 사용 중이라는 이유만으로 새 프로세스라고 판단해 잠금을 지우지 않는다.
 
+### 소유자 해제와 로그인 시작의 대조
+
+[2026-12-12의 추가 실험](https://github.com/Sangeok/stagekeeper/actions/runs/48974944595)에서 두 시험을
+한 파일로 실행했다. Windows 2022 러너 네 대에서 세 벌씩 20회차를 실행했다. 모의 자격 증명 요청
+240건 모두 HTTP 200을 반환했다. [미정산 시험 한 건](https://github.com/Sangeok/stagekeeper/actions/runs/48974944595/job/150634117276)에서는
+실행기 PID가 첫 조회에서 비어 있었고 자식 PID는 사용 중이었다. 다음 실행기 조회는 사용 중이었다.
+종료가 확인된 번호가 다시 쓰이는 상황에서 보호 동작을 거부로 판정한 경우다.
+
+로컬 대조에서 자식 종료 확인 후 같은 번호를 사용 중으로 돌려주자 기존 `release-check` 단언이
+실패했다. 로그인 시작 시험에서는 재사용한 HTTP 연결에서 자격 증명을 요청할 때만 연결을 끊자
+`busy` 대신 `runner-credential`이 반환됐다. 실제 이전 Windows 실패의 네트워크 원인은 확정할 수 없다.
+
 ## Fix
 
 - 시험 종료 시 정상 중지를 요청한다. 분리된 실행기와 모의 Claude는 자신을 시작한 시험의
@@ -121,6 +134,12 @@ follow-up: []
   실행기와 모의 클라이언트가 종료됐는지 확인한 뒤 임시 폴더를 지운다. 비정상 종료를 재현하는
   훅은 정상 정리로 사라진 잠금을 다시 읽다 실패하지 않게 했다. 오류 알림까지 기다리되
   30초 제한과 기존 단언은 유지한다.
+- [PR #668](https://github.com/Sangeok/stagekeeper/pull/668)은 미정산 시험에서 실제 실행기와
+  자식의 종료를 먼저 확인한다. 이후 Windows에서는 두 PID의 생존 조회만 종료 상태로 고정한다.
+  자식이 살아 있거나 권한 오류로 확인할 수 없을 때 소유자의 해제도 거부하고 잠금을 보존하는
+  대조를 추가했다. 실제 실행기와 다른 살아 있는 프로세스로 하는 기존 해제 시험은 유지한다.
+  로그인 거절 시험의 모의 서버는 HTTP 연결을 재사용하지 않는다. 자격 증명 응답이 끊긴 별도
+  시험에서는 시작 요청과 잠금이 모두 없음을 확인한다.
 - Affected files: `plugin/bin/harness-background.test.mjs`
 - Out of scope: 실행기의 자동 정리(`docs/proposals/active/windows-process-identity.md` 2단계).
   생존 여부가 불확실한 실행기의 잠금은 보존한다.
@@ -148,7 +167,8 @@ follow-up: []
 열어 둔다. 시험 종료 순서를 고친 `589ff1f6`에서 한 벌 0/40회, 두 벌 2/80회,
 세 벌 2/120회 실패했다. 폴더 정리와 알림 기록의 실패는 관찰하지 않았다.
 미정산 잠금 해제 3건과 로그인 시 `busy` 대신 `runner-credential`이 관찰된 1건이 남았다.
-해제 시점의 생존 판정과 모의 자격 증명 요청의 실패 위치를 따로 확인한다.
+후속 시험 변경은 [Windows 전체 파일 반복](https://github.com/Sangeok/stagekeeper/actions/runs/48975380866)과
+병합 뒤 기본 검사까지 확인한 뒤 판정한다.
 
 ## Review Checklist
 

@@ -174,6 +174,10 @@ follow-up: []
 - [병합 뒤 재검증](../../test-reports/completed/2026-12-12-background-and-doc-audit-regression.md)에서
   Windows와 macOS 모두 연결된 감사를 완료했고 하네스 오류·단계 거부·권한 거부가 없었다.
   Codex는 [QA 보고서 제출](./codex-qa-report-handoff-does-not-finish.md)에서 멈춰 문서 감사에 도달하지 못했다.
+- Codex macOS 리허설의 기존 판정은 역할 종료와 성공한 보고 단계만 확인했다. 독립 감사도 이 조건을
+  통과했다. `scripts/rehearsals/rehearse-codex-macos.test.mjs`에서 감사 뒤 scout가 있는 경우에도
+  현재 부모와 감사 배정, 마지막 승인과 완료 이벤트를 함께 확인한다. 다른 부모, 독립 실행과
+  중복 완료의 대조군은 현재 감사의 완료로 인정하지 않는다.
 
 ## Resolution
 

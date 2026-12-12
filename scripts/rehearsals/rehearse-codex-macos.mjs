@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { validateTestDatabase } from "../lib/test-database.mjs";
 import { BACKLOG_ITEM, FIXTURE_FILES, caseResults } from "./pipeline/pipeline-smoke-steps.mjs";
+import { linkedAuditRecorded } from "./pipeline/audit-completion.mjs";
 import { evaluateCodexInit, managedSnapshot } from "./agent-eval/codex-init-eval.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -52,8 +53,12 @@ export function pipelineDiagnostics(log, agents) {
   return { ...result, additionalRoleStarts, reviewRequired: result.roleToolFailures + result.mainLoopToolRefusals + result.stepRefusals + Object.values(additionalRoleStarts).reduce((a, b) => a + b, 0) > 0 };
 }
 
-export function hasSuccessfulRoleRecord(run) {
+export function hasSuccessfulRoleRecord(run, context) {
   if (run.closedAt == null || !Array.isArray(run.steps) || run.steps.some(step => step.accepted === true && ["failed", "blocked"].includes(step.outcome))) return false;
+  if (run.agent === "doc-auditor") {
+    return run.stepId === "report" && context?.auditCount === 1
+      && linkedAuditRecorded(context.pipeline, [run], context.completions, context.observed);
+  }
   const terminal = run.agent === "app-dev" && !run.steps.some(step => step.stepId === "implement") ? "plan" : "report";
   return run.steps.some(step => step.accepted === true && step.stepId === terminal && step.outcome === "ok");
 }
@@ -218,6 +223,7 @@ async function main(args) {
     progress("runner-start");
     const started = helper("background", ["--start", "--client", "codex", "--propose", "yes", "--interval", "15", "--run-limit", "60"]);
     assert.equal(started.event, "started"); runnerSession = started.session; stopped = false;
+    let observedAudit = null;
     const deadline = Date.now() + 90 * 60000; let last = null, lastOutput = 0, handoffAt = null, completed = false;
     while (Date.now() < deadline) {
       if (interrupted) throw new Error("Rehearsal interrupted");
@@ -228,6 +234,7 @@ async function main(args) {
           return { stage: "assignment", failed: finished !== null };
         }
         const next = await nextFor(db, projectId, itemKey);
+        if (next.action === "dispatch" && next.agent === "doc-auditor" && next.entry) observedAudit ??= next.entry;
         if (next.action === "wait" && next.on === "gate") {
           const service = createBoardService(db), current = await service.latestRowFor(projectId, itemKey);
           if (next.gate === "before-scout") {
@@ -272,11 +279,15 @@ async function main(args) {
     summary.ledger = await withPrisma(async db => {
       const board = await db.boardItem.findFirstOrThrow({ where: { projectId, backlogItem: { key: itemKey } }, orderBy: { proposedOn: "desc" }, include: { reports: true, backlogItem: true, run: true } });
       assert.ok(board.acceptedAt); assert.ok(board.backlogItem.removedAt); assert.ok(board.run?.closedAt);
-      const agents = await db.agentRun.findMany({ where: { projectId }, select: { agent: true, closedAt: true, refused: true, steps: { select: { stepId: true, outcome: true, accepted: true } } } });
+      const agents = await db.agentRun.findMany({ where: { projectId }, select: { agent: true, closedAt: true, refused: true,
+        pipelineRunId: true, pipelineEntryId: true, key: true, stepId: true, revision: true,
+        steps: { select: { stepId: true, outcome: true, accepted: true, receiptRevision: true } } } });
       const roles = [...new Set(agents.map(value => value.agent))];
       for (const role of ["work-assigner", "app-dev", "plan-verifier", "impl-verifier", "qa-verifier", "doc-auditor", "feature-scout"]) assert.ok(roles.includes(role), `Missing actual role: ${role}`);
       assert.ok(agents.every(value => value.closedAt !== null));
-      assert.ok(agents.every(hasSuccessfulRoleRecord), "Every role must record successful steps and its terminal outcome; an owner stop is not role completion");
+      const completions = await db.transitionEvent.count({ where: { boardItemId: board.id, actor: "pipeline", note: `pipeline-completed:${board.run.id}` } });
+      const context = { pipeline: board.run, auditCount: agents.filter(agent => agent.agent === "doc-auditor").length, completions, observed: observedAudit };
+      assert.ok(agents.every(run => hasSuccessfulRoleRecord(run, context)), "Expected successful terminal steps and one audit bound to the completed pipeline.");
       summary.diagnostics = pipelineDiagnostics(readFileSync(path.join(repo, ".git/harness/background.log"), "utf8"), agents);
       return { acceptedAt: board.acceptedAt.toISOString(), roles, runs: agents.length, reports: board.reports.length, closed: agents.every(value => value.closedAt !== null), successfulRoles: true };
     });
