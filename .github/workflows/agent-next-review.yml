@@ -1,0 +1,99 @@
+name: agent-next-review
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened]
+    paths: [.github/workflows/agent-next-review.yml]
+permissions:
+  actions: read
+jobs:
+  classify:
+    if: github.repository == 'Sangeok/stagekeeper' && github.actor == 'Sangeok' && github.triggering_actor == 'Sangeok' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'harness/verified-runner-audit' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the exact sealed Windows artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Sangeok/stagekeeper/actions/artifacts/16619548147/zip > proof.zip
+          echo 'd709b3fd62691327f1b9d870e5f0bda6aae1f14731c11c8e451f32ddbbd638c0  proof.zip' | sha256sum -c -
+          unzip -p proof.zip pipeline-transcripts.bin > sealed.bin
+      - name: Count only allowed agent roles and refusal categories
+        env:
+          TRANSCRIPT_KEY: ${{ secrets.E2E_TRANSCRIPT_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import { createDecipheriv } from "node:crypto";
+          import { gunzipSync } from "node:zlib";
+
+          try {
+            const key = Buffer.from(process.env.TRANSCRIPT_KEY.trim(), "base64");
+            delete process.env.TRANSCRIPT_KEY;
+            const sealed = readFileSync("sealed.bin");
+            const aes = createDecipheriv("aes-256-gcm", key, sealed.subarray(0,12));
+            aes.setAuthTag(sealed.subarray(12,28));
+            const raw = Buffer.concat([aes.update(sealed.subarray(28)),aes.final()]);
+            const bundle = JSON.parse(gunzipSync(raw,{maxOutputLength:100*1024*1024}).toString("utf8"));
+            if (bundle.version !== 1 || JSON.parse(bundle.files["findings.json"]).harnessErrors.agent_next !== 1) throw Error();
+            const roles = ["work-assigner","plan-verifier","impl-verifier","app-dev","dev","qa-verifier","doc-auditor","feature-scout","work-discoverer"];
+            const checks = ["agent-run-differs","claim-binding-differs","claim-not-open-run","item-key-differs","item-needs-entry","item-on-hold","item-row-replaced","item-run-replaced","outcome-without-receipt","pipeline-closed","pipeline-entry-replaced","pipeline-node-moved","pipeline-run-unusable","slot-agent-differs","template-pin-missing","work-role-without-entry","work-run-differs"];
+            const rules = [
+              ["schema-unloaded",/schema was not in your prompt/i],
+              ["audit-key-or-parent",/Keep the assigned audit entry|Omit key on doc-auditor calls|Omit agentRunId/i],
+              ["assignment-changed",/This audit cannot change|switch to standalone/i],
+              ["slot-mismatch",/exact slotId/i],
+              ["installation",/installation is unavailable|template installation|runbook is stale/i],
+              ["stale",/stale|old work with new ids/i],
+              ["permission",/permission|denied|not allowed|refused|blocked by|PreToolUse|hook error/i],
+              ["receipt",/receipt|revision|cursor/i],
+              ["input",/validation|invalid|schema|expected|too long|exceeds|required|missing/i],
+              ["run-completed",/already ended|closed|has ended|completed/i],
+              ["transport",/connect|timed out|timeout|socket/i],
+            ];
+            const inputs = new Map(), failures = new Map(), denied = new Set();
+            const counts = new Map();
+            function add(role, cause) {
+              const label = (roles.includes(role) ? role : "unknown") + "/" + cause;
+              counts.set(label, (counts.get(label) ?? 0)+1);
+            }
+            for (const [name,text] of Object.entries(bundle.files)) {
+              if (!name.endsWith(".jsonl") || !/^(runs|projects)\//.test(name)) continue;
+              for(const line of text.split(/\r?\n/)){
+                let obj;
+                try{obj=JSON.parse(line);}catch{continue;}
+                for(const block of Array.isArray(obj?.message?.content)?obj.message.content:[]){
+                  if(block?.type==="tool_use" && block.name==="mcp__harness__agent_next" && typeof block.id==="string") inputs.set(block.id,block.input??{});
+                  if(block?.type==="tool_result" && block.is_error===true && typeof block.tool_use_id==="string" && !failures.has(block.tool_use_id)){
+                    failures.set(block.tool_use_id,JSON.stringify(block.content??""));
+                  }
+                }
+                for(const denial of Array.isArray(obj?.permission_denials)?obj.permission_denials:[]) denied.add(denial?.tool_use_id);
+              }
+            }
+            for (const [id,args] of inputs) {
+              const role=args.agent;
+              if(role==="doc-auditor")add(role, args.outcome ? "outcome" : "read");
+              if(!failures.has(id)) continue;
+              const err=failures.get(id);
+              add(role,rules.find(([,pattern])=>pattern.test(err))?.[0]??"unclassified");
+              add(role,args.outcome?"failed-outcome":"failed-read");
+              if(denied.has(id))add(role,"permission-denial");
+              if(args.key!==undefined)add(role,"key-present");
+              if(args.entry)add(role,"entry-present");
+              if(args.execution?.kind==="standalone")add(role,"standalone");
+              if(args.entry?.runId && args.agentRunId===args.entry.runId)add(role,"parent-as-role-run");
+              if(args.entry?.slotId==="doc-auditor")add(role,"role-as-slot");
+              if(args.receipt)add(role,"receipt-present");
+            }
+            for (const m of (bundle.files["server.log"]??"").matchAll(/agent_next: stale\s*\{([^}]{0,900})\}/g)){
+              const agent=m[1].match(/agent:\s*['"]([a-z-]+)['"]/)?.[1];
+              const check=m[1].match(/check:\s*['"]([a-z-]+)['"]/)?.[1];
+              add(agent,checks.includes(check)?check:"unclassified-stale");
+            }
+            if(!counts.size) throw Error();
+            console.log("REVIEW_COUNTS "+JSON.stringify(Object.fromEntries(counts)));
+          } catch { console.error("Aggregate unavailable"); process.exitCode=1; }
+          NODE
