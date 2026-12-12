@@ -1,13 +1,14 @@
 ---
-status: "active"
-stage: "investigating"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "low"
 created-at: "2026-12-09"
-completed-at: null
+completed-at: "2026-12-12"
 found-in: "harness/background-liveness-diagnosis `16e66e0f` (2026-11-21)"
 owners: ["user:Sangeok"]
 related:
+  - "docs/test-reports/completed/2026-12-12-windows-background-cleanup-regression-r2.md"
   - "docs/test-reports/completed/2026-12-12-windows-background-cleanup-regression.md"
   - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
   - "https://github.com/Sangeok/stagekeeper/pull/667"
@@ -20,8 +21,11 @@ related:
 primary-area: "plugin/background-runner-tests"
 observed-environments:
   - "CI | GitHub Actions windows-2022 | Node | harness-background.test.mjs 여러 벌 동시 실행"
-fixed-by: []
-conclusion-summary: null
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/666"
+  - "https://github.com/Sangeok/stagekeeper/pull/667"
+  - "https://github.com/Sangeok/stagekeeper/pull/668"
+conclusion-summary: "종료된 PID와 HTTP 연결을 시험별로 분리한 뒤 Windows에서 한 벌과 두세 벌을 합쳐 240회 모두 통과했다."
 follow-up: []
 ---
 
@@ -33,7 +37,7 @@ follow-up: []
 드물게 실패했지만, 그 원인 가운데 guard 생성 `EPERM`(#404), 생성 시각으로 구분할 수 있는 번호의 수동 해제 거절(#408), 상태 파일 교체 `EPERM`(#550)은
 고쳐졌다. 이번 변경은 시험 정리 중 기록된 번호로 다른 프로세스를 끝내는 문제를 다룬다.
 모든 과거 실패를 같은 원인으로 설명할 수는 없다. 병렬 실험에서 발견한
-[종료 확인 뒤 재시작 거절](../completed/2026-12-12-windows-restart-locked-after-runner-exit.md)은 별도로 추적한다.
+[종료 확인 뒤 재시작 거절](./2026-12-12-windows-restart-locked-after-runner-exit.md)은 별도 결함으로 수정했다.
 
 ## Symptom
 
@@ -108,7 +112,7 @@ follow-up: []
   `still-running`으로 거부됐다. 두 번호가 계속 비어 있으면 해제됐다.
   Windows 전체 파일 반복에서 실패한 각 회차의 생존 조회를 이 대조로 대신할 수는 없다.
 
-후속 실험에서는 `replacedProcesses`가 생성 시각을 받았는지와 2초 허용 오차를 넘었는지를
+실제 사용 중 해제 거부를 다시 조사한다면 `replacedProcesses`가 생성 시각을 받았는지와 2초 허용 오차를 넘었는지를
 구분해 기록한다. 번호가 사용 중이라는 이유만으로 새 프로세스라고 판단해 잠금을 지우지 않는다.
 
 ### 소유자 해제와 로그인 시작의 대조
@@ -150,7 +154,7 @@ follow-up: []
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
 | 정리 단계가 다른 시험의 프로세스를 끝내지 않는다 | 두 별도 프로세스의 PID를 이전 실행기와 클라이언트 기록에 넣고 정리 후 IPC 응답을 확인한다 | macOS와 [Windows](https://github.com/Sangeok/stagekeeper/actions/runs/48963192581/job/150596942282) 통과 | 수정 전에는 두 프로세스가 SIGTERM으로 종료됐다. 수정 후 둘 다 응답했다 |
-| 두세 벌 동시 실행의 실패가 줄거나 남은 실패의 원인이 설명된다 | #405 방식의 병렬 실행 반복 | 36/200회에서 7/200회로 감소 | [#666 병합 뒤 보고서](../../test-reports/completed/2026-12-12-background-and-doc-audit-regression.md) |
+| 두세 벌 동시 실행의 실패가 줄거나 남은 실패의 원인이 설명된다 | #405 방식의 병렬 실행 반복 | 36/200회에서 7/200회, 4/200회, 0/200회로 감소 | [최종 보고서](../../test-reports/completed/2026-12-12-windows-background-cleanup-regression-r2.md) |
 
 - 회귀 시험은 `plugin/bin/harness-background.test.mjs`의 “leaves a different process alive”다.
   두 멈춤 알림 시험은 시작 결과부터 확인해 시작 실패가 알림 시간 초과로 기록되지 않게 했다.
@@ -162,13 +166,20 @@ follow-up: []
 - `8f6722e0`에서 한 벌 1/40, 두 벌 3/80, 세 벌 4/120회 실패했다. 과거 실험과 코드·실행 시점이 달라
   차이 전체를 정리 방식 변경의 효과로 볼 수 없다. [정리 순서 수정 후 재검증](../../test-reports/completed/2026-12-12-windows-background-cleanup-regression.md)은 별도로 집계한다.
 
-## Resolution
-
-열어 둔다. 시험 종료 순서를 고친 `589ff1f6`에서 한 벌 0/40회, 두 벌 2/80회,
+시험 종료 순서를 고친 `589ff1f6`에서 한 벌 0/40회, 두 벌 2/80회,
 세 벌 2/120회 실패했다. 폴더 정리와 알림 기록의 실패는 관찰하지 않았다.
 미정산 잠금 해제 3건과 로그인 시 `busy` 대신 `runner-credential`이 관찰된 1건이 남았다.
-후속 시험 변경은 [Windows 전체 파일 반복](https://github.com/Sangeok/stagekeeper/actions/runs/48975380866)과
-병합 뒤 기본 검사까지 확인한 뒤 판정한다.
+
+[후속 시험 변경](../../test-reports/completed/2026-12-12-windows-background-cleanup-regression-r2.md)에서
+한 벌 40회, 두 벌 80회, 세 벌 120회 모두 통과했다. [병합 뒤 Windows 기본 검사](https://github.com/Sangeok/stagekeeper/actions/runs/48979118588/job/150647419162)에서도
+백그라운드 시험 단계가 통과했다.
+
+## Resolution
+
+PR #666, #667, #668이 dev에 병합됐다. 다른 시험의 프로세스를 종료하는 경로를 제거했고
+반복 실험에서 두 종료 순서의 경합과 미정산 해제, 로그인 시작의 실패는 다시 발생하지 않았다.
+시험의 격리 문제를 닫는다. 기존의 생성 시각 허용 오차와 읽기 실패 시 보존 규칙은 바꾸지 않는다.
+다른 프로세스인지 확인할 수 없는 경우 자동으로 잠금을 지우는 동작은 도입하지 않았다.
 
 ## Review Checklist
 

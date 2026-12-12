@@ -13,6 +13,8 @@ related:
   - "https://github.com/Sangeok/stagekeeper/issues/512"
   - "https://github.com/Sangeok/stagekeeper/pull/519"
   - "https://github.com/Sangeok/stagekeeper/pull/666"
+  - "https://github.com/Sangeok/stagekeeper/pull/668"
+  - "https://github.com/Sangeok/stagekeeper/actions/runs/48980103222"
   - "docs/bugs/completed/2026-12-12-doc-audit-retry-leaves-an-open-run.md"
   - "docs/proposals/active/doc-audit-bound-dispatch.md"
 primary-area: "server/agent-next"
@@ -178,6 +180,20 @@ follow-up: []
   통과했다. `scripts/rehearsals/rehearse-codex-macos.test.mjs`에서 감사 뒤 scout가 있는 경우에도
   현재 부모와 감사 배정, 마지막 승인과 완료 이벤트를 함께 확인한다. 다른 부모, 독립 실행과
   중복 완료의 대조군은 현재 감사의 완료로 인정하지 않는다.
+
+### Windows에서 기록된 다른 입력 오류
+
+2026-12-12, `8291dac1`과 R8을 사용한 [Windows 실행](https://github.com/Sangeok/stagekeeper/actions/runs/48980103222/job/150650707012)의
+`harnessErrors.agent_next`는 1이었다. 실행 통과만으로 원인을 판정하지 않았다.
+소유자가 허가한 [집계](https://github.com/Sangeok/stagekeeper/actions/runs/48981707900/job/150655864850)에서는
+문서 감사 역할의 같은 대화에서 문제의 호출 전후에 각각 성공한 호출이 있었다.
+실패한 읽기에는 `agent`가 없었고 입력 검증 오류가 기록됐다. 서버의 `agent_next: stale` 기록과
+단계 거부는 0건이었다. 항목에 연결된 감사 한 건과 승인된 최종 단계, 완료 이벤트 한 건을 확인했다.
+따라서 이번 오류는 첫 호출의 커서 거부와 구분한다. 당시 최초 사건의 입력은 복원할 수 없다.
+[macOS 실행](https://github.com/Sangeok/stagekeeper/actions/runs/48980103222/job/150650706745)에서도
+연결된 감사가 완료됐고 하네스 오류와 단계 거부는 0건이었다.
+별도 권한 거부 집계는 Windows 1건, macOS 2건이었다. [검토 이슈 #671](https://github.com/Sangeok/stagekeeper/issues/671)에
+오류 원인과 검토 결과를 기록했다.
 
 ## Resolution
 
