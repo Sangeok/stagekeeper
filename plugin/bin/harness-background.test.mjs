@@ -155,7 +155,11 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
   const env = { ...BASE_ENV, HARNESS_TOKEN: TOKEN, HARNESS_SERVER: url, STAGEKEEPER_TEST_CLAUDE: fake, STAGEKEEPER_TEST_NOTIFY_FILE: notices,
     FAKE_PLAN: planFile, FAKE_RECORD: record, FAKE_CHECK: checks, FAKE_SESSION_BIN: SESSION_BIN, ...extra };
   const crashCheckpoint = path.join(tools, "crash-checkpoint.json");
-  const lifetimeServer = createLifetimeServer();
+  const lifetimeServer = createLifetimeServer(socket => {
+    socket.on("error", error => {
+      if (error.code !== "ECONNRESET") throw error;
+    });
+  });
   lifetimeServer.listen(0, "127.0.0.1");
   await once(lifetimeServer, "listening");
   const lifetimeModule = path.join(tools, "lifetime.mjs");
