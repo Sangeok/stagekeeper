@@ -1,21 +1,21 @@
 ---
-status: "active"
-stage: "confirmed"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-13"
-completed-at: null
+completed-at: "2026-12-13"
 found-in: "d7b8dab0"
 owners: []
 related:
-  - "docs/proposals/active/qa-submission-integrity.md"
+  - "docs/proposals/completed/2026-12-13-qa-submission-integrity.md"
   - "docs/architecture/qa-verifier.md"
   - "docs/architecture/protocol.md"
 primary-area: "server/qa-report"
 observed-environments:
   - "격리 macOS | 역할 HTTP 브리지와 MCP 처리기 | PostgreSQL 18.7 | qa-verifier"
-fixed-by: []
-conclusion-summary: null
+fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/674"]
+conclusion-summary: "현재 열린 QA 실행의 동일한 제출은 원래 보고서를 반환하고, 상충하는 제출과 기존 중복 행에는 추가 보고나 이벤트를 기록하지 않는다."
 follow-up: []
 ---
 
@@ -54,22 +54,32 @@ follow-up: []
 
 ## Fix
 
-[제출 무결성 제안](../../proposals/active/qa-submission-integrity.md)에 따라 유효한 QA 제출을
-프로젝트 트랜잭션 안에서 기존 보고와 비교한다. 다른 내용은 거부하며 과거 중복 행은 보존한다.
+[제출 무결성 제안](../../proposals/completed/2026-12-13-qa-submission-integrity.md)에 따라
+유효한 QA 제출을 프로젝트 트랜잭션에서 기존 보고와 비교한다. 같은 내용이면 원래 결과를
+반환한다. 다른 내용이나 복수 행은 거부하고 과거 기록을 보존한다.
 보고서 정정이 필요하면 명시적인 새 QA 실행을 사용한다.
 
 ## Verification
 
-동일 요청의 재전송과 동시 제출에서 원래 ID 한 개와 전환 이벤트 한 건만 남아야 한다.
-다른 증거는 충돌로 처리하고 과거 중복이 있으면 추가 쓰기를 거부한다.
-조회 및 재전송으로 항목 수정 시각·역할 수·사용량이 바뀌지 않아야 한다.
+- 격리 PostgreSQL과 역할 HTTP 브리지에서 두 템플릿 채널의 통과·실패·차단 보고서를 저장한
+  직후 HTTP 응답을 끊고 재전송했다. 여섯 조합 모두 원래 보고서 ID를 돌려줬고 보고서와
+  전환 이벤트가 한 건씩 남았다.
+- 두 연결의 동시 제출에서 같은 증거는 원래 결과를 공유했고, 다른 증거는 한 건만 저장됐다.
+  과거 중복 두 건은 그대로 보존했다. 관리형 권한과 같은 시도·호출의 영수증 동작을 확인했고,
+  서로 다른 시도·호출의 영수증 세 건에도 보고서는 한 건이었다.
+- 회귀 시험은 재전송 전후 항목 수정 시각·역할·사용량을 대조했다. 조회의 무쓰기 검증은
+  [제안서의 검증 결과](../../proposals/completed/2026-12-13-qa-submission-integrity.md#verification-results)에 남겼다.
+  [제출·재개 회귀 시험](../../../tests/server/integration/qa-report-integrity.test.ts)
 
 ## Resolution
 
-제품 반영과 병합 확인 후 판정한다.
+위 회귀 기준을 확인하고 [PR #674](https://github.com/Sangeok/stagekeeper/pull/674)를
+`c95355d7`로 `dev`에 병합해 종결했다. 기존 중복 데이터는 보존하며 보고서를 바꿔야 할 때는
+명시적 새 QA 실행을 사용한다.
 
 ## Review Checklist
 
 - [x] 격리 실험과 실제 CI 관찰의 범위를 구분했다.
 - [x] 관련 코드와 도입 시점, 회귀 조건을 적었다.
 - [x] 인증 정보와 비공개 원문을 제외했다.
+- [x] 회귀 시험 결과와 `dev` 병합을 확인했다.
