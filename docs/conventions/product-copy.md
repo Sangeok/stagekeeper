@@ -1892,7 +1892,7 @@ is the same one the Plan page (`/billing`) shows.
 <!-- /copy-lock -->
 
 Checkout is open only when every `POLAR_` setting is present (docs/architecture/verification.md). The screens
-have two states, and both are tested. Decided 2026-12-12 (docs/proposals/active/polar-checkout.md).
+have two states, and both are tested. Decided 2026-12-12 (docs/proposals/completed/2026-12-13-polar-checkout.md).
 
 - Free has the button **Start free** (signed in: **Open projects**). While checkout is closed, Pro and Max show
   **Available soon** as text, not as a button or a link. When it is open, they show the links below, which go to

@@ -91,7 +91,7 @@ Production 환경에 공급한 뒤 재배포해야 한다. `tests/server/github-
 
 ## Polar 결제 운영
 
-결제는 Polar가 판매자로 처리한다. 결정과 근거는 `docs/proposals/active/polar-checkout.md`에 있다.
+결제는 Polar가 판매자로 처리한다. 결정과 근거는 `docs/proposals/completed/2026-12-13-polar-checkout.md`에 있다.
 
 환경 변수 여덟이 모두 있고 형식이 맞을 때만 결제가 열린다. 하나라도 없거나 틀리면 닫힌 상태로 동작하고,
 일부만 있으면 경고 로그를 한 줄 남긴다. 값은 저장소 밖의 운영 환경 파일과 Vercel에만 둔다.
@@ -116,6 +116,8 @@ Polar 쪽 설정:
   하루 정리 route(`source`가 `polar`인 행을 `syncedAt`이 오래된 순으로 최대 200개)도 같은 함수를 쓴다.
 - 손으로 붙인 요금제(`npm run plan:grant`)는 Polar 구독이 없는 동안 그대로다. 구독이 생기면 Polar가 정하고,
   그 구독이 끝나면 Free가 된다.
+- 결제 화면은 웹훅 전달이 성공한 뒤에 복귀 주소로 보낸다. 15초가 지나도 성공하지 않으면 Polar의 확인 화면을 거쳐 돌아오고,
+  복귀 요청의 다시 읽기가 요금제를 맞춘다.
 - 여는 순서: 운영 DB 마이그레이션, 환경 변수 여덟, 다시 배포. 공개 요금제·약관·처리방침은 정적이라 다시 배포해야 바뀐다.
 - 닫기: `POLAR_ACCESS_TOKEN`을 빼고 다시 배포한다. 구독자가 있는 동안 닫으면 그 계정의 삭제가 멈추므로 사고 대응에만 쓴다.
 
@@ -128,6 +130,8 @@ Polar 쪽 설정:
 시험: `src/server/billing/*.test.ts`(설정, 구독 조합별 요금제, 서명, 같은 전달 한 번 처리),
 `tests/server/billing-bindings.test.ts`, `polar-webhook-route.test.ts`, `subscription-actions.test.ts`,
 `account-deletion-order.test.ts`. 실제 Polar와의 통신은 자동 시험에 없고 샌드박스에서 사람이 확인한다.
+운영은 2026-12-13에 실제 카드로 한 번 사고 철회와 환불까지 확인했다. 결제 시험에 손으로 붙인 요금제 계정을 쓰지 않는다.
+그 행의 요금제만 SQL로 낮춰 사용 중인 프로젝트가 한도를 넘으면 `changeUserPlan`이 `ProjectIntegrityError`를 내고 웹훅이 500을 받는다.
 
 ## 테스트 배치 규칙의 검증
 
