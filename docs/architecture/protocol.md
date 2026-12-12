@@ -252,7 +252,9 @@ JSON을 `isError:true`의 text content에 담는다. init은 자동 재시도하
 Free 20회·Pro 100회·Max 무제한이며 Max도 저장 counter를 유지한다. User 잠금과 생성 transaction
 안에서 DB UTC 시각을 읽고 counter·anchor·run을 함께 저장한다. 기존 run 재개·완료는 소진 후에도
 가능하다. rollback은 집계되지 않고 커밋 뒤 실패·종료·삭제는 환급하지 않는다. 만료된 구간은 읽기에서
-0%로 해석하고 다음 신규 run에서 다시 시작한다. `/billing`은 plan과 퍼센트를 같은 snapshot으로 읽는다.
+0%로 해석하고 다음 신규 run에서 다시 시작한다. `/settings/usage`는 plan과 퍼센트, 현재 구간의
+종료 시각을 같은 snapshot으로 읽는다. 초기화 시각은 사용 구간이 있을 때만 표시한다.
+`/billing`은 계정 사용량을 조회하지 않는다.
 `USAGE_LIMIT_REACHED`에는 `resetAt`을 전달하며 30일 History 조회 정책은 그대로 유지한다.
 
 hu_는 선택적 `expiresAt`이 null이면 무기한이고 `at >= expiresAt`이면 인증 거부한다. 실행기 위임 자격은 24시간 뒤 만료되고,

@@ -28,7 +28,9 @@ Read the [documentation](https://stagekeeper.dev/docs) or
   runs its helpers on the Node.js in your `PATH`. Codex on Windows and macOS needs an
   install bundle (`scripts/windows/package-windows-plugin.mjs`,
   `scripts/macos/package-plugin.mjs`).
-- **No payments:** plans are granted manually and `/billing` is read-only.
+- **Settings:** open **Usage** to see how much of your account's five-hour allowance
+  for new agent runs you have used and when it resets. **Billing** shows the plan comparison
+  and subscription options when checkout is enabled.
 - **Private templates:** the step bodies agents follow are not in this repository. They are
   kept in a private repository, published to the database, and served only to authenticated
   requests.
@@ -393,7 +395,8 @@ stagekeeper/
 └── docs/             # Architecture, ADRs, proposals, bugs, investigations, test reports, conventions
 ```
 
-Web routes: `/` (landing), `/docs`, `/login`, `/projects`, `/p/new`, `/connect`, `/settings/devices`, `/billing`,
+Web routes: `/` (landing), `/docs`, `/login`, `/projects`, `/p/new`, `/connect`,
+`/settings/account`, `/settings/devices`, `/settings/usage`, `/billing`,
 and per project `/p/<slug>` (Board) with `/inbox`, `/backlog`, `/pipeline`, `/history`,
 and `/items/<key>`.
 

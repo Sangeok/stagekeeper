@@ -38,8 +38,7 @@ one you skipped with the reason. "Not driven" is a valid entry; a guess is not.
 | [inbox](inbox.md) | `/p/demo/inbox` | 2026-12-08, macOS, Claude Code + Playwright MCP |
 | [item-detail](item-detail.md) | `/p/demo/items/<key>` | 2026-12-08, macOS, Claude Code + Playwright MCP |
 | [backlog](backlog.md) | `/p/demo/backlog` | 2026-12-08, macOS, Claude Code + Playwright MCP |
+| [settings](settings.md) | Account, Devices, Usage, Billing | 2026-12-12, macOS, Codex + Playwright |
 
-Codex drove launch, doctor and cleanup only (see [SKILL.md](../SKILL.md#codex)).
-
-Not mapped yet: Pipeline (§18), History (§19), Devices (§9), Billing, Connect, New project, and the
+Not mapped yet: Pipeline (§18), History (§19), Connect, New project, and the
 public pages (`/`, `/docs`). Add a file here when a change needs one.

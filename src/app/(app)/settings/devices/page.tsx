@@ -18,7 +18,7 @@ export default async function Page() {
   ]);
   return (
     <>
-      <AppHeader login={user.login} plan={user.plan} />
+      <AppHeader login={user.login} plan={user.plan} settingsTab="devices" />
       <ConnectedDevicesPage
         devices={devices}
         approvals={allowsSessionApprovals(user.plan) ? "switch" : "hidden"}

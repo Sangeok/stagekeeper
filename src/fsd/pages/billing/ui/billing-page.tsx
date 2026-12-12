@@ -10,8 +10,6 @@ import {
   endsLine, paymentFailedLine, renewsLine,
 } from "../model/billing-note";
 
-type UsageView = { kind: "limited"; percent: number; resetAt: string | null } | { kind: "unlimited" } | { kind: "unavailable" };
-
 type PaidPlan = "pro" | "max";
 type BillingView =
   | { kind: "closed" }
@@ -19,7 +17,7 @@ type BillingView =
   | { kind: "manual" }
   | { kind: "subscribed"; plan: PaidPlan; state: "renews" | "ends" | "past_due"; date: string | null };
 type BillingActions = { getPro: () => Promise<void>; getMax: () => Promise<void>; manageSubscription: () => Promise<void> };
-type Props = { plan: Plan; usage: UsageView; billing: BillingView; notice: "confirming" | "unavailable" | null; actions: BillingActions };
+type Props = { plan: Plan; billing: BillingView; notice: "confirming" | "unavailable" | null; actions: BillingActions };
 
 const PAID_PLANS: readonly PaidPlan[] = ["pro", "max"];
 
@@ -67,7 +65,7 @@ function SubscriptionSection({ billing, actions }: Pick<Props, "billing" | "acti
   );
 }
 
-export function BillingPage({ plan, usage, billing, notice, actions }: Props): ReactElement {
+export function BillingPage({ plan, billing, notice, actions }: Props): ReactElement {
   const rows = planMatrix();
   return (
     <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">
@@ -82,20 +80,6 @@ export function BillingPage({ plan, usage, billing, notice, actions }: Props): R
           </p>
         ) : null}
       </div>
-
-      <section aria-labelledby="account-usage-heading" className="flex flex-col gap-3 border-y border-rule py-5">
-        <h2 id="account-usage-heading" className="font-medium">Account usage</h2>
-        {usage.kind === "limited" ? <>
-          <p className="text-heading">{usage.percent}% used</p>
-          <div role="progressbar" aria-label="Account usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage.percent} className="h-2 w-full overflow-hidden rounded-full bg-rule">
-            <div className="h-full rounded-full bg-ink" style={{ width: `${usage.percent}%` }} />
-          </div>
-          {usage.percent === 100 && usage.resetAt ? <p className="text-sm text-quiet">
-            New runs available at <time dateTime={usage.resetAt}>{usage.resetAt.slice(0, 16).replace("T", " ")} UTC</time>.
-          </p> : null}
-        </> : <p className="text-heading font-medium">{usage.kind === "unlimited" ? "Unlimited" : "Usage unavailable. Refresh to try again."}</p>}
-        <p className="text-sm text-quiet">Shared across your projects and devices. A 5-hour window starts with the first new run. Usage is shown as of this page load.</p>
-      </section>
 
       <section className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">

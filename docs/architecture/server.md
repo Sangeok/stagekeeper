@@ -89,8 +89,8 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `tokens/contracts.ts` | `TokenUsageRecorder`, `UserCredential`, `UserTokenRecord` | `usage-recorder`, `user-credential`; REST/MCP의 주입 계약 |
 | `tokens/contracts.ts` | `ConnectDecision`, `ConnectedDevice`, `ConnectReceipt`, `ConnectRequestView`, `ConnectTicket`, `DeviceOs` | `device-connect`; 기기 연결 REST handler와 연결 페이지의 타입 참조 |
 | `usage/api.ts` | `readAccountUsageIn`, `readProjectUsageCapIn`, `usageLimitFailure`, `consumeProjectRequestBudget` | `account-usage-query`, `request-rate-service`; pipeline·agents·MCP |
-| `usage/api.server.ts` | `accountUsage`, `limitAccountRequest`, `limitProjectRequest`, `limitConnectCode` | 기존 사용량/요청 제한 바인딩; billing·REST/MCP 조립부. `limitConnectCode`(사용자당 10분 10회 연결 코드 확인)는 연결 페이지 서버 Action |
-| `usage/contracts.ts` | `AccountUsage` | `account-usage-query`; billing의 타입 참조 |
+| `usage/api.server.ts` | `accountUsage`, `limitAccountRequest`, `limitProjectRequest`, `limitConnectCode` | 계정 사용량은 `/settings/usage`에서 조회하고 요청 제한은 REST/MCP에서 적용한다. `limitConnectCode`(사용자당 10분 10회 연결 코드 확인)는 연결 페이지 서버 Action |
+| `usage/contracts.ts` | `AccountUsage` | `account-usage-query`; `/settings/usage`의 계정 사용량 표시 계약 |
 | `templates/api.ts` | `releaseDeliverable`, `installationFor`, `selectTemplateLanguage` | `release-preparation`; REST 응답·pipeline template-selection. templates → pipeline 역의존 없음 |
 | `templates/api.ts` | `DONE`, `findStep`, `splitTemplate`, `TemplateFormatError`, `readCodexBundle`, `checkCodexRunbook`, `resolveCodexBundle`, `runbookStale` | `steps`, `client-bundle-query`, `bundle-query`, `runbook-query`; agents·REST·MCP·seed. `resolveCodexBundle`·`runbookStale`에는 DB를 명시적으로 전달 |
 | `templates/contracts.ts` | `Step`, `ParsedTemplate` | `steps`; agents 타입 소비자. 제품 소비자가 없는 `templates/api.server.ts`는 만들지 않음 |

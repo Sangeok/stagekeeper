@@ -1367,7 +1367,7 @@ CSS·로컬 폰트·이미지의 실제 응답과 렌더를 확인하며, 미실
 
 ## 마이그레이션 주의
 
-계정 사용량·토큰 관리·기기 연결은 `test:server:integration`의 account-usage/token-management/device-connect/request-rate-limit 시험으로 DB 경합·rollback·migration을 검사한다. `scripts/rehearsals/rehearse-request-rate-baseline.ts`는 fixture IO 기반 호출 가정이며 운영 peak 측정이 아니다. 최신 production build 후 `TEST_DATABASE_URL`을 지정하고 `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-account-usage-and-tokens.ts`로 실제 Next 인증, 기기 연결(`/api/connect`·`/api/connect/receive`·`/api/device`와 `/connect`의 Server Actions), Connected devices의 Server Actions, 15개 도구 집계·SDK 제외·플랜 화면을 검증한다. `--interactive`는 loopback 테스트 로그인·응답 유실 proxy를 띄우며 `/finish`로 테스트 fixture와 서버를 정리한다. 실제 운영 DB나 세션을 사용하지 않는다.
+계정 사용량·토큰 관리·기기 연결은 `test:server:integration`의 account-usage/token-management/device-connect/request-rate-limit 시험으로 DB 경합·rollback·migration을 검사한다. `scripts/rehearsals/rehearse-request-rate-baseline.ts`는 fixture IO 기반 호출 가정이며 운영 peak 측정이 아니다. 최신 production build 후 `TEST_DATABASE_URL`을 지정하고 `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-account-usage-and-tokens.ts`로 실제 Next 인증, 기기 연결(`/api/connect`·`/api/connect/receive`·`/api/device`와 `/connect`의 Server Actions), Connected devices의 Server Actions, 15개 도구 집계·SDK 제외·`/settings/usage`의 플랜별 사용량과 초기화 시각·`/billing`에서의 사용량 분리를 검증한다. `--interactive`는 loopback 테스트 로그인·응답 유실 proxy를 띄우며 `/finish`로 테스트 fixture와 서버를 정리한다. 실제 운영 DB나 세션을 사용하지 않는다.
 
 라우트 이동은 완료되어 현재 진입점은 `src/app/`이다. 루트 `app/`을 함께 만들면
 Next.js가 `src/app/`을 무시하므로 검사기가 즉시 실패시킨다.

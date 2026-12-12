@@ -15,7 +15,25 @@ it("links Devices to the Connected devices page", () => {
 it("links the GitHub login to the Account page", () => {
   const html = renderToStaticMarkup(createElement(AppHeader, { login: "owner" }));
 
-  assert.match(html, /<a[^>]*href="\/settings\/account"[^>]*>owner<\/a>/);
+  assert.match(html, /<a[^>]*href="\/settings\/account"[^>]*><span>Settings<\/span><span[^>]*>owner<\/span><\/a>/);
+});
+
+it("links the four account settings pages and marks only the current tab", () => {
+  const tabs = [
+    ["account", "/settings/account", "Account"],
+    ["devices", "/settings/devices", "Devices"],
+    ["usage", "/settings/usage", "Usage"],
+    ["billing", "/billing", "Billing"],
+  ] as const;
+  for (const [settingsTab, current] of tabs) {
+    const html = renderToStaticMarkup(createElement(AppHeader, { login: "owner", plan: "pro", settingsTab }));
+    const nav = html.match(/<nav aria-label="Settings"[^>]*>(.*?)<\/nav>/)?.[1];
+    assert.ok(nav);
+    const links = [...nav.matchAll(/<a([^>]*?)href="([^"]+)"([^>]*)>([^<]*)<\/a>/g)];
+    assert.deepEqual(links.map(([, , href, , label]) => [href, label]), tabs.map(([, href, label]) => [href, label]));
+    assert.deepEqual(links.filter(([link]) => link.includes('aria-current="page"')).map(([, , href]) => href), [current]);
+    assert.match(html, /href="\/billing"[^>]*>Pro<\/a>/);
+  }
 });
 
 it("marks the current project first in the switcher and keeps each name on one line", () => {

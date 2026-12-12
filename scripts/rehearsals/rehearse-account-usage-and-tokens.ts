@@ -201,13 +201,17 @@ async function main(): Promise<void> {
     for (const [plan, count, expected] of [["free", 10, "50% used"], ["pro", 100, "100% used"], ["max", 150, "Unlimited"]] as const) {
       await db.subscription.update({ where: { userId: owner.userId }, data: { plan } });
       await db.user.update({ where: { id: owner.userId }, data: { usageWindowStartedAt: anchor, usageRunCount: count } });
-      assert.ok((await get("/billing", session)).includes(expected));
+      const usage = await get("/settings/usage", session);
+      assert.ok(usage.includes(expected));
+      assert.equal(usage.includes(anchor.toISOString()), false);
+      assert.equal(usage.includes(new Date(anchor.getTime() + 5 * 3600_000).toISOString()), plan !== "max");
     }
     await db.subscription.update({ where: { userId: owner.userId }, data: { plan: "pro" } });
     await db.user.update({ where: { id: owner.userId }, data: { usageWindowStartedAt: new Date(Date.now() - 5 * 3600_000), usageRunCount: 100 } });
-    assert.ok((await get("/billing", session)).includes("0% used"));
+    assert.ok((await get("/settings/usage", session)).includes("0% used"));
+    assert.doesNotMatch(await get("/billing", session), /account-usage-heading|% used|role="progressbar"/);
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: owner.userId } })).usageRunCount, 100);
-    console.log("Next HTTP rehearsal passed: 1 device connect and management lifecycle, 6 auth/rate paths, 15 request boundaries, SDK exclusions and plan snapshots.");
+    console.log("Next HTTP rehearsal passed: 1 device connect and management lifecycle, 6 auth/rate paths, 15 request boundaries, SDK exclusions, Usage snapshots and Billing.");
     if (process.argv.includes("--interactive")) {
       let finish!: () => void; const finished = new Promise<void>((resolve) => { finish = resolve; });
       proxy = createServer(async (req, res) => {
@@ -234,11 +238,11 @@ async function main(): Promise<void> {
           } catch { res.writeHead(500).end("Fixture state unavailable"); }
           return;
         }
-        const path = req.url === "/billing" ? "/billing" : "/settings/devices";
+        const path = req.url === "/billing" || req.url === "/settings/usage" ? req.url : "/settings/devices";
         res.writeHead(302, { "set-cookie": `${session}; Path=/; HttpOnly; SameSite=Lax`, location: browserOrigin + path }); res.end();
       });
       await new Promise<void>((resolve, reject) => { bridge!.once("error", reject); bridge!.listen(55477, "127.0.0.1", resolve); });
-      console.log("UI fixture ready at http://127.0.0.1:55477/user (/billing, /state, /lose-next-action, /finish). Loopback only.");
+      console.log("UI fixture ready at http://127.0.0.1:55477/user (/settings/usage, /billing, /state, /lose-next-action, /finish). Loopback only.");
       await finished;
     }
   } finally {
