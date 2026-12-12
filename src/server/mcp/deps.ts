@@ -10,7 +10,7 @@ import { createNextDeps } from "@/server/agents/api";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { prisma as defaultDb } from "@/server/db";
 import { readProjectAccess } from "@/server/projects/api";
-import { createBoardService } from "@/server/pipeline/api";
+import { createBoardService, qaSubmissionFor } from "@/server/pipeline/api";
 import { RUNBOOK_STALE_NOTE } from "@/server/pipeline/api";
 import { assignmentContext } from "@/server/pipeline/api";
 import { headFor, listedInOverview, nextFor } from "@/server/pipeline/api";
@@ -44,6 +44,7 @@ export function createToolDeps(prisma: PrismaClient): ToolDeps {
       const row = await board.getWithHistory(projectId, key, historyCutoff((await readProjectAccess(prisma, projectId)).plan, new Date()));
       return row === null ? null : boardWithBacklogView(row);
     },
+    boardQaSubmission: (projectId, key, query) => qaSubmissionFor(prisma, projectId, key, query),
     assignmentContext: (projectId, runId) => assignmentContext(prisma, projectId, runId),
     propose: (projectId, input, actorRef) => board.propose(projectId, input, { actor: "agent", actorRef }),
     transition: async (projectId, input, actorRef) => {
