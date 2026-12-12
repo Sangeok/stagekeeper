@@ -1,6 +1,7 @@
 import { getMax, getPro, manageSubscription } from "@/fsd/features/subscription/index.server";
 import { BillingPage } from "@/fsd/pages/billing";
-import { BILLING_NOTICE_PARAM, BILLING_UNAVAILABLE, CHECKOUT_RETURN_PARAM } from "@/fsd/shared/routes/billing";
+import { redirect } from "next/navigation";
+import { BILLING_CONFIRMING, BILLING_NOTICE_PARAM, BILLING_UNAVAILABLE, CHECKOUT_RETURN_PARAM, billingConfirmingPath, billingPath } from "@/fsd/shared/routes/billing";
 import { AppHeader } from "@/fsd/widgets/app-header";
 import { loadHeaderUser } from "@/fsd/widgets/app-header/index.server";
 import { requireUser } from "@/server/auth/guard";
@@ -12,14 +13,7 @@ import type { AccountUsage } from "@/server/usage/contracts";
 export default async function Page({ searchParams }: PageProps<"/billing">) {
   const { userId } = await requireUser();
   const params = await searchParams;
-  const returned = params[CHECKOUT_RETURN_PARAM] !== undefined;
-  if (returned) {
-    try {
-      await syncUserSubscription(userId);
-    } catch {
-      console.error("Could not read the subscription after checkout");
-    }
-  }
+  if (params[CHECKOUT_RETURN_PARAM] !== undefined) redirect(await returnPath(userId));
   let billing: BillingView;
   try {
     billing = await billingView(userId);
@@ -39,11 +33,25 @@ export default async function Page({ searchParams }: PageProps<"/billing">) {
     usage = { kind: "unavailable" };
   }
   const notice = params[BILLING_NOTICE_PARAM] === BILLING_UNAVAILABLE ? "unavailable"
-    : returned && billing.kind === "available" ? "confirming" : null;
+    : params[BILLING_NOTICE_PARAM] === BILLING_CONFIRMING && billing.kind === "available" ? "confirming" : null;
   return (
     <>
       <AppHeader login={user.login} plan={plan} />
       <BillingPage plan={plan} usage={usage} billing={billing} notice={notice} actions={{ getPro, getMax, manageSubscription }} />
     </>
   );
+}
+
+async function returnPath(userId: string): Promise<string> {
+  try {
+    await syncUserSubscription(userId);
+  } catch {
+    console.error("Could not read the subscription after checkout");
+  }
+  try {
+    return (await billingView(userId)).kind === "available" ? billingConfirmingPath() : billingPath();
+  } catch {
+    console.error("Could not read the subscription");
+    return billingPath();
+  }
 }
