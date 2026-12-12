@@ -1,0 +1,100 @@
+name: windows-background-recheck
+
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened]
+    paths:
+      - .github/workflows/windows-background-recheck.yml
+
+permissions:
+  contents: read
+
+jobs:
+  trials:
+    if: github.head_ref == 'harness/qa-handoff-release' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Windows x${{ matrix.width }} shard ${{ matrix.shard }}
+    runs-on: windows-2022
+    timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [3]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 602ed161903551162a7d6753f4e8b990513b7162
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:generate
+      - name: Measure background test failures
+        shell: bash
+        env:
+          WIDTH: ${{ matrix.width }}
+          SHARD: ${{ matrix.shard }}
+          STAGEKEEPER_RELEASED_READERS: required
+        run: |
+          node --input-type=module <<'NODE'
+          import { spawn } from "node:child_process";
+          import { once } from "node:events";
+          import assert from "node:assert/strict";
+
+          import { readFileSync, writeFileSync } from "node:fs";
+
+          const file = "plugin/bin/harness-background.test.mjs";
+          const source = readFileSync(file,"utf8");
+          const code = [
+            'if (process.argv.includes("--from-autostart")) {',
+            '  const request = globalThis.fetch;',
+            '  globalThis.fetch = async (...args) => {',
+            '    if (!String(args[0]).endsWith("/api/runner/credential")) return request(...args);',
+            '    try { const response = await request(...args); process.stderr.write("OBS_HTTP_" + response.status + "_END"); return response; }',
+            '    catch (error) { process.stderr.write("OBS_HTTP_" + (error.cause?.code ?? error.name) + "_END"); throw error; }',
+            '  };',
+            '}',
+            'if (process.argv.includes("--release")) {',
+            '  const exists = process.kill;',
+            '  process.kill = (pid, signal) => {',
+            '    if (signal !== 0) return exists(pid,signal);',
+            '    try { const result = exists(pid,signal); process.stderr.write("OBS_PID_1_END"); return result; }',
+            '    catch (error) { process.stderr.write(error.code==="ESRCH" ? "OBS_PID_0_END" : "OBS_PID_X_END"); throw error; }',
+            '  };',
+            '}',
+          ].join("\n");
+          const target = 'const text = stdout.trim().split';
+          const tag = 'writeFileSync(lifetimeModule, ' + String.fromCharCode(96);
+          assert.ok(source.includes(target) && source.includes(tag));
+          const instrumented = source.replace(tag, tag + "\n" + code + "\n").replace(target, [
+            'const notes = [...stderr.matchAll(/OBS_(PID|HTTP)_([a-zA-Z0-9_]+?)_END/g)].map(x=>x[2]);',
+            'const known = ["0","1","X","200","AbortError","TimeoutError","ECONNRESET","ECONNREFUSED","ETIMEDOUT","EADDRINUSE","EADDRNOTAVAIL","UND_ERR_SOCKET","UND_ERR_CONNECT_TIMEOUT"];',
+            'if (notes.length) console.log("OBS:" + notes.map(n=>known.includes(n)?n:"other").join(","));',
+            target,
+          ].join("\n"));
+          writeFileSync(file,instrumented);
+          const width=Number(process.env.WIDTH), shard=Number(process.env.SHARD);
+          async function trial(round,lane) {
+            const child=spawn(process.execPath,["--test","--test-reporter=tap","--test-name-pattern=holds an unconfirmed child settlement|reports a refused sign-in start to the Board",file],{stdio:["ignore","pipe","pipe"],timeout:95000,windowsHide:true});
+            let out="";
+            for (const stream of [child.stdout,child.stderr]) stream.setEncoding("utf8").on("data",chunk=>{out+=chunk;});
+            const [exit,signal]=await once(child,"close");
+            const notes=[...out.matchAll(/# OBS:([\w,]+)/g)].map(x=>x[1]);
+            const names=[...out.matchAll(/^not ok \d+ - (.+)$/gm)].map(m=>m[1].includes("settlement")?"settlement":"sign-in");
+            const labels=["runner-credential","still-running","locked","busy","held","EPERM","ENOTEMPTY","ERR_ASSERTION"].filter(v=>out.split(/^not ok /m).slice(1).some(x=>x.includes(v)));
+            const positions=[...out.matchAll(/harness-background\.test\.mjs:(\d+):/g)].map(m=>m[1]);
+            const pass=exit===0&&signal===null&&/^# pass 2$/m.test(out)&&/^# tests 2$/m.test(out)&&notes.includes("200");
+            console.log("OBSERVATION "+JSON.stringify({shard,round,lane,exit,signal,pass,notes,names,labels,positions}));
+            return pass;
+          }
+          let failed=0;
+          for(let i=1;i<=20;i++){
+            const group=await Promise.all(Array.from({length:width},(_,j)=>trial(i,j+1)));
+            failed+=group.filter(ok=>!ok).length;
+          }
+          console.log("OBS_END "+JSON.stringify({failed,shard,node:process.version}));
+          if(failed)process.exitCode=1;
+          NODE
