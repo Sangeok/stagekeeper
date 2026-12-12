@@ -437,6 +437,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | smoke 서버 소유권·생명주기 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test scripts/rehearsals/support/smoke-server.test.mjs`로 실제 자식·IPC·loopback·종료를 검증한다 |
 | 앱 검증 보조 스크립트 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test "scripts/verify/*.test.mjs"`로 실행별 경로 제한, 실행 표시가 있는 프로세스와 그 자식만 정지, 직렬 DB 프록시의 동시 연결·transaction, run token이 있어야 하는 제어 포트 정지, 화면 촬영의 주소 찾기·비교 분류·시계 preload를 검증한다 |
 | Windows 역할 런타임 | 단일 OS | `windows-role-runtime/native-runtime` | | | | Windows에만 있는 구현이다(전용 Node 빌드, 격리된 역할 명령) |
+| #412 병합 후 Windows 병렬 재현 | 단일 OS | `windows-background-recheck/trials` | | | | Windows 2022에서 기존 PID 재사용 실험과 비교하는 임시 작업이다. |
 | macOS 런타임 계약 | 단일 OS | | `macos-runtime-contracts/contracts` | | | macOS에만 있는 구현이다(Seatbelt, launchd, 후손 프로세스 추적) |
 | 설치와 init | OS별 | `client-init-smoke/claude` | `client-init-smoke/claude` | | | `scripts/rehearsals/rehearse-client-init-smoke.ts` |
 | init 스킬의 모델 동작 | 공통 | | `agent-eval/init-skill` | | | 모델 동작은 OS와 무관하다. eval은 셸 명령을 가두는 샌드박스가 있는 OS에서만 돌고 Windows에는 없다 |
