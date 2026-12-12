@@ -7,12 +7,17 @@ import { loadModule } from "./fixtures/load-module";
 
 type View = { kind: "closed" | "available" | "manual" } | { kind: "subscribed"; plan: "pro"; state: "renews"; date: null };
 
+class Redirected extends Error {
+  constructor(readonly path: string) { super(path); }
+}
+
 function loadPage(options: { userId?: string; authFailure?: boolean; headerFailure?: boolean; snapshotFailure?: boolean; view?: View; syncFailure?: boolean; query?: Record<string, string> }) {
   const calls: string[] = [], diagnostics: unknown[] = [], syncs: string[] = [];
   const imports: Record<string, unknown> = {
     "@/fsd/pages/billing": { BillingPage: () => null }, "@/fsd/widgets/app-header": { AppHeader: () => null },
     "@/fsd/features/subscription/index.server": { getPro: async () => undefined, getMax: async () => undefined, manageSubscription: async () => undefined },
     "@/fsd/shared/routes/billing": billingRoutes,
+    "next/navigation": { redirect: (path: string) => { throw new Redirected(path); } },
     "@/server/billing/api.server": {
       billingView: async (): Promise<View> => options.view ?? { kind: "closed" },
       syncUserSubscription: async (userId: string) => { syncs.push(userId); if (options.syncFailure) throw new Error("Polar details"); return true; },
@@ -49,19 +54,30 @@ it("snapshot failure preserves the loaded plan and shows unavailable without swa
   }
 });
 
-it("re-reads Polar once on the way back from checkout and never trusts the checkout id", async () => {
-  const noticeOf = async (options: Parameters<typeof loadPage>[0]) => {
-    const f = loadPage(options);
-    const props = (await f.page()).props.children[1].props as { notice: string | null; billing: View };
-    return { notice: props.notice, kind: props.billing.kind, syncs: f.syncs, diagnostics: f.diagnostics };
+it("re-reads Polar once on the way back from checkout, then leaves the return query behind", async () => {
+  const returnOf = async (options: Parameters<typeof loadPage>[0]) => {
+    const f = loadPage({ ...options, query: { checkout_id: "anything", customer_session_token: "polar_cst_secret" } });
+    const path = await f.page().then(() => null, (error: unknown) => (error instanceof Redirected ? error.path : null));
+    return { path, syncs: f.syncs, calls: f.calls, diagnostics: f.diagnostics };
   };
-  assert.deepEqual(await noticeOf({ view: { kind: "available" } }), { notice: null, kind: "available", syncs: [], diagnostics: [] });
-  assert.deepEqual(await noticeOf({ view: { kind: "available" }, query: { checkout_id: "anything" } }),
-    { notice: "confirming", kind: "available", syncs: ["first"], diagnostics: [] });
-  assert.deepEqual(await noticeOf({ view: { kind: "subscribed", plan: "pro", state: "renews", date: null }, query: { checkout_id: "anything" } }),
-    { notice: null, kind: "subscribed", syncs: ["first"], diagnostics: [] });
-  assert.deepEqual(await noticeOf({ view: { kind: "available" }, query: { checkout_id: "anything" }, syncFailure: true }),
-    { notice: "confirming", kind: "available", syncs: ["first"], diagnostics: [["Could not read the subscription after checkout"]] });
-  assert.equal((await noticeOf({ view: { kind: "available" }, query: { notice: "unavailable" } })).notice, "unavailable");
-  assert.equal((await noticeOf({ view: { kind: "available" }, query: { notice: "other" } })).notice, null);
+  assert.deepEqual(await returnOf({ view: { kind: "available" } }), { path: "/billing?notice=confirming", syncs: ["first"], calls: [], diagnostics: [] });
+  assert.deepEqual(await returnOf({ view: { kind: "subscribed", plan: "pro", state: "renews", date: null } }),
+    { path: "/billing", syncs: ["first"], calls: [], diagnostics: [] });
+  assert.deepEqual(await returnOf({ view: { kind: "closed" } }), { path: "/billing", syncs: ["first"], calls: [], diagnostics: [] });
+  assert.deepEqual(await returnOf({ view: { kind: "available" }, syncFailure: true }),
+    { path: "/billing?notice=confirming", syncs: ["first"], calls: [], diagnostics: [["Could not read the subscription after checkout"]] });
+});
+
+it("shows a notice only for a known value and never re-reads Polar without a checkout return", async () => {
+  const noticeOf = async (view: View, notice?: string) => {
+    const f = loadPage({ view, query: notice ? { notice } : {} });
+    const props = (await f.page()).props.children[1].props as { notice: string | null };
+    assert.deepEqual(f.syncs, []);
+    return props.notice;
+  };
+  assert.equal(await noticeOf({ kind: "available" }), null);
+  assert.equal(await noticeOf({ kind: "available" }, "confirming"), "confirming");
+  assert.equal(await noticeOf({ kind: "subscribed", plan: "pro", state: "renews", date: null }, "confirming"), null);
+  assert.equal(await noticeOf({ kind: "available" }, "unavailable"), "unavailable");
+  assert.equal(await noticeOf({ kind: "available" }, "other"), null);
 });
