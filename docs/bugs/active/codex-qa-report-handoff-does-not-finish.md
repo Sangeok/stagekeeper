@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "investigating"
+stage: "verifying"
 resolution: null
 severity: "high"
 created-at: "2026-12-12"
@@ -8,6 +8,7 @@ completed-at: null
 found-in: "8f6722e0, plugin 0.6.34"
 owners: []
 related:
+  - "https://github.com/Sangeok/stagekeeper/pull/668"
   - "docs/proposals/active/codex-qa-handoff-binding.md"
   - "docs/architecture/pipeline-execution.md"
   - "docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md"
@@ -15,7 +16,7 @@ related:
 primary-area: "plugin/codex-runtime"
 observed-environments:
   - "전용 CI | 실제 파이프라인 | macOS ARM64, Codex CLI 0.167.1 | qa-verifier"
-fixed-by: []
+fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/668"]
 conclusion-summary: null
 follow-up: []
 ---
@@ -76,8 +77,9 @@ follow-up: []
 
 ## Fix
 
-- `plugin/runtime/commit-handoff.mjs`와 `plugin/runtime/role-tool-diagnostics.mjs`에서 경로, 커밋,
-  실행, 파일 내용의 불일치와 전송 단계를 구분하는 진단을 검토한다. 원문이나 실제 식별자는 남기지 않는다.
+- [PR #668](https://github.com/Sangeok/stagekeeper/pull/668)에서 확인된 인계라면 역할에 QA 결과만
+  요청하도록 바꿨다. 기존 형식이 명시한 값은 인계와 대조하고 불일치하면 전송하지 않는다.
+  경로, 커밋, 실행, 파일 내용의 불일치와 실패 단계를 구분한다. 원문이나 실제 식별자는 남기지 않는다.
 - 해결 조건이 밝혀질 때까지 제출 검사를 유지한다. 대기 시간 연장만으로는 거부된 제출이 복구되지 않는다.
 - [QA 제출 인자 고정 제안](../../proposals/active/codex-qa-handoff-binding.md)에서 처리 범위를 정한다.
   감사 실행과 운영 데이터 변경은 범위에서 제외한다.
@@ -89,9 +91,24 @@ follow-up: []
 | 잘못된 인계의 거부 위치를 구분하고 잘못된 결과를 기록하지 않는다 | 경로·커밋·실행별 대조와 전송 횟수 확인 | 로컬 HTTP 브리지 대조 통과. `plugin/runtime/commit-handoff.test.mjs`에서 잘못된 식별자·파일 변경·이전 단계의 결과 전송 0건 |
 | 실제 QA 인계가 완료된다 | 동일 실행의 QA 보고서 한 건과 종료, 수락 및 연결된 감사 완료 확인 | Not verified yet |
 
+### 격리 통합 대조
+
+`8291dac1`의 별도 복사본에서 `tests/server/integration/qa-verifier.test.ts`의 세 판정별
+시험 데이터와 격리된 PostgreSQL 18.7을 사용했다. 실제 Git 저장소에 시험 보고서를 커밋하고
+`confirmCommitHandoff`로 확인했다. HTTP 역할 브리지의 세션 소유와 단계 조회는 대역을 사용하고,
+제출은 `createBoardService`의 `submitReport`로 연결했다.
+
+- 통과·실패·차단 각각에 대해 단계 조회 전, 잘못된 커밋·항목·역할·실행·경로, 판정 누락,
+  파일 변조까지 8건씩 총 24건이 제출 전에 거부됐다.
+- 정상 판정만 전달한 경우 각각 정확한 보고서 커밋과 기존 실행으로 한 건씩 등록됐다.
+  시험에서 역할을 종료한 뒤 통과만 인수로 전진했다. DB를 종료했다.
+- 실제 모델과 브라우저의 QA 작업은 이 대조 범위에 포함하지 않았다.
+
 ## Resolution
 
-조사 중이다. 이번 실행은 Codex 문서 감사의 통과나 재발 근거로 사용하지 않는다.
+PR #668이 dev에 병합됐다. 전용 CI의 대상 커밋을 `8291dac1`로 갱신했다.
+실행 `48979407009`의 첫 계획 검증이 역할 시간 한도를 넘겼다. 이 시점까지 QA에 도달하지 못했다.
+인계의 통합 대조와 실제 모델의 인수를 구분하고, QA에 도달하지 못한 시도를 문서 감사의 통과나 재발 근거로 사용하지 않는다.
 
 ## Review Checklist
 

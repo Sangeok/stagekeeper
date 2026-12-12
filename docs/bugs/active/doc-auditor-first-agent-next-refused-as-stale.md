@@ -190,6 +190,10 @@ follow-up: []
 실패한 읽기에는 `agent`가 없었고 입력 검증 오류가 기록됐다. 서버의 `agent_next: stale` 기록과
 단계 거부는 0건이었다. 항목에 연결된 감사 한 건과 승인된 최종 단계, 완료 이벤트 한 건을 확인했다.
 따라서 이번 오류는 첫 호출의 커서 거부와 구분한다. 당시 최초 사건의 입력은 복원할 수 없다.
+[macOS 실행](https://github.com/Sangeok/stagekeeper/actions/runs/48980103222/job/150650706745)에서도
+연결된 감사가 완료됐고 하네스 오류와 단계 거부는 0건이었다.
+별도 권한 거부 집계는 Windows 1건, macOS 2건이었다. [검토 이슈 #671](https://github.com/Sangeok/stagekeeper/issues/671)에
+오류 원인과 검토 결과를 기록했다.
 
 ## Resolution
 
