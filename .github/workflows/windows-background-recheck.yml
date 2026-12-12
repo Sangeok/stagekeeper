@@ -12,15 +12,15 @@ permissions:
 
 jobs:
   trials:
-    if: github.event.before == '68df350057e634064b58563da1d493c3e610827c' && github.head_ref == 'harness/windows-background-recheck' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.before == 'e8d6130939f59746a86e6606446c2a1061937aa9' && github.head_ref == 'harness/windows-background-recheck' && github.event.pull_request.head.repo.full_name == github.repository
     name: Windows x${{ matrix.width }} shard ${{ matrix.shard }}
     runs-on: windows-2022
     timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
-        width: [3, 2, 1]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        width: [3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -44,14 +44,42 @@ jobs:
           import { once } from "node:events";
           import assert from "node:assert/strict";
 
+          import { readFileSync, writeFileSync } from "node:fs";
+          import { pathToFileURL } from "node:url";
+
+          const probe = "plugin/bin/observe-liveness.mjs";
+          writeFileSync(probe, [
+            'const seen = [];',
+            'const original = process.kill;',
+            'process.kill = (pid, signal) => {',
+            '  if (signal !== 0) return original(pid, signal);',
+            '  const role = pid === Number(process.env.POLLER_PID) ? "P" : pid === Number(process.env.CHILD_PID) ? "C" : null;',
+            '  try { const result = original(pid, signal); if (role) seen.push(role + "1"); return result; }',
+            '  catch (error) { if (role) seen.push(role + (error.code === "ESRCH" ? "0" : "X")); throw error; }',
+            '};',
+            'process.once("exit", () => process.stderr.write("OBSERVATIONS_" + seen.join("") + "_END"));',
+          ].join("\n"));
+          const originalTest = readFileSync("plugin/bin/harness-background.test.mjs", "utf8");
+          const site = 'const released = await f.run(["--release", "--session", lock.id]);';
+          assert.equal(originalTest.split(site).length, 2);
+          const instrumented = originalTest.replace(site, [
+            'const released = await f.run(["--release", "--session", lock.id], {',
+            '  NODE_OPTIONS: "--import=' + pathToFileURL(probe).href + '", POLLER_PID: String(lock.poller.pid), CHILD_PID: String(recordedChildren(lock)[0].pid),',
+            '});',
+            'const samples = released.stderr.match(/OBSERVATIONS_([PC01X]*)_END/)?.[1] ?? "none";',
+            'const codes = ["still-running", "held", "release-changed", "guard-busy", "not-running", "corrupt-state", "released"];',
+            'const code = released.event.code ?? released.event.event;',
+            'console.log("RELEASE_SAMPLE " + (codes.includes(code) ? code : "other") + " " + samples);',
+          ].join("\n"));
+          writeFileSync("plugin/bin/release-observation.test.mjs", instrumented);
           const width = Number(process.env.WIDTH);
           const shard = Number(process.env.SHARD);
-          const rounds = 5;
+          const rounds = 12;
           assert.ok([1,2,3].includes(width));
           assert.ok(Number.isInteger(shard) && shard >= 1 && shard <= 8);
 
           async function execute(round, lane) {
-            const child = spawn(process.execPath, ["--test", "--test-reporter=tap", "plugin/bin/harness-background.test.mjs"], {
+            const child = spawn(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern=holds an unconfirmed child settlement", "plugin/bin/release-observation.test.mjs"], {
               stdio: ["ignore", "pipe", "pipe"], timeout: 540000, windowsHide: true,
             });
             let out = "";
@@ -61,14 +89,15 @@ jobs:
             const failures = [...out.matchAll(/^not ok \d+ - (.+)$/gm)].map(m => m[1].replace(/[^a-zA-Z0-9 .,'#()\-]/g,"").slice(0,140));
             const counts = Object.fromEntries([...out.matchAll(/^# (tests|pass|fail|cancelled|skipped|todo) (\d+)/gm)].map(m => [m[1], Number(m[2])]));
             const reasons = ["locked","still-running","corrupt-state","invalid-config","claude-failed","runner-exited","runner-credential","unsettled","EPERM","EACCES","ESRCH","Timed out waiting","invalid JSON","ERR_ASSERTION","SIGTERM","stale"].filter(label => out.split(/^not ok /m).slice(1).some(section => section.split(/^(?:ok |# Subtest:)/m)[0].includes(label)));
-            const passed = code === 0 && signal === null && counts.tests === 54 && counts.skipped === 3 && counts.fail === 0 && counts.cancelled === 0 && counts.pass > 0 && counts.pass + counts.skipped === counts.tests && counts.todo === 0;
+            const sample = out.match(/RELEASE_SAMPLE ([a-z-]+) ([PC01X]+|none)/);
+            const passed = code === 0 && signal === null && counts.tests === 1 && counts.skipped === 0 && sample?.[1] === "released" && sample?.[2] !== "none" && counts.fail === 0 && counts.cancelled === 0 && counts.pass > 0 && counts.pass + counts.skipped === counts.tests && counts.todo === 0;
             const diagnostics = out.split(/^not ok /m).slice(1).map(part => {
               const section = part.split(/^(?:ok |# Subtest:)/m)[0];
               const labels = ["ERR_ASSERTION","ENOENT","EBUSY","ENOTEMPTY","EPERM","EACCES","ENOTDIR","EEXIST","ESRCH","ECONNRESET","ETIMEDOUT","invalid JSON","SyntaxError","hookFailed","testCodeFailure","cancelledByParent","failureType","readFileSync","unlink","rmdir","rename","open","lstat","rmSync","scandir","mkdir","watch.guard","watch.lock","harness-background-tools-","background.log","background.json",".git","credential","timed out","the killed runner","outside its state guard","a run in progress","the running client","the cut-off result","a dirty wait","checkout-in-use","start refused","still-running","runner-exited","locked","failed","refused","held","started","guard-busy","corrupt-state","claude-failed","invalid-config","was not valid JSON","Unexpected end","SIGTERM","SIGKILL","undefined"];
-              const locations = Array.from(section.matchAll(/harness-background(?:\.test)?\.mjs:\d+:\d+/g), match => match[0]);
+              const locations = Array.from(section.matchAll(/(?:release-observation|harness-background)(?:\.test)?\.mjs:\d+:\d+/g), match => match[0]);
               return { labels: labels.filter(label => section.includes(label)), locations: locations.slice(0, 7), size: section.length };
             });
-            const row = { diagnostics, width, shard, round, lane, code, signal, passed, counts, failures, reasons };
+            const row = { result:sample?.[1], samples:sample?.[2], diagnostics, width, shard, round, lane, code, signal, passed, counts, failures, reasons };
             console.log("BACKGROUND_TRIAL " + JSON.stringify(row));
             return row;
           }
