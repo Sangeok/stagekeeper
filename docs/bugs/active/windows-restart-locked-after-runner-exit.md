@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-12"
@@ -15,7 +15,7 @@ primary-area: "plugin/background-runner"
 observed-environments:
   - "GitHub Actions windows-2022 | Node 22 | 실행기 비정상 종료 뒤 재시작"
   - "로컬 macOS | Node 26 | 실제 시작 명령과 PID 생존 응답 대역"
-fixed-by: []
+fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/666"]
 conclusion-summary: null
 follow-up: []
 ---
@@ -129,7 +129,7 @@ Claude 상주 실행기가 종료된 뒤 다시 시작할 때, 첫 검사와 마
 
 | 완료 기준 | 방법 | 결과 |
 | --- | --- | --- |
-| 두 검사 사이의 번호 재사용에도 새 세션이 정확히 하나 시작된다 | Windows에서 poller와 자식을 따로 재현하고 서버 요청 수를 센다 | Not verified yet |
+| 두 검사 사이의 번호 재사용에도 새 세션이 정확히 하나 시작된다 | Windows에서 poller와 자식을 따로 재현하고 서버 요청 수를 센다 | [Windows CLI](https://github.com/Sangeok/stagekeeper/actions/runs/48941765867/job/150528208071)에서 poller 재사용 대역 통과. 자식은 로컬 응답 대역으로 확인 |
 | 소유권이 바뀌거나 생존 여부가 불확실하면 새 잠금이 유지된다 | 검사 사이에 세션·nonce·정책·중지 요청을 바꾸고 원본 파일과 비교한다 | macOS CLI와 Windows 응답 대역 통과 |
 | 기존 해제·시작 규칙을 유지한다 | Codex, 미정산, poller 미등록, 시작 전부터 살아 있던 프로세스, macOS 회귀 시험 | Not verified yet |
 

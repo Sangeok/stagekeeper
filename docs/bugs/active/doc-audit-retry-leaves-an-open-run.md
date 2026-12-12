@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-12"
@@ -14,7 +14,7 @@ related:
 primary-area: "server/agent-next"
 observed-environments:
   - "로컬 macOS | MCP Streamable HTTP | SDK 2.3.1, PostgreSQL 18.7 | doc-auditor"
-fixed-by: []
+fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/666"]
 conclusion-summary: null
 follow-up: []
 ---
@@ -106,6 +106,8 @@ Pro 프로젝트에 게이트 없이 정의를 저장하고 `slots-v1`의 `accep
 
 2026-12-12에 `tests/server/integration/doc-audit-dispatch.test.ts`를 격리된 PostgreSQL 18.7에서
 실행했다. 서버는 이미 종료된 감사의 배정에 새 실행을 만들지 않고 메인 루프에 재조회를 안내한다.
+커밋 `43b436e9`에서도 같은 프로젝트의 두 감사에서 첫 읽기와 완료 응답을 각각 유실시켰다.
+한 단계와 두 단계 시험 모두 사용량 2회, 완료 이벤트 2건, 열린 감사 0건으로 끝났다.
 
 ## Resolution
 

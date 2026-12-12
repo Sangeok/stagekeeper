@@ -10,6 +10,7 @@ owners: ["user:Sangeok"]
 related:
   - "https://github.com/Sangeok/stagekeeper/issues/412"
   - "https://github.com/Sangeok/stagekeeper/issues/533"
+  - "https://github.com/Sangeok/stagekeeper/pull/666"
   - "docs/proposals/active/windows-process-identity.md"
   - "docs/bugs/active/windows-restart-locked-after-runner-exit.md"
 primary-area: "plugin/background-runner-tests"
@@ -95,6 +96,11 @@ follow-up: []
 
 - 회귀 시험은 `plugin/bin/harness-background.test.mjs`의 “leaves a different process alive”다.
   두 멈춤 알림 시험은 시작 결과부터 확인해 시작 실패가 알림 시간 초과로 기록되지 않게 했다.
+- 커밋 `43b436e9`에서 macOS로 두 벌과 세 벌을 각각 동시에 실행했다. 다섯 번 모두 47개가
+  통과하고 OS 전용 항목 3개를 건너뛰었다. 같은 파일의 “keeps both other runner sessions active”는
+  세 실행기를 동시에 띄운 뒤 이전 기록에 다른 실행기의 번호를 넣는다. 하나씩 정리할 때마다
+  남은 실행기의 세션·PID와 후속 생존 보고를 확인한다. 변경 전에는 첫 정리 뒤 다른 실행기가
+  `running: false`를 반환했다. Windows에서 여러 벌을 장기간 반복하는 실험은 별도다.
 
 ## Resolution
 

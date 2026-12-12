@@ -261,6 +261,45 @@ it("leaves a different process alive when it inherited a recorded runner or clie
   assert.deepEqual(pongs, ["alive", "alive"]);
 });
 
+it("keeps both other runner sessions active as three concurrent fixtures shut down in turn", async t => {
+  const group = await Promise.all(Array.from({ length: 3 }, async () => {
+    let close;
+    const f = await fixture({ after: action => { close = action; } });
+    let closing;
+    const cleanup = () => closing ??= close();
+    t.after(cleanup);
+    f.setOverview(EMPTY);
+    return { f, cleanup };
+  }));
+  const starts = await Promise.all(group.map(({ f }) => f.run(START)));
+  for (const { event } of starts) assert.equal(event.event, "started", JSON.stringify(event));
+  const live = await Promise.all(group.map(async ({ f }, index) => {
+    const session = starts[index].event.session;
+    const pid = await f.waitFor(() => {
+      const status = f.status();
+      return status?.session === session && status.pid;
+    }, 15000, "a runner with its own session and PID");
+    return { f, session, pid };
+  }));
+  assert.equal(new Set(live.map(item => item.pid)).size, 3);
+  for (const { f, cleanup } of group) {
+    const retiring = live.shift();
+    assert.equal(retiring.f, f);
+    const records = live.map(({ pid }) => JSON.stringify({ args: [], pid }));
+    writeFileSync(path.join(f.tools, "record.jsonl"), records.join("\n"));
+    await cleanup();
+    await Promise.all(live.map(async ({ f: peer, session, pid }) => {
+      const count = peer.runnerCalls.length;
+      const status = await peer.run(["--status"]);
+      assert.equal(status.event.running, true);
+      assert.equal(status.event.session, session);
+      assert.equal(peer.status().pid, pid);
+      await peer.waitFor(() => peer.runnerCalls.slice(count).some(call => call.op === "beat" && call.session === session),
+        15000, "the original runner to report another beat after peer teardown");
+    }));
+  }
+});
+
 it("waits for a session creation transaction before checking whether the checkout is locked", async t => {
   const f = await fixture(t), files = stateFiles(f.directory);
   await startSession(files, { root: f.root, server: f.url, project: "owner-repo", configHash: "a".repeat(64), tokenHash: "b".repeat(64) },

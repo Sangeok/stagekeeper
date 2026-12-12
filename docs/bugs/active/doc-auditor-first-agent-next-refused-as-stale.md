@@ -11,6 +11,7 @@ related:
   - "https://github.com/Sangeok/stagekeeper/issues/513"
   - "https://github.com/Sangeok/stagekeeper/issues/512"
   - "https://github.com/Sangeok/stagekeeper/pull/519"
+  - "https://github.com/Sangeok/stagekeeper/pull/666"
   - "docs/bugs/active/doc-audit-retry-leaves-an-open-run.md"
   - "docs/proposals/active/doc-audit-bound-dispatch.md"
 primary-area: "server/agent-next"
@@ -165,6 +166,10 @@ follow-up: []
 - 스모크는 감사 실행 한 건의 부모 연결과 승인된 마지막 결과, 완료 이벤트 한 건을 요구한다.
   조회 중 entry를 관측했으면 ID도 대조한다. 일반 Claude 훅은 첫 호출 전의 배정 의도까지 추론할 수 없으므로
   실제 Windows 모델의 배정 전달은 별도 확인이 필요하다.
+- [2026-12-12 Windows 실행](https://github.com/Sangeok/stagekeeper/actions/runs/48942090453/job/150529230101)에서
+  `43b436e9`, 템플릿 `d1880dc`, Claude Code 2.1.346과 플러그인 0.6.34로 `slug`를 실행했다.
+  `item-done`과 강화된 `roles-ran`이 통과했다. `harnessErrors`는 비었고 `stepRefusals`는 0이었다.
+  별도 권한 거부 집계 `denials`는 1이었다. 이 기록으로 과거 요청의 입력을 소급해 알 수는 없다.
 
 ## Resolution
 
