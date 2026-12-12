@@ -21,6 +21,13 @@ Preconditions: none beyond the baseline.
    badge from `/projects` to confirm the same view.
 4. Press `link "Devices"`. Expect `/settings/devices` and the §9 empty state. Return to Usage.
 
+5. On the idle demo account, confirm **Reset passes** shows one and `button "Reset usage"` is disabled.
+   For the active account use the isolated account usage rehearsal with `--interactive` and open
+   `http://127.0.0.1:55477/settings/usage`. Press `button "Reset usage"`, verify no radio is selected,
+   choose `radio` whose name starts with "No expiry", and press `button "Use 1 pass"`.
+   Reload to check that the percentage is zero, the balance decreased by one and the reset time stayed
+   the same. End the rehearsal at `/finish`. Add `--single-pass` for the one-group case.
+
 ## Gotchas
 
 - The demo owner has no active window. The HTTP account usage rehearsal exercises active, capped,

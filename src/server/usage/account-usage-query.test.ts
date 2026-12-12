@@ -25,6 +25,10 @@ it("reads plan and percentage in one read-only snapshot and sends no raw quota t
       calls.push("database-clock");
       return [{ now: new Date("2026-10-02T01:00:00Z") }];
     },
+    usageResetPass: { count: async () => 2, groupBy: async ({ where }: { where: { userId: string } }) => {
+      assert.equal(where.userId, "session-user");
+      return [{ expiresAt: null, _min: { id: "one" }, _count: { _all: 3 } }];
+    } },
     user: { findUniqueOrThrow: async ({ where }: { where: { id: string } }) => {
       calls.push(where.id);
       return accountWithUsage();
@@ -42,7 +46,10 @@ it("reads plan and percentage in one read-only snapshot and sends no raw quota t
 
   assert.deepEqual(transactionOptions, { isolationLevel: "RepeatableRead", maxWait: 5000, timeout: 30000 });
   assert.equal(readOnlyStatement, "SET TRANSACTION READ ONLY");
-  assert.deepEqual(result, { plan: "pro", usage: { kind: "limited", percent: 40, resetAt: "2026-10-02T05:00:00.000Z" } });
+  assert.deepEqual(result, {
+    plan: "pro", usage: { kind: "limited", percent: 40, resetAt: "2026-10-02T05:00:00.000Z" },
+    resetVersion: 2, passes: [{ passId: "one", count: 3, expiresAt: null }],
+  });
   assert.deepEqual(calls, ["transaction", "read-only", "session-user", "database-clock"]);
   assert.doesNotMatch(JSON.stringify(result), /usageRunCount|"used":|"limit":|Infinity/);
 });

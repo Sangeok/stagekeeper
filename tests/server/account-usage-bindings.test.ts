@@ -10,6 +10,7 @@ type View = { kind: "closed" | "available" | "manual" } | { kind: "subscribed"; 
 function loadPage(options: { userId?: string; authFailure?: boolean; headerFailure?: boolean; snapshotFailure?: boolean; view?: View; syncFailure?: boolean; query?: Record<string, string> }) {
   const calls: string[] = [], diagnostics: unknown[] = [], syncs: string[] = [];
   const imports: Record<string, unknown> = {
+    "@/fsd/features/reset-usage/index.server": { resetUsage: async () => assert.fail("render must not reset usage") },
     "@/fsd/pages/account-usage": { AccountUsagePage: () => null },
     "@/fsd/pages/billing": { BillingPage: () => null }, "@/fsd/widgets/app-header": { AppHeader: () => null },
     "@/fsd/features/subscription/index.server": { getPro: async () => undefined, getMax: async () => undefined, manageSubscription: async () => undefined },
@@ -22,7 +23,7 @@ function loadPage(options: { userId?: string; authFailure?: boolean; headerFailu
     "@/fsd/widgets/app-header/index.server": { loadHeaderUser: async () => { if (options.headerFailure) throw new Error("Header unavailable"); return { login: "fixture", plan: "pro" }; } },
     "@/server/usage/api.server": { accountUsage: async (userId: string): Promise<AccountUsageSnapshot> => {
       calls.push(userId); if (options.snapshotFailure) throw new Error("Private storage details");
-      return { plan: "free", usage: {
+      return { plan: "free", passes: [], resetVersion: 0, usage: {
         kind: "limited", percent: userId === "first" ? 95 : 25,
         resetAt: userId === "first" ? "2026-12-12T11:00:00.000Z" : "2026-12-12T12:00:00.000Z",
       } };

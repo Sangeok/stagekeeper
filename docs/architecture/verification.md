@@ -98,7 +98,7 @@ Production 환경에 공급한 뒤 재배포해야 한다. `tests/server/github-
 
 | 이름 | 값 |
 | --- | --- |
-| `POLAR_ACCESS_TOKEN` | 조직 접근 토큰(`polar_oat_`로 시작). 권한은 `checkouts:write`, `subscriptions:read`, `customer_sessions:write`, `customers:write` 넷 |
+| `POLAR_ACCESS_TOKEN` | 조직 접근 토큰(`polar_oat_`로 시작). 권한은 `checkouts:write`, `subscriptions:read`, `orders:read`, `customer_sessions:write`, `customers:write` 다섯 |
 | `POLAR_WEBHOOK_SECRET` | 웹훅 엔드포인트를 만들 때 정한 비밀 |
 | `POLAR_SERVER` | `sandbox` 또는 `production`. 토큰과 상품 ID는 같은 환경의 것이어야 한다 |
 | `POLAR_PRODUCT_PRO_MONTHLY`, `POLAR_PRODUCT_PRO_YEARLY`, `POLAR_PRODUCT_MAX_MONTHLY`, `POLAR_PRODUCT_MAX_YEARLY` | 상품 넷의 ID. 서로 달라야 한다 |
@@ -107,13 +107,17 @@ Production 환경에 공급한 뒤 재배포해야 한다. `tests/server/github-
 Polar 쪽 설정:
 
 - 상품 넷: Pro 월 $12, Pro 연 $120, Max 월 $29, Max 연 $290. 모두 반복 결제 상품이다.
-- 웹훅 엔드포인트 `https://stagekeeper.dev/api/polar/webhook`, 이벤트는 `subscription.created`와 `subscription.updated`.
+- 웹훅 엔드포인트 `https://stagekeeper.dev/api/polar/webhook`, 이벤트는 `subscription.created`, `subscription.updated`, `order.paid`.
 - 고객 포털에서 요금제 전환을 켠다. 해지, 카드 변경, 영수증, Pro↔Max와 월간↔연간 전환을 포털에서 한다.
 
 동작:
 
 - 웹훅은 신호일 뿐이다. 서버는 그 사용자의 구독을 Polar에서 다시 읽어 요금제를 정한다. 결제에서 돌아왔을 때와
   하루 정리 route(`source`가 `polar`인 행을 `syncedAt`이 오래된 순으로 최대 200개)도 같은 함수를 쓴다.
+- `20261212130000_usage_reset_passes` 마이그레이션과 주문 조회 권한을 배포 전에 준비한다.
+  [주문 목록](https://polar.sh/docs/api-reference/2026-10/orders/list-orders)에서 해당 사용자와 상품의 결제 완료를 확인한다.
+  [order.paid](https://polar.sh/docs/api-reference/2026-10/order_paid) 웹훅, 복귀, 정기 동기화에서 최초 한 번만 3장 지급한다.
+  주문 조회가 실패하면 웹훅은 실패로 남아 재시도된다. 지급은 확인할 때까지 보류한다.
 - 손으로 붙인 요금제(`npm run plan:grant`)는 Polar 구독이 없는 동안 그대로다. 구독이 생기면 Polar가 정하고,
   그 구독이 끝나면 Free가 된다.
 - 여는 순서: 운영 DB 마이그레이션, 환경 변수 여덟, 다시 배포. 공개 요금제·약관·처리방침은 정적이라 다시 배포해야 바뀐다.
@@ -931,6 +935,7 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `templates/seed-templates.ts` | `npm run seed:templates [-- --dir <dir> --snapshot <private 경로>]` | private 템플릿 배포 승인 후 수동 | 전체 agent graph·Codex bundle을 쓰기 전에 검증하고 Serializable transaction으로 seed한다. Codex source가 있으면 public 밖의 신규 private snapshot을 먼저 저장한다. 실제 DB 실행은 배포 검증. versioned DB(운영은 2026-11-05부터)에서는 writer 장벽이 거부하므로, 운영 템플릿 변경은 `template-release.yml`의 import·activate로 한다 |
 | `templates/restore-dual-client-templates.ts` | `node --import tsx scripts/templates/restore-dual-client-templates.ts --snapshot <private 경로>` | 승인된 template 복구 | snapshot version/hash·현재 body 전체를 먼저 대조하고 whitelist 행만 한 transaction으로 복구한다. 이전에 없던 CODEX.runbook 행만 삭제하며 외부 행을 보존한다 |
 | `templates/template-seed-query.ts`, `templates/template-seed-query.test.ts` | `node --import tsx --test scripts/templates/template-seed-query.test.ts` | CI 및 seed/restore 변경 시 | 전량 검증 후 첫 쓰기·snapshot 범위·현재 판 drift 거부를 IO fixture로 검증. `test:scripts`에 포함되며 실제 DB rollback 증거는 아니다 |
+| `grant-usage-resets.ts` | `npm run usage:grant -- <GitHub 숫자 ID> <event\|compensation> <1~1000> <UTC ISO 시각 또는 never> <요청 UUID>` | 운영자 이벤트 또는 보상 지급 | 예시 시각 `2027-01-31T15:00:00Z`. 요청마다 새 UUID를 쓰고 재시도 시 원래 값을 쓴다. 같은 계정과 UUID에 다른 조건을 주면 거절한다. |
 | `grant-plan.ts` | `npm run plan:grant -- <login> <free\|pro\|max> [note]` | 플랜을 붙일 때, 로컬에서 | availability service를 통한 plan/set/version/event atomic change |
 | `delete-account.ts` | `npm run account:delete -- <login\|github id> [--confirm <login>]` | 로그인할 수 없는 사람의 이메일 삭제 요청을 처리할 때 | `--confirm` 없이는 대상만 보여 준다. 웹의 계정 삭제와 같은 함수를 부르므로 배포된 앱과 같은 `AUTH_SECRET`이 필요하다. Polar 구독이 있는 계정은 `POLAR_` 값 여덟도 필요하고, 구독을 끝내지 못하면 아무것도 지우지 않는다 |
 | `lib/test-database.mjs`, `lib/test-database.test.mjs` | (헬퍼); 테스트는 `test:architecture` / `test:scripts` | 통합 시험·리허설의 DB 선택 | `validateTestDatabase`는 실행 전 테스트 URL과 일반 DB의 분리를 검사한다. `validateTestDatabaseUrl`은 이미 테스트 DB로 전환된 자식의 URL만 검사하며 부모 DB와 비교하지 않는다. 두 함수는 환경변수를 읽거나 바꾸지 않는다 |

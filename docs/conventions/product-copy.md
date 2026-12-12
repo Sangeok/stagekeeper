@@ -2054,6 +2054,18 @@ Use the same snapshot for the plan badge, percentage and reset time. Show no raw
 - For Max show **Unlimited**. On a failed read show **Usage unavailable. Refresh to try again.**
   Neither state has a bar, percentage or reset time.
 
+### Reset passes
+
+Show **Reset passes** and the available count. Show the next expiry in UTC when one exists.
+For a limited plan, enable **Reset usage** only with a pass and positive usage in an active window.
+Keep the balance visible on Max. A failed usage read shows the existing unavailable state.
+
+One dialog shows the percentage change to 0%, time until the automatic reset, and **Cancel** and
+**Use 1 pass**. Combine passes only when the exact expiry matches. List the earliest expiry first
+and **No expiry** last. Mark the nearest expiry **Recommended**. When there are several groups,
+select none initially. When only one remains, show its terms and ask for confirmation without a radio.
+Keep the source and the order ID internal. An expired choice does not authorize a replacement.
+
 ## Codex 연결·재개 안내
 
 2026-10-03 구현: Next step의 로컬 selector는 Claude Code가 기본값이다.

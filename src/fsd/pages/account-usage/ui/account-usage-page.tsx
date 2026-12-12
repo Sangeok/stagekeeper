@@ -1,5 +1,6 @@
 import type { Plan } from "@harness/shared/plans/limits.mjs";
 import { planLabel } from "@/fsd/entities/account-plan";
+import { ResetUsage, type PassGroup, type ResetAction } from "@/fsd/features/reset-usage";
 import { utcMinute } from "@/fsd/shared/lib/relative-time";
 
 type UsageView =
@@ -7,7 +8,9 @@ type UsageView =
   | { kind: "unlimited" }
   | { kind: "unavailable" };
 
-export function AccountUsagePage({ plan, usage }: { plan: Plan; usage: UsageView }) {
+type Props = { plan: Plan; usage: UsageView; passes: PassGroup[]; resetVersion: number; reset: ResetAction };
+
+export function AccountUsagePage({ plan, usage, passes, resetVersion, reset }: Props) {
   return (
     <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">
       <div className="flex flex-col gap-1">
@@ -49,6 +52,17 @@ export function AccountUsagePage({ plan, usage }: { plan: Plan; usage: UsageView
         )}
         {usage.kind === "unavailable" && <p className="text-quiet">Usage unavailable. Refresh to try again.</p>}
       </section>
+
+      {usage.kind !== "unavailable" && (
+        <ResetUsage
+          plan={plan}
+          percent={usage.kind === "limited" ? usage.percent : null}
+          resetAt={usage.kind === "limited" ? usage.resetAt : null}
+          passes={passes}
+          resetVersion={resetVersion}
+          reset={reset}
+        />
+      )}
 
       {usage.kind === "limited" && (
         <div className="flex max-w-[64ch] flex-col gap-2 text-quiet">

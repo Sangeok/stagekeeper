@@ -179,6 +179,10 @@ Plans belong to the user, and every project follows its owner's plan.
 
 - Limits come from `LIMITS` in `packages/shared/plans/limits.mjs`.
 - The run limit never blocks resuming an agent run that is already open.
+- **Settings → Usage** lets Free and Pro accounts use a reset pass when usage is above 0%.
+  A pass restores the full allowance across projects and keeps the automatic reset time.
+  Accounts get one pass at signup and three more on the first paid subscription order.
+  These passes never expire. Max accounts keep them for a future limited plan.
 - The history window limits what the History tab shows; everything is stored.
 - After a downgrade, projects over the limit are kept as **Not selected** and are read only.
   Nothing is deleted.
@@ -326,6 +330,9 @@ npm run dev              # http://localhost:3000
   answers 404 and `/harness:init` stops.
 - **Plans.** Sign in once, then grant a plan:
   `npm run plan:grant -- <github-login> <free|pro|max> [note]`.
+- **Reset passes.** Operators can issue event or compensation passes with
+  `npm run usage:grant -- <numeric-github-id> <event|compensation> <count> <UTC-ISO-time|never> <request-uuid>`.
+  Reuse the same request UUID when retrying the same grant. See [verification](./docs/architecture/verification.md).
 - **After pulling.** When a page fails with Prisma error `P2022` (a column does not exist
   in the current database), the code is ahead of your database. Run `npm run db:generate`
   and `npm run db:migrate`, then restart the dev server: it keeps one Prisma client for

@@ -17,12 +17,29 @@ model User {
   projectAvailabilityVersion Int @default(0)
   usageWindowStartedAt DateTime?
   usageRunCount Int @default(0)
+  usageResetPasses UsageResetPass[]
   ownedProjects Project[] @relation("ProjectOwner")
   projectAvailabilityEvents ProjectAvailabilityEvent[]
   requestRateWindows RequestRateWindow[]
   deviceConnectRequests DeviceConnectRequest[]
   githubConnection GitHubConnection?
   githubConnectAttempts GitHubConnectAttempt[]
+}
+
+model UsageResetPass {
+  id          String    @id @default(dbgenerated("gen_random_uuid()::text"))
+  userId      String
+  source      String
+  grantKey    String
+  position    Int
+  orderId     String?
+  issuedAt    DateTime  @default(now())
+  expiresAt   DateTime?
+  usedAt      DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, grantKey, position])
+  @@index([userId, usedAt, expiresAt])
 }
 
 model Subscription {

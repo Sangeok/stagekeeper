@@ -16,11 +16,11 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | 모듈 | 소유 책임 | 참조 가능한 다른 모듈 |
 | --- | --- | --- |
 | github | 선택형 저장소 목록·승인·credential 수명주기 | 없음 |
-| billing | Polar 결제 설정·구독 맞추기·웹훅·결제 화면과 포털 주소 | projects |
+| billing | Polar 결제 설정·구독 맞추기·웹훅·결제 화면과 포털 주소·첫 결제 초기화권 지급 | projects |
 | account | 계정 삭제·삭제 기록과 그 보관 기한 | github, billing |
 | projects | 접근·등록·가용성·연결·워크스페이스 | 없음 |
 | tokens | 조회·이름·승인 허용·실행기 위임 자격 발급·기기 연결 요청·최근 사용 기록 | projects |
-| usage | 실행 사용량·요청 예산 | projects |
+| usage | 실행 사용량·초기화권 보유량과 사용·운영자 지급·요청 예산 | projects |
 | templates | 단계 파서·번들·런북 판정 | projects |
 | pipeline | 보드·게이트·실행·정의·설정 | projects, usage, templates |
 | agents | 단계 커서·결과·원장 | projects, usage, templates, pipeline |
@@ -89,6 +89,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `tokens/contracts.ts` | `TokenUsageRecorder`, `UserCredential`, `UserTokenRecord` | `usage-recorder`, `user-credential`; REST/MCP의 주입 계약 |
 | `tokens/contracts.ts` | `ConnectDecision`, `ConnectedDevice`, `ConnectReceipt`, `ConnectRequestView`, `ConnectTicket`, `DeviceOs` | `device-connect`; 기기 연결 REST handler와 연결 페이지의 타입 참조 |
 | `usage/api.ts` | `readAccountUsageIn`, `readProjectUsageCapIn`, `usageLimitFailure`, `consumeProjectRequestBudget` | `account-usage-query`, `request-rate-service`; pipeline·agents·MCP |
+| `usage/api.ts` | `grantUsageResets`, `redeemUsageReset` | `reset-pass`에서 운영 명령 `scripts/grant-usage-resets.ts`와 `features/reset-usage`의 서버 Action에 제공 |
 | `usage/api.server.ts` | `accountUsage`, `limitAccountRequest`, `limitProjectRequest`, `limitConnectCode` | 계정 사용량은 `/settings/usage`에서 조회하고 요청 제한은 REST/MCP에서 적용한다. `limitConnectCode`(사용자당 10분 10회 연결 코드 확인)는 연결 페이지 서버 Action |
 | `usage/contracts.ts` | `AccountUsage` | `account-usage-query`; `/settings/usage`의 계정 사용량 표시 계약 |
 | `templates/api.ts` | `releaseDeliverable`, `installationFor`, `selectTemplateLanguage` | `release-preparation`; REST 응답·pipeline template-selection. templates → pipeline 역의존 없음 |
@@ -156,6 +157,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `src/server/rest/project-identity-handler.test.ts` | projects | 공개하지 않는 정책·조회·원장 구현의 회귀 검증 (access-query) |
 | `tests/server/account-usage-bindings.test.ts` | usage | VM/IO 주입으로 실제 adapter·서비스 연결 검증 (account-usage-query) |
 | `tests/server/integration/acceptance-failure.test.ts` | mcp | 격리 DB에서 실제 저장·경합·원자성 검증 (deps) |
+| `tests/server/integration/account-usage.test.ts` | billing | 첫 결제 초기화권의 동시 지급과 재전송을 실제 PostgreSQL로 검증 (first-payment) |
 | `tests/server/integration/account-usage.test.ts` | usage | 격리 DB에서 실제 저장·경합·원자성 검증 (account-usage-query) |
 | `tests/server/integration/agent-runs.test.ts` | agents | 격리 DB에서 실제 저장·경합·원자성 검증 (next) |
 | `tests/server/integration/backlog-add.test.ts` | agents | 격리 DB에서 실제 저장·경합·원자성 검증 (next, run-service) |
