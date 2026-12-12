@@ -3,7 +3,7 @@ name: windows-background-recheck
 on:
   pull_request:
     branches: [dev]
-    types: [opened]
+    types: [synchronize]
     paths:
       - .github/workflows/windows-background-recheck.yml
 
@@ -12,19 +12,19 @@ permissions:
 
 jobs:
   trials:
-    if: github.head_ref == 'harness/qa-handoff-release' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.before == '21a359c2fdf69f12b33d892e5d4c8a6c30bb61d3' && github.head_ref == 'harness/qa-handoff-release' && github.event.pull_request.head.repo.full_name == github.repository
     name: Windows x${{ matrix.width }} shard ${{ matrix.shard }}
     runs-on: windows-2022
     timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
-        width: [3]
-        shard: [1, 2, 3, 4]
+        width: [3, 2, 1]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 602ed161903551162a7d6753f4e8b990513b7162
+          ref: cea1542eff3f858e6dc5e580201ba869d87452fe
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v5
@@ -44,57 +44,41 @@ jobs:
           import { once } from "node:events";
           import assert from "node:assert/strict";
 
-          import { readFileSync, writeFileSync } from "node:fs";
+          const width = Number(process.env.WIDTH);
+          const shard = Number(process.env.SHARD);
+          const rounds = 5;
+          assert.ok([1,2,3].includes(width));
+          assert.ok(Number.isInteger(shard) && shard >= 1 && shard <= 8);
 
-          const file = "plugin/bin/harness-background.test.mjs";
-          const source = readFileSync(file,"utf8");
-          const code = [
-            'if (process.argv.includes("--from-autostart")) {',
-            '  const request = globalThis.fetch;',
-            '  globalThis.fetch = async (...args) => {',
-            '    if (!String(args[0]).endsWith("/api/runner/credential")) return request(...args);',
-            '    try { const response = await request(...args); process.stderr.write("OBS_HTTP_" + response.status + "_END"); return response; }',
-            '    catch (error) { process.stderr.write("OBS_HTTP_" + (error.cause?.code ?? error.name) + "_END"); throw error; }',
-            '  };',
-            '}',
-            'if (process.argv.includes("--release")) {',
-            '  const exists = process.kill;',
-            '  process.kill = (pid, signal) => {',
-            '    if (signal !== 0) return exists(pid,signal);',
-            '    try { const result = exists(pid,signal); process.stderr.write("OBS_PID_1_END"); return result; }',
-            '    catch (error) { process.stderr.write(error.code==="ESRCH" ? "OBS_PID_0_END" : "OBS_PID_X_END"); throw error; }',
-            '  };',
-            '}',
-          ].join("\n");
-          const target = 'const text = stdout.trim().split';
-          const tag = 'writeFileSync(lifetimeModule, ' + String.fromCharCode(96);
-          assert.ok(source.includes(target) && source.includes(tag));
-          const instrumented = source.replace(tag, tag + "\n" + code + "\n").replace(target, [
-            'const notes = [...stderr.matchAll(/OBS_(PID|HTTP)_([a-zA-Z0-9_]+?)_END/g)].map(x=>x[2]);',
-            'const known = ["0","1","X","200","AbortError","TimeoutError","ECONNRESET","ECONNREFUSED","ETIMEDOUT","EADDRINUSE","EADDRNOTAVAIL","UND_ERR_SOCKET","UND_ERR_CONNECT_TIMEOUT"];',
-            'if (notes.length) console.log("OBS:" + notes.map(n=>known.includes(n)?n:"other").join(","));',
-            target,
-          ].join("\n"));
-          writeFileSync(file,instrumented);
-          const width=Number(process.env.WIDTH), shard=Number(process.env.SHARD);
-          async function trial(round,lane) {
-            const child=spawn(process.execPath,["--test","--test-reporter=tap","--test-name-pattern=holds an unconfirmed child settlement|reports a refused sign-in start to the Board",file],{stdio:["ignore","pipe","pipe"],timeout:95000,windowsHide:true});
-            let out="";
-            for (const stream of [child.stdout,child.stderr]) stream.setEncoding("utf8").on("data",chunk=>{out+=chunk;});
-            const [exit,signal]=await once(child,"close");
-            const notes=[...out.matchAll(/# OBS:([\w,]+)/g)].map(x=>x[1]);
-            const names=[...out.matchAll(/^not ok \d+ - (.+)$/gm)].map(m=>m[1].includes("settlement")?"settlement":"sign-in");
-            const labels=["runner-credential","still-running","locked","busy","held","EPERM","ENOTEMPTY","ERR_ASSERTION"].filter(v=>out.split(/^not ok /m).slice(1).some(x=>x.includes(v)));
-            const positions=[...out.matchAll(/harness-background\.test\.mjs:(\d+):/g)].map(m=>m[1]);
-            const pass=exit===0&&signal===null&&/^# pass 2$/m.test(out)&&/^# tests 2$/m.test(out)&&notes.includes("200");
-            console.log("OBSERVATION "+JSON.stringify({shard,round,lane,exit,signal,pass,notes,names,labels,positions}));
-            return pass;
+          async function execute(round, lane) {
+            const child = spawn(process.execPath, ["--test", "--test-reporter=tap", "plugin/bin/harness-background.test.mjs"], {
+              stdio: ["ignore", "pipe", "pipe"], timeout: 540000, windowsHide: true,
+            });
+            let out = "";
+            child.stdout.setEncoding("utf8").on("data", data => { out += data; });
+            child.stderr.setEncoding("utf8").on("data", data => { out += data; });
+            const [code, signal] = await once(child, "close");
+            const failures = [...out.matchAll(/^not ok \d+ - (.+)$/gm)].map(m => m[1].replace(/[^a-zA-Z0-9 .,'#()\-]/g,"").slice(0,140));
+            const counts = Object.fromEntries([...out.matchAll(/^# (tests|pass|fail|cancelled|skipped|todo) (\d+)/gm)].map(m => [m[1], Number(m[2])]));
+            const reasons = ["locked","still-running","corrupt-state","invalid-config","claude-failed","runner-exited","runner-credential","unsettled","EPERM","EACCES","ESRCH","Timed out waiting","invalid JSON","ERR_ASSERTION","SIGTERM","stale"].filter(label => out.split(/^not ok /m).slice(1).some(section => section.split(/^(?:ok |# Subtest:)/m)[0].includes(label)));
+            const passed = code === 0 && signal === null && counts.tests === 55 && counts.skipped === 3 && counts.fail === 0 && counts.cancelled === 0 && counts.pass > 0 && counts.pass + counts.skipped === counts.tests && counts.todo === 0;
+            const diagnostics = out.split(/^not ok /m).slice(1).map(part => {
+              const section = part.split(/^(?:ok |# Subtest:)/m)[0];
+              const labels = ["ERR_ASSERTION","ENOENT","EBUSY","ENOTEMPTY","EPERM","EACCES","ENOTDIR","EEXIST","ESRCH","ECONNRESET","ETIMEDOUT","invalid JSON","SyntaxError","hookFailed","testCodeFailure","cancelledByParent","failureType","readFileSync","unlink","rmdir","rename","open","lstat","rmSync","scandir","mkdir","watch.guard","watch.lock","harness-background-tools-","background.log","background.json",".git","credential","timed out","the killed runner","outside its state guard","a run in progress","the running client","the cut-off result","a dirty wait","checkout-in-use","start refused","still-running","runner-exited","locked","failed","refused","held","started","guard-busy","corrupt-state","claude-failed","invalid-config","was not valid JSON","Unexpected end","SIGTERM","SIGKILL","undefined"];
+              const locations = Array.from(section.matchAll(/harness-background(?:\.test)?\.mjs:\d+:\d+/g), match => match[0]);
+              return { labels: labels.filter(label => section.includes(label)), locations: locations.slice(0, 7), size: section.length };
+            });
+            const row = { diagnostics, width, shard, round, lane, code, signal, passed, counts, failures, reasons };
+            console.log("BACKGROUND_TRIAL " + JSON.stringify(row));
+            return row;
           }
-          let failed=0;
-          for(let i=1;i<=20;i++){
-            const group=await Promise.all(Array.from({length:width},(_,j)=>trial(i,j+1)));
-            failed+=group.filter(ok=>!ok).length;
+
+          const rows = [];
+          for (let round=1; round<=rounds; round++) {
+            const results = await Promise.all(Array.from({length:width},(_,i)=>execute(round,i+1)));
+            rows.push(...results);
           }
-          console.log("OBS_END "+JSON.stringify({failed,shard,node:process.version}));
-          if(failed)process.exitCode=1;
+          const failed = rows.filter(r=>!r.passed);
+          console.log("BACKGROUND_SUMMARY " + JSON.stringify({width,shard,runs:rows.length,failed:failed.length,node:process.version}));
+          if (failed.length) process.exitCode = 1;
           NODE
