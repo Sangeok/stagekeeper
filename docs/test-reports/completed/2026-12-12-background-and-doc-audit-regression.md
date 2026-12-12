@@ -16,7 +16,7 @@ related:
   - 'https://github.com/Sangeok/stagekeeper/pull/667'
   - 'docs/bugs/completed/2026-12-12-windows-restart-locked-after-runner-exit.md'
   - 'docs/bugs/completed/2026-12-12-doc-audit-retry-leaves-an-open-run.md'
-  - 'docs/bugs/active/windows-background-test-fails-with-parallel-copies.md'
+  - 'docs/bugs/completed/2026-12-12-windows-background-test-fails-with-parallel-copies.md'
   - 'docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md'
 primary-area: 'plugin/background-runner-tests'
 observed-environments:

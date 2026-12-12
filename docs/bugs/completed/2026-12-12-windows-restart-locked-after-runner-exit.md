@@ -9,7 +9,7 @@ found-in: "16e66e0f (Windows CI), 6236832e (격리 재현)"
 owners: []
 related:
   - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
-  - "docs/bugs/active/windows-background-test-fails-with-parallel-copies.md"
+  - "docs/bugs/completed/2026-12-12-windows-background-test-fails-with-parallel-copies.md"
   - "docs/proposals/active/windows-process-identity.md"
   - "https://github.com/Sangeok/stagekeeper/actions/runs/44882810826/job/136781595445"
 primary-area: "plugin/background-runner"
@@ -27,7 +27,7 @@ follow-up: []
 
 Claude 상주 실행기가 종료된 뒤 다시 시작할 때, 첫 검사와 마지막 검사 사이에 다른 프로세스가
 종료된 실행기의 번호를 받으면 마지막 검사가 새 프로세스를 기존 실행기로 오인한다.
-[병렬 시험 조사](../active/windows-background-test-fails-with-parallel-copies.md)에서 발견했다.
+[병렬 시험 조사](./2026-12-12-windows-background-test-fails-with-parallel-copies.md)에서 발견했다.
 다른 시험이 종료 신호를 보낼 필요 없이 이 검사 순서만으로 재현된다.
 
 ## Symptom
