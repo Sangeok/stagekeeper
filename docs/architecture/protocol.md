@@ -977,6 +977,13 @@ helper는 full SHA·파일 경로·LF 정규화 내용 hash·agent/key·기존 r
 내용이 바뀌면 이전 커밋으로 제출하지 못한다. board의 planCommit과 인계 커밋은 별도 증거다.
 승인 이후에는 저장된 next 조언 대신 현재 client/hash의 최신 pipeline 응답과 board 증거를 다시 읽는다.
 
+0.6.35부터 확인된 QA 보고서의 인계를 재개한 Codex 역할에는 `report_submit`의 `qa` 입력만
+제시한다. 역할은 준비한 판정과 증거를 그대로 전달하고 `qa.targetCommit`은 검증한 구현 커밋으로
+유지한다. 도우미는 현재 배정과 보고 단계의 receipt, 인계를 대조해 항목·역할·보고서 상대 경로·
+보고서 전체 커밋·실행을 붙인다. 기존 호출이 이 값을 명시하면 모두 일치해야 한다. 인계 없는 역할,
+다른 보고서와 서버의 QA 판정 검사는 그대로다. 거부 시 접근, 입력, 인계 대조, 도구 호출 중
+어느 단계에서 실패했는지와 분류만 진단에 남긴다.
+
 로컬 실행은 canonical common Git의 `harness/watch.json`, `watch.lock.json`, `watch.guard`를 공유한다.
 기존 binding 다섯 key는 그대로이고 새 metadata는 top-level `client`, `mode`, `lifecycle`, `children`이다.
 `poller`와 `children` 항목은 `{pid, nonce}`에 선택 key `at`(등록 시각)을 더할 수 있다. 옛 판은 이 key를 무시하고
