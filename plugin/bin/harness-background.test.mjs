@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createLifetimeServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -154,13 +155,21 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
   const env = { ...BASE_ENV, HARNESS_TOKEN: TOKEN, HARNESS_SERVER: url, STAGEKEEPER_TEST_CLAUDE: fake, STAGEKEEPER_TEST_NOTIFY_FILE: notices,
     FAKE_PLAN: planFile, FAKE_RECORD: record, FAKE_CHECK: checks, FAKE_SESSION_BIN: SESSION_BIN, ...extra };
   const crashCheckpoint = path.join(tools, "crash-checkpoint.json");
+  const lifetimeServer = createLifetimeServer();
+  lifetimeServer.listen(0, "127.0.0.1");
+  await once(lifetimeServer, "listening");
   const lifetimeModule = path.join(tools, "lifetime.mjs");
   writeFileSync(lifetimeModule, `
+import { once } from "node:events";
 import { existsSync } from "node:fs";
+import { connect } from "node:net";
 if (process.argv.includes("--run") || process.argv[1] === process.env.STAGEKEEPER_TEST_CLAUDE) {
   const lifetime = process.env.STAGEKEEPER_TEST_LIFETIME;
   const check = () => { if (!existsSync(lifetime)) process.exit(1); };
   check();
+  const connection = connect(${lifetimeServer.address().port}, "127.0.0.1");
+  await once(connection, "connect");
+  connection.unref();
   setInterval(check, 50).unref();
 }
 `);
@@ -179,7 +188,10 @@ const remove = fs.rmdirSync;
 fs.rmdirSync = function(directory, ...args) {
   const result = remove.call(this, directory, ...args);
   if (!process.argv.includes("--run") || path.basename(directory) !== "watch.guard") return result;
-  const lock = JSON.parse(fs.readFileSync(path.join(path.dirname(directory), "watch.lock.json"), "utf8"));
+  const file = path.join(path.dirname(directory), "watch.lock.json");
+  let lock;
+  try { lock = JSON.parse(fs.readFileSync(file, "utf8")); }
+  catch (error) { if (error.code === "ENOENT") return result; throw error; }
   if (lock.poller?.pid !== process.pid || !lock.children?.length) return result;
   try {
     const client = JSON.parse(fs.readFileSync(process.env.STAGEKEEPER_TEST_CRASH_CLIENT, "utf8"));
@@ -222,6 +234,7 @@ syncBuiltinESMExports();
       await waitFor(() => !existsSync(lockPath), 15000, "runner stop").catch(() => {});
     }
     endLifetime();
+    await new Promise(resolve => lifetimeServer.close(resolve));
     await new Promise(resolve => server.close(resolve));
     for (const dir of [root, tools]) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
@@ -574,7 +587,8 @@ it("stops instead of running Claude with its own token when the resident runner 
   const started = await f.run(START);
   release();
   assert.equal(started.event.event, "started", started.text.join("\n"));
-  await f.waitFor(() => f.status()?.state === "stopped" && !existsSync(f.lockPath), 30000, "the runner to stop");
+  await f.waitFor(() => f.status()?.state === "stopped" && !existsSync(f.lockPath)
+    && f.notices().some(notice => notice.kind === "error"), 30000, "the runner to stop and write its error notice");
   assert.equal(f.status().stopReason, "runner-credential");
   assert.deepEqual(f.record().map(entry => entry.args[1]), ["Reply with OK."]);
   assert.ok(f.runnerCalls.some(call => call.op === "stop" && call.reason === "error" && call.session === started.event.session));
