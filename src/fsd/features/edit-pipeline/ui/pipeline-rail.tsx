@@ -154,7 +154,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
         : move.step.reason}</p>}
       {move.reference?.conflicts ? <button type="button" disabled={!canEdit} aria-pressed={move.reference.id === inspectedPipelineId}
         aria-label={`Show conflicting steps for ${move.reference.name}`}
-        className="self-start px-1.5 py-1 text-xs underline underline-offset-2 disabled:opacity-50"
+        className="self-start rounded px-1.5 py-1 text-xs text-quiet hover:bg-field hover:text-ink disabled:opacity-50"
         onClick={() => showConflicts(move)}>Show conflicting steps</button> : null}
     </div>)}</section>)}
   </div> : null;
@@ -200,7 +200,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
     {inspectedReference?.conflicts ? <p id={conflictDescriptionId} role="status" className="rounded-lg border border-risk bg-risk-soft px-3 py-2 text-sm text-risk">
       Cannot add {inspectedReference.name} here. Already used: {inspectedReference.conflicts.nodes.map(nodeLabel).join(", ")}. The same step cannot appear twice in one pipeline.
     </p> : null}
-    {editable && !expanded ? <button type="button" className="self-start text-xs underline" disabled={!canEdit} onClick={() => setEdgeMenu(edgeMenu.kind === "open" && edgeMenu.before === null ? { kind: "closed" } : { kind: "open", before: null })}>{draftDefinition.steps.length ? "Add at end" : "Add first step"}</button> : null}
+    {editable && !expanded ? <Button size="sm" className="self-start" disabled={!canEdit} onClick={() => setEdgeMenu(edgeMenu.kind === "open" && edgeMenu.before === null ? { kind: "closed" } : { kind: "open", before: null })}>{draftDefinition.steps.length ? "Add at end" : "Add first step"}</Button> : null}
     {edgeMenu.kind === "open" && edgeMenu.before === null ? insertPanel : null}
     {draftDefinition.steps.includes("assign-work") ? <label className="flex flex-col gap-2 text-sm">Assign work: selection policy
       <textarea aria-label="Selection policy" rows={4} maxLength={3000} disabled={!canEdit} value={draftDefinition.selectionPolicy ?? DEFAULT_SELECTION_POLICY}
@@ -214,15 +214,15 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
     {!editable ? <p className="text-xs text-quiet">{unavailableReason ?? PIPELINE_EDIT_PLAN_GATE}</p> : null}
     {editable || dirty || recoveryMessage !== null || externalChange ? <div className="flex items-center gap-3">
       {editable ? <Button variant="mine" disabled={!dirty || !canEdit || !validation.ok || recoveryMessage !== null} onClick={onSave}>{busy || pending ? "Saving…" : confirmingNoGate ? "Save without a gate" : "Save"}</Button> : null}
-      {dirty || recoveryMessage !== null || externalChange ? <button type="button" className="text-xs text-quiet underline" disabled={busy || pending} onClick={() => {
+      {dirty || recoveryMessage !== null || externalChange ? <Button disabled={busy || pending} onClick={() => {
         if (saving.current) return;
         if (recoveryMessage !== null || externalChange) { window.location.reload(); return; }
         setEditor(discardPipelineDraft); setConfirmingNoGate(false); onDirtyChange?.(false);
-      }}>{recoveryMessage !== null || externalChange ? "Discard changes and reload" : "Discard changes"}</button> : null}
+      }}>{recoveryMessage !== null || externalChange ? "Discard changes and reload" : "Discard changes"}</Button> : null}
     </div> : null}
     {recoveryMessage ? <p role="alert" className="text-xs text-risk">{recoveryMessage}</p> : null}
     {externalChange ? <p role="alert" className="text-xs text-risk">The saved pipelines changed. Your draft is still here. The preview uses the latest references. Discard changes and reload to edit the latest saved definition.</p> : null}
-    <details className="text-sm"><summary className="cursor-pointer text-xs text-quiet underline">Read as text</summary>
+    <details className="text-sm"><summary className="cursor-pointer text-xs text-quiet hover:text-ink">Read as text</summary>
       {savedGraph.ok ? <ol className="mt-2 flex flex-col gap-1">{sequence(savedGraph.graph).map((node, index) => <li key={node}>{index + 1}. {node.startsWith("before-") ? `${gateLabel(node)} — you` : nodeLabel(node)}</li>)}</ol> : <p>{savedGraph.reason}</p>}
     </details>
   </div>;
@@ -241,8 +241,8 @@ function ReferencedPipelineCard({ name, block, editable, busy, removeStep, onOpe
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <span className="text-sm font-medium">{name}</span>
       <div className="flex items-center gap-3">
-        <button type="button" className="text-xs underline" disabled={busy} onClick={onOpen}>Open pipeline</button>
-        {editable ? <button type="button" className="text-xs underline" disabled={!removeStep.ok} onClick={() => onApply(removeStep)}>Remove</button> : null}
+        <Button size="sm" disabled={busy} onClick={onOpen}>Open pipeline</Button>
+        {editable ? <Button size="sm" disabled={!removeStep.ok} onClick={() => onApply(removeStep)}>Remove</Button> : null}
       </div>
     </div>
     <details><summary className="cursor-pointer text-xs text-quiet">{block?.ok ? block.graph.nodes.length : "?"} steps</summary>
@@ -292,15 +292,14 @@ function EdgeSlot({
             <Chip tone="mine">Gate · you</Chip>
             <span className="text-sm font-medium">{label ?? gateLabel(gate)}</span>
           </div>
-          {editable ? <div className="flex items-center gap-3"><button
-            type="button"
+          {editable ? <div className="flex items-center gap-3"><Button
+            size="sm"
             disabled={!removeGateStep.ok}
             title={removeGateStep.ok ? undefined : removeGateStep.reason}
-            className="text-xs text-quiet underline underline-offset-2 disabled:opacity-50"
             onClick={() => onApply(removeGateStep)}
           >
             Remove
-          </button>{insert}</div> : null}
+          </Button>{insert}</div> : null}
         </div>
       </div>
     );
@@ -341,28 +340,26 @@ function NodeCard({
         <span className="text-xs text-quiet">{description ?? (kind === "accept" ? "the main loop" : agent === "" ? "nobody yet" : agent)}</span>
       </div>
       {editable && (removable || swappable) ? (
-        <div className="flex gap-3">
+        <div className="flex gap-2">
           {removable ? (
-            <button
-              type="button"
+            <Button
+              size="sm"
               disabled={!removeStep.ok}
               title={removeStep.ok ? undefined : removeStep.reason}
-              className="text-xs text-quiet underline underline-offset-2 disabled:opacity-50"
               onClick={() => onApply(removeStep)}
             >
               Remove
-            </button>
+            </Button>
           ) : null}
           {swappable ? (
-            <button
-              type="button"
+            <Button
+              size="sm"
               disabled={!swapStep.ok}
               title={swapStep.ok ? undefined : swapStep.reason}
-              className="text-xs text-quiet underline underline-offset-2 disabled:opacity-50"
               onClick={() => onApply(swapStep)}
             >
               Swap
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}

@@ -30,7 +30,7 @@ export function ModelHistory({ slug, page, retry }: { slug: string; page: { rows
       </ol>
     )}
     {page.next ? <nav aria-label="Model history pages" className="flex text-sm">
-      <Link href={modelHistoryHref(slug, page.next)} className="ml-auto underline underline-offset-2">Older model executions →</Link>
+      <Link href={modelHistoryHref(slug, page.next)} className="ml-auto font-medium">Older model executions →</Link>
     </nav> : null}
   </section>;
 }

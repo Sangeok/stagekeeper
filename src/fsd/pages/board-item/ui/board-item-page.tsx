@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { SelectionDecision } from "@harness/app-core/pipeline/work-selection.mjs";
 import { blobHref, DOC_LINK_NOTE, NotVerifiedChip, statusLabel, type RepoRef } from "@/fsd/entities/board-item";
 import { itemRailSteps, type RailGraph } from "@/fsd/entities/pipeline";
@@ -7,6 +6,7 @@ import { AcceptanceFailure, ItemOwnerActions, ReopenActions, type DiscardAction,
 import { HistoryList, toHistoryRows, HISTORY_TRUNCATED_NOTE, type HistoryEventInput, type HistoryReportInput } from "@/fsd/widgets/history-feed";
 import { ItemNextStep, itemNextStep, itemProgressLine, type RuntimeClient, type TurnItem } from "@/fsd/widgets/turn-banner";
 import { utcMinute } from "@/fsd/shared/lib/relative-time";
+import { ButtonLink } from "@/fsd/shared/ui/button";
 import { SectionLabel } from "@/fsd/shared/ui/section-label";
 import { StepRail } from "@/fsd/shared/ui/step-rail";
 
@@ -139,7 +139,7 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
           <ul className="flex flex-col gap-1 text-sm">
             {item.docs.map((doc) => (
               <li key={doc.id} className="flex flex-wrap items-baseline gap-2">
-                <a href={doc.href} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                <a href={doc.href} target="_blank" rel="noreferrer">
                   {doc.label} ↗
                 </a>
                 <span className="font-mono text-xs text-quiet">{doc.path}</span>
@@ -158,7 +158,7 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
           {item.pipeline.canChange && pipelineChoices.length > 0 ? <ChangePipelineControl
             key={JSON.stringify([item.id, item.pipeline.pipelineId, item.updatedAt])} itemKey={item.key} updatedAt={item.updatedAt}
             pipelines={pipelineChoices} change={changePipeline} /> : null}
-          <Link href={`/p/${slug}/pipeline?work=${encodeURIComponent(item.key)}`} className="self-start text-sm underline underline-offset-2">{`Run another pipeline on ${item.key}`}</Link>
+          <ButtonLink size="sm" className="self-start" href={`/p/${slug}/pipeline?work=${encodeURIComponent(item.key)}`}>{`Run another pipeline on ${item.key}`}</ButtonLink>
         </section>
       ) : null}
 

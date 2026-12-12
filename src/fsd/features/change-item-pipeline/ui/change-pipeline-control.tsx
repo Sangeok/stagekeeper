@@ -36,6 +36,6 @@ export function ChangePipelineControl({ itemKey, updatedAt, pipelines, change }:
       <option value="">Choose a pipeline</option>{pipelines.map(pipeline => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}
     </select></label>
     <Button size="sm" disabled={pending || unknown || selected === ""} onClick={submit}>{pending ? "Changing…" : "Change pipeline"}</Button>
-    {error ? <><p role="alert" className="text-xs text-risk">{error}</p><button type="button" className="text-xs underline" disabled={pending} onClick={() => window.location.reload()}>Refresh</button></> : null}
+    {error ? <><p role="alert" className="text-xs text-risk">{error}</p><Button size="sm" disabled={pending} onClick={() => window.location.reload()}>Refresh</Button></> : null}
   </div>;
 }

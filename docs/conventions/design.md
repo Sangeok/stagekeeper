@@ -84,7 +84,7 @@ containers:
 
 2026-08-30 승인(mock v4 → 구현). 2026-12-06 Stitch DESIGN.md 형식(front matter 토큰 + 본문)으로 다시 썼다.
 위 front matter가 토큰의 원본이고, `src/app/globals.css`는 그 값을 그대로 옮긴다. 값을 바꿀 때는 이 문서부터 고친다.
-둘이 어긋나거나 코드에 토큰 밖의 크기가 들어오면 `npm run verify:design`이 실패한다. 이 검사는 `npm run lint`에 들어 있다.
+둘이 어긋나거나 코드에 토큰 밖의 크기나 글자 밑줄 클래스가 들어오면 `npm run verify:design`이 실패한다. 이 검사는 `npm run lint`에 들어 있다.
 화면 문구는 [product-copy.md](./product-copy.md)가 맡는다.
 
 ## Overview
@@ -156,6 +156,12 @@ containers:
   - `risk`: 되돌릴 수 없는 동작.
 
   크기는 `md`(`text-sm`)와 `sm`(`text-xs`)이고, 모서리는 `rounded-md`다. 안내는 placeholder가 아니라 도움말에 쓴다.
+- **링크와 글자 동작**: 글자 밑줄(`underline`)은 쓰지 않는다. 자리마다 아래 모양을 쓴다.
+  - 메뉴(공개 머리·바닥글·앱 머리): `text-quiet hover:text-ink`. 고른 항목은 `font-medium text-ink`로 표시한다.
+  - 보조 동작과 혼자 놓인 이동: `Button`·`ButtonLink`의 `quiet`. 좁은 자리에는 `sm`을 쓴다. 새 창으로 여는 문서는 `ExternalButtonLink`에 ↗를 붙인다.
+  - `quiet` 문장 안의 링크: `font-medium text-ink`.
+  - docs 본문의 링크(`src/fsd/pages/docs/ui/docs-link.tsx`): `font-medium`에 →를 붙인다. 본문이 화면 용어를 `<strong>`으로 강조하므로 굵기만으로는 구분되지 않는다.
+  - 페이지 넘김과 목록 안의 외부 링크: 화살표(←·→·↗)가 링크임을 말한다.
 - **칩**(`chip.tsx`): `record`·`mine`·`risk`·`done` 네 가지 tone이 있다. `rounded-full`, `text-xs`.
 - **카드**(`card.tsx`): `paper` 바탕, `rounded-lg`, `rule` 테두리를 쓴다. 결정을 기다리는 카드만 `edge` 테두리다.
 - **입력**(`field.tsx`): `edge` 테두리, `rounded-md`, `text-sm`. 라벨은 `text-sm font-medium`, 힌트는 `text-xs text-quiet`다.
@@ -166,7 +172,7 @@ containers:
 - **아바타**: 기기 연결 화면의 계정 원에만 쓴다. GitHub `/<login>.png`를 `next/image`의 `unoptimized`로 그대로 불러온다. Team 줄에는 아바타가 없다.
 - **턴 배너**(`src/fsd/widgets/turn-banner/`): Board와 카드가 있는 Inbox에서는 `text-display` 헤드라인으로 크게, 빈 Inbox와 나머지 탭에서는 한 줄 스트립으로 보인다.
   뷰포트 맨 위 2px turn bar가 같은 차례를 색으로 말한다. turn bar는 디테일이고, 시그니처는 헤드라인 문장과 색 규율이다.
-- **셸 머리·탭**(`src/fsd/widgets/app-header/`): 활성 탭은 `ink` 밑줄로 표시하고, 배지만 `mine`(mono `text-xs`)이다. Team 줄은 mono 핸들과 상태만 보이고, 아바타는 없다.
+- **셸 머리·탭**(`src/fsd/widgets/app-header/`): 활성 탭은 아래쪽 2px `ink` 막대(`border-b-2`)로 표시하고, 배지만 `mine`(mono `text-xs`)이다. Team 줄은 mono 핸들과 상태만 보이고, 아바타는 없다.
 - **파이프라인 레일**(`src/fsd/features/edit-pipeline/ui/pipeline-rail.tsx`): 단계 카드를 위에서 아래로 한 열에 놓는다. 카드 사이의 `rule` 세로선 위에 게이트 카드(`mine-soft`, "Gate · you") 또는 `auto → …` 글씨와 **+**가 있고, **+**를 누르면 그 자리 바로 아래에 삽입 패널이 열린다.
 - **진행 레일**(`src/fsd/shared/ui/step-rail.tsx`): 번호 원과 단계 이름을 잇는다. 랜딩 흐름 그림과 항목 페이지가 함께 쓴다. 게이트는 `you`가 붙은 번호 단계다. 항목 페이지에서는 지난 단계가 ✓, 현재 단계가 채운 원이고, 파란색은 기다리는 게이트에만 쓴다.
 - **목록 줄**(Board Activity·History·Backlog): `rule` 테두리 상자 하나에 항목마다 한 줄씩 놓는다. 첫 줄은 mono 키(줄바꿈 없음)와 제목, 둘째 줄은 `text-xs text-quiet` 보조 정보이고, 상태 칩이나 동작은 오른쪽에 둔다. 열을 비교할 일이 없으면 표 대신 이 모양을 쓴다.
@@ -216,6 +222,7 @@ containers:
 - 모션을 더하지 않는다. 움직이는 것은 "Agents are working" 앞의 점(`animate-breathe`, 2.4s) 하나다. `prefers-reduced-motion`이면 멈춘다. 호버 리프트·스크롤 리빌·그라디언트는 없다.
   예외는 랜딩의 제품 화면 녹화(`landing-clips.tsx`) 하나다. 화면 가운데에 온 녹화 하나만 재생하고, 녹화마다 멈춤 버튼이 있으며, `prefers-reduced-motion`이면 눌렀을 때만 재생한다. 다른 화면에는 영상이나 자동 재생을 두지 않는다.
 - 그림자로 층을 만들지 않는다.
+- 글자에 밑줄을 긋지 않는다(`underline`·`hover:underline`·`underline-offset-*`).
 - 임의 크기(`text-[…]`·`leading-[…]`·`tracking-[…]`·`max-w-[…px]`)를 쓰지 않는다.
 - 결정 카드에 상태 칩을 띄우지 않는다.
 

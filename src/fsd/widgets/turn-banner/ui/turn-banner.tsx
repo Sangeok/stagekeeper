@@ -106,7 +106,7 @@ function MentionText({ text, mentions, slug, pathname }: { text: string; mention
   const parts = text.split(new RegExp(`(?<![\\w-])(${keys})(?![\\w-])`));
   return <>{parts.map((part, index) => {
     const mention = index % 2 === 1 ? linked.get(part) : undefined;
-    return mention === undefined ? part : <Link key={index} href={mentionHref(mention, slug)} className="underline underline-offset-2">{part}</Link>;
+    return mention === undefined ? part : <Link key={index} href={mentionHref(mention, slug)} className="font-medium text-ink">{part}</Link>;
   })}</>;
 }
 
@@ -274,8 +274,8 @@ function SetupAside({ step }: { step: SetupStep }) {
 
 function StepLink({ href, children }: { href: string; children: string }) {
   return (
-    <Link href={href} className="text-xs text-quiet underline underline-offset-2">
+    <ButtonLink size="sm" href={href}>
       {children}
-    </Link>
+    </ButtonLink>
   );
 }

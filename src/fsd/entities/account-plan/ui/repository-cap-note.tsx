@@ -4,6 +4,6 @@ import { billingPath } from "@/fsd/shared/routes/billing";
 
 export function RepositoryCapNote(): ReactElement {
   return <p className="text-sm text-quiet">
-    To connect another, disconnect one or <Link href={billingPath()} className="text-mine underline underline-offset-2">compare plans</Link>.
+    To connect another, disconnect one or <Link href={billingPath()} className="font-medium text-ink">compare plans</Link>.
   </p>;
 }

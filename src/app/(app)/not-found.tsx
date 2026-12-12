@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ButtonLink } from "@/fsd/shared/ui/button";
 import { projectsPath } from "@/fsd/shared/routes/projects";
 import { BrandHeader } from "@/fsd/widgets/app-header";
 
@@ -10,9 +10,9 @@ export default function NotFound() {
       <h1 className="text-heading">Not found.</h1>
       <p className="text-sm text-quiet">That page doesn&apos;t exist, or it isn&apos;t yours.</p>
       <p className="mt-1">
-        <Link href={projectsPath()} className="text-sm underline underline-offset-2">
+        <ButtonLink href={projectsPath()}>
           All projects
-        </Link>
+        </ButtonLink>
       </p>
     </main>
     </>

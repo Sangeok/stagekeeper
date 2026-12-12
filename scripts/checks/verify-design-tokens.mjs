@@ -14,6 +14,8 @@ const LIGHT = ":root";
 const DARK = "@media (prefers-color-scheme: dark) > :root";
 const SIZE_OVERRIDE = /(?<![\w-])(?:text-\[(?:\d|\.|clamp\(|min\(|max\(|calc\(|length:)[^\]\s]*\]|leading-\[[^\]\s]+\]|tracking-\[[^\]\s]+\]|max-w-\[\d+(?:\.\d+)?px\]|text-(?:base|lg|xl|[2-9]xl)(?![\w-])|type-display(?![\w-]))/g;
 
+const TEXT_UNDERLINE = /(?<![\w-])(?:no-)?underline(?:-offset-[^\s"'`]+)?!?(?![\w-])/g;
+
 const unquote = value => /^(["']).*\1$/.test(value) ? value.slice(1, -1) : value;
 const normalize = value => String(value).replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -122,6 +124,10 @@ export function findSizeOverrides(source) {
   return source.split("\n").flatMap((text, index) => [...text.matchAll(SIZE_OVERRIDE)].map(([value]) => ({ line: index + 1, value })));
 }
 
+export function findTextUnderlines(source) {
+  return source.split("\n").flatMap((text, index) => [...text.matchAll(TEXT_UNDERLINE)].map(([value]) => ({ line: index + 1, value })));
+}
+
 function sourceFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = join(directory, entry.name);
@@ -137,8 +143,12 @@ export function inspectDesignTokens(root = repository) {
   );
   for (const path of sourceFiles(join(root, "src"))) {
     const file = relative(root, path).replaceAll("\\", "/");
-    for (const { line, value } of findSizeOverrides(readFileSync(path, "utf8"))) {
+    const source = readFileSync(path, "utf8");
+    for (const { line, value } of findSizeOverrides(source)) {
       problems.push(`${file}:${line}: ${value} is off the type scale or container tokens`);
+    }
+    for (const { line, value } of findTextUnderlines(source)) {
+      problems.push(`${file}:${line}: ${value} draws a text underline`);
     }
   }
   return problems;
@@ -149,7 +159,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const problems = inspectDesignTokens();
     for (const problem of problems) console.error(problem);
     if (problems.length) {
-      console.error(`Use the tokens in ${DESIGN} (text-caption … text-display-hero, max-w-app/marketing/docs/connect) and keep it in step with ${STYLESHEET}.`);
+      console.error(`Use the tokens in ${DESIGN} (text-caption … text-display-hero, max-w-app/marketing/docs/connect) and keep it in step with ${STYLESHEET}. Mark links and actions without a text underline.`);
       process.exitCode = 1;
     } else console.log("Design token check passed.");
   } catch (error) {

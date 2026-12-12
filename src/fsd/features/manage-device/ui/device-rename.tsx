@@ -23,8 +23,8 @@ export function DeviceName({ label, rename }: { label: string; rename: (label: s
 
   if (!editing) return <p className="break-words">
     {label}{" "}
-    <button ref={trigger} type="button" aria-label={`Rename ${label}`} className="ml-1 text-xs text-quiet underline underline-offset-2 hover:text-ink"
-      disabled={pending} onClick={() => { setError(null); show("rename"); }}>Rename</button>
+    <Button ref={trigger} size="sm" aria-label={`Rename ${label}`} className="ml-1"
+      disabled={pending} onClick={() => { setError(null); show("rename"); }}>Rename</Button>
   </p>;
 
   return <form id={formId} className="mb-1" onSubmit={(event) => {

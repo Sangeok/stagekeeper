@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { docsPath } from "@/fsd/shared/routes/docs";
@@ -7,6 +6,7 @@ import { Code } from "@/fsd/shared/ui/code";
 import { PLAN_FACTS, STEP_FACTS } from "../model/docs-facts";
 import { DocsFrame } from "./docs-frame";
 import { DocsHeading } from "./docs-heading";
+import { DocsLink } from "./docs-link";
 
 export function DocsOverviewPage(): ReactElement {
   return (
@@ -14,7 +14,7 @@ export function DocsOverviewPage(): ReactElement {
       <section>
         <DocsHeading>Your session runs the work</DocsHeading>
         <p>Stagekeeper keeps the board, pipeline state, approval gates, and records. Your own Claude Code session runs the agents and changes files in your repository. Stagekeeper does not run agents for you.</p>
-        <p>Add an item to the backlog, choose where the pipeline should wait, and continue from your session. Start with <Link href={docsPath("getting-started")}>Get started</Link>, then read <Link href={docsPath("automation")}>how automation works</Link>.</p>
+        <p>Add an item to the backlog, choose where the pipeline should wait, and continue from your session. Start with <DocsLink href={docsPath("getting-started")}>Get started</DocsLink>, then read <DocsLink href={docsPath("automation")}>how automation works</DocsLink>.</p>
       </section>
       <section>
         <DocsHeading>Steps and responsibilities</DocsHeading>
@@ -49,13 +49,13 @@ export function DocsOverviewPage(): ReactElement {
         <div className="space-y-4">
           {PLAN_FACTS.map((plan) => <div key={plan.id} className="rounded-md border border-rule bg-paper px-4 py-3"><p className="text-xs font-medium text-quiet">{plan.name}</p><ol aria-label={`${plan.name} default pipeline`} className="mt-2 flex list-none flex-wrap items-center gap-x-3 gap-y-1 pl-0">{plan.nodes.map((node, index) => <li key={node}><span aria-hidden="true" className="mr-2 font-mono text-xs text-quiet">{index + 1}</span>{node}</li>)}</ol></div>)}
         </div>
-        <p className="mt-4">The default gates wait before Plan and Implement. On plans that allow editing, you can choose different gates and steps. <Link href={docsPath("approval-gates")}>Learn how to edit pipelines and approve gates</Link>.</p>
+        <p className="mt-4">The default gates wait before Plan and Implement. On plans that allow editing, you can choose different gates and steps. <DocsLink href={docsPath("approval-gates")}>Learn how to edit pipelines and approve gates</DocsLink>.</p>
       </section>
       <section>
         <DocsHeading>Verified only with a record</DocsHeading>
         <p>A submitted plan is not automatically Verified. That label appears only after an independent pass has a validation record. Verify is optional in an editable pipeline; without that record the item remains Not verified.</p>
         <p>Done means the implementation span has finished. Accepted also needs the main session&apos;s acceptance record. Plans and reports are committed alongside your code; the board keeps their references.</p>
-        <p><Link href={docsPath("security")}>Read about device connections, permissions, and where records live</Link>.</p>
+        <p><DocsLink href={docsPath("security")}>Read about device connections, permissions, and where records live</DocsLink>.</p>
       </section>
     </DocsFrame>
   );

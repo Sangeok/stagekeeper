@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { docsPath } from "@/fsd/shared/routes/docs";
@@ -7,6 +6,7 @@ import { Code } from "@/fsd/shared/ui/code";
 import { ACCEPTANCE_CHECKS, CLAUDE_COMMANDS, PLAN_FACTS } from "../model/docs-facts";
 import { DocsFrame } from "./docs-frame";
 import { DocsHeading } from "./docs-heading";
+import { DocsLink } from "./docs-link";
 
 export function DocsAutomationPage(): ReactElement {
   return (
@@ -15,7 +15,7 @@ export function DocsAutomationPage(): ReactElement {
         <DocsHeading>Keep the session running</DocsHeading>
         <p><Code>{CLAUDE_COMMANDS.watch}</Code> runs from the Claude Code conversation you opened. It watches for the next available work and lets the main session continue through steps that do not need you. The server keeps the state; the agents still run on your side.</p>
         <p>The session follows the saved pipeline and its policy. It does not open approval gates or push commits for you. A policy that does not allow commits can leave it waiting for your commit and an explicit continuation.</p>
-        <p><Link href={docsPath("getting-started")}>Set up the connection before starting watch</Link>.</p>
+        <p><DocsLink href={docsPath("getting-started")}>Set up the connection before starting watch</DocsLink>.</p>
       </section>
       <section>
         <DocsHeading>Picking and scouting are separate</DocsHeading>
@@ -32,7 +32,7 @@ export function DocsAutomationPage(): ReactElement {
           <li>A recorded acceptance failure waits for the owner.</li>
           <li>A run allowance or an unavailable project can prevent new work.</li>
         </ul>
-        <p className="mt-4">An item waiting at a gate does not mean every other item is blocked. The session can continue other ready work. <Link href={docsPath("approval-gates")}>Choose where your gates belong</Link>.</p>
+        <p className="mt-4">An item waiting at a gate does not mean every other item is blocked. The session can continue other ready work. <DocsLink href={docsPath("approval-gates")}>Choose where your gates belong</DocsLink>.</p>
       </section>
       <section>
         <DocsHeading>Acceptance needs five checks</DocsHeading>

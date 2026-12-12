@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useActionState, useCallback, useRef, useState, type ReactElement } from "react";
 import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 
@@ -26,8 +25,6 @@ type Props = {
   picker?: PickerInitialState;
 };
 
-const TEXT_BUTTON = "text-xs text-quiet underline underline-offset-2";
-
 export type FormMode = "manual" | "chosen" | "picker";
 export function formMode(isManualEntry: boolean, isRepoChosen: boolean): FormMode {
   if (isManualEntry) return "manual";
@@ -45,7 +42,7 @@ export function ProjectRegistrationResult({ state }: { state: CompletedRegistrat
       : "Use the existing project."}</p>}
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <ButtonLink variant="mine" href={projectPath(state.slug)}>Open /p/{state.slug}</ButtonLink>
-      {state.status === "created" ? <Link className="text-xs text-quiet underline underline-offset-2" href={devicesInstallPath()}>Install the plugin</Link> : null}
+      {state.status === "created" ? <ButtonLink href={devicesInstallPath()}>Install the plugin</ButtonLink> : null}
     </div>
   </section>;
 }
@@ -75,7 +72,7 @@ export function NewProjectForm(props: Props): ReactElement {
   const expireSession = useCallback(() => setSessionExpired(true), []);
   if (sessionExpired) return <section role="alert" className="flex flex-col gap-3 text-sm">
     <p>Your session changed or expired. Sign in again before creating a project.</p>
-    <Link href="/login" className="underline underline-offset-2">Sign in again</Link>
+    <ButtonLink href="/login" className="self-start">Sign in again</ButtonLink>
   </section>;
   return <NewProjectFormContents {...props} expireSession={expireSession} />;
 }
@@ -143,13 +140,13 @@ function NewProjectFormContents({ action, defaultOwner, repos, repoLoadFailed, p
         <span className="text-quiet">· {branch || "Enter a branch"}</span>
         <span className="font-mono text-quiet">· /p/{slug}</span>
       </p>
-      <span className="flex shrink-0 gap-3">
-        <button type="button" onClick={toggleEditing} className={TEXT_BUTTON}>
+      <span className="flex shrink-0 gap-2">
+        <Button size="sm" onClick={toggleEditing}>
           {isEditing ? "Collapse" : "Edit"}
-        </button>
-        <button type="button" onClick={reset} className={TEXT_BUTTON}>
+        </Button>
+        <Button size="sm" onClick={reset}>
           Start over
-        </button>
+        </Button>
       </span>
     </div>
   );
@@ -186,13 +183,13 @@ function NewProjectFormContents({ action, defaultOwner, repos, repoLoadFailed, p
             />
           </Field>
           {isRepoChosen ? chosenSummary : null}
-          {!isRepoChosen ? <button type="button" onClick={toggleEditing} className={`self-start ${TEXT_BUTTON}`}>
+          {!isRepoChosen ? <Button size="sm" className="self-start" onClick={toggleEditing}>
             {isEditing ? "Collapse" : "Edit"}
-          </button> : null}
+          </Button> : null}
           {options.length > 0 ? (
-            <button type="button" onClick={showPicker} className={`self-start ${TEXT_BUTTON}`}>
+            <Button size="sm" className="self-start" onClick={showPicker}>
               Pick from my repositories
-            </button>
+            </Button>
           ) : (
             <span className="text-xs text-quiet">{repoLoadFailed ? "Couldn't load your repositories. Paste a URL." : "No public repositories found. Paste a URL."}</span>
           )}
@@ -303,7 +300,7 @@ function RepoPicker({
       </ul>
       <p className="text-xs text-quiet">
         {linkedAvailable ? "Search covers loaded repositories. Allow more repositories on GitHub or " : "Private repositories aren't listed. "}
-        <button type="button" onClick={pasteInstead} className="underline underline-offset-2">
+        <button type="button" onClick={pasteInstead} className="font-medium text-ink">
           Paste a URL instead
         </button>
       </p>

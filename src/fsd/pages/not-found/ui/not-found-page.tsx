@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactElement } from "react";
 
+import { ButtonLink } from "@/fsd/shared/ui/button";
 import { projectsPath } from "@/fsd/shared/routes/projects";
 import { BrandHeader } from "@/fsd/widgets/app-header";
 
@@ -12,9 +12,9 @@ export function NotFoundPage(): ReactElement {
         <h1 className="text-heading">Not found.</h1>
         <p className="text-sm text-quiet">This page doesn&apos;t exist, or it moved.</p>
         <p className="mt-1">
-          <Link href={projectsPath()} className="text-sm underline underline-offset-2">
+          <ButtonLink href={projectsPath()}>
             Go to Stagekeeper
-          </Link>
+          </ButtonLink>
         </p>
       </main>
     </>

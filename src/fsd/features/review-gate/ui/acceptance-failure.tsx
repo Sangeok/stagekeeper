@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { DOC_LINK_NOTE } from "@/fsd/entities/board-item";
 import { ACCEPTANCE_CHECK_LABELS } from "@/fsd/entities/pipeline";
-import { Button } from "@/fsd/shared/ui/button";
+import { Button, ExternalButtonLink } from "@/fsd/shared/ui/button";
 import { SectionLabel } from "@/fsd/shared/ui/section-label";
 import { ACCEPTANCE_RETRY_HINT, ACCEPTANCE_RETRY_UNKNOWN } from "../model/gate-text";
 import type { RetryAcceptanceAction } from "../model/inbox-item";
@@ -85,7 +85,7 @@ function FailureRecord({ itemKey, updatedAt, canWrite, failure, retryAcceptance,
       </p>
       <p className="mt-2 whitespace-pre-wrap text-sm">{failure.note}</p>
       {failure.href !== null ? <div className="mt-2">
-        <a href={failure.href} target="_blank" rel="noreferrer" className="text-sm underline underline-offset-2">Failure record ↗</a>
+        <ExternalButtonLink size="sm" href={failure.href}>Failure record ↗</ExternalButtonLink>
         <span className="ml-2 font-mono text-xs text-quiet">{failure.path}</span>
         <p className="mt-1.5 text-xs text-quiet">{DOC_LINK_NOTE}</p>
       </div> : null}

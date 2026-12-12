@@ -72,7 +72,7 @@ it("reference cards preserve their nested gate summary and readonly navigation w
     assert.match(html, />1 steps<\/summary>/);
     assert.match(html, /before QA · QA/);
     assert.match(html, /<button[^>]*>Open pipeline<\/button>/);
-    assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Open pipeline<\/button>/);
+    assert.doesNotMatch(html, /<button[^>]*\sdisabled=""[^>]*>Open pipeline<\/button>/);
     if (!editable) assert.doesNotMatch(html, />Remove<\/button>/);
   }
   assert.equal(saves, 0);

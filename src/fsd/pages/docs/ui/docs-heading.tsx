@@ -9,7 +9,7 @@ export function DocsHeading({ children }: { children: string }): ReactElement {
   return (
     <h2 id={id} className="group scroll-mt-6">
       {children}
-      <a href={`#${id}`} aria-label={`Link to the section ${children}`} className="ml-2 text-quiet no-underline! opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+      <a href={`#${id}`} aria-label={`Link to the section ${children}`} className="ml-2 text-quiet opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
         #
       </a>
     </h2>

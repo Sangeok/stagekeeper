@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import type { ActionResult } from "@/fsd/shared/api/result";
-import { cn } from "@/fsd/shared/lib/class-name";
 import { Button } from "@/fsd/shared/ui/button";
 import { Field, Input } from "@/fsd/shared/ui/field";
 import { NOTE_LIMIT, rejectLabel, rejectLockLabel, rejectPendingLabel, rejectToast, type RejectAction } from "../model/gate-text";
@@ -67,27 +66,24 @@ export function RejectActions({
 
   return (
     <div className="flex flex-col gap-2">
-      <button type="button" onClick={toggle} className="self-start text-xs text-quiet underline underline-offset-2">
+      <Button size="sm" className="self-start" onClick={toggle}>
         {isPanelOpen ? "Hide actions" : "More actions"}
-      </button>
+      </Button>
       {isPanelOpen ? (
         <>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <div className="flex flex-wrap gap-2">
             {actions.map((action) => (
-              <button
+              <Button
                 key={action}
-                type="button"
+                size="sm"
+                variant={action === "discard" ? "risk" : "quiet"}
                 disabled={isPending}
                 aria-expanded={panel === action}
                 onClick={() => choose(action)}
-                className={cn(
-                  "text-xs underline underline-offset-2 disabled:opacity-50",
-                  action === "discard" ? "text-risk" : "text-ink",
-                  panel === action && "font-medium no-underline",
-                )}
+                className={action === "discard" ? "aria-expanded:bg-risk-soft" : "aria-expanded:bg-field"}
               >
                 {rejectLabel(action)}
-              </button>
+              </Button>
             ))}
           </div>
           {panel === "bounce" || panel === "hold" ? (
@@ -110,23 +106,13 @@ export function RejectActions({
           {panel === "discard" ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-l-2 border-rule pl-3 text-xs">
               <span className="text-risk">This can&apos;t be undone. Discard {id}?</span>
-              <span className="flex shrink-0 gap-3">
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={() => setPanel(null)}
-                  className="text-quiet underline underline-offset-2 disabled:opacity-50"
-                >
+              <span className="flex shrink-0 gap-2">
+                <Button size="sm" disabled={isPending} onClick={() => setPanel(null)}>
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={() => run("discard")}
-                  className="font-medium text-risk underline underline-offset-2 disabled:opacity-50"
-                >
+                </Button>
+                <Button size="sm" variant="risk" disabled={isPending} onClick={() => run("discard")}>
                   {isPending ? rejectPendingLabel("discard") : "Discard"}
-                </button>
+                </Button>
               </span>
             </div>
           ) : null}

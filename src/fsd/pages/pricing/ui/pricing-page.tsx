@@ -20,7 +20,7 @@ export function PricingPage({ signedIn, signInAction }: SignInProps): ReactEleme
           <ButtonLink href={projectsPath()} prefetch={false} variant="mine" size="sm">Open projects</ButtonLink>
         ) : (
           <form action={signInAction}>
-            <button type="submit" className="text-sm underline underline-offset-[3px]">Sign in</button>
+            <button type="submit" className="text-sm text-quiet hover:text-ink">Sign in</button>
           </form>
         )}
       </SiteHeader>
