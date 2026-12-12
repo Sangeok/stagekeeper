@@ -225,6 +225,7 @@ containers:
 - 글자에 밑줄을 긋지 않는다(`underline`·`hover:underline`·`underline-offset-*`).
 - 임의 크기(`text-[…]`·`leading-[…]`·`tracking-[…]`·`max-w-[…px]`)를 쓰지 않는다.
 - 결정 카드에 상태 칩을 띄우지 않는다.
+- 입력 확인(값을 직접 입력해야 버튼이 켜지는 확인)을 일반 동작에 쓰지 않는다. 되돌릴 수 없고 계정 전체에 미치는 동작(계정 삭제)에만 쓴다. 그 밖의 확인은 `ConfirmPanel`이다.
 
 ## Responsive Behavior
 

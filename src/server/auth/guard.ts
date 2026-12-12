@@ -1,12 +1,18 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 import { prisma } from "@/server/db";
 import { projectAccess } from "@/server/projects/api.server";
 import { auth } from "./index";
 
+const SESSION_ENDED_PATH = "/api/auth/session-ended";
+const accountExists = cache(async (userId: string): Promise<boolean> =>
+  (await prisma.user.findUnique({ where: { id: userId }, select: { id: true } })) !== null);
+
 export async function requireUser(): Promise<{ userId: string }> {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
+  if (!(await accountExists(session.user.id))) redirect(SESSION_ENDED_PATH);
   return { userId: session.user.id };
 }
 

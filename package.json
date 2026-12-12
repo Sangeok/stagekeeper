@@ -27,6 +27,7 @@
     "test:templates": "node --import tsx --test \"plugin/templates/*.test.mjs\"",
     "seed:templates": "node --import tsx scripts/templates/seed-templates.ts",
     "plan:grant": "node --import tsx scripts/grant-plan.ts",
+    "account:delete": "node --conditions=react-server --import tsx scripts/delete-account.ts",
     "check:project-ownership:cleanup": "node --import tsx scripts/project-ownership/check-project-ownership-cleanup.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",

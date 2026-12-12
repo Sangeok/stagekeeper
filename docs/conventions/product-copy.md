@@ -165,7 +165,7 @@ Until it is in, the main loop waits for acceptance. Only a recorded failure make
 | `<title>` | Stagekeeper |
 | meta description | Agent development pipeline with records linked to your repository. |
 | `<html lang>` | `en` |
-| App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the current project first, not a link, with a quiet **Current** after its name · the other projects · All projects · New project. Each name stays on one line and is cut with an ellipsis; the full name is its tooltip. Right: **Devices** (links to `/settings/devices`), GitHub login, mono |
+| App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the current project first, not a link, with a quiet **Current** after its name · the other projects · All projects · New project. Each name stays on one line and is cut with an ellipsis; the full name is its tooltip. Right: **Devices** (links to `/settings/devices`), GitHub login, mono, a link to `/settings/account` (§23) |
 | Project tabs | Board · Inbox · Backlog · Pipeline · History — on a narrow screen the row scrolls sideways without a scrollbar |
 | Sign-in page | Sign in with GitHub to continue. — button **Continue with GitHub**. When a sign-in came back unfinished (`/login?error=…`), one risk line above the button: "Sign-in didn't finish. Try again." It names no cause: a cancelled authorization and a provider failure arrive the same way. After sign-in: `/projects`, or `/connect` when sign-in started there (the `callbackUrl` is this site's origin and exactly `/connect`; any other value is ignored) |
 | Landing `/` header | **Stagekeeper** · right: **Sign in** (signed in: **Open projects**) |
@@ -1930,8 +1930,55 @@ locked word for word:
 
 - The privacy policy states only what the code and the hosting setup do. When a stored field, a cookie or a
   processor changes, change the policy in the same pull request.
-- Until account deletion exists in Settings, the policy says deletion is by email within 30 days.
+- The policy names Settings → Account as the way to delete an account, and keeps deletion by email within 30 days
+  for a person who cannot sign in. It says the deletion record (time and a hash of the GitHub ID) is kept one year.
 - Polar is named as a processor only from the pull request that adds checkout.
+
+## 23. Account — `/settings/account`, public `/account-deleted`
+
+계정 단위 화면이다. 진입점은 머리의 GitHub 아이디다(§4). 머리에 새 낱말을 더하지 않는다.
+
+<!-- copy-lock:account-settings -->
+> Account
+> Sign out
+> Ends the session in this browser. Connected devices keep working.
+> Delete account
+> Deleting your account removes it and everything stored with it. This takes effect at once and cannot be undone.
+> Projects, with their backlog, board, history and pipeline settings
+> Connected devices
+> The GitHub repository connection
+> Your plan
+> Your repositories and the files in them are yours and are not changed.
+<!-- /copy-lock -->
+
+- Under the heading: "Signed in with GitHub as `{login}`."
+- Work in progress (board items in Planning, In review or Implementing, in connected projects), shown in risk only
+  when there is some: "1 item is in progress. Deleting the account stops it." / "{n} items are in progress.
+  Deleting the account stops them."
+- The confirmation field is labelled "Type `{login}` to confirm". **Delete account** (risk) stays off until the
+  typed value equals the login shown; while it runs it reads "Deleting…". The server compares again and answers
+  "Type your GitHub username exactly as shown." A failed deletion says "Couldn't delete the account. Try again."
+- Typed confirmation is for this screen only (design.md, Do's and Don'ts).
+
+After deletion the browser is signed out and lands on `/account-deleted`, which opens without sign-in and is not
+in the sitemap.
+
+<!-- copy-lock:account-deleted -->
+> Your account was deleted.
+> Your account and its records are gone from Stagekeeper.
+> If you installed the Stagekeeper GitHub App, it is still installed on your GitHub account. Remove it in your GitHub settings.
+> Each computer you connected keeps its local settings. Delete them there if you no longer need them.
+> Back to Stagekeeper
+<!-- /copy-lock -->
+
+When GitHub did not confirm that the stored token was revoked (`?github=check`), one more line in risk:
+
+<!-- copy-lock:account-deleted-unconfirmed -->
+> Stagekeeper could not confirm that GitHub revoked its access. Revoke it under Authorized GitHub Apps.
+<!-- /copy-lock -->
+
+A session cookie whose account no longer exists is cleared at `/api/auth/session-ended` and the browser lands on
+`/`. A device that belonged to the account gets the existing 401 line (§15).
 
 ## Codex 연결·재개 안내
 

@@ -5,6 +5,7 @@ import { planLabel } from "@/fsd/entities/account-plan";
 import { billingPath } from "@/fsd/shared/routes/billing";
 import { projectPath } from "@/fsd/shared/routes/project";
 import { newProjectPath, projectsPath } from "@/fsd/shared/routes/projects";
+import { accountPath } from "@/fsd/shared/routes/account";
 import { devicesPath } from "@/fsd/shared/routes/devices";
 
 export type HeaderProject = { slug: string; name: string };
@@ -48,7 +49,9 @@ export function AppHeader({
               {planLabel(plan)}
             </Link>
           ) : null}
-          <span className="truncate font-mono text-xs text-quiet">{login}</span>
+          <Link href={accountPath()} title="Account" className="truncate font-mono text-xs text-quiet hover:text-ink">
+            {login}
+          </Link>
         </div>
       </div>
     </header>

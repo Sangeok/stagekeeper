@@ -57,13 +57,16 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "How long it is kept",
     blocks: [
       "Records are kept while your account exists. A request to connect a computer expires after 10 minutes. Copies in database backups are removed as those backups expire.",
+      "When an account is deleted, Stagekeeper keeps the time of the deletion and a one-way hash of the GitHub numeric ID for one year, as a record that the deletion was done. The record holds no username, project or plan.",
     ],
   },
   {
     heading: "Deleting your account",
     blocks: [
-      `Write to ${SUPPORT_EMAIL} with your GitHub username. Your account and its records are deleted within 30 days.`,
-      "You can disconnect a computer at any time in Settings → Connected devices, and remove Stagekeeper's access to your repositories in your GitHub settings.",
+      "You can delete your account yourself in Settings → Account. The account and its records are deleted at once, and this cannot be undone.",
+      `If you cannot sign in, write to ${SUPPORT_EMAIL} with your GitHub username. Your account and its records are deleted within 30 days.`,
+      "Deleting your account does not uninstall the Stagekeeper GitHub App from your GitHub account. Remove it in your GitHub settings.",
+      "You can disconnect a computer at any time in Settings → Connected devices.",
     ],
   },
   {

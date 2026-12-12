@@ -10,10 +10,10 @@ export const PUBLIC_EXACT = new Set([
   "/pricing",
   "/privacy",
   "/terms",
+  "/account-deleted",
 ]);
 export const PUBLIC_PREFIXES = ["/login"];
-export const AFTER_SIGN_IN = "/projects";
-const DEVICE_CONNECT_PATH = "/connect";
+export const AFTER_SIGN_IN = "/projects";const DEVICE_CONNECT_PATH = "/connect";
 
 export function signInDestination(callbackUrl: string | string[] | undefined, origin: string): string {
   if (typeof callbackUrl !== "string") return AFTER_SIGN_IN;

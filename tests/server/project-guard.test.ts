@@ -48,6 +48,7 @@ type GuardOptions = {
   access?: "available" | "not-selected" | "disconnected";
   fault?: "auth" | "project" | "access";
   service?: "success" | "refused";
+  account?: "deleted";
 };
 
 function guardFixture(options: GuardOptions = {}) {
@@ -63,6 +64,7 @@ function guardFixture(options: GuardOptions = {}) {
     return options.service === "refused" ? { ok: false, reason } : result;
   };
   const prisma = {
+    user: { findUnique: async () => options.account === "deleted" ? null : { id: "viewer" } },
     project: { findFirst: async (query: (typeof queries)[number]) => {
       step("project"); queries.push(query);
       return options.project === "foreign" || options.project === "missing" ? null : { id: "owned-project" };
@@ -133,6 +135,17 @@ it("authenticates before slug validation and preserves the exact owner-scoped se
       await fixture.guards[name](slug);
       assert.deepEqual(JSON.parse(JSON.stringify(fixture.queries)), [{ where: { ownerUserId: "viewer", slug }, select: { id: true } }]);
     }
+  }
+});
+
+it("sends a session whose account was deleted to the route that clears it, before any project lookup", async () => {
+  const cleared = (error: unknown) => typeof error === "object" && error !== null && "digest" in error
+    && typeof error.digest === "string" && error.digest.includes(";/api/auth/session-ended;");
+  for (const name of ["requireUser", "requireProjectOwner", "requireProjectWrite"] as const) {
+    const fixture = guardFixture({ account: "deleted" });
+    await assert.rejects(fixture.guards[name]("mine"), cleared);
+    assert.deepEqual(fixture.events, ["auth"]);
+    assert.deepEqual(fixture.queries, []);
   }
 });
 

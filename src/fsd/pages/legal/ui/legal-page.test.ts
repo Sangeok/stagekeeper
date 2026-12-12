@@ -41,7 +41,9 @@ it("the privacy policy names what is stored, who processes it, where, and how to
     "Neon",
     "GitHub",
     "United States",
+    "delete your account yourself in Settings → Account",
     "deleted within 30 days",
+    "one-way hash of the GitHub numeric ID for one year",
     "under 16",
   ]) assert.ok(text.includes(fact), fact);
 });
