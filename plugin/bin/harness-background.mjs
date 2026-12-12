@@ -15,7 +15,7 @@ import { actionableWork } from "../runtime/execution/watch.mjs";
 import { APPROVAL_SERVER_RULE, backgroundSettings, classifyRun, delegatedEnvironment, fileList, fillNotice, INTERVAL_MS, porcelainPaths, pushBlockedEnv,
   quoteWindowsArgument, readStreamLine, ResidentRunUnsettled, RUN_LIMIT_MS, RUN_LOG_KEEP, runArguments, runResident } from "../runtime/background.mjs";
 import { credentialKeeper, requestRunnerCredential } from "../runtime/runner-credential.mjs";
-import { atomicWrite, checkoutRunbookVersion, clearState, gitRoot, isAlive, lifecycleOf, markUnsettled, matchesBinding, NewerState, readState, readStateWithGuard,
+import { atomicWrite, canReclaimResident, checkoutRunbookVersion, clearState, gitRoot, inspectResidentStart, isAlive, lifecycleOf, markUnsettled, matchesBinding, NewerState, readState, readStateWithGuard, staleResident,
   recordAlive, recordedChildren, registerChild, replacedProcesses, requestStop, residentLock, settleChild, stateFiles, withGuard, writeStopRequest } from "../runtime/local-session.mjs";
 import { callTool, connectionInput, verifyProject, verifyCodexSupport } from "../runtime/mcp-client.mjs";
 import { runnerCallWithin, runnerHost } from "../runtime/runner-client.mjs";
@@ -290,12 +290,6 @@ function connection(root, options) {
   return input;
 }
 
-function staleResident(state) {
-  if (state.lock.client === "codex") return false;
-  return state.lock.mode === "resident" && state.lock.unsettled !== true && !(state.lock.poller && isAlive(state.lock.poller.pid))
-    && recordedChildren(state.lock).every(child => !isAlive(child.pid));
-}
-
 function processProbe() {
   const injected = process.env.STAGEKEEPER_TEST_PROCESS_STARTS;
   if (!injected) return {};
@@ -325,8 +319,8 @@ async function startChecks(location, files, options) {
   if (tree.dirty.length > 0) refuse("dirty", { files: fileList(tree.dirty) });
   const remotes = pushUrlRemotes(location.root);
   if (remotes.length > 0) refuse("push-url", { remote: remotes[0] });
-  const state = await readStateWithGuard(files);
-  if (state && !staleResident(state)) occupied(state, input.client, replacedIn(state.lock));
+  const previous = await inspectResidentStart(files, runnerHost());
+  if (previous && !previous.stale) occupied(previous.state, input.client, replacedIn(previous.state.lock));
   if (input.client === "codex") { codexExecutable(); await verifyCodexSupport(input); }
   else claudeCommand();
   let identity;
@@ -338,7 +332,7 @@ async function startChecks(location, files, options) {
       await delay(1000 * failures);
     }
   }
-  return { input, tree, identity, stale: state !== null };
+  return { input, tree, identity, previous };
 }
 
 const runnerTarget = input => ({ server: input.server, token: input.token, project: input.config.project.slug, client: input.client });
@@ -362,7 +356,7 @@ async function retryingRunnerCall(target, payload) {
 }
 
 async function start(location, files, options) {
-  const { input, tree, stale } = await startChecks(location, files, options);
+  const { input, tree, previous } = await startChecks(location, files, options);
   const directory = files.directory;
   mkdirSync(runsDirectory(directory), { recursive: true });
   const settings = settingsFile(directory);
@@ -373,7 +367,7 @@ async function start(location, files, options) {
   const host = runnerHost();
   await withGuard(files, () => {
     const state = readState(files);
-    if (state && !(stale && staleResident(state))) occupied(state, input.client);
+    if (state && !canReclaimResident(previous, state)) occupied(state, input.client);
     if (state) clearState(files);
     atomicWrite(files.policy, { schemaVersion: 1, session, commit: true, propose: options.propose === "yes" });
     if (existsSync(path.join(input.binding.root, "harness.init.guard"))) throw new Error("Template init is in progress");

@@ -158,6 +158,13 @@ Follow all other fresh ready items and the permitted head using the current runb
 - Dispatch only current allowed agents, with the fresh hint/format/entry and
   project slug in their briefing. Preserve exact entry identifiers and exact
   AgentRun receipts returned by `agent_next` for subsequent calls/outcomes.
+- For a document audit, pass the fresh `agentNext` object as the first call
+  with the project and verified installation. On older servers pass just
+  the role and its exact entry or legacy execution with that context. Keep
+  the board key in the main loop. Never switch a dispatched audit to
+  standalone. If a reply is lost or rejected, refresh `pipeline_next` for
+  that item before resuming. Resume the same entry without an outcome only
+  while it is still assigned. Stop on a second failure and report it.
 - Run main-loop verify/accept obligations yourself according to the runbook.
   Do not replace independent verification with the watcher event. If any acceptance check fails, call `acceptance_fail` once with the failed check numbers (1–5) and a short note, then tell the owner. The item waits on acceptance until the owner runs acceptance again or reopens it on the item page. Do not rerun those checks until fresh `pipeline_next` answers `accept`. Preserve commit policy when writing any optional failure record.
 - A gate, handoff, cap, failed acceptance, failed QA or failed implementation verification

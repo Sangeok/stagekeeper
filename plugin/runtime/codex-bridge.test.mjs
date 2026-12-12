@@ -13,6 +13,44 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { nativeCommandFailure } from "./native-command-diagnostics.mjs";
 
+it("keeps simultaneous document audit roles on the assigned entries and receipts", async t => {
+  const agent = "doc-auditor", calls = [];
+  const make = async (key, roleClient) => {
+    const entry = { runId: "parent-" + key, entryId: "entry-" + key, slotId: "doc-audit" };
+    const receipt = { runId: "role-" + key, stepId: "audit", revision: 0 };
+    const bridge = await roleBridge({ binding: {} }, {}, "active", { agent, key, project: "project", roleClient, entry }, {
+      listTools: async () => ROLE_TOOLS[agent].map(name => ({ name, inputSchema: {
+        type: "object", required: ["agent"], properties: { agent: {}, key: {}, entry: {}, execution: {}, agentRunId: {}, outcome: {}, receipt: {}, note: { maxLength: 500 } },
+      } })),
+      checkSession: async () => ({ event: "owned", lifecycle: "active", client: "codex" }),
+      callTool: async (_input, _name, args) => {
+        calls.push(args);
+        return { entry, agentRunId: receipt.runId, step: "audit", receipt, done: !!args.outcome };
+      },
+    });
+    t.after(() => bridge.close());
+    const invoke = (method, args) => fetch(bridge.url, { method: "POST", body: JSON.stringify({
+      jsonrpc: "2.0", id: 1, method, params: { name: "agent_next", arguments: args },
+    }) }).then(response => response.json());
+    const tools = (await invoke("tools/list")).result.tools;
+    assert.deepEqual(Object.keys(tools.find(tool => tool.name === "agent_next").inputSchema.properties).sort(), ["agent", "note", "outcome", "receipt"]);
+    return { entry, receipt, call: args => invoke("tools/call", args) };
+  };
+  const a = await make("A", "claude"), b = await make("B", "codex");
+  for (const args of [{ entry: b.entry }, { key: "A" }, { execution: { kind: "standalone" } }]) assert.ok((await a.call(args)).error);
+  assert.equal(calls.length, 0);
+  assert.ok((await a.call({ agent })).result);
+  assert.ok((await b.call({ agent })).result);
+  assert.deepEqual(calls.map(c => [c.client, c.entry, c.key]), [["claude", a.entry, undefined], ["codex", b.entry, undefined]]);
+  assert.ok((await a.call({ outcome: "ok", receipt: b.receipt })).error);
+  assert.equal(calls.length, 2);
+  assert.ok((await a.call({ outcome: "ok", receipt: a.receipt })).result);
+  assert.deepEqual(calls[2].receipt, a.receipt);
+  assert.equal(calls[2].agentRunId, a.receipt.runId);
+  assert.ok((await a.call({ agent })).error);
+  assert.equal(calls.length, 3);
+});
+
 it("treats malformed literal searches as correctable input while keeping permission and ownership refusals fatal", async t => {
   const root = mkdtempSync(path.join(realpathSync(tmpdir()), "role-search-input-")), target = path.join(root, "claim.txt"), events = [];
   t.after(() => rmSync(root, { recursive: true, force: true }));

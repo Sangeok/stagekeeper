@@ -2,6 +2,7 @@ import { installReadyFixture, fixtureInstallation } from "../../tests/plugin/tem
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -153,6 +154,21 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
   const env = { ...BASE_ENV, HARNESS_TOKEN: TOKEN, HARNESS_SERVER: url, STAGEKEEPER_TEST_CLAUDE: fake, STAGEKEEPER_TEST_NOTIFY_FILE: notices,
     FAKE_PLAN: planFile, FAKE_RECORD: record, FAKE_CHECK: checks, FAKE_SESSION_BIN: SESSION_BIN, ...extra };
   const crashCheckpoint = path.join(tools, "crash-checkpoint.json");
+  const lifetimeModule = path.join(tools, "lifetime.mjs");
+  writeFileSync(lifetimeModule, `
+import { existsSync } from "node:fs";
+if (process.argv.includes("--run") || process.argv[1] === process.env.STAGEKEEPER_TEST_CLAUDE) {
+  const lifetime = process.env.STAGEKEEPER_TEST_LIFETIME;
+  const check = () => { if (!existsSync(lifetime)) process.exit(1); };
+  check();
+  setInterval(check, 50).unref();
+}
+`);
+  let lifetime;
+  function endLifetime() {
+    if (lifetime) unlinkSync(lifetime);
+    lifetime = undefined;
+  }
   if (controlledCrash) {
     const preload = path.join(tools, "crash-checkpoint.mjs");
     writeFileSync(preload, `
@@ -170,8 +186,9 @@ fs.rmdirSync = function(directory, ...args) {
     process.kill(client.pid, 0);
   } catch { return result; }
   fs.writeFileSync(process.env.STAGEKEEPER_TEST_CRASH_CHECKPOINT, JSON.stringify({ session: lock.id, pid: process.pid }));
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
-  return result;
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  while (fs.existsSync(process.env.STAGEKEEPER_TEST_LIFETIME)) Atomics.wait(wait, 0, 0, 25);
+  process.exit(1);
 };
 syncBuiltinESMExports();
 `);
@@ -179,14 +196,22 @@ syncBuiltinESMExports();
     env.STAGEKEEPER_TEST_CRASH_CHECKPOINT = crashCheckpoint;
     env.STAGEKEEPER_TEST_CRASH_CLIENT = path.join(tools, "crash-client.json");
   }
-  const run = (args, more = {}) => new Promise(resolve => {
-    const child = spawn(process.execPath, [BIN, "--root", root, ...args], { env: { ...env, ...more }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  const run = (args, more = {}) => new Promise((resolve, reject) => {
+    if (!lifetime) {
+      lifetime = path.join(tools, randomUUID());
+      writeFileSync(lifetime, "", { flag: "wx" });
+    }
+    const childEnv = { ...env, ...more, STAGEKEEPER_TEST_LIFETIME: lifetime };
+    childEnv.NODE_OPTIONS = [`--import=${pathToFileURL(lifetimeModule).href}`, childEnv.NODE_OPTIONS].filter(Boolean).join(" ");
+    const child = spawn(process.execPath, [BIN, "--root", root, ...args], { env: childEnv, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    child.once("error", reject);
     let stdout = "", stderr = "";
     child.stdout.on("data", chunk => { stdout += chunk; });
     child.stderr.on("data", chunk => { stderr += chunk; });
-    child.on("close", code => {
+    child.on("close", (code, signal) => {
       const text = stdout.trim().split(/\r?\n/);
-      resolve({ code, event: JSON.parse(text.pop()), text, stderr });
+      try { resolve({ code, event: JSON.parse(text.pop()), text, stderr }); }
+      catch { reject(new Error(`Background command ${args[0]} returned invalid JSON (code=${code}, signal=${signal}, bytes=${stdout.length})`)); }
     });
   });
   const lockPath = path.join(directory, "watch.lock.json");
@@ -196,9 +221,7 @@ syncBuiltinESMExports();
       await run(["--stop"]).catch(() => {});
       await waitFor(() => !existsSync(lockPath), 15000, "runner stop").catch(() => {});
     }
-    const pid = status()?.pid;
-    if (pid && alive(pid)) { try { process.kill(pid); } catch {   } }
-    for (const entry of lines(record)) if (alive(entry.pid)) { try { process.kill(entry.pid); } catch {   } }
+    endLifetime();
     await new Promise(resolve => server.close(resolve));
     for (const dir of [root, tools]) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
@@ -211,13 +234,71 @@ syncBuiltinESMExports();
       status: status(), notices: lines(notices).map(notice => notice.kind), runs: lines(record).map(entry => (entry.args[1] === "Reply with OK." ? "probe" : "run")),
       log: existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/).filter(Boolean).slice(-20) : [] });
   };
-  return { root, tools, url, git, run, runnerCalls, runnerAuthorizations, credentialCalls, directory, lockPath, crashCheckpoint, status, record: () => lines(record), notices: () => lines(notices),
+  return { root, tools, url, git, run, runnerCalls, runnerAuthorizations, credentialCalls, directory, lockPath, crashCheckpoint, endLifetime, status, record: () => lines(record), notices: () => lines(notices),
     checks: () => lines(checks),
     setRunner: handler => { runner = handler; }, setOverview: value => { overview = value; }, setCredential: handler => { credential = handler; },
     waitFor: (predicate, limit, what) => waitFor(predicate, limit, what, evidence) };
 }
 
 const START = ["--start", "--propose", "no", "--interval", "0.2", "--run-limit", "0.2"];
+
+it("leaves a different process alive when it inherited a recorded runner or client PID", { timeout: 15000 }, async t => {
+  let cleanup;
+  const f = await fixture({ after: action => { cleanup = action; } });
+  const helpers = Array.from({ length: 2 }, () => spawn(process.execPath, ["-e", "process.on('message', value => process.send(value))"], { stdio: ["ignore", "ignore", "ignore", "ipc"] }));
+  t.after(() => { for (const helper of helpers) helper.kill(); });
+  const exits = helpers.map(helper => once(helper, "exit"));
+  await Promise.all(helpers.map(helper => once(helper, "spawn")));
+  mkdirSync(f.directory, { recursive: true });
+  writeFileSync(path.join(f.directory, "background.json"), JSON.stringify({ state: "stopped", pid: helpers[0].pid }));
+  writeFileSync(path.join(f.tools, "record.jsonl"), JSON.stringify({ pid: helpers[1].pid }));
+  await cleanup();
+  const pongs = await Promise.all(helpers.map(async (helper, i) => {
+    const response = Promise.race([once(helper, "message").then(([value]) => value), exits[i]]);
+    helper.send("alive", () => {});
+    return response;
+  }));
+  assert.deepEqual(pongs, ["alive", "alive"]);
+});
+
+it("keeps both other runner sessions active as three concurrent fixtures shut down in turn", async t => {
+  const group = await Promise.all(Array.from({ length: 3 }, async () => {
+    let close;
+    const f = await fixture({ after: action => { close = action; } });
+    let closing;
+    const cleanup = () => closing ??= close();
+    t.after(cleanup);
+    f.setOverview(EMPTY);
+    return { f, cleanup };
+  }));
+  const starts = await Promise.all(group.map(({ f }) => f.run(START)));
+  for (const { event } of starts) assert.equal(event.event, "started", JSON.stringify(event));
+  const live = await Promise.all(group.map(async ({ f }, index) => {
+    const session = starts[index].event.session;
+    const pid = await f.waitFor(() => {
+      const status = f.status();
+      return status?.session === session && status.pid;
+    }, 15000, "a runner with its own session and PID");
+    return { f, session, pid };
+  }));
+  assert.equal(new Set(live.map(item => item.pid)).size, 3);
+  for (const { f, cleanup } of group) {
+    const retiring = live.shift();
+    assert.equal(retiring.f, f);
+    const records = live.map(({ pid }) => JSON.stringify({ args: [], pid }));
+    writeFileSync(path.join(f.tools, "record.jsonl"), records.join("\n"));
+    await cleanup();
+    await Promise.all(live.map(async ({ f: peer, session, pid }) => {
+      const count = peer.runnerCalls.length;
+      const status = await peer.run(["--status"]);
+      assert.equal(status.event.running, true);
+      assert.equal(status.event.session, session);
+      assert.equal(peer.status().pid, pid);
+      await peer.waitFor(() => peer.runnerCalls.slice(count).some(call => call.op === "beat" && call.session === session),
+        15000, "the original runner to report another beat after peer teardown");
+    }));
+  }
+});
 
 it("waits for a session creation transaction before checking whether the checkout is locked", async t => {
   const f = await fixture(t), files = stateFiles(f.directory);
@@ -728,7 +809,8 @@ it("waits on Claude's usage limit with one notice, shows when it continues and k
 
 it("stops as stuck after three runs that leave the same work", async t => {
   const f = await fixture(t, { plan: [{ kind: "noop" }] });
-  await f.run(START);
+  const started = await f.run(START);
+  assert.equal(started.event.event, "started", JSON.stringify(started.event));
   await f.waitFor(() => !existsSync(f.lockPath) && f.notices().some(notice => notice.kind === "stuck"), 60000, "the stuck stop and its notice");
   const session = startedSession(f);
   assert.ok(f.runnerCalls.some(call => call.op === "stop" && call.reason === "stuck" && call.session === session), stopEvidence(f, session));
@@ -742,7 +824,8 @@ it("reports the stop again when its connection drops", async t => {
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ ok: true, paused: false }));
   });
-  await f.run(START);
+  const started = await f.run(START);
+  assert.equal(started.event.event, "started", JSON.stringify(started.event));
   await f.waitFor(() => !existsSync(f.lockPath) && f.notices().some(notice => notice.kind === "stuck"), 60000, "the stuck stop and its notice");
   const session = startedSession(f);
   const stops = f.runnerCalls.filter(call => call.op === "stop" && call.reason === "stuck" && call.session === session);
@@ -776,8 +859,9 @@ fs.rmdirSync = function(directory, ...args) {
     if (lock.poller?.pid !== process.pid) return result;
   } catch { return result; }
   fs.writeFileSync(${JSON.stringify(checkpoint)}, JSON.stringify({ pid: process.pid }));
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
-  return result;
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  while (fs.existsSync(process.env.STAGEKEEPER_TEST_LIFETIME)) Atomics.wait(wait, 0, 0, 25);
+  process.exit(1);
 };
 syncBuiltinESMExports();
 `);
@@ -785,7 +869,7 @@ syncBuiltinESMExports();
   assert.equal(first.event.event, "started", JSON.stringify(first.event));
   const { pid } = await f.waitFor(() => { try { return JSON.parse(readFileSync(checkpoint, "utf8")); } catch { return null; } }, 15000, "the runner outside its guard");
   assert.equal(existsSync(path.join(f.directory, "watch.guard")), false);
-  process.kill(pid);
+  f.endLifetime();
   await f.waitFor(() => !alive(pid), 15000, "the runner to die");
   const runs = path.join(f.directory, "runs");
   for (let i = 0; i < 55; i++) writeFileSync(path.join(runs, `20200101T0000${String(i).padStart(5, "0")}Z.jsonl`), "");
@@ -867,6 +951,60 @@ it("refuses to release a runner that is still running", async t => {
   }
   assert.equal(JSON.parse(readFileSync(f.lockPath, "utf8")).id, started.event.session);
 });
+
+for (const change of ["owner", "stop", "reuse", "unknown"]) {
+  it(`rechecks the observed dead session after the permission probe (${change})`, async t => {
+    const f = await fixture(t), files = stateFiles(f.directory);
+    f.setOverview(EMPTY);
+    const binding = { root: f.root, server: f.url, project: "owner-repo", configHash: "a".repeat(64), tokenHash: "b".repeat(64) };
+    const lock = residentLock({ session: randomUUID(), binding, client: "claude", host: runnerHost(), at: new Date().toISOString() });
+    lock.poller = { pid: 2147483644, nonce: randomUUID(), at: lock.startedAt };
+    const policy = { schemaVersion: 1, session: lock.id, commit: true, propose: false };
+    mkdirSync(f.directory, { recursive: true });
+    atomicWrite(files.lock, lock);
+    atomicWrite(files.policy, policy);
+    const marker = path.join(f.tools, "probe"), preload = path.join(f.tools, "pid-reuse.mjs");
+    writeFileSync(preload, `
+import { existsSync } from "node:fs";
+const kill = process.kill;
+process.kill = (pid, signal) => {
+  if (pid !== 2147483644 || signal !== 0) return kill(pid, signal);
+  const after = existsSync(${JSON.stringify(marker)});
+  if (after && ${change === "reuse"}) return true;
+  const code = after && ${change === "unknown"} ? "EPERM" : "ESRCH";
+  throw Object.assign(new Error(code), { code });
+};
+`);
+    let changed;
+    f.setCredential(async (_request, response) => {
+      if (!changed) {
+        await withGuard(files, () => {
+          if (change === "owner") {
+            const id = randomUUID();
+            atomicWrite(files.policy, { ...policy, session: id });
+            atomicWrite(files.lock, { ...lock, id });
+          }
+          if (change === "stop") writeStopRequest(files, lock.id);
+          changed = readState(files);
+          writeFileSync(marker, "");
+        });
+      }
+      response.end(JSON.stringify({ token: DELEGATED, expiresAt: new Date(Date.now() + 86400000).toISOString() }));
+    });
+    const result = await f.run(START, { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
+    assert.ok(changed);
+    const starts = f.runnerCalls.filter(body => body.op === "start");
+    if (change === "reuse" && process.platform === "win32") {
+      assert.equal(result.event.event, "started");
+      assert.notEqual(result.event.session, lock.id);
+      assert.deepEqual(starts.map(body => body.session), [result.event.session]);
+    } else {
+      assert.equal(result.event.code, "locked");
+      assert.deepEqual(readState(files), changed);
+      assert.deepEqual(starts, []);
+    }
+  });
+}
 
 it("lets the owner release a crashed runner whose recorded numbers now belong to processes started after it", async t => {
   const f = await fixture(t), files = stateFiles(f.directory);
@@ -991,7 +1129,7 @@ async function killMidRun(f, session) {
   assert.equal(existsSync(path.join(f.directory, "watch.guard")), false);
   const client = await f.waitFor(() => f.record().findLast(entry => !entry.args.includes("Reply with OK.") && alive(entry.pid)), 20000, "the running client");
   const pids = [lock.poller.pid, ...lock.children.map(child => child.pid), client.pid];
-  for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch {   } }
+  f.endLifetime();
   await f.waitFor(() => pids.every(pid => !alive(pid)), 15000, "the killed runner");
 }
 

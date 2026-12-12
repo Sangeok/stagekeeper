@@ -8,6 +8,7 @@ import { newToken } from "../../src/server/tokens/api";
 import { validateTestDatabase } from "../lib/test-database.mjs";
 import { containsSecret, helperCommand } from "./client-init/client-init-smoke-steps.mjs";
 import { measureEnvironment, pluginVersionAt } from "./support/gate-environment.mjs";
+import { auditCompletionRecorded } from "./pipeline/audit-completion.mjs";
 import { PIPELINE_ROLES, PIPELINE_STEPS, SMOKE_SCENARIOS, planVerificationBounded, runFindings, sealTranscripts, summarizePipeline, transcriptKey, waitVerdict } from "./pipeline/pipeline-smoke-steps.mjs";
 import { startSmokeServer } from "./support/smoke-server.mjs";
 import { Run } from "./support/command-run";
@@ -346,11 +347,13 @@ async function runPipelineSmoke(options: Options, databaseUrl: string, env: Node
       }
     }, databaseUrl));
     const doneDeadline = Math.min(runnerStartedAt + options.waitMinutes * 60_000, deadline - SEAL_RESERVE_MS);
+    let auditEntry: import("../../src/server/pipeline/contracts").PipelineEntry | null = null;
     await waitFor(run, "item-done", () => withPrisma(async prisma => {
       let handoffSince: number | null = null;
       for (;;) {
         const row = await prisma.boardItem.findFirst({ where: { projectId, discardedAt: null, backlogItem: { key: itemKey } }, orderBy: { proposedOn: "desc" }, select: { status: true } });
         const next = row ? await nextFor(prisma, projectId, itemKey) : null;
+        if (next?.action === "dispatch" && next.agent === "doc-auditor" && next.entry) auditEntry ??= next.entry;
         const now = Date.now();
         handoffSince = next?.action === "wait" && next.on === "handoff" ? handoffSince ?? now : null;
         const result = waitVerdict({ next, boardStatus: row?.status ?? null, runner: statuses.read(), waitingMs: statuses.waitingMs(), handoffMs: handoffSince === null ? 0 : now - handoffSince, now, deadline: doneDeadline, timeoutStep: "item-done" });
@@ -365,6 +368,17 @@ async function runPipelineSmoke(options: Options, databaseUrl: string, env: Node
       const ran = new Set(runs.map(entry => entry.agent));
       const missing = PIPELINE_ROLES.filter((role: string) => !ran.has(role));
       if (missing.length > 0) throw new Error(`these roles did not run: ${missing.join(", ")}`);
+      const item = await prisma.boardItem.findFirstOrThrow({
+        where: { projectId, discardedAt: null, backlogItem: { key: itemKey } }, orderBy: { proposedOn: "desc" },
+        select: { id: true, run: { select: { id: true, node: true, closedAt: true } } },
+      });
+      const audits = await prisma.agentRun.findMany({
+        where: { projectId, agent: "doc-auditor" },
+        select: { pipelineRunId: true, pipelineEntryId: true, key: true, closedAt: true, stepId: true, revision: true,
+          steps: { select: { stepId: true, outcome: true, accepted: true, receiptRevision: true } } },
+      });
+      const completions = await prisma.transitionEvent.count({ where: { boardItemId: item.id, actor: "pipeline", note: `pipeline-completed:${item.run?.id}` } });
+      if (!auditCompletionRecorded(item.run, audits, completions, auditEntry)) throw new Error("Expected one completed, linked document audit with an accepted final step.");
     }, databaseUrl));
     await run.step("plan-verification-bounded", () => withPrisma(async prisma => {
       record.planVerifierPasses = await prisma.agentRun.count({ where: { projectId, agent: "plan-verifier", key: itemKey } });

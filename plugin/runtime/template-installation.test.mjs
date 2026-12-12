@@ -80,6 +80,41 @@ it("the native MCP hook injects verified installation without granting permissio
   assert.equal(denied.permissionDecision, "deny"); assert.equal(denied.updatedInput, undefined);
 });
 
+it("pins each native audit to its own first entry even when the server refused that call", async t => {
+  const { root, installation } = fixture(t);
+  execFileSync("git", ["init", "-q", root]);
+  const server = createServer((_request, response) => {
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify({ templateRelease: { ...installation, id: installation.releaseId, schemaVersion: 1 } }));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
+  const call = async (agentId, args) => {
+    const child = execFile(process.execPath, ["plugin/bin/harness-template-guard.mjs"], {
+      env: { ...process.env, ...HOME, HARNESS_TOKEN: "hu_" + "x".repeat(43), HARNESS_SERVER: `http://127.0.0.1:${server.address().port}` },
+    });
+    child.stdin.end(JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "mcp__harness__agent_next", cwd: root,
+      session_id: "session", agent_id: agentId, agent_type: "doc-auditor", tool_input: { agent: "doc-auditor", ...args } }));
+    let output = "";
+    for await (const chunk of child.stdout) output += chunk;
+    return JSON.parse(output).hookSpecificOutput;
+  };
+  const entry = { runId: "parent", entryId: "audit-A", slotId: "doc-audit" };
+  const other = { ...entry, entryId: "audit-B" };
+  const solo = { execution: { kind: "standalone" } };
+  assert.deepEqual((await call("a", { entry })).updatedInput.entry, entry);
+  assert.deepEqual((await call("b", { entry: other })).updatedInput.entry, other);
+  assert.equal((await call("a", solo)).permissionDecision, "deny");
+  assert.equal((await call("a", { entry: other })).permissionDecision, "deny");
+  assert.equal((await call("a", { entry, agent: "pm" })).permissionDecision, "deny");
+  assert.equal((await call("a", { entry, key: "K-1" })).permissionDecision, "deny");
+  const receipt = { runId: "role", stepId: "audit", revision: 1 };
+  const next = await call("a", { entry, receipt, outcome: "ok", agentRunId: "role" });
+  assert.deepEqual(next.updatedInput.receipt, receipt);
+  assert.deepEqual((await call("independent", solo)).updatedInput.execution, solo.execution);
+  assert.equal((await call("independent", { entry })).permissionDecision, "deny");
+});
+
 it("init and session creation share a barrier in both acquisition orders", async t => {
   const { root } = fixture(t);
   execFileSync("git", ["init", "-q", root]);

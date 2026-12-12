@@ -24,7 +24,7 @@ export function verifierHandoffHint(handoff: PlanVerification, initialHint: stri
 }
 
 type PipelineNextResult =
-  | { key: string; node: string; version: number; action: "dispatch"; agent: string; hint: string; format: string | null; entry?: PipelineEntry; planVerification?: PlanVerification }
+  | { key: string; node: string; version: number; action: "dispatch"; agent: string; hint: string; format: string | null; entry?: PipelineEntry; agentNext?: { agent: "doc-auditor"; entry: PipelineEntry }; planVerification?: PlanVerification }
   | { key: string; node: string; version: number; action: "wait"; on: "gate"; gate: string; boundary: { from: string; to: string } | null; planCommit: string | null; format: string | null; gateEntry?: GateEntry }
   | { key: string; node: string; version: number; action: "wait"; on: "handoff"; note: string | null }
   | { key: string; node: string; version: number; action: "wait"; on: "acceptance"; checks: number[]; note: string }
@@ -76,7 +76,7 @@ export const HINT: Record<string, string> = {
   implement: "Dispatch with the item key. When you write the briefing, keep the identifiers and the commit permission the runbook requires, and add this sentence verbatim: \"Do only the step agent_next returns; the next step comes from agent_next.\" Describe none of the role's work, not even what to commit or submit: a briefing that lists later steps makes the role skip ahead, and the server refuses the early call. The server completes the implementation span; acceptance is separate.",
   "impl-verify": "Dispatch impl-verifier with the item key and current entry. First prepare the verification environment for the implementation report commit as the runbook says, then brief only that commit and where to verify it. Failed, blocked or stale verification cannot complete this node; final acceptance remains with the main loop.",
   qa:"Dispatch qa-verifier with the item key and current entry. Use only the explicit test environment and required scenarios in harness.json. It records browser evidence against the implementation commit. Failed, blocked or stale QA cannot complete this node; final acceptance remains with the main loop.",
-  "doc-audit": "Dispatch doc-auditor with no key; append its report to docs/agents/doc-auditor/audit-log.md yourself.",
+  "doc-audit": "Dispatch doc-auditor with the project and verified installation. Use agentNext unchanged when present. Preserve the exact entry or legacy execution. Omit key, agentRunId and outcome. Never switch a dispatched audit to standalone. If rejected, return to the main loop for fresh pipeline_next advice. Append the report to docs/agents/doc-auditor/audit-log.md yourself.",
   scoutHead: "Dispatch feature-scout with no key. It adds up to three backlog items it has evidence for. Append its report to docs/agents/feature-scout/scouting-log.md yourself, then call pipeline_next again.",
   scout: "Dispatch feature-scout with no key; it adds up to three items it has evidence for to the backlog. Append its report to docs/agents/feature-scout/scouting-log.md yourself.",
 };
@@ -100,7 +100,11 @@ export function decideNext(i: PipelineNextInput): PipelineNext {
   const agent = dispatcherFor(node, i.agent);
   if (agent === null) return { key, node, version, action: "done" };
   if (i.cap !== null && !i.hasResumableRun) return { key, node, version, action: "wait", on: "cap", reason: i.cap.reason, code: i.cap.code, resetAt: i.cap.resetAt };
-  return { key, node, version, action: "dispatch", agent, hint: node === "verify" && i.managedReview ? managedVerifyHint : hintFor(node), format: i.format ?? null, ...(i.entry ? { entry: i.entry } : {}) };
+  const hint = node === "verify" && i.managedReview ? managedVerifyHint : hintFor(node);
+  if (agent === "doc-auditor" && i.entry && i.format === "slots-v1") {
+    return { key, node, version, action: "dispatch", agent, hint, format: i.format, entry: i.entry, agentNext: { agent, entry: i.entry } };
+  }
+  return { key, node, version, action: "dispatch", agent, hint, format: i.format ?? null, ...(i.entry ? { entry: i.entry } : {}) };
 }
 
 export type HeadNext = { action: "dispatch"; agent: "pm" | "feature-scout"; hint: string }

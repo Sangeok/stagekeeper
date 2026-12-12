@@ -13,7 +13,23 @@ import type { NextDeps, NextInput, NextOutput, Scope, OutcomeCommit, CommitResul
 import type { ServerResult } from "@/server/result";
 
 class StaleCursor extends Error {
-  constructor(readonly check: string) { super(`stale cursor: ${check}`); }
+  constructor(readonly check: string, readonly correction?: string) { super(`stale cursor: ${check}`); }
+}
+
+function auditInputMistake(input: NextInput, node: string, itemKey: string) {
+  if (!input.entry || input.outcome !== undefined || input.receipt !== undefined || input.stepId !== undefined) return;
+  if (input.entry.slotId !== node) {
+    if (node === "doc-audit" && input.entry.slotId === "doc-auditor" && input.key === undefined && input.agentRunId === undefined) {
+      return new StaleCursor("pipeline-node-moved", "Use the exact slotId in agentNext.entry, not the role name. Ask the main loop for fresh pipeline_next advice.");
+    }
+    return;
+  }
+  if (input.agentRunId === undefined && (input.key === itemKey || input.key === "")) {
+    return new StaleCursor("item-key-differs", "Omit key on doc-auditor calls. Use the assigned agentNext entry without outcome.");
+  }
+  if (input.key === undefined && input.agentRunId === input.entry.runId) {
+    return new StaleCursor("agent-run-differs", "Omit agentRunId on the first call. Keep the pipeline run ID inside the assigned entry.");
+  }
 }
 class CursorRollback extends Error {
   constructor(readonly result: ServerResult<NextOutput>) { super("Outcome transaction must roll back"); }
@@ -62,6 +78,13 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
           if (latest?.id !== pipeline.boardItemId) throw new StaleCursor("item-row-replaced");
           if (pipeline.boardItem.currentRunId && pipeline.boardItem.currentRunId !== pipeline.id) throw new StaleCursor("item-run-replaced");
           if (dispatcherFor(entry.slotId, pipeline.boardItem.agent) !== input.agent) throw new StaleCursor("slot-agent-differs");
+          if (versioned && input.agent === "doc-auditor" && input.entry && !pipeline.closedAt
+            && pipeline.entryId === entry.entryId && pipeline.boardItem.status !== "on_hold" && pipeline.boardItem.currentRunId === pipeline.id) {
+            const mistake = auditInputMistake(input, pipeline.node, pipeline.boardItem.backlogItem.key);
+            if (mistake && !await tx.agentRun.findFirst({
+              where: { projectId, agent: input.agent, pipelineRunId: pipeline.id, pipelineEntryId: entry.entryId }, select: { id: true },
+            })) throw mistake;
+          }
           const expectedKey = isItemNode(entry.slotId) ? pipeline.boardItem.backlogItem.key : null;
           if (key === null && expectedKey !== null) return { ok: false, reason: `This item role requires key ${expectedKey} on every agent_next call, including resume and outcome. Keep the same entry and receipt when correcting a missing key.` };
           if (key !== expectedKey) throw new StaleCursor("item-key-differs");
@@ -114,6 +137,10 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
             context: { client: input.client, installation: input.installation, requireInstallation: true } });
           if (!pin) throw new StaleCursor("template-pin-missing");
           templateRelease = await assertTemplateInstallationIn(tx, projectId, pin, { client: input.client, installation: input.installation, requireInstallation: true });
+          if (input.agent === "doc-auditor" && input.entry && !workRun && !input.outcome) {
+            const closed = await tx.agentRun.findFirst({ where: { ...where, closedAt: { not: null } }, select: { id: true } });
+            if (closed) return { ok: false, reason: "This audit already ended. Return to the main loop and refresh pipeline_next for this item." };
+          }
         }
         let outcomeRollback = false;
         const reads = readsForTransaction ? readsForTransaction(tx) : base;
@@ -175,7 +202,7 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
       if (error instanceof CursorRollback) return error.result;
       if (error instanceof StaleCursor) {
         console.warn("agent_next: stale", { check: error.check, projectId: scope.projectId, agent: input.agent, key, slot: input.entry?.slotId ?? input.execution?.kind ?? null, outcome: input.outcome ?? null });
-        return stale();
+        return error.correction ? { ok: false, reason: error.correction } : stale();
       }
       if (error instanceof TemplateExecutionRejection || error instanceof ModelExecutionRejection) return { ok: false, reason: error.message };
       throw error;
