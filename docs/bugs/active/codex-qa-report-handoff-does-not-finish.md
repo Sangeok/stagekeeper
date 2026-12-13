@@ -11,6 +11,7 @@ related:
   - "https://github.com/Sangeok/stagekeeper/pull/668"
   - "docs/proposals/active/codex-qa-handoff-binding.md"
   - "docs/proposals/completed/2026-12-13-codex-qa-handoff-recovery.md"
+  - "docs/proposals/completed/2026-12-13-codex-qa-report-rehearsal.md"
   - "docs/architecture/pipeline-execution.md"
   - "docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md"
   - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
@@ -104,6 +105,13 @@ follow-up: []
 - 정상 판정만 전달한 경우 각각 정확한 보고서 커밋과 기존 실행으로 한 건씩 등록됐다.
   시험에서 역할을 종료한 뒤 통과만 인수로 전진했다. DB를 종료했다.
 - 실제 모델과 브라우저의 QA 작업은 이 대조 범위에 포함하지 않았다.
+
+[QA 보고 인계 단독 검증 제안](../../proposals/completed/2026-12-13-codex-qa-report-rehearsal.md)에 따라
+[macOS 리허설](../../architecture/verification.md#qa-보고-인계-단독-리허설)에서 통과·실패·차단 보고를 독립적으로
+검증할 수 있다. 앞선 역할은 합성 상태로 준비하고 동일 QA 실행에서 보고 제출과 종료를 대조한다.
+macOS ARM64, Codex CLI 0.167.1, R8의 모델 없는 실행에서 세 판정이 각각 보고서 한 건과 종료 한 건을 남겼다.
+통과 뒤 인수 안내가 나왔고 실패·차단은 QA 대기 상태였다. 실행기, 시험 사용자와 PostgreSQL을 정리했다.
+이 리허설과 별도로 최초 실제 제출 거부의 원인과 실제 모델 인수는 확인이 필요하다.
 
 ## Resolution
 
