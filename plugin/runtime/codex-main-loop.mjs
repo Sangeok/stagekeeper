@@ -1,21 +1,23 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { AppServer, assertRolePolicy, childEnvironment, codexExecutable, inspectHostPolicy, stageVerifierPackage, verifyRoleExecution } from "./codex-thread.mjs";
+import { AppServer, assertRolePolicy, childEnvironment, codexExecutable, dispatchFreshRole, inspectHostPolicy, stageVerifierPackage, verifyRoleExecution } from "./codex-thread.mjs";
 import { verifierPackage } from "./codex-agent.mjs";
-import { checkSession, readState, recordedChildren, registerChild, settleChild } from "./local-session.mjs";
+import { atomicWrite, lifecycleOf, matchesBinding, readState, recordedChildren, registerChild, sessionView, settleChild, withGuard } from "./local-session.mjs";
 import { createRoleFiles, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
 import { RoleCommandInputError } from "./role-commands.mjs";
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
 import { createMainLoopTools } from "./codex-main-loop-tools.mjs";
 import { ResidentCommitInputError, residentGit } from "./resident-commit.mjs";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
-import { RoleBriefingInputError } from "./verifier-dispatch.mjs";
-import { McpInputError } from "./mcp-client.mjs";
+import { RoleBriefingInputError, verifierTarget } from "./verifier-dispatch.mjs";
+import { callTool, McpInputError } from "./mcp-client.mjs";
+import { RUN_LIMIT_MS } from "./background.mjs";
+import { createQaHandoffRecovery } from "./qa-handoff-recovery.mjs";
 
 function toolErrorCode(error) {
   if (error instanceof RolePathMissingError || error instanceof RoleGitPathMissingError) return -32004;
@@ -25,7 +27,7 @@ function toolErrorCode(error) {
   return -32000;
 }
 
-export async function createMainLoopBridge(tools, signal, record = () => {}, onRefusal = () => {}) {
+export async function createMainLoopBridge(tools, signal, record = () => {}, onRefusal = () => {}, qaDeferred = () => false) {
   const capability = randomUUID(), pending = new Set();
   let queue = Promise.resolve(), count = 0, queued = 0, closing = false;
   async function handle(request, response) {
@@ -57,6 +59,10 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
           const reviewTool = tools.startReviewTool?.(name, message.params?.arguments);
           try {
             const value = await tools.call(name, message.params?.arguments, message, dispatchReceipt);
+            if (qaDeferred()) {
+              dispatchReceipt?.returned("qa-deferred");
+              return { event: "qa-deferred" };
+            }
             reviewTool?.returned(value);
             dispatchReceipt?.returned(value?.event);
             signal.throwIfAborted();
@@ -64,6 +70,10 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
             record({ event: "tool-settled", name, milliseconds: Date.now() - started });
             return value;
           } catch (error) {
+            if (qaDeferred()) {
+              dispatchReceipt?.returned("qa-deferred");
+              return { event: "qa-deferred" };
+            }
             const rpcCode = toolErrorCode(error);
             reviewTool?.refused(rpcCode);
             dispatchReceipt?.refused(error);
@@ -102,22 +112,36 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
 }
 
 export function createCodexExecution(context, operations = {}) {
-  const { input, files, session, branch, beat, record = () => {} } = context;
+  const { input, files, session, branch, beat, poller, now = () => performance.now(), runLimit = RUN_LIMIT_MS, record = () => {} } = context;
   const runtime = { spawn, codexExecutable, inspectHostPolicy, createRoleFiles, createRoleCommandBackend, installedRoleRuntime,
-    verifyRoleRuntime, verifierPackage, stageVerifierPackage, verifyRoleExecution, assertRolePolicy, createMainLoopTools, createMainLoopBridge, createAppServer: child => new AppServer(child), ...operations };
+    verifyRoleRuntime, verifierPackage, stageVerifierPackage, verifyRoleExecution, assertRolePolicy, createMainLoopTools, createMainLoopBridge,
+    callTool, dispatchFreshRole, verifierTarget, createQaHandoffRecovery, createAppServer: child => new AppServer(child), ...operations };
   let current = null, lastLease = null, leaseAt = 0;
   const policy = readState(files)?.policy;
+  const recovery = runtime.createQaHandoffRecovery();
+  const observeLease = result => {
+    lastLease = result; leaseAt = now();
+    if (result.paused) {
+      recovery.cancel();
+      current?.pause();
+    }
+    if ((result.kind !== "ok" && result.kind !== "transient") || result.stop) {
+      recovery.cancel();
+      current?.end("stop");
+    }
+  };
   return {
     stopMode: "interrupt",
-    observeLease(result) {
-      lastLease = result; leaseAt = Date.now();
-      if ((result.kind !== "ok" && result.kind !== "transient") || result.stop) current?.end("stop");
-    },
-    start({ generation }) {
+    observeLease,
+    hasQaRecovery: () => current === null && recovery.pending(),
+    cancelQaRecovery: () => recovery.cancel(),
+    start({ generation, qaRecovery = false }) {
       if (current) throw new Error("A Codex cycle is already active");
+      const deadline = now() + runLimit;
       const controller = new AbortController(), signal = controller.signal;
       let server, bridge, backend, identity, threadId, turnId, listener, terminal, terminalStatus, terminalTurnId, endedFor = null;
       let registered = false, turnRequested = false, interruptRequested = false, interruptPending;
+      let qaActive = qaRecovery, qaDeferred = false, qaFailed = false, paused = false, invalidated = false;
       const interrupt = () => {
         if (!server || server.closed || !threadId || !turnId || terminalStatus || interruptRequested) return interruptPending;
         interruptRequested = true;
@@ -125,26 +149,79 @@ export function createCodexExecution(context, operations = {}) {
         void interruptPending.catch(() => {});
         return interruptPending;
       };
-      const end = reason => { if (endedFor) return; endedFor = reason; controller.abort(); void interrupt()?.catch(() => {}); };
-      const cycle = { end, done: null }; current = cycle;
-      const guard = async ({ remote = false, allowPaused = false } = {}) => {
-        signal.throwIfAborted();
-        const owned = await checkSession(files, session, input.binding);
-        if (current !== cycle || owned.event !== "owned" || owned.lifecycle !== "active" || owned.client !== "codex" || owned.mode !== "resident"
-          || !isDeepStrictEqual(readState(files)?.policy, policy)) {
-          end("stop"); throw new Error("Resident ownership changed");
-        }
+      const end = reason => {
+        if (reason !== "timeout" && reason !== "qa-deferred") { invalidated = true; recovery.cancel(); }
+        if (endedFor) return;
+        endedFor = reason;
+        controller.abort();
+        void interrupt()?.catch(() => {});
+      };
+      const cycle = { end, done: null, pause() { paused = true; if (qaActive) end("qa-unsafe"); } }; current = cycle;
+      const assertOwner = async touch => {
+        const owned = existsSync(path.dirname(files.lock)) ? await withGuard(files, () => {
+          signal.throwIfAborted();
+          const state = readState(files);
+          if (current !== cycle || state?.lock.id !== session || !matchesBinding(state.lock.binding, input.binding) || lifecycleOf(state) !== "active"
+            || state.lock.client !== "codex" || state.lock.mode !== "resident" || state.lock.unsettled || !isDeepStrictEqual(state.policy, policy)
+            || (poller && (state.lock.poller?.pid !== poller.pid || state.lock.poller?.nonce !== poller.nonce))) return null;
+          if (touch) {
+            state.lock.seenAt = new Date().toISOString();
+            atomicWrite(files.lock, state.lock);
+          }
+          return { event: "owned", ...sessionView(state) };
+        }) : null;
+        if (!owned) { end("stop"); throw new Error("Resident ownership changed"); }
         if (residentGit(input.binding.root, ["symbolic-ref", "--short", "HEAD"]) !== branch) { end("branch"); throw new Error("Resident branch changed"); }
-        if (remote) { lastLease = await beat({}); leaseAt = Date.now(); }
-        signal.throwIfAborted();
-        if (lastLease?.kind !== "ok" || lastLease.stop || Date.now() - leaseAt > 120000) throw new Error("Live resident lease required");
-        if (!allowPaused && lastLease.paused) throw new Error("Resident is paused");
         return owned;
+      };
+      const guard = async ({ remote = false, allowPaused = false, confirmOwnership = false } = {}) => {
+        signal.throwIfAborted();
+        let owned = await assertOwner(true);
+        if (remote) {
+          observeLease(await beat({}));
+          if (qaActive || confirmOwnership) owned = await assertOwner();
+        }
+        signal.throwIfAborted();
+        if (lastLease?.kind !== "ok" || lastLease.stop || now() - leaseAt > 120000) throw new Error("Live resident lease required");
+        if (!allowPaused && (lastLease.paused || (confirmOwnership && paused))) throw new Error("Resident is paused");
+        return owned;
+      };
+      const recordCycle = event => record({ ...event, generation });
+      const qaIo = {
+        input, files, session, branch, signal, guard, now, record: recordCycle, remaining: () => Math.max(0, deadline - now()),
+        callTool: runtime.callTool, dispatchFreshRole: runtime.dispatchFreshRole, verifierTarget: runtime.verifierTarget,
+        defer({ reconcile = false } = {}) {
+          if (current !== cycle || paused || invalidated || qaRecovery || qaDeferred || (reconcile ? endedFor !== "timeout" : endedFor !== null)) return false;
+          qaDeferred = true;
+          end("qa-deferred");
+          return true;
+        },
+      };
+      const recoverQaHandoff = async evidence => {
+        qaActive = true;
+        try {
+          const children = recordedChildren(readState(files)?.lock ?? {});
+          if (paused || !registered || children.length !== 1 || children[0].pid !== identity.pid || children[0].nonce !== identity.nonce) {
+            throw new Error("QA verification settlement unconfirmed");
+          }
+          return await recovery.begin(evidence, qaIo);
+        } catch (error) {
+          if (!qaDeferred) { qaFailed = true; end("qa-unsafe"); }
+          throw error;
+        } finally { qaActive = false; }
       };
       cycle.done = (async () => {
         let failure = null;
         try {
           await guard({ remote: true });
+          if (qaRecovery) {
+            if (!recovery.pending() || recordedChildren(readState(files)?.lock ?? {}).length
+              || residentGit(input.binding.root, ["--no-optional-locks", "status", "--porcelain", "-z"])) throw new Error("QA recovery cannot resume safely");
+            await recovery.resume(qaIo);
+            signal.throwIfAborted();
+            return { qaRecovery: true, endedFor, failed: false, generation };
+          }
+          if (recovery.pending()) throw new Error("QA recovery requires its own resident generation");
           const scratch = mkdtempSync(path.join(realpathSync(tmpdir()), "harness-main-loop-"));
           const root = input.binding.root;
           const verifier = runtime.verifierPackage(), expected = JSON.parse(readFileSync(path.join(root, "docs/harness/codex-package.json"), "utf8")).verifier;
@@ -162,8 +239,8 @@ export function createCodexExecution(context, operations = {}) {
           await guard({ remote: true });
           backend = await runtime.createRoleCommandBackend({ root, scratch, agent: "main-loop", fileBroker, runtime: native }, lifecycle);
           const tools = await runtime.createMainLoopTools({ input, files, session, branch, scratch, fileBroker, commandBroker: backend, guard, lifecycle, signal,
-            record: event => record({ ...event, generation }) });
-          bridge = await runtime.createMainLoopBridge(tools, signal, event => record({ ...event, generation }), () => end("policy"));
+            record: recordCycle, recoverQaHandoff });
+          bridge = await runtime.createMainLoopBridge(tools, signal, recordCycle, () => end("policy"), () => qaDeferred);
           const names = tools.tools.map(tool => tool.name), cli = runtime.codexExecutable();
           const config = ['approval_policy="never"', 'agents.enabled=false', 'features.multi_agent=false', 'features.apps=false', 'features.hooks=false', 'features.memories=false',
             'features.goals=false', 'features.view_image=false', 'features.request_permissions_tool=false', 'features.code_mode.enabled=false', 'features.shell_tool=false', 'features.unified_exec=false',
@@ -211,7 +288,7 @@ export function createCodexExecution(context, operations = {}) {
           record({ event: "model-start", generation, threadId, turnId });
           if (signal.aborted) await interrupt();
           await terminal;
-        } catch (error) { failure = error; }
+        } catch (error) { if (!qaDeferred) failure = error; }
         finally {
           controller.abort();
           if (turnRequested && !terminalStatus && server && !server.closed) {
@@ -220,20 +297,37 @@ export function createCodexExecution(context, operations = {}) {
             try { await Promise.race([terminal?.catch(() => {}), new Promise(resolve => { timer = setTimeout(resolve, 20000); })]); }
             finally { clearTimeout(timer); }
           }
-          try { if (server) await server.close(); }
-          finally { try { if (bridge) await bridge.close(); } finally { await backend?.close(); } }
-          if (listener) server?.listeners.delete(listener);
-          if (registered && server.closed && (!turnRequested || terminalStatus)) await settleChild(files, session, identity);
-          if (recordedChildren(readState(files)?.lock ?? {}).length) throw new Error("Resident child termination unconfirmed");
-          current = null;
+          try {
+            try { if (server) await server.close(); }
+            finally { try { if (bridge) await bridge.close(); } finally { await backend?.close(); } }
+            if (listener) server?.listeners.delete(listener);
+            if (registered && server.closed && (!turnRequested || (terminalStatus && turnId && terminalTurnId === turnId))) await settleChild(files, session, identity);
+            if (recordedChildren(readState(files)?.lock ?? {}).length) throw new Error("Resident child termination unconfirmed");
+          } catch (error) {
+            recovery.cancel();
+            throw error;
+          }
+          if (qaRecovery) {
+            recovery.cancel();
+            recordCycle({ event: "qa-recovery-settled", failed: failure !== null });
+          }
         }
-        record({ event: "model-settled", generation, terminal: terminalStatus ?? "not-started", endedFor, failed: failure !== null,
-          ...(failure ? { reason: String(failure.message ?? "Cycle failed").slice(0, 500).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]") } : {}) });
-        return { terminal: terminalStatus, endedFor, failed: failure !== null, generation };
-      })();
+        if (!qaRecovery) recordCycle({ event: "model-settled", terminal: terminalStatus ?? "not-started", endedFor, failed: failure !== null,
+          ...(failure && !qaFailed ? { reason: String(failure.message ?? "Cycle failed").slice(0, 500).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]") } : {}) });
+        return { qaRecovery, qaDeferred, qaFailed, terminal: terminalStatus, endedFor, failed: failure !== null, generation };
+      })().then(result => {
+        current = null;
+        return result;
+      });
       return cycle;
     },
     classify(result) {
+      if (result.qaDeferred) return { outcome: "qa-deferred", line: result.endedFor === "timeout"
+        ? "QA report continuation deferred after the time limit." : "QA report continuation deferred." };
+      if (result.qaRecovery || result.qaFailed || result.endedFor === "qa-unsafe") {
+        return result.failed || result.endedFor ? { outcome: "qa-error", line: "QA report continuation needs attention." }
+          : { outcome: "qa-settled", line: "QA report continuation finished." };
+      }
       const outcome = result.endedFor === "stop" ? "cancelled" : result.endedFor === "branch" ? "branch" : result.endedFor === "timeout" ? "timeout"
         : !result.endedFor && result.terminal === "completed" && !result.failed ? "success" : "error";
       return { outcome, line: `Codex cycle ${result.generation}: ${outcome}` };

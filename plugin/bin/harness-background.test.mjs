@@ -12,6 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runnerHost } from "../runtime/runner-client.mjs";
+import { connectionInput } from "../runtime/mcp-client.mjs";
 import { readStoredConnection, storeConnection } from "../runtime/device-store.mjs";
 import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import { REASONS, RELEASE_LINES, START_LINES } from "./harness-background.mjs";
@@ -1243,6 +1244,47 @@ it("refuses a Codex start without its installed configuration before starting a 
   assert.equal(f.record().length, 0);
   assert.equal(f.runnerCalls.length, 0);
   assert.equal(existsSync(f.lockPath), false);
+});
+
+it("leaves a replacement Codex poller's lock and status intact after the old runner's heartbeat", { skip: !["win32", "darwin"].includes(process.platform) }, async t => {
+  const f = await fixture(t);
+  installReadyFixture(f.root, "codex");
+  const { binding } = connectionInput(f.root, { client: "codex", connection: { server: f.url, token: TOKEN } });
+  const files = stateFiles(f.directory), session = randomUUID(), statusPath = path.join(f.directory, "background.json");
+  mkdirSync(f.directory, { recursive: true });
+  atomicWrite(files.lock, residentLock({ session, binding, host: "test", client: "codex", at: new Date().toISOString() }));
+  atomicWrite(files.policy, { schemaVersion: 1, session, commit: true, propose: false });
+  atomicWrite(statusPath, { session, client: "codex", branch: "main", permission: "scoped" });
+  const preload = path.join(f.tools, "codex-package-check.mjs");
+  writeFileSync(preload, `
+import { registerHooks } from "node:module";
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier === "../runtime/role-command-backend.mjs" && context.parentURL?.endsWith("/bin/harness-background.mjs"))
+    return { url: "data:text/javascript,export const installedRoleRuntime = () => ({})", shortCircuit: true };
+  return next(specifier, context);
+} });
+`);
+  const replacement = { pid: process.pid, nonce: "test-replacement-poller", at: new Date().toISOString() };
+  const replacementStatus = { session, client: "codex", state: "idle", branch: "main", pid: process.pid };
+  let successorLock;
+  f.setRunner(async (payload, res) => {
+    if (payload.op === "beat") {
+      await withGuard(files, () => {
+        successorLock = { ...readState(files).lock, poller: replacement };
+        atomicWrite(files.lock, successorLock);
+        atomicWrite(statusPath, replacementStatus);
+      });
+    }
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ ok: true, binding: { session, client: "codex", mode: "resident", permission: "scoped" } }));
+  });
+  try {
+    const result = await f.run(["--run", "--session", session, "--client", "codex", "--interval", "0.01"], { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
+    assert.deepEqual(result.event, { event: "stopped", session, reason: "replaced" });
+    assert.deepEqual(f.runnerCalls.map(call => call.op), ["beat"]);
+    assert.deepEqual(readState(files).lock, successorLock);
+    assert.deepEqual(f.status(), replacementStatus);
+  } finally { await withGuard(files, () => clearState(files)); }
 });
 
 it("refuses a Codex runner on unsupported hosts before reading the token or contacting the server", { skip: ["win32", "darwin"].includes(process.platform) }, async t => {

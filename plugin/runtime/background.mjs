@@ -159,6 +159,11 @@ export class ResidentRunUnsettled extends Error {
 }
 
 export async function runResident(context, deps) {
+  try { return await pollResident(context, deps); }
+  finally { deps.execution?.cancelQaRecovery?.(); }
+}
+
+async function pollResident(context, deps) {
   const { branch, interval = INTERVAL_MS, branchCheck = BRANCH_CHECK_MS, runLimit = RUN_LIMIT_MS } = context;
   const execution = deps.execution;
   if (!execution || typeof execution.start !== "function" || typeof execution.classify !== "function"
@@ -200,10 +205,10 @@ export async function runResident(context, deps) {
     }
   };
 
-  const awaitRun = async target => {
+  const awaitRun = async (target, qaRecovery = false) => {
     let run;
     try {
-      run = execution.start({ generation: ++generation, ...(target ? { target } : {}) });
+      run = execution.start({ generation: ++generation, ...(target ? { target } : {}), ...(qaRecovery ? { qaRecovery } : {}) });
       if (!run || typeof run.end !== "function" || typeof run.done?.then !== "function") throw new Error("Invalid resident run handle");
     } catch (error) { throw new ResidentRunUnsettled(error); }
     let endedFor = null, stopAfter = null, pausedDuringRun = false, finished = false, signalFailures = 0;
@@ -251,18 +256,40 @@ export async function runResident(context, deps) {
   };
 
   for (;;) {
+    const qaRecovery = execution.hasQaRecovery?.() === true;
     const life = await deps.lifecycle();
     if (life !== "active") return life === "stopping" ? "owner" : "replaced";
     const beat = verdict(await deps.beat(wait ? { state: "waiting", waitReason: wait.reason } : { state: "idle" }));
     const stoppedAfterBeat = await interruptReason();
     if (stoppedAfterBeat) return stoppedAfterBeat;
+    if (beat.stop) return beat.stop;
+    if (qaRecovery) {
+      const tree = deps.tree();
+      if (beat.transient || beat.paused || !execution.hasQaRecovery() || tree.branch !== branch || tree.dirty.length > 0) {
+        Object.assign(status, { state: "idle", lastResult: "QA report continuation needs attention." });
+        save();
+        return "error";
+      }
+      Object.assign(status, { state: "working" });
+      save();
+      const { end, endedFor, stopAfter } = await awaitRun(undefined, true);
+      if (stopAfter) return stopAfter;
+      const { outcome, line } = execution.classify({ ...end, endedFor: endedFor ?? end.endedFor });
+      Object.assign(status, { state: "idle", lastResult: line, lastLog: end.log });
+      if (outcome !== "qa-settled") { save(); return "error"; }
+      failures = 0; failureKinds = [];
+      save();
+      const settled = verdict(await deps.beat({ state: "idle", lastResult: line, ...(end.log ? { lastLog: end.log } : {}) }));
+      const stoppedAfterReport = await interruptReason();
+      if (stoppedAfterReport || settled.stop) return stoppedAfterReport ?? settled.stop;
+      continue;
+    }
     if (beat.transient) {
       if (++transient >= REQUEST_FAILURE_LIMIT) return "error";
       await sleepActive(interval);
       continue;
     }
     transient = 0;
-    if (beat.stop) return beat.stop;
     const pauseFor = beat.next ?? interval;
     if (beat.paused) { await sleepActive(pauseFor); continue; }
     if (limit !== null) {
@@ -337,10 +364,17 @@ export async function runResident(context, deps) {
       if (stoppedAfterRun || current.stop) return stoppedAfterRun ?? current.stop;
       paused = current.paused || current.transient;
     }
-    const classified = execution.classify({ ...end, endedFor: endedFor ?? end.endedFor });
+    const classified = execution.classify({ ...end, endedFor: end.endedFor === "qa-deferred" ? end.endedFor : endedFor ?? end.endedFor });
     const { outcome, line } = classified;
     if (outcome === "cancelled") return stopAfter ?? "error";
     Object.assign(status, { state: "idle", lastResult: line, lastLog: end.log });
+    if (outcome === "qa-deferred" || outcome === "qa-error") {
+      const safe = outcome === "qa-deferred" && !pausedDuringRun && !paused && endedFor !== "branch" && execution.hasQaRecovery?.();
+      if (!safe) status.lastResult = "QA report continuation needs attention.";
+      save();
+      if (!safe) return "error";
+      continue;
+    }
     if (outcome === "limited") {
       limit = deps.now() + Math.max(0, classified.resumeIn);
       status.limitedUntil = new Date(classified.resumeAt).toISOString();

@@ -10,6 +10,7 @@ owners: []
 related:
   - "https://github.com/Sangeok/stagekeeper/pull/668"
   - "docs/proposals/active/codex-qa-handoff-binding.md"
+  - "docs/proposals/completed/2026-12-13-codex-qa-handoff-recovery.md"
   - "docs/architecture/pipeline-execution.md"
   - "docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md"
   - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
@@ -109,6 +110,14 @@ follow-up: []
 PR #668이 dev에 병합됐다. 전용 CI의 대상 커밋을 `8291dac1`로 갱신했다.
 실행 `48979407009`의 첫 계획 검증이 역할 시간 한도를 넘겼다. 이 시점까지 QA에 도달하지 못했다.
 인계의 통합 대조와 실제 모델의 인수를 구분하고, QA에 도달하지 못한 시도를 문서 감사의 통과나 재발 근거로 사용하지 않는다.
+
+전용 실행 `48989346891`에서는 QA 검증과 인계가 수락됐다. 60분인 상위 실행의 잔여 시간이
+약 107초였고 120초 제한의 보고 전용 턴보다 먼저 끝나 보고 역할이 중단됐다. 보고 등록·종료·
+인수는 확인되지 않았다. 이 시간 제한 사례는 최초 제출 거부 조건과 별도로 다룬다.
+[상주 QA 인계 복구 제안](../../proposals/completed/2026-12-13-codex-qa-handoff-recovery.md)
+
+이 실행은 [감사 첫 요청 거부 #513](./doc-auditor-first-agent-next-refused-as-stale.md)의 원인을 밝힐
+단계에 도달하지 못했다. 복구 후 실제 모델의 QA 완료·인수·감사는 추가 검증이 필요하다.
 
 ## Review Checklist
 

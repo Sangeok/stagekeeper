@@ -419,6 +419,119 @@ it("commits a blocked verifier report and resumes only that same report run", { 
   assert.equal(git(["diff", "--name-only", baseline, "HEAD"]), artifact); assert.equal(git(["status", "--porcelain"]), "");
 });
 
+async function qaReportHandoffFixture(t, { managed = false, commitFailed = false, changed } = {}) {
+  const root = mkdtempSync(path.join(realpathSync(tmpdir()), "resident-qa-handoff-"));
+  t.after(() => rmSync(root, { recursive: true }));
+  const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.name=Test", "-c", "user.email=test@test.invalid", ...args], { encoding: "utf8", stdio: "pipe" }).trim();
+  git("init", "-q", "-b", "fixture"); writeFileSync(path.join(root, "code.txt"), "unchanged"); git("add", "."); git("commit", "-qm", "baseline");
+  const baseline = git("rev-parse", "HEAD"), entry = { runId: "pipeline", entryId: "entry", slotId: "qa" }, key = "K-1";
+  const artifact = `docs/agents/qa-verifier/${key}.md`, content = "Existing QA evidence\n";
+  const receipt = { done: false, step: "blocked-report", agentRunId: "same-qa-run", entry, receipt: { runId: "same-qa-run", revision: 1, stepId: "blocked-report" } };
+  const board = { status: "done", planCommit: baseline, planPath: "plan.md" };
+  const modelTarget = managed ? { service: "fixture" } : undefined;
+  let next = { key, action: "dispatch", agent: "qa-verifier", format: "slots-v1", entry, modelTarget };
+  const roles = [], received = [], controller = new AbortController();
+  const files = createRoleFiles({ ":root": "deny", [root]: "read" }, "main-loop");
+  t.after(() => files.close());
+  const tools = await createMainLoopTools({ input: { binding: { root }, config: { project: { slug: "fixture" }, workspaces: [], qa: { baseUrl: "http://127.0.0.1:3000" } } },
+    files: {}, session: "session", branch: "fixture", scratch: root, fileBroker: files, commandBroker: files, lifecycle: {}, signal: controller.signal,
+    guard: async () => ({ policy: { commit: true, propose: false } }),
+    recoverQaHandoff: async evidence => {
+      received.push(evidence);
+      assert.equal(git("show", `${evidence.committed.commit}:${artifact}`), content.trim());
+      controller.abort();
+      return { event: "qa-deferred", done: false };
+    },
+  }, {
+    listTools: async () => names.map(name => ({ name })), callTool: async (_input, name) => name === "pipeline_next" ? next : board,
+    ...(commitFailed ? { commitResidentArtifacts() { throw new Error("Fixture commit failed"); } } : {}),
+    createQaBrowser: async () => ({ call: async () => ({ mcpResult: { content: [{ type: "text", text: `Build ${baseline}` }] } }), close: async () => {} }),
+    verifierTarget: () => ({ targetCommit: baseline, planCommit: baseline }),
+    dispatchFreshRole: async (_input, _files, _session, binding) => {
+      roles.push(binding);
+      if (binding.commitHandoff) return { event: "done", done: true, receipt: { done: true } };
+      mkdirSync(path.dirname(path.join(root, artifact)), { recursive: true }); writeFileSync(path.join(root, artifact), content);
+      next = { action: "wait", on: "handoff", key, note: artifact, resume: { agent: "qa-verifier", key, agentRunId: "same-qa-run", format: "slots-v1", entry, modelTarget, ...changed } };
+      return { event: "paused", done: false, receipt };
+    },
+  });
+  const observe = () => tools.call("resident_qa_environment", { key });
+  const dispatch = () => tools.call("resident_dispatch", { key });
+  return { observe, dispatch, roles, received, board, receipt, artifact, git, baseline, next: () => next };
+}
+
+it("uses the private continuation after committing the original QA role's handoff", async t => {
+  const f = await qaReportHandoffFixture(t);
+  assert.equal((await f.observe()).event, "ready");
+  assert.equal((await f.dispatch()).event, "qa-deferred");
+  assert.equal(f.roles.length, 1);
+  assert.equal(f.received.length, 1);
+  const [evidence] = f.received;
+  assert.strictEqual(evidence.binding, f.roles[0]);
+  assert.strictEqual(evidence.pending, f.next());
+  assert.strictEqual(evidence.board, f.board);
+  assert.strictEqual(evidence.receipt, f.receipt);
+  assert.equal(evidence.committed.commit, f.git("rev-parse", "HEAD"));
+  await assert.rejects(f.dispatch(), { name: "AbortError" });
+  assert.equal(f.roles.length, 1);
+});
+
+it("preserves the existing managed QA continuation and starts no private recovery after a failed commit", async t => {
+  const managed = await qaReportHandoffFixture(t, { managed: true }), failed = await qaReportHandoffFixture(t, { commitFailed: true });
+  assert.equal((await managed.observe()).event, "ready");
+  assert.equal((await managed.dispatch()).done, true);
+  assert.equal(managed.roles.length, 2);
+  assert.equal(managed.received.length, 0);
+  assert.equal((await failed.observe()).event, "ready");
+  await assert.rejects(failed.dispatch(), /Fixture commit failed/);
+  assert.equal(failed.roles.length, 1);
+  assert.equal(failed.received.length, 0);
+});
+
+it("blocks a generic same-item continuation when the fresh QA role did not hand off the current receipt", async t => {
+  const f = await qaReportHandoffFixture(t, { changed: { agentRunId: "other-qa-run" } });
+  assert.equal((await f.observe()).event, "ready");
+  await assert.rejects(f.dispatch(), /requires the original report binding/);
+  assert.equal(f.git("rev-parse", "HEAD"), f.baseline);
+  f.git("add", f.artifact); f.git("commit", "-qm", "owner committed evidence");
+  await assert.rejects(f.dispatch(), /requires the original report binding/);
+  assert.equal(f.roles.length, 1);
+  assert.equal(f.received.length, 0);
+});
+
+for (const [name, changed] of [
+  ["managed target", { modelTarget: { service: "fixture" } }],
+  ["entry", { entry: { runId: "pipeline", entryId: "other", slotId: "qa" } }],
+  ["role", { agent: "impl-verifier" }],
+  ["template", { templateRelease: { id: "other" } }],
+]) {
+  it(`does not commit or dispatch when the QA handoff changes its ${name}`, async t => {
+    const f = await qaReportHandoffFixture(t, { changed });
+    assert.equal((await f.observe()).event, "ready");
+    await assert.rejects(f.dispatch(), /requires the original report binding/);
+    assert.equal(f.git("rev-parse", "HEAD"), f.baseline);
+    assert.equal(f.received.length, 0);
+    assert.equal(f.roles.length, 1);
+  });
+}
+
+it("reports a controlled QA deferral without a general refusal or a second dispatch", async () => {
+  const controller = new AbortController(), records = [];
+  let calls = 0, refused = 0;
+  const bridge = await createMainLoopBridge({ tools: [], call: async () => {
+    calls++; controller.abort(); throw new Error("Fixture controlled deferral");
+  } }, controller.signal, event => records.push(event), () => { refused++; }, () => controller.signal.aborted);
+  const invoke = () => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "resident_dispatch", arguments: {} } }) }).then(response => response.json());
+  try {
+    const deferred = await invoke();
+    assert.equal(JSON.parse(deferred.result?.content[0].text ?? "{}").event, "qa-deferred");
+    assert.equal((await invoke()).error.code, -32000);
+    assert.equal(records.some(record => record.event === "tool-refused"), false);
+    assert.equal(refused, 0);
+    assert.equal(calls, 1);
+  } finally { await bridge.close(); }
+});
+
 it("resident QA requires an observed matching build and preserves explicit retry after failure", async () => {
   let text = "wrong build", closes = 0;
   const f = await fixture({ createQaBrowser: async () => ({ call: async () => ({ mcpResult: { content: [{ type: "text", text }] } }), close: async () => { closes++; } }) });
