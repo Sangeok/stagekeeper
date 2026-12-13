@@ -14,17 +14,22 @@ type Listed = { id: string; status: string; productId: string; interval: string;
 
 class PolarUnavailable extends Error {}
 
-function billing(options: { env?: Record<string, string>; row?: Row | null; listed?: Listed[]; deleteFails?: boolean; polarRows?: string[] } = {}) {
+function billing(options: { env?: Record<string, string>; row?: Row | null; listed?: Listed[]; deleteFails?: boolean; polarRows?: string[]; orderId?: string } = {}) {
   const calls: unknown[] = [];
+  const passes: { userId: string; source: string; orderId: string; position: number }[] = [];
   let row = options.row ?? null;
   const gateway = {
+    firstPaidOrderId: async () => options.orderId ?? null,
     listSubscriptions: async (userId: string) => { calls.push(["list", userId]); return options.listed ?? []; },
     createCheckout: async (input: unknown) => { calls.push(["checkout", input]); return "https://sandbox.polar.sh/checkout/abc"; },
     createPortalSession: async (input: unknown) => { calls.push(["portal", input]); return "https://sandbox.polar.sh/portal/xyz"; },
     deleteCustomer: async (userId: string) => { calls.push(["delete", userId]); if (options.deleteFails) throw new PolarUnavailable(); },
   };
   const loaded = loadModule<typeof import("../../src/server/billing/api.server")>("src/server/billing/api.server.ts", {
-    "@/server/db": { prisma: { subscription: {
+    "@/server/db": { prisma: { usageResetPass: {
+      findUnique: async () => passes[0] ?? null,
+      createMany: async ({ data }: { data: typeof passes }) => { passes.push(...data); },
+    }, subscription: {
       findUnique: async () => row,
       findMany: async (query: { where: { source: string }; take: number }) => { calls.push(["rows", query.where, query.take]); return (options.polarRows ?? []).map((userId) => ({ userId })); },
     }, polarWebhookDelivery: { deleteMany: async () => ({ count: 3 }) } } },
@@ -36,7 +41,7 @@ function billing(options: { env?: Record<string, string>; row?: Row | null; list
     "@/server/public-url": { siteUrl: () => new URL("https://stagekeeper.test") },
     "./polar": { createPolarGateway: () => gateway, PolarUnavailable },
   }, { process: { env: options.env ?? open }, URL, JSON, console: { warn: () => undefined, error: () => undefined } });
-  return { calls, ...loaded };
+  return { calls, passes, ...loaded };
 }
 const paid = (productId: string): Listed => ({ id: "s1", status: "active", productId, interval: "month", currentPeriodEnd: new Date("2027-01-21"), cancelAtPeriodEnd: false });
 const polarRow: Row = { plan: "pro", source: "polar", polarSubscriptionId: "s1", polarStatus: "active", currentPeriodEnd: new Date("2027-01-21"), cancelAtPeriodEnd: false };
@@ -98,4 +103,21 @@ it("re-reads up to 200 Polar-sourced accounts a day and removes expired deliveri
   const fixture = billing({ polarRows: ["a", "b"] });
   assert.deepEqual(plain(await fixture.reconcilePolarSubscriptions()), { checked: 2, failed: 0, purged: 3 });
   assert.deepEqual(plain(fixture.calls), [["rows", { source: "polar" }, 200], ["list", "a"], ["list", "b"]]);
+});
+
+it("issues three passes only once for a confirmed order, never just for a plan", async () => {
+  for (const product of [id(1), id(4)]) {
+    const fixture = billing({ listed: [paid(product)], orderId: "paid-order", polarRows: ["u"] });
+    await fixture.syncUserSubscription("u");
+    await fixture.syncUserSubscription("u");
+    await fixture.reconcilePolarSubscriptions();
+    assert.deepEqual(plain(fixture.passes), [1, 2, 3].map(position => ({
+      userId: "u", source: "first_payment", grantKey: "first_payment", position, orderId: "paid-order",
+    })));
+  }
+  for (const options of [{ row: manualRow }, { listed: [paid(id(2))] }]) {
+    const fixture = billing(options);
+    await fixture.syncUserSubscription("u");
+    assert.deepEqual(fixture.passes, []);
+  }
 });

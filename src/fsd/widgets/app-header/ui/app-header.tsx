@@ -7,6 +7,7 @@ import { projectPath } from "@/fsd/shared/routes/project";
 import { newProjectPath, projectsPath } from "@/fsd/shared/routes/projects";
 import { accountPath } from "@/fsd/shared/routes/account";
 import { devicesPath } from "@/fsd/shared/routes/devices";
+import { SettingsTabs, type SettingsTab } from "./settings-tabs";
 
 export type HeaderProject = { slug: string; name: string };
 
@@ -15,11 +16,13 @@ export function AppHeader({
   project,
   projects = [],
   plan,
+  settingsTab,
 }: {
   login: string;
   project?: HeaderProject;
   projects?: HeaderProject[];
   plan?: Plan;
+  settingsTab?: SettingsTab;
 }) {
   return (
     <header className="border-b border-rule">
@@ -28,6 +31,12 @@ export function AppHeader({
           <Link href={projectsPath()} className="font-semibold">
             Stagekeeper
           </Link>
+          {settingsTab && (
+            <>
+              <span aria-hidden="true" className="text-edge">/</span>
+              Settings
+            </>
+          )}
           {project !== undefined ? (
             <>
               <span aria-hidden="true" className="text-edge">
@@ -38,9 +47,11 @@ export function AppHeader({
           ) : null}
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-2.5">
-          <Link href={devicesPath()} className="text-xs text-quiet hover:text-ink">
-            Devices
-          </Link>
+          {!settingsTab && (
+            <Link href={devicesPath()} className="text-xs text-quiet hover:text-ink">
+              Devices
+            </Link>
+          )}
           {plan !== undefined ? (
             <Link
               href={billingPath()}
@@ -49,11 +60,13 @@ export function AppHeader({
               {planLabel(plan)}
             </Link>
           ) : null}
-          <Link href={accountPath()} title="Account" className="truncate font-mono text-xs text-quiet hover:text-ink">
-            {login}
+          <Link href={accountPath()} title="Account" className="flex min-w-0 items-center gap-2 text-xs text-quiet hover:text-ink">
+            {!settingsTab && <span>Settings</span>}
+            <span className="truncate font-mono">{login}</span>
           </Link>
         </div>
       </div>
+      {settingsTab && <SettingsTabs active={settingsTab} />}
     </header>
   );
 }

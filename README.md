@@ -28,7 +28,9 @@ Read the [documentation](https://stagekeeper.dev/docs) or
   runs its helpers on the Node.js in your `PATH`. Codex on Windows and macOS needs an
   install bundle (`scripts/windows/package-windows-plugin.mjs`,
   `scripts/macos/package-plugin.mjs`).
-- **No payments:** plans are granted manually and `/billing` is read-only.
+- **Settings:** open **Usage** to see how much of your account's five-hour allowance
+  for new agent runs you have used and when it resets. **Billing** shows the plan comparison
+  and subscription options when checkout is enabled.
 - **Private templates:** the step bodies agents follow are not in this repository. They are
   kept in a private repository, published to the database, and served only to authenticated
   requests.
@@ -177,6 +179,10 @@ Plans belong to the user, and every project follows its owner's plan.
 
 - Limits come from `LIMITS` in `packages/shared/plans/limits.mjs`.
 - The run limit never blocks resuming an agent run that is already open.
+- **Settings → Usage** lets Free and Pro accounts use a reset pass when usage is above 0%.
+  A pass restores the full allowance across projects and keeps the automatic reset time.
+  Accounts get one pass at signup and three more on the first paid subscription order.
+  These passes never expire. Max accounts keep them for a future limited plan.
 - The history window limits what the History tab shows; everything is stored.
 - After a downgrade, projects over the limit are kept as **Not selected** and are read only.
   Nothing is deleted.
@@ -324,6 +330,9 @@ npm run dev              # http://localhost:3000
   answers 404 and `/harness:init` stops.
 - **Plans.** Sign in once, then grant a plan:
   `npm run plan:grant -- <github-login> <free|pro|max> [note]`.
+- **Reset passes.** Operators can issue event or compensation passes with
+  `npm run usage:grant -- <numeric-github-id> <event|compensation> <count> <UTC-ISO-time|never> <request-uuid>`.
+  Reuse the same request UUID when retrying the same grant. See [verification](./docs/architecture/verification.md).
 - **After pulling.** When a page fails with Prisma error `P2022` (a column does not exist
   in the current database), the code is ahead of your database. Run `npm run db:generate`
   and `npm run db:migrate`, then restart the dev server: it keeps one Prisma client for
@@ -393,7 +402,8 @@ stagekeeper/
 └── docs/             # Architecture, ADRs, proposals, bugs, investigations, test reports, conventions
 ```
 
-Web routes: `/` (landing), `/docs`, `/login`, `/projects`, `/p/new`, `/connect`, `/settings/devices`, `/billing`,
+Web routes: `/` (landing), `/docs`, `/login`, `/projects`, `/p/new`, `/connect`,
+`/settings/account`, `/settings/devices`, `/settings/usage`, `/billing`,
 and per project `/p/<slug>` (Board) with `/inbox`, `/backlog`, `/pipeline`, `/history`,
 and `/items/<key>`.
 

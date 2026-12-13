@@ -19,7 +19,7 @@ export default async function Page() {
   ]);
   return (
     <>
-      <AppHeader login={user.login} plan={user.plan} />
+      <AppHeader login={user.login} plan={user.plan} settingsTab="account" />
       <AccountSettingsPage
         login={user.login}
         inProgress={inProgress}

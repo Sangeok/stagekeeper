@@ -165,7 +165,7 @@ Until it is in, the main loop waits for acceptance. Only a recorded failure make
 | `<title>` | Stagekeeper |
 | meta description | Agent development pipeline with records linked to your repository. |
 | `<html lang>` | `en` |
-| App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the current project first, not a link, with a quiet **Current** after its name · the other projects · All projects · New project. Each name stays on one line and is cut with an ellipsis; the full name is its tooltip. Right: **Devices** (links to `/settings/devices`), GitHub login, mono, a link to `/settings/account` (§23) |
+| App header | **Stagekeeper** / `harness-smoke` ▾ — menu: the current project first, not a link, with a quiet **Current** after its name · the other projects · All projects · New project. Each name stays on one line and is cut with an ellipsis; the full name is its tooltip. On the right, **Devices** opens `/settings/devices`, the plan badge opens `/billing`, and **Settings** with the GitHub login opens `/settings/account` (§23). The four settings pages share the navigation in §24. |
 | Project tabs | Board · Inbox · Backlog · Pipeline · History — on a narrow screen the row scrolls sideways without a scrollbar |
 | Sign-in page | Sign in with GitHub to continue. — button **Continue with GitHub**. When a sign-in came back unfinished (`/login?error=…`), one risk line above the button: "Sign-in didn't finish. Try again." It names no cause: a cancelled authorization and a provider failure arrive the same way. After sign-in: `/projects`, or `/connect` when sign-in started there (the `callbackUrl` is this site's origin and exactly `/connect`; any other value is ignored) |
 | Landing `/` header | **Stagekeeper** · right: **Sign in** (signed in: **Open projects**) |
@@ -588,8 +588,7 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
   retried automatically — the terminal already knows whether the device was connected.
 
 **Connected devices** — `/settings/devices`. 계정 단위 화면이라 프로젝트 탭에 두지 않는다 — 탭에 두면
-프로젝트 수만큼 중복 표시된다. 진입점은 머리(`AppHeader`)의 **Devices** 링크다. `(app)` 셸에는 내비게이션이
-없어, 링크를 걸지 않으면 주소를 직접 치는 사람만 닿는다.
+프로젝트 수만큼 중복 표시된다. 앱 머리의 **Devices** 링크와 설정의 **Devices** 탭에서 연다.
 
 <!-- copy-lock:connected-devices -->
 > Connected devices
@@ -1986,7 +1985,7 @@ locked word for word:
 
 ## 23. Account — `/settings/account`, public `/account-deleted`
 
-계정 단위 화면이다. 진입점은 머리의 GitHub 아이디다(§4). 머리에 새 낱말을 더하지 않는다.
+계정 단위 화면이다. 앱 머리의 **Settings**와 GitHub 아이디가 한 링크다(§4). 설정에서는 **Account** 탭에서 연다.
 
 <!-- copy-lock:account-settings -->
 > Account
@@ -2037,6 +2036,35 @@ When GitHub did not confirm that the stored token was revoked (`?github=check`),
 
 A session cookie whose account no longer exists is cleared at `/api/auth/session-ended` and the browser lands on
 `/`. A device that belonged to the account gets the existing 401 line (§15).
+
+## 24. Settings and Usage — `/settings/usage`
+
+The **Settings** navigation lists **Account**, **Devices**, **Usage** and **Billing**, in that order.
+Mark the current page. **Billing** opens the existing Plan page (§21). Its table compares plan
+limits. Only **Usage** reads the signed-in account's current consumption.
+
+**Usage** shows the plan name and explains that all projects and devices share the allowance.
+Under **New agent runs**, show **{n}% used** and a progress bar named **Account usage**.
+Use the same snapshot for the plan badge, percentage and reset time. Show no raw counts.
+
+- Before a new window starts, show **0% used** and **Your next new run starts a 5-hour window.**
+- During an active window, show **Resets at {YYYY-MM-DD HH:mm} UTC.** At 100% use
+  **New runs available at {YYYY-MM-DD HH:mm} UTC.** Existing runs can resume or finish.
+- Timestamp the information in words with **Usage is shown as of this page load.**
+- For Max show **Unlimited**. On a failed read show **Usage unavailable. Refresh to try again.**
+  Neither state has a bar, percentage or reset time.
+
+### Reset passes
+
+Show **Reset passes** and the available count. Show the next expiry in UTC when one exists.
+For a limited plan, enable **Reset usage** only with a pass and positive usage in an active window.
+Keep the balance visible on Max. A failed usage read shows the existing unavailable state.
+
+One dialog shows the percentage change to 0%, time until the automatic reset, and **Cancel** and
+**Use 1 pass**. Combine passes only when the exact expiry matches. List the earliest expiry first
+and **No expiry** last. Mark the nearest expiry **Recommended**. When there are several groups,
+select none initially. When only one remains, show its terms and ask for confirmation without a radio.
+Keep the source and the order ID internal. An expired choice does not authorize a replacement.
 
 ## Codex 연결·재개 안내
 

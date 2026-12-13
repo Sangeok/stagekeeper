@@ -1,6 +1,6 @@
 import { readActionRegistry, resolveActionId } from "../../tests/build-output/fixtures/action-manifest";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
@@ -8,6 +8,7 @@ import { config } from "dotenv";
 import { encode } from "next-auth/jwt";
 import { validateTestDatabase } from "../lib/test-database.mjs";
 import { hashToken, newToken } from "../../src/server/tokens/api";
+import { grantUsageResets } from "../../src/server/usage/api";
 
 async function main(): Promise<void> {
   config({ quiet: true });
@@ -25,6 +26,7 @@ async function main(): Promise<void> {
   let loseNext = false;
   const entries = readActionRegistry(".next/server/server-reference-manifest.json");
   const actions = {
+    resetUsage: ["src/fsd/features/reset-usage/api/reset-usage.server.ts", "/settings/usage"],
     findConnectRequest: ["src/fsd/features/connect-device/api/connect-device.server.ts", "/connect"],
     decideConnectRequest: ["src/fsd/features/connect-device/api/connect-device.server.ts", "/connect"],
     renameDevice: ["src/fsd/features/manage-device/api/manage-device.server.ts", "/settings/devices"],
@@ -201,14 +203,40 @@ async function main(): Promise<void> {
     for (const [plan, count, expected] of [["free", 10, "50% used"], ["pro", 100, "100% used"], ["max", 150, "Unlimited"]] as const) {
       await db.subscription.update({ where: { userId: owner.userId }, data: { plan } });
       await db.user.update({ where: { id: owner.userId }, data: { usageWindowStartedAt: anchor, usageRunCount: count } });
-      assert.ok((await get("/billing", session)).includes(expected));
+      const usage = await get("/settings/usage", session);
+      assert.ok(usage.includes(expected));
+      assert.equal(usage.includes(anchor.toISOString()), false);
+      assert.equal(usage.includes(new Date(anchor.getTime() + 5 * 3600_000).toISOString()), plan !== "max");
     }
     await db.subscription.update({ where: { userId: owner.userId }, data: { plan: "pro" } });
     await db.user.update({ where: { id: owner.userId }, data: { usageWindowStartedAt: new Date(Date.now() - 5 * 3600_000), usageRunCount: 100 } });
-    assert.ok((await get("/billing", session)).includes("0% used"));
+    assert.ok((await get("/settings/usage", session)).includes("0% used"));
+    assert.doesNotMatch(await get("/billing", session), /account-usage-heading|% used|role="progressbar"/);
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: owner.userId } })).usageRunCount, 100);
-    console.log("Next HTTP rehearsal passed: 1 device connect and management lifecycle, 6 auth/rate paths, 15 request boundaries, SDK exclusions and plan snapshots.");
+    const userId = owner.userId;
+    const windowStart = new Date();
+    const resetAt = new Date(windowStart.getTime() + 5 * 3600_000).toISOString();
+    await db.user.update({ where: { id: userId }, data: { usageWindowStartedAt: windowStart, usageRunCount: 65 } });
+    await grantUsageResets(db, userId, { source: "compensation", count: 1, requestId: randomUUID(), expiresAt: null });
+    const pass = await db.usageResetPass.findFirstOrThrow({ where: { userId, source: "compensation" } });
+    const resetRequest = { passId: pass.id, plan: "pro", resetVersion: 0, percent: 65, resetAt };
+    assert.ok(!(await post("resetUsage", [resetRequest], foreignSession)).text.includes('"success":true'));
+    assert.ok((await post("resetUsage", [resetRequest], session)).text.includes('"success":true'));
+    const cleared = await get("/settings/usage", session);
+    assert.ok(cleared.includes("0% used") && cleared.includes(resetAt));
+    assert.ok((await db.usageResetPass.findUniqueOrThrow({ where: { id: pass.id } })).usedAt);
+    await db.user.update({ where: { id: userId }, data: { usageRunCount: 65 } });
+    assert.ok((await post("resetUsage", [resetRequest], session)).text.includes('"success":false'));
+    assert.equal((await db.user.findUniqueOrThrow({ where: { id: userId } })).usageRunCount, 65);
+    assert.equal(await db.usageResetPass.count({ where: { userId, usedAt: null } }), 1);
+    console.log("Next HTTP rehearsal passed: device management, auth and rate paths, Usage snapshots, Billing, reset and replay.");
     if (process.argv.includes("--interactive")) {
+      if (!process.argv.includes("--single-pass")) {
+        for (const days of [2, 7]) {
+          const expiresAt = new Date(windowStart.getTime() + days * 86_400_000).toISOString();
+          await grantUsageResets(db, userId, { source: "event", count: 2, requestId: randomUUID(), expiresAt });
+        }
+      }
       let finish!: () => void; const finished = new Promise<void>((resolve) => { finish = resolve; });
       proxy = createServer(async (req, res) => {
         try {
@@ -234,11 +262,11 @@ async function main(): Promise<void> {
           } catch { res.writeHead(500).end("Fixture state unavailable"); }
           return;
         }
-        const path = req.url === "/billing" ? "/billing" : "/settings/devices";
+        const path = req.url === "/billing" || req.url === "/settings/usage" ? req.url : "/settings/devices";
         res.writeHead(302, { "set-cookie": `${session}; Path=/; HttpOnly; SameSite=Lax`, location: browserOrigin + path }); res.end();
       });
       await new Promise<void>((resolve, reject) => { bridge!.once("error", reject); bridge!.listen(55477, "127.0.0.1", resolve); });
-      console.log("UI fixture ready at http://127.0.0.1:55477/user (/billing, /state, /lose-next-action, /finish). Loopback only.");
+      console.log("UI fixture ready at http://127.0.0.1:55477/user (/settings/usage, /billing, /state, /lose-next-action, /finish). Loopback only.");
       await finished;
     }
   } finally {

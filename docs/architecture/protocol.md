@@ -252,7 +252,9 @@ JSON을 `isError:true`의 text content에 담는다. init은 자동 재시도하
 Free 20회·Pro 100회·Max 무제한이며 Max도 저장 counter를 유지한다. User 잠금과 생성 transaction
 안에서 DB UTC 시각을 읽고 counter·anchor·run을 함께 저장한다. 기존 run 재개·완료는 소진 후에도
 가능하다. rollback은 집계되지 않고 커밋 뒤 실패·종료·삭제는 환급하지 않는다. 만료된 구간은 읽기에서
-0%로 해석하고 다음 신규 run에서 다시 시작한다. `/billing`은 plan과 퍼센트를 같은 snapshot으로 읽는다.
+0%로 해석하고 다음 신규 run에서 다시 시작한다. `/settings/usage`는 plan과 퍼센트, 현재 구간의
+종료 시각을 같은 snapshot으로 읽는다. 초기화 시각은 사용 구간이 있을 때만 표시한다.
+`/billing`은 계정 사용량을 조회하지 않는다.
 `USAGE_LIMIT_REACHED`에는 `resetAt`을 전달하며 30일 History 조회 정책은 그대로 유지한다.
 
 hu_는 선택적 `expiresAt`이 null이면 무기한이고 `at >= expiresAt`이면 인증 거부한다. 실행기 위임 자격은 24시간 뒤 만료되고,
@@ -1281,3 +1283,20 @@ an unconfirmed external revoke remains explicitly unconfirmed and never removes 
 Signed raw-body webhooks stop authorization or invalidate scope and deduplicate delivery IDs in the same DB transaction.
 
 See [ADR-0006](../ADR/0006-optional-github-repository-list.md) and the README's optional-list setup for keyring, maintenance and activation/rollback contracts.
+
+## 사용량 초기화권
+
+- 사용자 생성 트랜잭션의 DB 트리거가 가입분 1장을 지급한다. 도입 시 기존 계정도 1장씩 받는다.
+  재로그인은 지급하지 않는다. 삭제된 계정의 초기화권과 사용 기록은 함께 삭제된다.
+- Polar에서 해당 계정의 Pro 또는 Max 구독 상품에 대해 실제로 결제된 양수 주문을 확인하면
+  계정별 첫 결제분 3장을 지급한다. 주문을 오래된 순으로 확인하므로 기존 결제자도 동기화 시 대상이다.
+  지급 키와 순번의 고유 제약은 소비 후에도 유지한다. 갱신·플랜 변경·재구독·중복 전송은 추가 지급하지 않는다.
+  가입과 결제 지급분은 무기한이다. 수동 플랜 변경이나 체험 상태만으로 지급하지 않는다.
+- 운영자는 이벤트와 보상에 대해 무기한이나 미래 UTC 만료 시각을 정한다. 계정별 요청 UUID로 중복 지급을 막는다.
+  유효 기간은 만료 시각 직전까지다. 같은 만료 시각은 수량을 묶고 무기한은 마지막에 둔다.
+  서버는 사용 가능한 묶음별 대표 ID·만료 시각·수량만 공개한다. 개별 지급 사유와 사용 시각은 DB에 보존한다.
+- 웹 세션의 계정만 초기화할 수 있다. Free와 Pro에서 현재 사용률이 양수이면 직접 선택한 1장을 쓴다.
+  Max는 보유만 가능하다. 사용 직전 계정 잠금 후 DB 시각으로 구간과 유효성을 확인한다.
+  화면을 연 뒤 한도 구간·플랜·사용률·초기화 버전이 변하거나 선택한 권이 만료·소진되면 변경 없이 다시 조회한다.
+- 사용 시각 기록과 사용 횟수 0 설정, 초기화 버전 증가를 한 트랜잭션에 넣는다.
+  현재 구간 시작과 종료 시각, 진행 중인 실행, 요청 제한은 유지한다. 같은 구간의 재전송도 추가 차감하지 않는다.

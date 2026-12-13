@@ -3,8 +3,9 @@ import { createCheckouts } from "@polar-sh/sdk/2026-10/services/checkouts";
 import { createCustomerSessions } from "@polar-sh/sdk/2026-10/services/customer_sessions";
 import { deleteExternalCustomers } from "@polar-sh/sdk/2026-10/services/customers";
 import { listSubscriptions } from "@polar-sh/sdk/2026-10/services/subscriptions";
+import { listOrders } from "@polar-sh/sdk/2026-10/services/orders";
 import { z } from "zod";
-import type { BillingConfig } from "./config";
+import { productPlan, type BillingConfig } from "./config";
 
 export type PolarSubscription = {
   id: string;
@@ -19,6 +20,7 @@ export type PolarGateway = {
   createCheckout(input: { userId: string; productIds: string[]; successUrl: string; returnUrl: string; ip: string | null }): Promise<string>;
   createPortalSession(input: { userId: string; returnUrl: string }): Promise<string>;
   listSubscriptions(userId: string): Promise<PolarSubscription[]>;
+  firstPaidOrderId(userId: string): Promise<string | null>;
   deleteCustomer(userId: string): Promise<void>;
   verifyWebhook(body: string, headers: Record<string, string>): Promise<WebhookCheck>;
 };
@@ -55,6 +57,22 @@ export function webhookUserId(event: unknown): string | null {
   return parsed.success ? parsed.data.data.customer.external_id : null;
 }
 
+const paidOrder = z.object({
+  id: z.string().min(1),
+  status: z.literal("paid"),
+  paid: z.literal(true),
+  total_amount: z.int().positive(),
+  product_id: z.string(),
+  subscription_id: z.string().min(1),
+  customer: z.object({ external_id: z.string() }),
+});
+
+export function qualifyingOrderId(value: unknown, userId: string, config: BillingConfig): string | null {
+  const order = paidOrder.safeParse(value);
+  if (!order.success || order.data.customer.external_id !== userId) return null;
+  return productPlan(config, order.data.product_id) ? order.data.id : null;
+}
+
 export function secureUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
   try { return new URL(value).protocol === "https:" ? value : null; } catch { return null; }
@@ -65,6 +83,7 @@ export function createPolarGateway(config: BillingConfig): PolarGateway {
   const checkouts = createCheckouts(client);
   const sessions = createCustomerSessions(client);
   const subscriptions = listSubscriptions(client);
+  const orders = listOrders(client);
   const removeCustomer = deleteExternalCustomers(client);
   return {
     async createCheckout(input) {
@@ -94,6 +113,22 @@ export function createPolarGateway(config: BillingConfig): PolarGateway {
       const parsed = parseSubscriptions(listed);
       if (!parsed) throw new PolarUnavailable("subscription list");
       return parsed;
+    },
+    async firstPaidOrderId(userId) {
+      const productIds = Object.values(config.products).flatMap(({ month, year }) => [month, year]);
+      try {
+        for (let page = 1; ; page++) {
+          const result = await orders({
+            external_customer_id: userId, product_id: productIds, status: "paid",
+            sorting: ["created_at"], page, limit: PAGE_SIZE,
+          });
+          for (const item of result.items) {
+            const id = qualifyingOrderId(item, userId, config);
+            if (id) return id;
+          }
+          if (page >= result.pagination.max_page || result.items.length === 0) return null;
+        }
+      } catch { throw new PolarUnavailable("order list"); }
     },
     async deleteCustomer(userId) {
       try { await removeCustomer(userId, { anonymize: true }); }
