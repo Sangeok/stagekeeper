@@ -122,6 +122,28 @@ Evidence Registry.
   It captures the demo data in the light theme only. To capture a state reached by clicking, typing or
   changing the demo data, add a scene, `tests/screens/<name>.json` (format in `docs/architecture/verification.md`).
   Capture the dark theme and states a scene cannot reach yourself with the verify-stagekeeper skill. It does not set `screens`; the attachment or reason line does.
+- After its comment, the capture starts the `screen-judge` workflow on `dev` for the same head (run name
+  `screen judge #<number> <head sha>`). It asks `claude-sonnet-5-5` whether each screen that differs shows what the
+  `## Summary` says and what the bug records and proposals linked in `## Related` expect, and writes one comment that marks
+  each screen 🔴 Mismatch, 🟠 No scene, 🟣 Not checked or 🟢 Match. The run fails on a mismatch, on a Summary statement
+  about a changed screen that no screen answered (no scene), on a basis that changed after a stop, and when the judge
+  fails. In the Summary, say what each changed screen shows; when it says what a screen shows after a click, add a scene.
+  Why: `docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md`.
+- When `SCREEN_JUDGE.enforced` in `scripts/pr/screen-judge-status.mjs` is on, `npm run pr -- complete` merges such a
+  pull request only after the latest judge run of its head succeeded (`screen-judge-missing`, `screen-judge-running`,
+  `screen-judge-stopped`). It is off until step 7 of `docs/proposals/active/ci-screen-judge.md`. Once it is on:
+  - While the head has no judgment, hold the user's merge approval for that head and wait.
+  - After a stop, fix the screen and push, or add a scene for a no-scene statement. Merging a push made after a stop
+    needs a new merge approval; without a stop, one approval per pull request still holds.
+  - When you think the judge is wrong, show the user the table and the four reasons below. Pass a stop only after the
+    user names the reason for that pull request: write it in a pull request comment, then add
+    `--screen-judge-override <reason>` to `complete`, which reports it as `screenJudgeOverride`.
+    `judge-wrong`: the judgment is wrong. `screen-wrong`: the screen is wrong but merges now; the pull request adds a
+    bug record in `docs/bugs/active/`. `intent-changed`: the intent changed; fix the basis, judge again and have the user
+    confirm the new intent. `not-capturable`: CI cannot show that state.
+  - Rerun a failed judge once. When the head has no judge run, or a fixed basis needs a new judgment, start it:
+    `gh workflow run screen-judge.yml --ref dev -f pr=<number> -f head=<head sha> -f capture_run=<screen-capture run id>`.
+    The capture does not run when only the body changes, so editing the Summary does not judge again by itself.
 - The evidence behind these rules is in
   `docs/ADR/0011-attach-screen-media-to-pull-requests.md` and
   `docs/ADR/0013-check-screen-evidence-with-a-commit-status.md`.

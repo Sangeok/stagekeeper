@@ -1,5 +1,6 @@
 import { OID, object, refuse, runCommand, remoteSnapshot, ancestor, monotonic } from "./git-workspace.mjs";
 import { hiddenEvalRefusal } from "./hidden-eval-status.mjs";
+import { screenJudgeStatus } from "./screen-judge-status.mjs";
 
 const integer = n => Number.isSafeInteger(n) && n > 0;
 const endpoint = (ctx, suffix) => "repos/" + ctx.repository + suffix;
@@ -94,7 +95,7 @@ export async function findMergedPull(ctx, record, head) {
   if (merged.size > 1) refuse("pr-ambiguous");
   return merged.size ? [...merged][0] : null;
 }
-export async function preflight(ctx, record, number) {
+export async function preflight(ctx, record, number, screenJudgeOverride = null) {
   const pr = await pull(ctx, record, number);
   if (pr.state !== "OPEN" || pr.draft !== false) refuse(pr.state === "CLOSED" ? "closed-unmerged" : "pr-not-ready");
   const head = pr.binding.head;
@@ -123,7 +124,9 @@ export async function preflight(ctx, record, number) {
     || !Array.isArray(ready.required) || ready.required.some(c => !object(c) || c.bucket !== "pass")) refuse("pr-not-ready");
   const hidden = await hiddenEvalRefusal({ get: suffix => get(ctx, suffix), number, head });
   if (hidden) refuse(hidden);
-  return { pr, check: { id: latest.id, attempt: latest.run_attempt, head, conclusion: "success" } };
+  const screen = await screenJudgeStatus({ get: suffix => get(ctx, suffix), number, head, override: screenJudgeOverride });
+  if (screen.refusal) refuse(screen.refusal);
+  return { pr, check: { id: latest.id, attempt: latest.run_attempt, head, conclusion: "success" }, screenJudgeOverride: screen.override };
 }
 export async function requestMerge(ctx, record) {
   let result;

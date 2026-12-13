@@ -7,6 +7,7 @@ import { migrate, validJournal } from "./legacy-migration.mjs";
 import { pull, preflight, requestMerge, observeMerge, mergeProof, preservation, headPreserved, noOpenDependencies } from "./github-merge.mjs";
 import { WINDOWS_MOVE_PROFILE, inspectWorktreeUsage } from "./process-usage/process-usage.mjs";
 import { sweepMergedTasks } from "./merged-sweep.mjs";
+import { OVERRIDES as SCREEN_JUDGE_OVERRIDES } from "./screen-judge-status.mjs";
 
 const common = ["operation", "root", "signal"];
 const task = ["task", "owner", "expectedState"];
@@ -14,7 +15,7 @@ const effect = ["expectedHead", "expectedInstance", "requestId"];
 const contract = {
   status: ["task"], inspect: ["task", "pr", "remote"], sweep: [],
   create: ["owner", "branch", "path", "task", "expectedState", "confirmCreatedByTask"],
-  complete: [...task, ...effect, "pr", "usageEnded"], cleanup: [...task, ...effect],
+  complete: [...task, ...effect, "pr", "usageEnded", "screenJudgeOverride"], cleanup: [...task, ...effect],
   retire: [...task, ...effect, "pr", "usageEnded"], recover: task, resume: task,
   "acknowledge-removal": [...task, ...effect, "externalRemovalConfirmed"],
   "recover-guard": ["guard", "task", "expectedNonce", "confirmedQuiescent"],
@@ -31,6 +32,7 @@ export function validateOptions(options) {
   for (const key of ["task", "expectedInstance", "requestId", "expectedNonce"]) if (options[key] !== undefined && !UUID.test(options[key])) refuse("invalid-input");
   for (const key of ["expectedState", "expectedHead"]) if (options[key] !== undefined && !OID.test(options[key])) refuse("invalid-input");
   if (options.pr !== undefined && (!Number.isSafeInteger(options.pr) || options.pr < 1)) refuse("invalid-input");
+  if (options.screenJudgeOverride !== undefined && !SCREEN_JUDGE_OVERRIDES.includes(options.screenJudgeOverride)) refuse("invalid-input");
   if (options.owner !== undefined && (!options.owner || options.owner.trim() !== options.owner || options.owner.length > 128 || /[\x00-\x1f\x7f]/.test(options.owner))) refuse("invalid-input");
   const required = options.operation === "create" ? options.task ? task : ["owner", "branch", "path"]
     : ["complete", "cleanup", "retire", "acknowledge-removal"].includes(options.operation) ? [...task, ...effect]
@@ -278,7 +280,7 @@ async function complete(ctx, stored, options) {
   const view = await pull(ctx, { ...stored.record, expectedHead: options.expectedHead }, options.pr);
   if (view.state === "CLOSED") refuse("closed-unmerged");
   let checked = null;
-  if (view.state === "OPEN" && !["merge-requested"].includes(stored.record.phase)) checked = await preflight(ctx, { ...stored.record, expectedHead: options.expectedHead }, options.pr);
+  if (view.state === "OPEN" && !["merge-requested"].includes(stored.record.phase)) checked = await preflight(ctx, { ...stored.record, expectedHead: options.expectedHead }, options.pr, options.screenJudgeOverride);
   await seal(ctx, stored, options, view.binding);
   if (!stored.record.pr) await change(ctx, stored, { pr: view.binding });
   if (view.state === "MERGED") {
@@ -293,7 +295,8 @@ async function complete(ctx, stored, options) {
   } else if (stored.record.phase !== "sealed") refuse("invalid-phase");
   await currentHead(ctx, stored.record, options.expectedHead);
   if ((await inspectFiles(ctx, stored.record, handoff)).fingerprint !== stored.record.release.fingerprint) refuse("files-changed");
-  checked = await preflight(ctx, stored.record, options.pr);
+  checked = await preflight(ctx, stored.record, options.pr, options.screenJudgeOverride);
+  ctx.screenJudgeOverride = checked.screenJudgeOverride;
   await withGuard(ctx, "common", undefined, async () => {
     await currentHead(ctx, stored.record, options.expectedHead);
     if ((await inspectFiles(ctx, stored.record, handoff)).fingerprint !== stored.record.release.fingerprint) refuse("files-changed");
@@ -476,7 +479,8 @@ export async function runPrCommand(input, ports = {}) {
     });
     const needsTerminal = ["complete", "cleanup", "retire"].includes(options.operation);
     return report(options.operation, stored, { exitCode: needsTerminal && !["complete", "retired"].includes(stored.record.phase) ? 2 : 0,
-      observationPerformed: ctx.usageObservation?.performed ?? false, ...(swept ? { sweep: swept } : {}) });
+      observationPerformed: ctx.usageObservation?.performed ?? false, ...(swept ? { sweep: swept } : {}),
+      ...(ctx.screenJudgeOverride ? { screenJudgeOverride: ctx.screenJudgeOverride } : {}) });
   } catch (error) {
     const code = error instanceof PrFailure ? error.code : "execution-failed";
     if (ctx && !ctx.unsettled && !ctx.signal?.aborted && options?.task) { try { stored = await loadTask(ctx, options.task); } catch {} }
@@ -484,6 +488,7 @@ export async function runPrCommand(input, ports = {}) {
     if (ctx && !ctx.unsettled && !ctx.signal?.aborted && options?.operation === "migrate") { try { migration = await migrationStatus(ctx); } catch {} }
     return report(options?.operation ?? input?.operation ?? null, stored, { exitCode: error instanceof PrFailure ? error.exitCode : 1, reasons: [code],
       observationPerformed: ctx?.usageObservation?.performed ?? false, ...(swept ? { sweep: swept } : {}),
+      ...(ctx?.screenJudgeOverride ? { screenJudgeOverride: ctx.screenJudgeOverride } : {}),
       ...(migration ? { migration, state: migration.state, phase: migration.phase } : {}) });
   }
 }

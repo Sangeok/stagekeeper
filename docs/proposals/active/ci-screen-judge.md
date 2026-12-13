@@ -194,11 +194,12 @@ Haiku는 세 번 틀렸다.
 ### 3. 입력 확인
 
 - 판정은 API로 입력을 확인한다.
-  - PR: 열려 있고, base가 `dev`이며, 같은 저장소의 PR이고, 지금 head가 입력의 head다.
+  - PR: 열려 있고, base가 `dev`이며, 같은 저장소의 PR이다. 지금 head가 입력의 head가 아니면 아래 head 이동과 같이 다룬다.
   - 촬영 실행: workflow 경로가 `.github/workflows/screen-capture.yml`, 이벤트가 `pull_request`, `head_sha`가
     입력의 head다. artifact `screen-capture-<head SHA>`를 갖고 있다.
   - 하나라도 어긋나면 판정 실패다.
-- 판정하는 동안 head가 옮겨지면 아무것도 쓰지 않고 성공으로 끝난다. 그 실행 이름은 옛 head를 말하므로
+- 판정을 시작할 때나 판정하는 동안 head가 옮겨지면 아무것도 쓰지 않고 성공으로 끝난다. 댓글은 PR마다 하나라서, 옛 head의
+  결과가 새 head의 댓글을 덮으면 안 된다. 그 실행 이름은 옛 head를 말하므로
   `complete`가 읽지 않는다.
 - 판정은 PR 코드를 checkout하거나 실행하지 않는다. 연결 문서는 contents API로 정한 커밋에서 읽는다.
 
@@ -446,7 +447,7 @@ Haiku는 세 번 틀렸다.
 3. 장면 연습 PR(병합하지 않음)로 장면 기준을 확인하고 닫은 뒤, 장면 PR을 병합한다.
 4. 판정 PR을 낸다. 2~14절을 넣고, 강제는 끈다.
 5. 판정 PR 병합 뒤, dev를 main에 한 번 올린다. 게이트는 AGENTS.md의 승격 절차를 따른다.
-6. 판정 연습 PR(병합하지 않음)로 판정 기준을 확인하고 닫는다.
+6. 판정 연습 PR(병합하지 않음)로 판정 기준을 확인하고 닫는다. 판정은 base가 `dev`인 PR만 보므로 dev를 대상으로 연다.
 7. 강제를 켜는 PR을 낸다.
 8. 첫 실제 화면 PR에서 흐름을 확인한다. 그 뒤 ADR-0019를 `accepted`로 바꾸고 이 문서를 `completed/`로 옮긴다.
 
