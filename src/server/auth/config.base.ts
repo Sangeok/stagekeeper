@@ -12,7 +12,10 @@ export const PUBLIC_EXACT = new Set([
   "/terms",
   "/account-deleted",
 ]);
-export const PUBLIC_PREFIXES = ["/login"];
+const SIGN_IN_PATH = "/login";
+const CHECKOUT_SESSION_PARAM = "customer_session_token";
+
+export const PUBLIC_PREFIXES = [SIGN_IN_PATH];
 export const AFTER_SIGN_IN = "/projects";const DEVICE_CONNECT_PATH = "/connect";
 
 export function signInDestination(callbackUrl: string | string[] | undefined, origin: string): string {
@@ -25,10 +28,18 @@ export function signInDestination(callbackUrl: string | string[] | undefined, or
   }
 }
 
+function signInRedirect(nextUrl: URL): Response {
+  const callbackUrl = new URL(nextUrl.href);
+  callbackUrl.searchParams.delete(CHECKOUT_SESSION_PARAM);
+  const signIn = new URL(SIGN_IN_PATH, nextUrl);
+  signIn.searchParams.set("callbackUrl", callbackUrl.href);
+  return Response.redirect(signIn, 307);
+}
+
 export const authConfigBase = {
   providers: [],
   session: { strategy: "jwt", maxAge: 60 * 60 * 8 },
-  pages: { signIn: "/login" },
+  pages: { signIn: SIGN_IN_PATH },
   callbacks: {
     authorized({ auth, request: { nextUrl } }) {
       const isLoggedIn = !!auth?.user;
@@ -37,7 +48,7 @@ export const authConfigBase = {
       if (PUBLIC_PREFIXES.some((r) => pathname.startsWith(r))) {
         return isLoggedIn ? Response.redirect(new URL(AFTER_SIGN_IN, nextUrl)) : true;
       }
-      return isLoggedIn;
+      return isLoggedIn || signInRedirect(nextUrl);
     },
   },
 } satisfies NextAuthConfig;
