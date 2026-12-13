@@ -1007,6 +1007,17 @@ helper는 full SHA·파일 경로·LF 정규화 내용 hash·agent/key·기존 r
 끝낸다. 불일치, 충돌, 미확정 상태는 중단한다. 인계 기록은 메모리에 있으며 실행기 재시작
 뒤의 인계와 관리형 모델의 보고 절차는 각자의 기존 경로를 사용한다.
 
+0.6.37부터 확인된 상주 Codex QA 인계의 보고 전용 턴은 `agent_next({})`로 이미 열린
+보고 단계를 읽는다. `report_submit` 성공 뒤 `agent_next({outcome:"ok", receipt})`로 같은
+단계를 종료한다. `receipt`는 조회 응답의 현재 값이고 `note`는 기존 길이 한도 안에서
+종료에만 쓸 수 있다. 도우미가 프로젝트·역할·항목·실행·배정·클라이언트와 설치 정보를 붙인다.
+이전 형식에 적힌 식별자는 현재 값과 일치할 때 허용하며 `entry`와 `agentRunId`의 `null`은
+미지정으로 처리한다. `installation`을 명시하려면 도우미가 확인한 동일한 설치 정보가 있어야 한다.
+알 수 없는 필드, 조회와 종료 입력의 혼합, 현재 단계와 다른 receipt, 새 인계 요청은 요청을
+서버로 전송하기 전에 거부한다. 거부 진단은 조회·종료의 입력 검사, 소유권 확인, 전송 시도,
+응답 검증을 구분한다. 전송 시도는 역할의 `agent_next` 동작을 기준으로 하며 서버의 수신 여부는
+확인하지 못한다. 진단은 고정된 분류만 기록한다.
+
 로컬 실행은 canonical common Git의 `harness/watch.json`, `watch.lock.json`, `watch.guard`를 공유한다.
 기존 binding 다섯 key는 그대로이고 새 metadata는 top-level `client`, `mode`, `lifecycle`, `children`이다.
 `poller`와 `children` 항목은 `{pid, nonce}`에 선택 key `at`(등록 시각)을 더할 수 있다. 옛 판은 이 key를 무시하고

@@ -9,6 +9,7 @@ import { assertCommitHandoff, confirmCommitHandoff } from "./commit-handoff.mjs"
 import { McpDomainError, McpInputError } from "./mcp-client.mjs";
 import { residentGit } from "./resident-commit.mjs";
 import { installationFromMetadata } from "./template-installation.mjs";
+import { markQaAgentNext } from "./role-tool-diagnostics.mjs";
 
 const AGENT = "qa-verifier";
 const MINIMUM_BUDGET = 150000;
@@ -180,9 +181,12 @@ function recoveryTransport(record, io, action) {
     caller.throwIfAborted();
     return authority;
   });
-  const read = (name, args, caller = signal) => checked(caller, async () => {
+  const read = (name, args, caller = signal, progress) => checked(caller, async () => {
+    markQaAgentNext(progress, "guard", "ownership");
     await owned(false, caller);
+    markQaAgentNext(progress, "transport");
     const value = await io.callTool(io.input, name, args, caller);
+    markQaAgentNext(progress, "response", "ownership");
     await owned(false, caller);
     return value;
   });
@@ -193,8 +197,9 @@ function recoveryTransport(record, io, action) {
     requireEvidence(state !== "stale" && state !== "conflict", state);
     return state;
   });
-  const checkReceipt = (caller = signal) => checked(caller, async () => {
-    const current = await read("agent_next", scope, caller);
+  const checkReceipt = (caller = signal, progress) => checked(caller, async () => {
+    const current = await read("agent_next", scope, caller, progress);
+    markQaAgentNext(progress, "response", !supported(current) ? "protocol" : decisionsMatch(current, role) ? "receipt" : "binding");
     requireEvidence(receiptMatches(current, role, record.receipt), "receipt-changed");
     return current;
   });
@@ -211,28 +216,36 @@ function recoveryTransport(record, io, action) {
     await checkBoard(caller);
     await checkReceipt(caller);
   });
-  const send = async (name, args, caller, mark) => {
+  const send = async (name, args, caller, mark, progress) => {
+    markQaAgentNext(progress, "guard", "ownership");
     await owned(true, caller);
+    markQaAgentNext(progress, "guard", "binding");
     await checked(caller, () => validateWorktree(record));
+    markQaAgentNext(progress, "guard", "ownership");
     await owned(false, caller);
     caller.throwIfAborted();
     if (action === "reconcile") requireRecoveryWindow(record, io);
     mark();
     let value;
+    markQaAgentNext(progress, "transport");
     try { value = await io.callTool(io.input, name, args, caller); }
     catch (error) {
       if (error instanceof McpDomainError || error instanceof McpInputError) record.blocked = true;
       throw error;
     }
+    markQaAgentNext(progress, "response", "ownership");
     await owned(false, caller);
     return value;
   };
-  const finish = async (caller = signal, note) => {
+  const finish = async (caller = signal, note, progress) => {
+    markQaAgentNext(progress, "guard", "binding");
     requireEvidence(!record.closeSent && !record.blocked && await status(caller) === "submitted", "closure-unconfirmed");
     await checkBoard(caller, true);
+    markQaAgentNext(progress, "guard", "receipt");
     await checkReceipt(caller);
     const value = await send("agent_next", { ...scope, outcome: "ok", receipt: record.receipt.receipt, stepId: record.receipt.step, ...(note !== undefined && { note }) }, caller,
-      () => { record.closeSent = true; });
+      () => { record.closeSent = true; }, progress);
+    markQaAgentNext(progress, "response", supported(value) ? "response" : "protocol");
     requireEvidence(value?.done === true && decisionsMatch(value, role), "closure-unconfirmed");
     return value;
   };
@@ -303,7 +316,7 @@ export function createQaHandoffRecovery() {
     checkBudget();
     let result, settled = false, toolBusy = false, stepRead = false, reportAccepted = false;
     const operations = {
-      signal, checkSession: () => owned(), record: io.record,
+      signal, checkSession: () => owned(), record: io.record, qaReportRecovery: true,
       qaReportSettled: () => { settled = true; },
       beforeQaReportTurn: async () => {
         signal.throwIfAborted();
@@ -317,12 +330,14 @@ export function createQaHandoffRecovery() {
         signal.throwIfAborted();
         record.started = true;
       },
-      callTool: async (input, name, args, roleSignal) => {
+      callTool: async (input, name, args, roleSignal, progress) => {
         const caller = roleSignal ? AbortSignal.any([signal, roleSignal]) : signal;
+        markQaAgentNext(progress, "guard", "binding");
         requireEvidence(input === io.input && record.started && !settled && !toolBusy && !record.blocked
           && args?.key === scope.key && (args.project === undefined || args.project === record.connection.project), "role-call-refused");
         toolBusy = true;
         try {
+          markQaAgentNext(progress, "guard", "ownership");
           await owned(true, caller);
           if (name === "board_get" || name === "backlog_get") {
             requireEvidence(exactArguments(args, ["key", "project"]), "role-call-refused");
@@ -340,17 +355,19 @@ export function createQaHandoffRecovery() {
             reportAccepted = true;
             return value;
           }
+          markQaAgentNext(progress, "guard", "binding");
           requireEvidence(name === "agent_next" && exactArguments(args, ["project", "agent", "key", "entry", "agentRunId", "client", "outcome", "receipt", "stepId", "note"])
             && args.agent === AGENT && args.client === "codex" && args.agentRunId === scope.agentRunId && isDeepStrictEqual(args.entry, scope.entry), "role-call-refused");
           if (args.outcome === undefined) {
             requireEvidence(args.receipt === undefined && args.note === undefined && args.stepId === undefined && !record.closeSent, "role-call-refused");
-            const value = await checkReceipt(caller);
+            const value = await checkReceipt(caller, progress);
             stepRead = true;
             return value;
           }
+          markQaAgentNext(progress, "guard", "input");
           requireEvidence(reportAccepted && args.outcome === "ok" && args.stepId === record.receipt.step
             && isDeepStrictEqual(args.receipt, record.receipt.receipt), "closure-refused");
-          return await finish(caller, args.note);
+          return await finish(caller, args.note, progress);
         } finally { toolBusy = false; }
       },
     };

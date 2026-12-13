@@ -14,8 +14,10 @@ export async function submitScriptedReport(installed, input, files, session, dis
   const broker = createRoleFiles({ ":root": "deny", [handoff.absolutePath]: "read" }, qaAgent);
   let bridge;
   let closed = false;
+  let expectedRefusal = null;
   try {
-    bridge = await roleBridge(input, files, session, { ...dispatch, project: input.config.project.slug }, { ...operations, listTools }, broker);
+    bridge = await roleBridge(input, files, session, { ...dispatch, project: input.config.project.slug },
+      { ...operations, listTools, record: event => operations.record(event, expectedRefusal) }, broker);
     let sequence = 0;
     const rpc = async (method, params) => {
       const id = ++sequence;
@@ -27,19 +29,32 @@ export async function submitScriptedReport(installed, input, files, session, dis
       return reply;
     };
     const tool = async (name, args = {}, refuse = false) => {
-      const reply = await rpc("tools/call", { name, arguments: args });
-      const rejected = Boolean(reply.error || reply.result?.isError);
-      requireFact(rejected === refuse, refuse ? "Synthetic role accepted a negative control" : "Synthetic role refused a valid request");
-      return refuse ? undefined : JSON.parse(reply.result.content[0].text);
+      expectedRefusal = refuse;
+      try {
+        const reply = await rpc("tools/call", { name, arguments: args });
+        const rejected = Boolean(reply.error || reply.result?.isError);
+        requireFact(rejected === refuse, refuse ? "Synthetic role accepted a negative control" : "Synthetic role refused a valid request");
+        return refuse ? undefined : JSON.parse(reply.result.content[0].text);
+      } finally {
+        expectedRefusal = null;
+      }
     };
     const inventory = await rpc("tools/list", {});
     requireFact(isDeepStrictEqual(inventory.result.tools.map(({ name }) => name).sort(), [
       "agent_next", "backlog_get", "board_get", "report_submit", "role_file_list", "role_file_read", "role_file_search", "role_file_write",
     ]), "Synthetic QA role acquired an unexpected tool");
+    const schema = inventory.result.tools.find(({ name }) => name === "agent_next").inputSchema;
+    requireFact(schema.type === "object" && schema.additionalProperties === false
+      && isDeepStrictEqual(Object.keys(schema.properties ?? {}).sort(), ["note", "outcome", "receipt"])
+      && isDeepStrictEqual(schema.dependentRequired, { outcome: ["receipt"], receipt: ["outcome"], note: ["outcome", "receipt"] }),
+    "Synthetic QA role acquired an unexpected agent_next input schema");
     await operations.beforeQaReportTurn();
     await tool("report_submit", { qa: fixture.evidence }, true);
     const step = await tool("agent_next");
     requireFact(step.step === fixture.step && isDeepStrictEqual(step.receipt, fixture.receipt.receipt), "Synthetic role was given a different report step");
+    const explicit = await tool("agent_next", { installation: input.installation });
+    requireFact(explicit.step === step.step && isDeepStrictEqual(explicit.receipt, step.receipt), "Synthetic role was given a different report step with matching installation");
+    await tool("agent_next", { installation: { ...input.installation, releaseId: "synthetic-wrong-release" } }, true);
     await tool("role_file_write", { path: handoff.absolutePath, expectedHash: handoff.contentHash, content: "Forbidden fixture edit" }, true);
     await tool("agent_next", { entry: { ...dispatch.entry, entryId: "synthetic-wrong-entry" } }, true);
     await tool("report_submit", { qa: fixture.evidence, path: "docs/agents/qa-verifier/wrong.md" }, true);

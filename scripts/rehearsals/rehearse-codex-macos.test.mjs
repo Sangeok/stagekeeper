@@ -192,6 +192,39 @@ for (const [failure, reason] of [[null, undefined], ["runner", "qa-runner-cleanu
   });
 }
 
+for (const firstWriteFails of [false, true]) {
+  it(`keeps private QA failure diagnostics and still cleans the fixture when the early write ${firstWriteFails ? "fails" : "succeeds"}`, async () => {
+    const events = [], snapshots = [], consoleLines = [];
+    const qaDiagnostics = { driver: "model", ledger: { reports: 1, acceptedTerminals: 0, closed: false } };
+    const summary = { result: "fail", stage: "qa-handoff", error: "qa-rehearsal-qa-handoff", fixtureCleaned: false, qaDiagnostics };
+    const processFixture = new EventEmitter();
+    const context = { Date, summary, process: processFixture, interrupt: () => {}, runnerSession: undefined, qaHandoff: true,
+      qaFixtureReady: true, stopped: true, browser: undefined, qaServer: undefined, userId: "fixture", projectId: "project",
+      serverCleanupFailed: false, interrupted: false, databaseUrl: "fixture-db", work: "fixture",
+      server: { stop: async () => { events.push("stop"); } },
+      deleteFixtureUser: async () => { events.push("delete"); },
+      withPrisma: async check => check({ user: { count: async () => 0 }, project: { count: async () => 0 } }),
+      save: () => {
+        events.push("save");
+        if (firstWriteFails && events.length === 1) throw new Error("private storage error");
+        snapshots.push(structuredClone(summary));
+      },
+      console: { log: line => consoleLines.push(JSON.parse(line)) },
+    };
+    await runInNewContext(macosFinalizer(), context);
+    assert.deepEqual(events, ["save", "stop", "delete", "save"]);
+    assert.equal(snapshots.length, firstWriteFails ? 1 : 2);
+    assert.deepEqual(snapshots.at(0).qaDiagnostics, qaDiagnostics);
+    assert.deepEqual(snapshots.at(-1).qaDiagnostics, qaDiagnostics);
+    assert.equal(snapshots.at(-1).result, "fail");
+    assert.equal(snapshots.at(-1).fixtureCleaned, true);
+    assert.equal(snapshots.at(-1).runnerStopped, true);
+    assert.equal(snapshots.at(-1).error, "qa-rehearsal-qa-handoff");
+    assert.equal(Object.hasOwn(consoleLines.at(-1), "qaDiagnostics"), false);
+    assert.doesNotMatch(JSON.stringify(consoleLines), /private storage error/);
+  });
+}
+
 it("counts only the completed item's single bound audit even when scouting follows it", () => {
   const audit = { agent: "doc-auditor", closedAt: new Date(), key: null, pipelineRunId: "item", pipelineEntryId: "audit",
     revision: 2, stepId: "report", steps: [{ stepId: "report", outcome: "ok", accepted: true, receiptRevision: 1 }] };

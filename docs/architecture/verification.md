@@ -1108,9 +1108,16 @@ node --env-file=<외부-시험-env> --import ./tests/server/register-server-only
 이 모드에서는 실행하지 않는다. QA 모드에 유휴 관찰이나 이전 설치 업데이트를 함께 지정할 수 없다.
 실제 모델 대조는 승인된 전용 CI 로그인 홈에서 `--phase qa-handoff --run-models --qa-verdict <판정>`으로만 실행한다.
 
-`summary.json`의 `phase`와 `scenario`는 실행 단계와 합성 판정이다. `qaHandoff`에 합성 표식, driver,
-모델 턴 수와 고정된 집계만 남긴다. `result`가 `pass`이고 `runnerStopped`와 `fixtureCleaned`가 모두
-`true`여야 성공이다. 실행기 정리를 확인하지 못하면 소유한 서버를 닫고 DB 원장과 잠금을 보존한다.
+`summary.json`의 `phase`와 `scenario`는 실행 단계와 합성 판정이다. `qaHandoff`에 합성 표식,
+driver, 모델 턴 수와 최종 집계를 남긴다. `qaDiagnostics.agentNext`는 조회·종료의 입력 검사,
+소유권 확인, 전송 시도, 응답 검증을 고정 분류와 건수로 기록한다. 전송 시도만으로 서버의 수신을
+확인할 수 없다. 합성 운전에서 의도한 거부에는 표시를 남긴다. `qaDiagnostics.ledger`는 실패를
+포함해 시험 데이터 삭제 전에 같은 QA 실행의 보고서 수와 승인된 종료 수를 읽는다. 관찰되지
+않았거나 읽을 수 없는 값은 `null`이다.
+
+정상 증거는 같은 실행의 보고서 한 건과 승인된 종료 한 건, 추가 역할 실행과 사용량 증가 각각
+0건이다. `result`가 `pass`이고 `runnerStopped`와 `fixtureCleaned`가 모두 `true`여야 성공이다.
+실행기 정리를 확인하지 못하면 소유한 서버를 닫고 DB 원장과 잠금을 보존한다.
 리허설을 호출한 쪽에서 전용 PostgreSQL을 종료한다. 이 결과로 실제 제품 QA나 항목 인수를 판정하지 않는다.
 
 ### Codex 대화에서 시작한 포그라운드 역할
