@@ -1,6 +1,7 @@
 import path from "node:path";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { callTool, listTools } from "./mcp-client.mjs";
 import { dispatchFreshRole } from "./codex-thread.mjs";
 import { dispatchBinding } from "../bin/harness-codex.mjs";
@@ -42,6 +43,7 @@ export async function createMainLoopTools(context, operations = {}) {
   const runtime = { callTool, listTools, dispatchFreshRole, commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlanReviewRound, recordResidentRoleReport, createRoleGit, verifierTarget, createQaBrowser, ...operations };
   const reviews = () => path.join(path.dirname(files.lock), "plan-review");
   let qaObservation = null;
+  const observedQaHandoffs = new Map();
   let reviewedPlan = null;
   const domain = (await runtime.listTools(input)).filter(value => DOMAIN.includes(value.name));
   if (domain.length !== DOMAIN.length || new Set(domain.map(value => value.name)).size !== DOMAIN.length) throw new Error("Main-loop domain inventory incomplete");
@@ -94,6 +96,8 @@ export async function createMainLoopTools(context, operations = {}) {
     const owned = await guard({ remote: true });
     let next = await nextFor(args.key), handoff;
     if (next.action === "wait" && next.on === "handoff") {
+      if (allowReportResume && next.resume?.agent === "qa-verifier" && observedQaHandoffs.has(next.key)
+        && isDeepStrictEqual(observedQaHandoffs.get(next.key), next.resume.entry)) throw new Error("Fresh QA handoff requires the original report binding");
       handoff = confirmCommitHandoff(input.binding.root, args.key, next, residentGit(input.binding.root, ["rev-parse", "HEAD"]));
       next = { ...next, ...next.resume, action: "dispatch" };
     }
@@ -152,14 +156,31 @@ export async function createMainLoopTools(context, operations = {}) {
     await guard({ allowPaused: true });
     if (allowReportResume && !result.done && ["impl-verifier", "qa-verifier"].includes(binding.agent)) {
       const current = await guard({ remote: true });
-      const pending = await nextFor(binding.key), runId = result.receipt?.agentRunId ?? result.receipt?.receipt?.runId, step = result.receipt?.step;
-      if (current.policy.commit && ["report", "failed-report", "blocked-report"].includes(step) && pending.action === "wait" && pending.on === "handoff" && pending.resume?.agent === binding.agent && pending.resume.agentRunId === runId) {
+      const pending = await nextFor(binding.key), { receipt } = result;
+      const runId = receipt?.agentRunId ?? receipt?.receipt?.runId, step = receipt?.step;
+      const reportStep = ["report", "failed-report", "blocked-report"].includes(step);
+      const privateQa = context.recoverQaHandoff && binding.agent === "qa-verifier" && !handoff && !context.parentAttempt
+        && !binding.modelTarget && !binding.execution && binding.entry;
+      const waitingOnHandoff = pending.action === "wait" && pending.on === "handoff";
+      if (privateQa && reportStep) {
+        observedQaHandoffs.set(binding.key, binding.entry);
+        const resume = pending.resume;
+        if (waitingOnHandoff && (binding.entry.slotId !== "qa" || pending.key !== binding.key || resume?.key !== binding.key
+          || resume.agent !== binding.agent || resume.format !== "slots-v1" || receipt.done !== false
+          || pending.modelTarget || pending.execution || resume.modelTarget || resume.execution || receipt.execution
+          || !runId || (binding.agentRunId && binding.agentRunId !== runId) || resume.agentRunId !== runId || receipt.receipt?.runId !== runId
+          || receipt.receipt?.stepId !== step || !isDeepStrictEqual(binding.entry, resume.entry) || !isDeepStrictEqual(binding.entry, receipt.entry)
+          || !isDeepStrictEqual(binding.templateRelease, pending.templateRelease) || !isDeepStrictEqual(binding.templateRelease, resume.templateRelease)
+          || !isDeepStrictEqual(binding.templateRelease, receipt.templateRelease))) throw new Error("Fresh QA handoff requires the original report binding");
+      }
+      if (current.policy.commit && reportStep && waitingOnHandoff && pending.resume?.agent === binding.agent && pending.resume.agentRunId === runId) {
         const artifact = `docs/agents/${binding.agent}/${binding.key}.md`, target = safeTarget(input.binding.root, artifact);
         if (safeTarget(input.binding.root, pending.note?.trim() ?? "") !== target) throw new Error("Verifier report handoff path differs");
         const hash = fileBroker.call("role_file_read", { path: target, maxLines: 1 }).hash;
         const board = await request("board_get", { key: binding.key });
-        await guard({ remote: true });
-        runtime.commitResidentArtifacts({ root: input.binding.root, branch, key: binding.key, next: pending, board, workspaces: input.config.workspaces, files: [{ path: artifact, hash }] });
+        await guard({ remote: true, ...(privateQa ? { confirmOwnership: true } : {}) });
+        const committed = runtime.commitResidentArtifacts({ root: input.binding.root, branch, key: binding.key, next: pending, board, workspaces: input.config.workspaces, files: [{ path: artifact, hash }] });
+        if (privateQa) return context.recoverQaHandoff({ binding, pending, committed, board, receipt });
         return dispatch({ key: binding.key }, dispatchReceipt, false);
       }
     }

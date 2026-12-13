@@ -474,6 +474,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     void completion.catch(() => {});
     runtime.signal?.throwIfAborted();
     await runtime.record?.({ event: "role-briefing", agent: dispatch.agent, executionMode: briefing.executionMode, handoffConfirmed: briefing.commitHandoff !== null });
+    if (reportOnly && dispatch.agent === "qa-verifier") await runtime.beforeQaReportTurn?.();
     runtime.signal?.throwIfAborted();
     turnRequested = true;
     const turn = await server.request("turn/start", { threadId, input: [{ type: "text", text: JSON.stringify(briefing) }] });
@@ -510,6 +511,9 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
       try { if (server) { await server.close(); processEnded = true; } }
       finally { try { if (bridge) await bridge.close(); else await fileBroker?.close(); } finally { await implementationCopy?.close(); } }
     }
-    if (registered && processEnded && server.closed && (!turnRequested || settled)) await settleChild(files, session, hostChild);
+    if (registered && processEnded && server.closed && (!turnRequested || (settled && turnId && terminalTurnId === turnId))) {
+      const result = await settleChild(files, session, hostChild);
+      if (result.event === "settled" && reportOnly && dispatch.agent === "qa-verifier") await runtime.qaReportSettled?.();
+    }
   }
 }

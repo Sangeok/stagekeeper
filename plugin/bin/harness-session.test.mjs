@@ -24,6 +24,7 @@ import { ROLE_TOOLS, CODEX_ROLE_DIRECTORY, LEGACY_CODEX_ROLE_DIRECTORY, codexRol
 import { RUNTIME_MARKER } from "../lib/execution/client-runtime.mjs";
 import { QA_BROWSER_TOOLS } from "../runtime/qa/config.mjs";
 import { createRoleFiles } from "../runtime/role-files.mjs";
+import { confirmCommitHandoff } from "../runtime/commit-handoff.mjs";
 
 const HOME = isolatedHome();
 
@@ -115,6 +116,7 @@ it("keeps oversized outcome notes and wrong receipts local and lets the same bou
 
 async function dispatcherFixture(mode) {
   const f = fixture(), agent = ["cli", "wrapper", "native-provenance", "native-preflight", "native-preflight-stopped", "command-broker", "git-broker"].includes(mode) ? "doc-auditor" : "qa-verifier";
+  const reportOnly = mode.startsWith("qa-report-"), events = [], scratch = [];
   const started = await startSession(f.files, f.binding, { client: "codex", commit: false, propose: false });
   mkdirSync(path.join(f.root, CODEX_ROLE_DIRECTORY), { recursive: true }); mkdirSync(path.join(f.root, "docs/harness"), { recursive: true });
   const roleTools = [...ROLE_TOOLS[agent].map(name => "mcp__harness__" + name), ...(agent === "qa-verifier" ? QA_BROWSER_TOOLS.map(name => "mcp__harness_qa_browser__" + name) : [])];
@@ -123,6 +125,18 @@ async function dispatcherFixture(mode) {
   const verifier = { path: "fixture/SKILL.md", checksum: "fixture" };
   writeFileSync(path.join(f.root, "docs/harness/codex-package.json"), JSON.stringify({ verifier }));
   const counts = { files: 0, browser: 0, bridge: 0, server: 0, acquired: 0 }; let filesystem, bridge, tools;
+  const dispatch = { agent, agentKey: "A", key: "A" };
+  if (reportOnly) {
+    const artifact = "docs/agents/qa-verifier/A.md";
+    const git = (...args) => execFileSync("git", ["-C", f.root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { encoding: "utf8", stdio: "pipe" }).trim();
+    mkdirSync(path.dirname(path.join(f.root, artifact)), { recursive: true });
+    writeFileSync(path.join(f.root, artifact), "Prepared QA evidence\n");
+    git("add", "."); git("commit", "-qm", "Prepared report");
+    dispatch.agentRunId = "qa-run";
+    dispatch.entry = { runId: "pipeline", entryId: "qa-entry", slotId: "qa" };
+    dispatch.commitHandoff = confirmCommitHandoff(f.root, dispatch.key, { action: "wait", on: "handoff", key: dispatch.key, note: artifact,
+      resume: { agent, key: dispatch.key, entry: dispatch.entry, agentRunId: dispatch.agentRunId } }, git("rev-parse", "HEAD"));
+  }
   const fail = () => { throw new Error(mode); };
   const operations = {
     codexExecutable: () => { if (["cli", "wrapper"].includes(mode)) fail(); return { executable: "fixture", prefix: [] }; },
@@ -147,18 +161,24 @@ async function dispatcherFixture(mode) {
       return { tools: [...QA_BROWSER_TOOLS, ...(mode === "tool-conflict" ? ["agent_next"] : [])].map(name => ({ name })),
         close: async () => { counts.browser++; if (mode === "browser-close") fail(); }, verified: () => false };
     },
-    roleBridge: async (input, files, session, dispatch, unused, fileBroker) => {
+    roleBridge: async (input, files, session, bound, unused, fileBroker) => {
       tools = [...ROLE_TOOLS[agent], ...fileBroker.tools.map(tool => tool.name)];
-      bridge = await roleBridge(input, files, session, dispatch, {
+      bridge = await roleBridge(input, files, session, bound, {
         listTools: async () => { if (mode === "inventory") fail(); return ROLE_TOOLS[agent].slice(mode === "allowlist" ? 1 : 0).map(name => ({ name })); },
-        callTool: fail, checkSession,
+        callTool: async (_input, name, args) => {
+          if (!reportOnly) fail();
+          assert.equal(name, "agent_next");
+          assert.equal(args.agentRunId, dispatch.agentRunId);
+          assert.deepEqual(args.entry, dispatch.entry);
+          return { done: true, entry: dispatch.entry };
+        }, checkSession,
       }, fileBroker);
       const close = bridge.close; bridge.close = async () => { counts.bridge++; await close(); }; return bridge;
     },
-    inspectHostPolicy: async () => { if (["host-policy", "browser-close"].includes(mode)) fail(); return []; },
+    inspectHostPolicy: async (_cli, _config, directory) => { scratch.push(directory); if (["host-policy", "browser-close"].includes(mode)) fail(); return []; },
     spawn: () => { if (mode === "spawn") fail(); return { pid: process.pid, stdin: new PassThrough() }; },
     createAppServer: child => ({ child, closed: false, listeners: new Set(),
-      request: async (method, params) => {
+      async request(method, params) {
         if (method === "initialize") { if (["initialize", "server-close"].includes(mode)) fail(); return {}; }
         if (method === "config/read") {
           if (mode === "effective-policy") return { config: {} };
@@ -169,18 +189,41 @@ async function dispatcherFixture(mode) {
         }
         if (method === "skills/list") return { data: [] };
         if (method === "thread/start") {
+          events.push("thread/start");
           assert.match(params.developerInstructions, /helper has already created this role/);
           assert.match(params.developerInstructions, /first MCP call must be mcp__harness__agent_next/);
           return { thread: { id: "thread" } };
         }
-        if (method === "turn/start") fail();
+        if (method === "turn/start") {
+          if (!reportOnly) fail();
+          events.push("turn/start");
+          const response = await fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1,
+            method: "tools/call", params: { name: "agent_next", arguments: {} } }) }).then(value => value.json());
+          assert.equal(response.result?.isError, false);
+          const status = mode === "qa-report-interrupted" ? "interrupted" : "completed";
+          for (const listener of this.listeners) listener({ method: "turn/completed", params: { threadId: "thread", turn: { id: "turn", status } } });
+          return mode === "qa-report-unknown" ? {} : { turn: { id: "turn" } };
+        }
         throw new Error(`Unexpected fixture request: ${method}`);
       },
-      close: async function () { counts.server++; this.closed = true; if (mode === "server-close") fail(); },
+      close: async function () { counts.server++; this.closed = true; if (mode === "server-close" || mode === "qa-report-close-failed") fail(); },
     }),
   };
+  if (reportOnly) {
+    operations.beforeQaReportTurn = async () => {
+      events.push("before-turn");
+      assert.equal(readState(f.files).lock.children.length, 1);
+      if (mode === "qa-report-refused") fail();
+    };
+    operations.qaReportSettled = async () => {
+      assert.deepEqual(readState(f.files).lock.children, []);
+      assert.deepEqual([counts.server, counts.bridge, counts.files], [1, 1, 1]);
+      await assert.rejects(fetch(bridge.url));
+      events.push("settled");
+    };
+  }
   const input = { binding: f.binding, token: "hu_fixture", config: { project: { slug: "p" }, workspaces: [] } };
-  return { ...f, counts, started, getBridge: () => bridge, run: () => dispatchFreshRole(input, f.files, started.session, { agent, agentKey: "A", key: "A" }, operations) };
+  return { ...f, counts, started, events, scratch, getBridge: () => bridge, run: () => dispatchFreshRole(input, f.files, started.session, dispatch, operations) };
 }
 
 for (const mode of ["cli", "wrapper", "native-provenance", "native-preflight", "native-preflight-stopped", "command-broker", "git-broker", "qa-init", "inventory", "allowlist", "tool-conflict", "host-policy", "spawn", "initialize", "effective-policy", "browser-close", "server-close", "unacknowledged-turn"]) {
@@ -197,6 +240,19 @@ for (const mode of ["cli", "wrapper", "native-provenance", "native-preflight", "
     const children = readState(f.files).lock.children;
     assert.equal(children.length, ["server-close", "unacknowledged-turn"].includes(mode) ? 1 : 0);
     assert.equal((await checkSession(f.files, f.started.session, f.binding)).event, "owned");
+  });
+}
+
+for (const outcome of ["refused", "completed", "interrupted", "unknown", "close-failed"]) {
+  it(`proves report-only QA turn and transport settlement when ${outcome}`, async t => {
+    const f = await dispatcherFixture("qa-report-" + outcome);
+    t.after(() => { for (const directory of [f.root, ...f.scratch]) rmSync(directory, { recursive: true, force: true }); });
+    if (outcome === "completed") assert.equal((await f.run()).done, true);
+    else await assert.rejects(f.run(), /qa-report-|Role turn failed or interrupted|Active turn identity missing/);
+    const confirmed = !["unknown", "close-failed"].includes(outcome);
+    assert.deepEqual(f.events, ["thread/start", "before-turn", ...(outcome === "refused" ? [] : ["turn/start"]), ...(confirmed ? ["settled"] : [])]);
+    assert.equal(f.counts.browser, 0);
+    assert.equal(readState(f.files).lock.children.length, confirmed ? 0 : 1);
   });
 }
 
