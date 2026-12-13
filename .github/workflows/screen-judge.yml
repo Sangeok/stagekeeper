@@ -1,0 +1,71 @@
+name: screen-judge
+run-name: screen judge #${{ inputs.pr }} ${{ inputs.head }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+      head:
+        description: Full SHA of the pull request head that was captured
+        required: true
+        type: string
+      capture_run:
+        description: Id of the screen-capture run of that head
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  judge:
+    name: judge
+    if: ${{ github.ref == 'refs/heads/dev' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Install Claude Code
+        shell: bash
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Judge the captured screens
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.E2E_CLAUDE_OAUTH_TOKEN }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head }}
+          CAPTURE_RUN: ${{ inputs.capture_run }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          node .github/actions/screen-judge/judge.mjs --repo "$GITHUB_REPOSITORY" --pr "$PR" --head "$HEAD_SHA" \
+            --capture-run "$CAPTURE_RUN" --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --out "$RUNNER_TEMP/screen-judge"
+      - name: Write the job summary
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/screen-judge/comment.md" ]; then cat "$RUNNER_TEMP/screen-judge/comment.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-judge-${{ inputs.pr }}-${{ inputs.head }}
+          path: ${{ runner.temp }}/screen-judge/judge.json
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true

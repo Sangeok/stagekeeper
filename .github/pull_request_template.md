@@ -3,6 +3,9 @@
 <!--
 Say why first, then what changed. When the change can affect more than the files it
 touches, name that reach in one line.
+When a screen changes, say what each changed screen shows: the screen judge checks the
+captured pictures against this section and the bug records and proposals linked below.
+When you say what a screen shows after a click, add a scene in tests/screens.
 -->
 
 ## Related
@@ -27,7 +30,8 @@ If nothing on screen changes, write "No screen change: <reason>".
 The pr-screens check needs one of these when src/fsd, src/app (outside src/app/api) or a scene in
 tests/screens changes.
 For such a change the screen-capture workflow comments with the screens that differ from the base;
-attach the pictures from its artifact that show the change.
+attach the pictures from its artifact that show the change. The screen judge then comments whether
+each of those screens shows what the Summary says.
 When neither changes, you may delete this section. Keep Verification in every pull request.
 -->
 

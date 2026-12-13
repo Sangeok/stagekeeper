@@ -101,6 +101,9 @@ the repository and survives cleanup.
   **before** evidence yourself only for what neither captures: pending screens, the dark theme and
   states a scene cannot reach. Launch on the unchanged code, take
   those screenshots, clean up, then make the change and launch again.
+- The `screen-judge` workflow then checks each captured screen that differs against the pull request
+  Summary and its linked bug records and proposals. Pictures you capture yourself are not judged, so
+  say in the Summary what each captured screen shows.
 - A claim is an action, the state it produced, and that state read again through a second path —
   the item page, another tab, or the database. Keep the accessibility snapshot text with each
   screenshot.

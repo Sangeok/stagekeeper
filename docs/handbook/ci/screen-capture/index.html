@@ -13,7 +13,7 @@
         <a href="../../index.html">Stagekeeper 핸드북</a>
       </nav>
       <h1>PR 화면 촬영</h1>
-      <p class="lead">화면 파일을 바꾼 PR이면 CI가 <strong>PR 전(base)과 후(head)</strong>의 앱을 띄워 모든 화면을 찍고 비교합니다. 바뀐 화면의 사진은 실행의 artifact에, 바뀐 화면 목록은 PR 댓글 하나에 남습니다. 에이전트는 그 사진을 받아 PR 본문의 Screens 칸에 붙입니다. 이 실행은 병합을 막지 않습니다.</p>
+      <p class="lead">화면 파일을 바꾼 PR이면 CI가 <strong>PR 전(base)과 후(head)</strong>의 앱을 띄워 모든 화면을 찍고 비교합니다. 바뀐 화면의 사진은 실행의 artifact에, 바뀐 화면 목록은 PR 댓글 하나에 남습니다. 에이전트는 그 사진을 받아 PR 본문의 Screens 칸에 붙입니다. 촬영이 끝나면 <strong>화면 판정자</strong>가 바뀐 화면마다 PR 설명대로인지 모델에 묻고 결과를 댓글로 남깁니다. 촬영 실행은 병합을 막지 않습니다.</p>
     </header>
 
     <section class="chapter">
@@ -62,12 +62,36 @@
     </section>
 
     <section class="chapter">
+      <h2>화면 판정자</h2>
+      <p>촬영 댓글을 쓴 job이 같은 head로 <code>screen-judge</code> workflow를 <code>dev</code>에서 시작합니다. 실행 이름은 <code>screen judge #&lt;PR 번호&gt; &lt;head SHA&gt;</code>입니다. 판정 코드는 늘 dev의 것이 돌기 때문에 PR이 자기 판정을 바꿀 수 없습니다.</p>
+      <ol class="sequence">
+        <li><strong>기준 글을 읽습니다.</strong> PR 본문의 <code>## Summary</code>와, <code>## Related</code>에 연결된 bug 기록의 <code>- Expected:</code> 줄, proposal의 <code>## Goal</code>·<code>## Verification Plan</code>입니다. 연결 문서는 base 커밋에서 읽고, PR이 그 문서를 바꿨으면 head에서 읽은 뒤 댓글에 표시합니다.</li>
+        <li><strong>문장을 뽑습니다.</strong> 모델이 화면에 대한 문장을 원문 그대로 뽑고, 원문에서 찾지 못한 문장은 버립니다. 코드와 diff는 모델에 주지 않습니다.</li>
+        <li><strong>화면마다 묻습니다.</strong> 촬영에서 바뀜, 새 화면, 없어진 화면인 화면마다 base·head·차이 사진과 문장 목록을 주고, 문장마다 맞음, 안 맞음, 이 화면과 무관 가운데 하나로 답하게 합니다. 2,000px보다 긴 사진은 100px씩 겹쳐 잘라 줍니다. 불안정이나 찍지 못한 화면은 묻지 않습니다.</li>
+      </ol>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">댓글 표시</th><th scope="col">뜻</th><th scope="col">병합</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">🔴 Mismatch</th><td>문장 하나라도 사진과 다릅니다</td><td>멈춤</td></tr>
+            <tr><th scope="row">🟠 No scene</th><td>Summary가 바뀐다고 말한 화면인데, 그 문장에 답한 화면이 없습니다. 클릭한 뒤의 상태라면 장면을 더합니다</td><td>멈춤</td></tr>
+            <tr><th scope="row">🟣 Not checked</th><td>이 화면에 대한 문장이 없거나, 불안정해서 판정하지 않았습니다</td><td>통과</td></tr>
+            <tr><th scope="row">🟢 Match</th><td>이 화면에 대한 문장이 모두 사진대로입니다</td><td>통과</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>멈춘 뒤 Summary나 연결 문서만 고쳐 통과하면 &ldquo;기준 글 바뀜&rdquo;으로 다시 멈춥니다. 화면 대신 설명을 바꿔 통과시키는 일을 막기 위해서입니다. 판정 자체가 실패해도(모델 한도, 촬영 결과 없음) 멈춥니다. 결과는 <code>screen-judge-&lt;PR 번호&gt;-&lt;head SHA&gt;</code> artifact의 <code>judge.json</code>에 30일 남습니다.</p>
+      <p class="note">지금은 판정 결과가 병합을 막지 않습니다. <code>scripts/pr/screen-judge-status.mjs</code>의 <code>SCREEN_JUDGE.enforced</code>를 켜면 <code>npm run pr -- complete</code>가 그 head의 최신 판정이 성공했는지 확인합니다. 멈춘 PR은 사용자가 말한 이유(<code>judge-wrong</code>, <code>screen-wrong</code>, <code>intent-changed</code>, <code>not-capturable</code>)로만 넘깁니다.</p>
+    </section>
+
+    <section class="chapter">
       <h2>PR을 연 쪽이 할 일</h2>
       <ol class="sequence">
         <li><strong>실행을 기다립니다.</strong> <code>gh run list --workflow screen-capture.yml --commit &lt;head SHA&gt;</code>로 찾습니다. 전체 촬영은 5~6분 걸립니다.</li>
         <li><strong>사진을 받습니다.</strong> 댓글에 적힌 <code>gh run download &lt;run id&gt; --name screen-capture-&lt;head SHA&gt; --dir &lt;폴더&gt;</code>를 실행합니다. 폴더는 저장소 밖에 둡니다.</li>
         <li><strong>사진을 보고 붙입니다.</strong> 변경을 보여 주는 사진을 고릅니다. 본문 파일의 Screens 칸에 <code>![before](./before.png)</code>처럼 적고 <code>gh pr edit &lt;번호&gt; --body-file &lt;파일&gt; --attach &lt;사진&gt;</code>으로 올립니다. 저장소 밖 폴더에서 실행하면 <code>-R Sangeok/stagekeeper</code>를 붙입니다.</li>
         <li><strong>목록을 확인합니다.</strong> 바꾸려던 화면 말고 다른 화면이 목록에 있으면 원인을 찾아 고치거나, 그대로 두는 이유를 본문에 적습니다.</li>
+        <li><strong>Summary에 화면마다 무엇이 보이는지 적습니다.</strong> 판정자는 이 글과 사진을 비교합니다. 판정 실행이 없거나 기준 글을 고쳐 다시 판정해야 하면 <code>gh workflow run screen-judge.yml --ref dev -f pr=&lt;번호&gt; -f head=&lt;head SHA&gt; -f capture_run=&lt;촬영 실행 id&gt;</code>로 시작합니다.</li>
         <li><strong>클릭한 뒤의 상태는 장면으로 찍습니다.</strong> <code>tests/screens/</code>에 장면 파일을 더하면 그 커밋의 촬영부터 찍힙니다. 장면으로 닿지 않는 상태와 어두운 테마는 <a href="../../../../.claude/skills/verify-stagekeeper/SKILL.md">verify-stagekeeper 스킬</a>로 직접 찍습니다.</li>
       </ol>
       <p class="note">병합 조건인 <code>screens</code> 검사는 이 실행의 결과가 아니라 본문의 첨부(또는 <code>Not captured:</code>, <code>No screen change:</code> 줄)로 성공합니다. 본문을 고치면 다시 검사합니다.</p>
@@ -115,6 +139,10 @@
         <a href="../../../../scripts/verify/scenes.mjs">scenes.mjs</a>
         <a href="../../../architecture/verification.md">verification.md</a>
         <a href="../../../ADR/0013-check-screen-evidence-with-a-commit-status.md">ADR-0013(screens 검사)</a>
+        <a href="../../../ADR/0019-judge-captured-screens-against-the-pr-summary.md">ADR-0019(화면 판정)</a>
+        <a href="../../../proposals/active/ci-screen-judge.md">화면 판정 proposal</a>
+        <a href="../../../../.github/workflows/screen-judge.yml">screen-judge.yml</a>
+        <a href="../../../../.github/actions/screen-judge/judge.mjs">judge.mjs</a>
       </nav>
       <a href="../../index.html">핸드북으로 돌아가기</a>
     </footer>
