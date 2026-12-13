@@ -224,8 +224,9 @@ Windows는 죽은 프로세스의 번호를 몇 초 안에 새 프로세스에 �
 
 [병합본 반복 실험](../../test-reports/completed/2026-12-12-background-and-doc-audit-regression.md)에서
 병렬 파일 실행 실패가 36/200회에서 7/200회로 줄었다. 추가로 확인한 폴더 정리와 알림 기록의
-순서는 시험에서 처리한다. 미정산 실행의 수동 해제는 [#412 조사](../../bugs/active/windows-background-test-fails-with-parallel-copies.md)에서
-계속 추적한다. 이 관찰만으로 살아 있을 수 있는 실행기의 자동 회수 범위를 넓히지 않는다.
+순서는 시험에서 처리한다. 미정산 실행의 수동 해제는 [#412 조사](../../bugs/completed/2026-12-12-windows-background-test-fails-with-parallel-copies.md)에서
+해제 시험에 다른 프로세스의 PID가 섞이지 않도록 분리했다. 변경 뒤 240회 모두 통과했다.
+생성 시각을 모르는 프로세스를 자동 회수하는 2단계나 추가 조회 방식은 이 결과만으로 도입하지 않는다.
 
 1. 구현 전 실험. 기본 명령으로 쓴 질의의 시간, 시간 한도의 값, 관리자가 아닌
    권한에서의 결과를 `windows-2022`에서 잰다. 임시 PR #405에서 한다.

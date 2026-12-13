@@ -107,3 +107,77 @@ it("the HTTP bridge forwards a matching resumed submission and refuses bytes cha
   assert.ok((await call("plan_submit", args)).error);
   assert.equal(submitted.length, 1);
 });
+
+async function qaHandoff(t, step = "report") {
+  const f = fixture(t, "docs/agents/qa-verifier/A.md");
+  const entry = { ...f.dispatch.entry, slotId: "qa" };
+  const resume = { ...f.dispatch, agent: "qa-verifier", entry };
+  const dispatch = { ...resume, project: "owner-repo", commitHandoff: confirmCommitHandoff(f.root, "A", { ...f.next, resume }, f.commit) };
+  const receipt = { runId: resume.agentRunId, revision: 3, stepId: step };
+  const submitted = [], diagnostics = [];
+  const bridge = await roleBridge({ binding: { root: f.root } }, {}, "s", dispatch, {
+    listTools: async () => ROLE_TOOLS["qa-verifier"].map(name => ({ name })),
+    record: event => diagnostics.push(event),
+    checkSession: async () => ({ event: "owned", client: "codex", lifecycle: "active" }),
+    callTool: async (_input, name, args) => {
+      if (name === "agent_next") return { done: false, step, receipt, agentRunId: receipt.runId, entry };
+      submitted.push(args);
+      return { recorded: true };
+    },
+  });
+  t.after(() => bridge.close());
+  const request = (method, params) => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }).then(r => r.json());
+  const qa = { verdict: "pass", targetCommit: "b".repeat(40), baseUrl: "http://localhost", scenarios: [
+    { id: "A", expected: "visible", actual: "visible", evidence: ["checked"], status: "pass" },
+  ] };
+  const submit = args => request("tools/call", { name: "report_submit", arguments: args });
+  const read = () => request("tools/call", { name: "agent_next", arguments: { agent: resume.agent } });
+  const expected = { actor: resume.agent, key: "A", path: f.artifact, commit: f.commit, runId: receipt.runId, qa };
+  return { ...f, expected, submitted, diagnostics, request, read, submit, qa };
+}
+
+it("binds a QA verdict to the exact report handoff without substituting its implementation target", async t => {
+  const f = await qaHandoff(t);
+  const tools = (await f.request("tools/list")).result.tools;
+  const schema = tools.find(tool => tool.name === "report_submit").inputSchema;
+  assert.deepEqual(schema?.required, ["qa"]);
+  assert.deepEqual(Object.keys(schema.properties), ["qa"]);
+  assert.equal(schema.additionalProperties, false);
+  assert.ok((await f.submit({ qa: f.qa })).error);
+  assert.equal((await f.read()).error, undefined);
+  assert.equal((await f.submit({ qa: f.qa })).error, undefined);
+  assert.deepEqual(f.submitted, [f.expected]);
+});
+
+it("preserves explicit matching QA fields and refuses altered identities, stale files and missing evidence locally", async t => {
+  const f = await qaHandoff(t);
+  await f.read();
+  for (const [field, value, reason] of [
+    ["commit", f.qa.targetCommit, "handoff-commit"], ["commit", f.commit.slice(0, 8), "handoff-commit"],
+    ["path", path.join(f.root, f.artifact), "handoff-path"], ["key", "B", "binding"], ["actor", "dev", "binding"],
+    ["runId", "pipeline", "binding"], ["project", "another", "binding"], ["qa", null, "input-schema"],
+    ["modelProof", {}, "input-schema"],
+  ]) {
+    const result = await f.submit({ ...f.expected, [field]: value });
+    assert.ok(result.error);
+    assert.equal(f.diagnostics.at(-1).reason, reason);
+    assert.equal(f.diagnostics.at(-1).stage, ["commit", "path"].includes(field) ? "handoff" : "arguments");
+  }
+  assert.ok((await f.submit({})).error);
+  assert.deepEqual(f.submitted, []);
+  assert.equal((await f.submit(f.expected)).error, undefined);
+  assert.deepEqual(f.submitted, [f.expected]);
+  writeFileSync(path.join(f.root, f.artifact), "edited");
+  assert.ok((await f.submit({ qa: f.qa })).error);
+  assert.equal(f.diagnostics.at(-1).reason, "handoff-content");
+  assert.equal(f.diagnostics.at(-1).stage, "handoff");
+  assert.equal(f.submitted.length, 1);
+  for (const sensitive of [f.commit, f.root, f.qa.targetCommit]) assert.equal(JSON.stringify(f.diagnostics).includes(sensitive), false);
+});
+
+it("refuses a QA report handoff when the current receipt is for verification", async t => {
+  const f = await qaHandoff(t, "verify");
+  assert.ok((await f.read()).error);
+  assert.ok((await f.submit({ qa: f.qa })).error);
+  assert.deepEqual(f.submitted, []);
+});

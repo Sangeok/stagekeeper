@@ -64,6 +64,20 @@ export function rolePermissions(input, agent, key, scratch, managed = false) {
 
 const auditFields = new Set(["agent", "outcome", "receipt", "note"]);
 const isBoundAudit = dispatch => dispatch.agent === "doc-auditor" && dispatch.key && dispatch.entry;
+const isQaHandoff = dispatch => dispatch.agent === "qa-verifier" && dispatch.commitHandoff != null;
+const qaFields = new Set(["qa", "project", "actor", "key", "path", "commit", "runId"]);
+
+function qaReportTool(tool) {
+  const status = { type: "string", enum: ["pass", "fail", "blocked"] };
+  const scenario = { type: "object", additionalProperties: false, required: ["id", "status", "expected", "actual", "evidence"],
+    properties: { id: { type: "string" }, status, expected: { type: "string" }, actual: { type: "string" },
+      evidence: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 10 } } };
+  const qa = { type: "object", additionalProperties: false, required: ["verdict", "targetCommit", "baseUrl", "scenarios"],
+    properties: { verdict: status, targetCommit: { type: "string", description: "The implementation commit observed during QA." },
+      baseUrl: { type: ["string", "null"] }, scenarios: { type: "array", items: scenario, minItems: 1, maxItems: 50 } } };
+  return { ...tool, description: "Submit the prepared QA evidence unchanged. The helper supplies the confirmed report path, report commit, role, item and run.",
+    inputSchema: { type: "object", properties: { qa }, required: ["qa"], additionalProperties: false } };
+}
 
 function auditTool(tool) {
   const properties = Object.fromEntries(Object.entries(tool.inputSchema?.properties ?? {}).filter(([name]) => auditFields.has(name)));
@@ -99,8 +113,15 @@ export function boundArguments(name, args, dispatch, stepResponse) {
   if (dispatch.key && args.key !== undefined && args.key !== dispatch.key) throw new Error("Role artifact key mismatch");
   if (name === "report_submit") {
     const stepReceipt = stepResponse?.receipt;
-    if (!stepReceipt || args.actor !== dispatch.agent) throw new Error("Role report actor/run mismatch");
+    const bound = isQaHandoff(dispatch);
+    const actor = bound && args.actor === undefined ? dispatch.agent : args.actor;
+    if (!stepReceipt || actor !== dispatch.agent) throw new Error("Role report actor/run mismatch");
     if (args.runId !== undefined && args.runId !== stepReceipt.runId) throw new Error("Report run mismatch");
+    if (bound) {
+      if (!args.qa || typeof args.qa !== "object" || Array.isArray(args.qa) || Object.keys(args).some(field => !qaFields.has(field))) throw new McpInputError();
+      const { path, commit } = dispatch.commitHandoff;
+      return { actor: dispatch.agent, key: dispatch.key, path, commit, ...args, runId: stepReceipt.runId };
+    }
     return { ...args, runId: stepReceipt.runId };
   }
   if (name === "backlog_add") {
@@ -119,7 +140,8 @@ export async function roleBridge(input, files, session, dispatch, operations = {
   const noteLimit = domainTools.find(tool => tool.name === "agent_next")?.inputSchema?.properties?.note?.maxLength;
   const localTools = (fileBroker?.tools ?? []).map(tool => ({ ...tool, inputSchema: { type: "object", ...tool.inputSchema,
     properties: { ...tool.inputSchema?.properties, project: { type: "string", description: "Optional project slug; must match this role's bound project." } } } }));
-  const presentedDomainTools = domainTools.map(tool => tool.name === "agent_next" && isBoundAudit(dispatch) ? auditTool(tool)
+  const presentedDomainTools = domainTools.map(tool => tool.name === "report_submit" && isQaHandoff(dispatch) ? qaReportTool(tool)
+    : tool.name === "agent_next" && isBoundAudit(dispatch) ? auditTool(tool)
     : tool.name === "agent_next" && Number.isInteger(noteLimit) && noteLimit >= 0 && noteLimit <= 10000
     ? { ...tool, description: `${tool.description ?? ""} Each note must be at most ${noteLimit} characters; put detailed evidence in the report. Input validation errors may be corrected within the same current receipt and binding.` }
     : tool);
@@ -129,7 +151,7 @@ export async function roleBridge(input, files, session, dispatch, operations = {
   const controller = new AbortController();
   let queue = Promise.resolve();
   const handlers = new Set();
-  async function executeTool(message) {
+  async function executeTool(message, progress) {
     if (controller.signal.aborted || done || !names.includes(message.params?.name) || (!stepResponse && message.params.name !== "agent_next")) throw new Error("Role tool or run closed");
     const ownership = await operations.checkSession(files, session, input.binding);
     if (ownership.event !== "owned" || ownership.lifecycle !== "active" || ownership.client !== ownerClient) throw new Error("Role session no longer active");
@@ -137,6 +159,7 @@ export async function roleBridge(input, files, session, dispatch, operations = {
     const modelProof = await operations.authorizeTool?.(name, message.params.arguments ?? {}, message);
     if (operations.callTool === callTool) readInstalledTemplate(input.binding.root, roleClient, dispatch.agent);
     if (controller.signal.aborted) throw new Error("Role bridge stopped");
+    progress.stage = "arguments";
     let args = domainNames.includes(name) ? boundArguments(name, message.params.arguments ?? {}, dispatch, stepResponse) : message.params.arguments;
     if (name === "agent_next" && args.note !== undefined && Number.isInteger(noteLimit) && noteLimit >= 0 && noteLimit <= 10000
       && (typeof args.note !== "string" || args.note.length > noteLimit)) throw new McpInputError("note", noteLimit);
@@ -148,8 +171,10 @@ export async function roleBridge(input, files, session, dispatch, operations = {
       const expected = dispatch.entry?.slotId === "plan" ? `docs/plans/${dispatch.key}.md` : `docs/agents/${dispatch.agent}/${dispatch.key}.md`;
       if (args.note !== expected && args.note !== safeTarget(input.binding.root, expected)) throw new RoleFileInputError(`For this commit handoff, send the artifact path alone as note: ${expected}`);
     }
+    progress.stage = "handoff";
     assertHandoffSubmission(input.binding.root, dispatch, name, args, stepResponse);
     if (dispatch.agent === "qa-verifier" && name === "agent_next" && args.outcome === "ok" && stepResponse?.step === "verify" && !fileBroker?.qaVerified()) throw new Error("QA verify requires actual browser, snapshot, console and network observations");
+    progress.stage = "call";
     const value = domainNames.includes(name) ? await operations.callTool(modelProof ? { ...input, modelProof } : input, name, args, controller.signal) : await fileBroker.call(name, args, controller.signal);
     if (controller.signal.aborted) throw new Error("Role response arrived after stop");
     if (!domainNames.includes(name)) {
@@ -169,16 +194,17 @@ export async function roleBridge(input, files, session, dispatch, operations = {
     }
     return value?.mcpResult ?? { content: [{ type: "text", text: JSON.stringify(value) }], isError: false };
   }
-  async function enqueueTool(message) {
+  async function enqueueTool(message, progress) {
     if (++requests > 100 || queued >= 32 || controller.signal.aborted) throw new Error("Role request limit or stop");
     queued++;
-    const task = queue.then(() => executeTool(message));
+    const task = queue.then(() => executeTool(message, progress));
     queue = task.catch(() => {});
     try { return await task; } finally { queued--; }
   }
   async function handleRequest(request, response) {
     if (request.url !== `/mcp/${capability}`) { response.writeHead(404); response.end(); return; }
     if (request.method !== "POST") { response.writeHead(405, { Allow: "POST" }); response.end(); return; }
+    const progress = { stage: "access" };
     pending++; let requestId = null, requestTool = null;
     try {
       if (pending > 32 || controller.signal.aborted) throw new Error("Role request limit or stop");
@@ -191,13 +217,17 @@ export async function roleBridge(input, files, session, dispatch, operations = {
       if (message.method === "initialize") result = { protocolVersion: message.params?.protocolVersion ?? "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "harness-role", version: "1" } };
       else if (message.method?.startsWith("notifications/")) { response.writeHead(202); response.end(); return; }
       else if (message.method === "tools/list") result = { tools };
-      else if (message.method === "tools/call") result = await enqueueTool(message);
+      else if (message.method === "tools/call") result = await enqueueTool(message, progress);
       else throw new Error("Unsupported role bridge method");
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
     } catch (error) {
       if (requestTool !== null) {
-        try { await operations.record?.(roleToolDiagnostic(logical, requestTool, error)); } catch { }
+        try {
+          const diagnostic = roleToolDiagnostic(logical, requestTool, error);
+          if (isQaHandoff(dispatch) && requestTool === "report_submit") diagnostic.stage = progress.stage;
+          await operations.record?.(diagnostic);
+        } catch { }
       }
       if (response.destroyed) return;
       let domainFailure = null;
@@ -388,7 +418,10 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
       + (nativeRuntime ? "Run build/test commands through mcp__harness__role_command_exec using relative paths in its fresh disposable repository snapshot. For repository-root cwd, omit cwd or use an empty string or exactly .; " + roleCommandTimeGuidance + " Invalid command parameters (-32602) may be corrected within those bounds without changing permissions. STAGEKEEPER_ROLE_SCRATCH points to a fresh copy of the supplied role scratch, including any prepared verification sketches and staged skill files. Original absolute repository/scratch paths cannot be used by commands. It excludes Git metadata, .env files and denied paths; no owner environment or network is available. All snapshot writes and generated outputs are discarded. Edit originals through guarded file tools and run a fresh command afterward. Record the snapshot hash and omissions in verification evidence; a zero exit alone does not cover omitted dependencies or original files changed afterward. Timeout, stop and output-limit are blocked/failed, never passed. " : "Shell commands, builds and tests are unavailable in this backend: report requested command checks as blocked, never passed. ")
       + (nativeGit ? "Git read checks use mcp__harness__role_git_read, never role_command_exec. Translate git diff/status/show/rev-parse checks in the supplied role or skill to its fixed operations. Select concrete permitted absolute file paths through file tools; directories, wildcards and repository-wide claims are unavailable. show/diff accept HEAD, the exact supplied planCommit, or commitHandoff.commit for its one confirmed path; show reads one file. diff compares committed content with current original bytes. status uses a private index copy and explicit files; ignore rules, rename tracking, filters and line-ending conversion are unavailable. Record its head, ref, file hashes and explicit-files scope. Original Git metadata stays private and unchanged; commit remains an owner handoff. " : "")
       + "Do not request WSL, another login, or permission escalation. Load the supplied verifier SKILL.md and its referenced files through role_file_read when required." : "";
-    const handoffInstructions = dispatch.commitHandoff ? "\nThe briefing contains commitHandoff verified by the helper. This is a resume after the owner already committed that artifact, not a request to prepare it again. First call agent_next without outcome on the bound existing run. Read commitHandoff.absolutePath and continue at the current step's submission after commit. Use the relative commitHandoff.path and its exact commit for plan_submit or report_submit. commitPermission:false forbids creating a commit; it does not forbid submitting this already committed artifact. Do not rewrite it or request the same handoff again. If a real defect requires an edit, report the changed evidence and stop for a new owner commit; never submit changed bytes with the old commit."
+    const submission = isQaHandoff(dispatch)
+      ? "Call report_submit with only qa. Preserve the prepared verdict, scenarios and evidence. qa.targetCommit identifies the observed implementation build. The helper binds the separate report commit, relative path, actor, key and run."
+      : "Use the relative commitHandoff.path and its exact commit for plan_submit or report_submit.";
+    const handoffInstructions = dispatch.commitHandoff ? "\nThe briefing contains commitHandoff verified by the helper. This is a resume after the owner already committed that artifact, not a request to prepare it again. First call agent_next without outcome on the bound existing run. Read commitHandoff.absolutePath and continue at the current step's submission after commit. " + submission + " commitPermission:false forbids creating a commit; it does not forbid submitting this already committed artifact. Do not rewrite it or request the same handoff again. If a real defect requires an edit, report the changed evidence and stop for a new owner commit; never submit changed bytes with the old commit."
       + (reportOnly ? " This is report recording only, including failed/blocked reports. The helper has verified these artifact bytes against the supplied commit. The report is read-only; no command, browser or verification copy is supplied. Do not repeat baseline, mutation or browser checks. Record the prepared verdict unchanged with report_submit and finish the current report step." : "") : "\nNo helper-confirmed commitHandoff was supplied. Perform the current server step. Existing planPath and planCommit describe prior context, not an artifact authorized for unchanged resubmission. When the current step is plan, execute the full planning procedure using current backlog evidence and owner feedback, prepare the required plan, and request its commit handoff. Do not treat commitHandoffPermission as confirmation of a handoff.";
     const implementationInstructions = implementationCopy ? "\nThis Codex adapter supplies implementation.copy as the detached verification copy and implementation.targetCommit as its resolved commit. The owner's repository is read-only except your report. Translate every git -C <copy> operation to implementation_git: identity for rev-parse and ancestry, changes for plan-to-target file lists, show for committed file contents, history for a file's commits, restore with ref plan or target for copy-only mutations, and status for differences from target. No raw Git command is needed. role_command_exec runs a fresh snapshot of this verification copy, not the owner's repository; run the configured verify commands using relative cwd. Make persistent mutation changes only in implementation.copy through implementation_git or guarded file tools. Build outputs are discarded after each command. Run and inspect baseline, required mutation assertion failures and restored baseline as the server instructions require. implementation.omitted lists protected files excluded before copying, including client metadata; implementation_git status compares permitted target files and reports those omissions separately. Missing protected metadata alone is not a restoration defect. If a planned product file or a required test dependency is omitted, report blocked. Keep the original verification/report procedure and never treat a blocked check as a pass." : "";
     const entryInstructions = "\nThe installed harness-codex fresh-thread helper has already created this role and checked its session, installation, effective permissions and execution backend. You are inside that helper now. Do not locate or invoke harness-codex, harness-session, prepare, or another client entry point; those are the caller's responsibility. Use the supplied briefing and MCP bridge. Your first MCP call must be mcp__harness__agent_next for the bound current run, without an outcome. A CLI helper not appearing in your role tools is expected and is not a missing dependency.";

@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-11"
 approved-by: "user:Sangeok"
 approved-at: "2026-12-11"
 approval-scope: "이 제안서의 공개 페이지 구현과 dev로의 PR 작성. PR 병합과 운영 반영은 따로 승인"
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-11"
+verification-summary: "check, test:fsd, test:server, verify:fsd·server·shared·design, test:architecture, build 통과. app:verify에서 세 경로, sitemap, 푸터 링크와 1280·375·다크 확인. 운영에서 세 경로 200 확인"
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -269,7 +269,7 @@ npm run build
 - 처리방침과 약관은 변호사가 검토하지 않았다. 유료 결제를 열기 전에 검토를 받을지는 운영자가 정한다.
 - 한국 세무(사업자등록, 부가세)와 통신판매업 신고에 따른 표시 의무는 확인되지 않았다. 세무사 확인 결과에 따라 운영 주체 표기에 항목이 늘 수 있다.
 - 개인 이메일 주소가 공개 페이지에 올라간다. 바꾸려면 주소 한 곳을 고친다.
-- 가격을 공개한 뒤 결제가 열리기 전까지 Pro와 Max를 살 방법이 없다.
+- 가격을 공개한 뒤 결제가 열리기 전까지 Pro와 Max를 살 방법이 없었다. 2026-12-13에 결제가 열려 해소됐다(`2026-12-13-polar-checkout.md`).
 - PR #658과 같은 파일을 바꾼다. 실행 순서로 충돌을 줄인다.
 
 롤백 방법:
@@ -280,11 +280,11 @@ npm run build
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-11
+- verification-summary: front matter와 Verification Results 참고
+- implementation PR/commit: #659(`b9628fa6`). 이 문서를 옮긴 PR(브랜치 `harness/paid-launch-proposals-complete`)
+- changed files summary: Affected Files와 같다. 결제 문장과 시행일은 뒤에 Polar 제안(D10)이 결제 상태에 따라 바꾸게 했다
+- remaining follow-up: 처리방침과 약관의 변호사 검토 여부는 운영자가 정한다. 한국 세무 확인 결과에 따라 운영 주체 표기가 늘 수 있다
 
 ## Review Checklist
 

@@ -2,6 +2,7 @@ import { readModelReplayIn, recordModelResultIn, requireModelToolIn } from "./mo
 import { pinModels, projectModels } from "./model-routing";
 import { selectTemplateReleaseForRunIn, TemplateInstallationRequired, type TemplateRunContext } from "./template-selection";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { allowsSessionApprovals, capError } from "@harness/app-core/plans/entitlement.mjs";
 import { nextItemKey, SCOUT_ITEMS_PER_RUN, toItemType } from "@harness/app-core/pipeline/backlog.mjs";
 import { readProjectAccessIn, readProjectPlanIn } from "@/server/projects/api";
@@ -637,6 +638,18 @@ async function submitReport(projectId: string, input: { key: string; actor: stri
     if (input.runId) {
       const agentRun = await tx.agentRun.findUnique({ where: { id: input.runId }, include: { pipelineRun: true } });
       if (!agentRun || agentRun.projectId !== projectId || agentRun.agent !== input.actor || agentRun.key !== input.key || agentRun.closedAt || (agentRun.pipelineRun && (agentRun.pipelineRun.boardItemId !== row.id || (pipeline.templateReleaseId && (agentRun.pipelineRunId !== pipeline.id || (pipeline.version.format === null && agentRun.pipelineNode !== pipeline.node))) || agentRun.pipelineRun.closedAt || agentRun.pipelineRun.entryId !== agentRun.pipelineEntryId))) throw new BoardRejection("stale report run");
+    }
+    if (qa && input.runId) {
+      const reports = await tx.report.findMany({ where: { agentRunId: input.runId }, take: 2 });
+      if (reports.length > 1) throw new BoardRejection("Multiple QA reports exist for this AgentRun");
+      const existing = reports[0];
+      if (existing) {
+        if (existing.boardItemId !== row.id || existing.actor !== input.actor || existing.isAcceptance !== false
+          || existing.path !== input.path || existing.commit !== input.commit || !isDeepStrictEqual(existing.qa, qa)) {
+          throw new BoardRejection("Conflicting QA submission for this AgentRun");
+        }
+        return { ok: true as const, item: existing };
+      }
     }
     await claim(tx, row, {});
     const report = await tx.report.create({ data: { boardItemId: row.id, actor: input.actor, path: input.path, commit: input.commit, agentRunId: input.runId, isAcceptance: d.value.accepts, ...(qa ? { qa } : {}) } });

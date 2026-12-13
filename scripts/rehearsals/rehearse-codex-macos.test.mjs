@@ -107,3 +107,21 @@ for (const mode of ["stopped", "runner-live", "stop-failure", "start-cleanup-fai
     if (mode.includes("failure")) assert.equal(summary.cleanupError, "server-cleanup");
   });
 }
+
+it("counts only the completed item's single bound audit even when scouting follows it", () => {
+  const audit = { agent: "doc-auditor", closedAt: new Date(), key: null, pipelineRunId: "item", pipelineEntryId: "audit",
+    revision: 2, stepId: "report", steps: [{ stepId: "report", outcome: "ok", accepted: true, receiptRevision: 1 }] };
+  const pipeline = { id: "item", node: "scout", closedAt: new Date() };
+  const observed = { runId: "item", slotId: "doc-audit", entryId: "audit" };
+  const context = { pipeline, auditCount: 1, completions: 1, observed };
+  assert.equal(hasSuccessfulRoleRecord(audit, context), true);
+  assert.equal(hasSuccessfulRoleRecord(audit, { ...context, observed: null }), true);
+  for (const change of [{ pipelineRunId: null, pipelineEntryId: null }, { pipelineRunId: "other" },
+    { pipelineEntryId: "other" }, { revision: 3 }, { key: "A" }]) {
+    const altered = { ...audit, ...change };
+    assert.equal(hasSuccessfulRoleRecord(altered, context), false);
+  }
+  for (const change of [{ auditCount: 2 }, { completions: 0 }, { completions: 2 }, { pipeline: { ...pipeline, closedAt: null } }]) {
+    assert.equal(hasSuccessfulRoleRecord(audit, { ...context, ...change }), false);
+  }
+});

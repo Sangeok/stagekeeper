@@ -13,7 +13,7 @@ tested-revision: '589ff1f69e09ab70ef8bed189667253474a88f8a'
 owners: []
 related:
   - 'docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md'
-  - 'docs/bugs/active/windows-background-test-fails-with-parallel-copies.md'
+  - 'docs/bugs/completed/2026-12-12-windows-background-test-fails-with-parallel-copies.md'
   - 'https://github.com/Sangeok/stagekeeper/pull/667'
 primary-area: 'plugin/background-runner-tests'
 observed-environments:
@@ -35,7 +35,7 @@ follow-up:
 
 | 기준 ID | 근거 | 범위 | 필수 조건 |
 | --- | --- | --- | --- |
-| R1 | [병렬 실행 실패](../../bugs/active/windows-background-test-fails-with-parallel-copies.md) | 같은 머신에서 1·2·3벌 반복 | 매번 시험 54개 발견, 통과 51개와 OS 전용 생략 3개, 그 밖의 실패·취소·누락 0개 |
+| R1 | [병렬 실행 실패](../../bugs/completed/2026-12-12-windows-background-test-fails-with-parallel-copies.md) | 같은 머신에서 1·2·3벌 반복 | 매번 시험 54개 발견, 통과 51개와 OS 전용 생략 3개, 그 밖의 실패·취소·누락 0개 |
 
 ## Test Target and Preconditions
 
@@ -74,7 +74,7 @@ follow-up:
 
 [미정산 실행의 후속 실험](https://github.com/Sangeok/stagekeeper/actions/runs/48968640074)은
 위 집계와 분리했다. 시험 복사본에서 생존 조회를 관찰했다. 144회 중 최초 해제 조회가
-1회 실패했다. [버그 기록](../../bugs/active/windows-background-test-fails-with-parallel-copies.md)에
+1회 실패했다. [버그 기록](../../bugs/completed/2026-12-12-windows-background-test-fails-with-parallel-copies.md)에
 생존 조회 순서와 추가로 수집할 근거를 남겼다.
 
 ## Test Data and Cleanup

@@ -1,19 +1,20 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-11"
 approved-by: "user:Sangeok"
 approved-at: "2026-12-11"
 approval-scope: "이 제안서의 계정 삭제 구현과 dev로의 PR 작성. PR 병합과 운영 반영은 따로 승인"
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-12"
+verification-summary: "check, test:fsd, test:server, verify:fsd·server·shared·design, test:architecture, build, 삭제 통합 테스트 통과. app:verify에서 삭제, 로그아웃, 지워진 계정의 쿠키와 기기 토큰, 운영자 명령 확인. 운영 DB 마이그레이션 적용 뒤 /account-deleted 200 확인"
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/public-pricing-and-legal-pages.md"
+  - "docs/proposals/completed/2026-12-11-public-pricing-and-legal-pages.md"
+  - "docs/proposals/completed/2026-12-13-polar-checkout.md"
   - "docs/conventions/product-copy.md"
   - "docs/conventions/design.md"
 ---
@@ -326,7 +327,7 @@ npm run build
 - 삭제는 되돌릴 수 없다. 실수로 지운 계정을 복구할 방법은 DB 제공자의 백업 복원뿐이고, 그것은 다른 사용자의 자료도 되돌린다.
 - 삭제 후 재가입하면 사용량이 0부터 시작한다. 사용량 한도를 이 방법으로 피할 수 있다.
 - GitHub 앱 설치는 사용자가 직접 지워야 한다. 지우지 않으면 설치가 GitHub에 남는다. 서버는 그 설치로 아무것도 하지 않는다.
-- 유료 결제가 열린 뒤 구독 중인 계정을 지우면 결제가 계속될 수 있다. Polar 제안서가 이를 막는 것을 필수 조건으로 가진다. 이 PR은 결제가 열리기 전에 병합되어야 한다.
+- 유료 결제가 열린 뒤 구독 중인 계정을 지우면 결제가 계속될 수 있다. Polar 제안서가 이를 막는 것을 필수 조건으로 가진다. 이 PR은 결제가 열리기 전에 병합되어야 한다. Polar 제안의 D5가 삭제 전에 Polar 고객을 지우게 했고 샌드박스에서 확인했다. 이 기능은 결제를 열기 전(2026-12-12)에 운영에 반영됐다.
 - 백업에 든 사본은 백업이 만료될 때 지워진다. 처리방침에 이미 적혀 있다.
 
 롤백 방법:
@@ -337,11 +338,11 @@ npm run build
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-12
+- verification-summary: front matter와 Verification Results 참고
+- implementation PR/commit: #663(`6236832e`), 2026-12-12 운영 반영(마이그레이션 포함). 이 문서를 옮긴 PR(브랜치 `harness/paid-launch-proposals-complete`)
+- changed files summary: Affected Files와 같다
+- remaining follow-up: 재가입, GitHub 토큰 폐기의 실제 호출, 예약 작업에서의 1년 지난 기록 정리는 운영에서 처음 일어날 때 로그로 확인한다
 
 ## Review Checklist
 

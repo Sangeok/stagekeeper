@@ -1,20 +1,20 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-12"
 approved-by: "user:Sangeok"
 approved-at: "2026-12-12"
 approval-scope: "이 제안서의 구현과 dev로의 PR 작성. 샌드박스 확인, PR 병합, 운영 환경 변수 설정, 운영 반영, 결제 개시는 각각 따로 승인"
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-13"
+verification-summary: "로컬 검증 명령과 CI 통과. 샌드박스에서 구매, 복귀, 해지 예약, 해지 취소, 요금제 전환, 결제 실패, 환불 후 철회, 계정 삭제 확인. 2026-12-13 운영에서 결제를 열고 실제 카드로 Pro 월간을 사서 요금제 반영, 철회, 전액 환불 확인"
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/public-pricing-and-legal-pages.md"
-  - "docs/proposals/active/account-deletion.md"
+  - "docs/proposals/completed/2026-12-11-public-pricing-and-legal-pages.md"
+  - "docs/proposals/completed/2026-12-12-account-deletion.md"
   - "docs/proposals/completed/2026-09-04-harness-platform-phase-4-entitlement.md"
   - "docs/conventions/product-copy.md"
 ---
@@ -328,7 +328,7 @@ Polar 문서와 OpenAPI(`Polar-Version: 2026-10`)에서 확인한 것. 실제로
 확인하지 못한 것:
 
 - Polar의 실제 동작. 위의 Polar 사실은 문서와 OpenAPI에서 읽은 것이고, 샌드박스에서 실행해 확인하는 것이 실행 계획 5단계다.
-- 고객 삭제가 남은 기간을 환불하는지. 문서에 없다. 샌드박스에서 확인하고 삭제 확인 문구를 결과에 맞춘다.
+- 고객 삭제가 남은 기간을 환불하는지. 문서에 없다. 샌드박스에서 환불하지 않는 것을 확인했고(아래 "샌드박스 확인 결과"), 삭제 확인 문구는 그대로다.
 - `past_due` 구독이 구독 목록 API에 그 상태로 나오는지. 스키마에는 있다.
 
 ## Approval
@@ -395,21 +395,76 @@ npm run build
 | 화면 확인 | 통과 | `npm run app:verify`에 가짜 `POLAR_` 값을 넣어 열린 상태를 띄웠다. 요금제·약관·처리방침·Plan 화면의 여섯 상태·계정 화면을 1280px, 375px, 다크에서 보았고 가로 넘침은 0이다. 구독 상태는 시험 DB의 행을 바꿔 만들었다 |
 | 실패 경로 | 통과 | 가짜 토큰으로 **Get Pro**를 누르면 Polar 샌드박스가 거부하고 "Couldn't reach the payment service. Try again."이 보인다 |
 | 통합 테스트 | 실행 안 함 | 이 컴퓨터에 PostgreSQL이 없다. CI가 실행한다 |
-| 샌드박스 확인 | 실행 안 함 | 운영자의 샌드박스 준비가 먼저다. 실제 결제, 웹훅 수신, 포털, 고객 삭제는 아직 확인하지 않았다 |
+| 샌드박스 확인 | 통과 | 2026-12-12에 실행했다. 결과는 아래 "샌드박스 확인 결과"에 있다 |
 
 구현하며 정한 것:
 
 - 수동 부여 요금제의 Plan 화면 문장은 결제가 열려 있으면 "This plan was set by hand and has no subscription. To change it, write to {이메일}."이다. "Checkout is being built"는 닫힌 상태에서만 보인다.
 - 알려진 웹훅 이벤트는 종류와 관계없이 고객의 사용자 ID가 있으면 그 사용자의 구독을 다시 읽는다. 모르는 종류는 읽지 않고 204로 답한다.
 - 웹훅 전달 기록은 7일 뒤에 지운다.
+- 결제에서 돌아온 요청은 구독을 다시 읽은 뒤 `/billing`으로 한 번 더 이동한다. Polar가 복귀 주소에 `customer_session_token`을 덧붙이기 때문이다(샌드박스에서 확인). 구독이 아직 보이지 않으면 `/billing?notice=confirming`으로 이동해 확인 중 안내를 보인다.
+
+### 샌드박스 확인 결과
+
+2026-12-12, `origin/dev`의 `8f6722e0`을 `npm run app:verify`로 띄우고 Polar 샌드박스 조직(상품 넷, 권한 넷의 토큰)에 연결했다.
+웹훅은 Polar CLI 3.7.0의 `polar webhook listen`으로 로컬 앱에 전달했다. 환불과 철회는 Polar 대시보드에서 했다.
+
+| 경우 | 결과 | 확인한 것 |
+| --- | --- | --- |
+| 구매 | 통과 | **Get Pro**가 월간과 연간을 함께 보이는 Polar 결제 화면을 연다. 테스트 카드 결제 뒤 요금제가 Pro가 된다 |
+| 복귀 | 통과 | `/billing`으로 돌아오고 "Renews on January 12, 2027."이 보인다 |
+| 해지 예약 | 통과 | 포털에서 해지하면 "Ends on January 12, 2027. You keep Pro until then."이 보인다 |
+| 해지 취소 | 통과 | 포털의 **Keep subscription** 뒤 다시 "Renews on …"이 보인다 |
+| 요금제 전환 | 통과 | 포털에서 Pro 월간을 Max 월간으로 바꾸면 바로 Max가 된다 |
+| 결제 실패 | 통과 | 첫 결제의 거절 카드는 결제 화면에서 막히고 Free가 유지된다. 갱신 실패는 구독이 `past_due`가 되고 "The last payment failed. Update your card to keep Pro."가 보이며 Pro가 유지된다. 정상 카드를 기본으로 바꾸면 Polar가 다시 청구해 `active`로 돌아온다 |
+| 환불 후 철회 | 통과 | 주문을 전액 환불하고 구독을 즉시 해지하면 요금제가 Free가 되고 구매 버튼이 다시 보인다 |
+| 계정 삭제 | 통과 | 연간 구독 중 삭제하면 Polar 고객이 지워지고 구독이 그 자리에서 끝난다. 환불은 없다 |
+
+갱신 실패는 이렇게 만들었다. 정상 카드로 구독하고, 포털에서 청구 때 거절되는 Stripe 테스트 카드(`4000 0000 0000 0341`)를 기본으로 바꾼 뒤,
+`subscriptions:write` 토큰으로 `PATCH /v1/subscriptions/{id}`의 `current_billing_period_end`를 몇 분 뒤로 옮긴다.
+주기가 넘어간 뒤 청구까지 15분이 걸렸다. Polar 문서에 샌드박스용으로 적힌 절차는 아니다.
+
+확인된 Polar의 동작:
+
+- 서명 검증은 CLI가 준 비밀값으로 통과했고 모든 전달이 204를 받았다. 앱용 토큰의 권한 넷으로 결제 시작, 구독 조회, 포털, 고객 삭제가 모두 됐다.
+- 고객 삭제는 남은 기간을 환불하지 않는다. 삭제 확인 문구는 그대로 둔다. 지워진 고객의 이름과 이메일은 익명 값으로 바뀌고 주문 기록은 남는다.
+- 청구지가 대한민국이면 가격에 부가세가 포함된다($12 중 $1.09).
+- 요금제를 올리면 새 요금제가 바로 적용되고 차액은 다음 청구서에 더해진다(조직 설정의 기본값).
+- 구매자 이메일은 메일을 받는 도메인이어야 한다.
+
+확인하지 않은 것: 재시도가 모두 실패한 뒤의 종료(문서상 21일째). 앱이 받는 것은 구독 종료이고, 그 경로는 환불 후 철회와 계정 삭제에서 확인했다.
+
+### 운영 확인 결과
+
+2026-12-12에 `ec4d595e`(이 제안의 구현)와 `8291dac1`(복귀 주소 수정, #669)을 차례로 `main`에 올렸다. 운영 DB에는 그 전에 `20261212060000_polar_subscription`을 적용했다. 이때까지 결제는 닫혀 있었다.
+Polar 운영 조직은 2026-12-13에 심사를 통과했다. 같은 날 `POLAR_OPENED_ON=2026-12-13`을 넣고 다시 배포해 결제를 열었다.
+
+| 경우 | 결과 | 확인한 것 |
+| --- | --- | --- |
+| 열림 | 통과 | `/pricing`에서 "Checkout is not open yet"이 사라지고 Pro와 Max가 `/billing`으로 간다. 약관과 처리방침이 "Effective December 13, 2026"을 보인다. 서명 없는 웹훅 요청은 403이다 |
+| 실제 구매 | 통과 | 운영자가 한국 카드로 Pro 월간을 샀다. 청구액은 $12(부가세 $1.09 포함)다. 웹훅이 서명 확인을 통과했고 요금제가 Pro(`polar`, `active`, 월간, 기간 끝 2027-01-12)가 됐다 |
+| 철회와 환불 | 통과 | Polar 대시보드에서 구독을 즉시 철회하고 주문을 전액 환불했다. 철회의 웹훅도 처리됐다. Polar는 결제 수수료를 돌려주지 않는다 |
+
+시험 계정과 그 영향:
+
+- 시험에는 운영자 본인의 계정을 썼다. 손으로 붙인 Max이고 사용 중인 프로젝트가 넷이라, 결제 버튼이 보이도록 행의 요금제만 SQL로 Free로 바꿨다.
+- 그 상태에서는 사용 중인 프로젝트(4)가 Free 한도(1)를 넘어 `changeUserPlan`이 `ProjectIntegrityError`를 냈다. 웹훅은 약 1분 30초 동안 500을 받았고, 결제에서 돌아온 요청도 구독을 맞추지 못해 확인 중 안내를 보였다.
+- 행을 Max로 되돌리자 Polar의 다음 재시도가 Pro를 적용했다. 시험 뒤 행은 처음 값(Max, `manual`, 메모)으로 되돌렸고 사용 중인 프로젝트 넷은 그대로다.
+- 실제 사용자는 이 상태가 되지 않는다. 결제는 한도를 올리기만 하고, 손으로 붙인 요금제의 Plan 화면에는 결제 버튼이 없다.
+
+결제 뒤 복귀:
+
+- Polar 결제 화면은 결제 성공, 주문 생성, 웹훅 전달 성공을 모두 본 뒤에 복귀 주소로 보낸다. 15초 안에 셋이 갖춰지지 않으면 Polar의 확인 화면으로 갔다가 결제가 끝나는 대로 복귀 주소로 보낸다(Polar 공개 소스의 `clients/packages/checkout/src/hooks/fulfillment.ts`와 `clients/apps/web/src/hooks/checkout.ts`).
+- 그래서 보통은 돌아왔을 때 DB가 이미 새 요금제다. 복귀 요청의 다시 읽기는 웹훅이 늦거나 실패할 때를 덮는다.
+- 확인 중 안내는 웹훅과 복귀 요청의 다시 읽기가 둘 다 실패할 때만 보인다. 서버 오류나 Polar 장애일 때라, 화면이 스스로 다시 확인해도 결과가 같다.
+- 운영의 복귀 요청이 다시 읽기를 거친 것은 로그로 보았다. 복귀 뒤 주소에서 토큰이 빠지는 것은 샌드박스와 로컬에서 확인했고 운영에서는 보지 않았다.
 
 ## Risks and Rollback
 
 잔여 리스크:
 
-- Polar 심사가 거절되거나 늦어지면 코드는 닫힌 채로 남는다.
 - 약관과 처리방침의 결제 문장은 변호사가 검토하지 않았다.
-- 한국 세무(사업자등록, 부가세, 통신판매업 신고)는 확인되지 않았다. 결제를 열기 전에 세무사 확인이 필요하다.
+- 한국 세무(사업자등록, 부가세, 통신판매업 신고)는 확인되지 않은 채 결제를 열었다(2026-12-13). 세무사 확인이 남아 있다.
 - 결제 실패 중 최대 21일 동안 유료 기능을 쓴다(D3).
 - 계정 삭제는 남은 기간을 환불하지 않는다(D5). 사용자가 환불 기간 안에 지우면 이메일로 환불을 요청해야 한다.
 - Polar가 웹훅 엔드포인트를 끄면(연속 10개 실패) 하루 예약 작업이 맞출 때까지 최대 하루 늦는다.
@@ -425,11 +480,11 @@ npm run build
 
 완료 기록(`status: "completed"`일 때 작성):
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-13
+- verification-summary: front matter와 Verification Results 참고
+- implementation PR/commit: #665(`ba2435c5`) 구현, #669(`3a7c4c2c`) 복귀 주소 수정. 운영 반영 `ec4d595e`, `8291dac1`(2026-12-12), 결제 개시 2026-12-13. 이 문서를 옮긴 PR(브랜치 `harness/paid-launch-proposals-complete`)
+- changed files summary: Affected Files와 같다. #669가 `src/app/(app)/billing/page.tsx`와 `src/fsd/shared/routes/billing.ts`에 복귀 처리(다시 읽은 뒤 `/billing` 또는 `/billing?notice=confirming`으로 이동)를 더했다
+- remaining follow-up: 한국 세무 확인. 약관과 처리방침의 변호사 검토 여부는 운영자가 정한다. 고정한 Polar API 버전(`2026-10`)이 지원에서 빠지기 전에 올린다. 지원 메일을 `stagekeeper.dev` 주소로 바꾸면 Polar 대시보드의 메일 도메인 경고가 사라진다(선택)
 
 ## Review Checklist
 

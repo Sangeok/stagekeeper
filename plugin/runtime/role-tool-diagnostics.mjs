@@ -6,6 +6,10 @@ import { readNativeCommandDiagnostic } from "./native-command-diagnostics.mjs";
 import { CommitHandoffRequired } from "./commit-handoff.mjs";
 
 const reasons = new Map([
+  ["Handoff submission tool mismatch", "handoff-tool"], ["Handoff submission path mismatch", "handoff-path"],
+  ["Handoff submission commit mismatch", "handoff-commit"], ["Handoff submission receipt mismatch", "handoff-receipt"],
+  ["Invalid handoff artifact", "handoff-content"], ["Prepared handoff file differs from confirmed commit", "handoff-content"],
+  ["Handoff execution binding changed", "binding"], ["Confirmed handoff changed", "binding"],
   ["Absolute file path required", "file-path"], ["Device and network paths refused", "file-path"],
   ["Ambiguous Windows path refused", "file-path"], ["File permission refused", "file-permission"],
   ["File alias refused", "file-alias"], ["Hard-linked file refused", "file-alias"],

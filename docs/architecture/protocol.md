@@ -271,11 +271,11 @@ MCP `AuthInfo.expiresAt`의 초 단위 재검사는 사용하지 않는다. 다�
 | `backlog_add` | `{runId, title, area, source, type, project?}` | 서버가 ITEM-NN 발급. 열린 feature-scout run만, run당 누적 3건·플랜의 live 상한. 반환 `{key}` | feature-scout | 1 |
 | `backlog_get` | `{key, project?}` | 항목 1건(`source` 전문) | dev·impl-verifier·qa-verifier | 1 |
 | `board_list` | `{open?, project?}` | 항목별 **최신** 보드 행 | pm·dev·main-loop·plan-verifier | 1 |
-| `board_get` | `{key, project?}` | 최신 보드 행 + 전이 이벤트 + 보고. 이벤트에 `channel` 포함(사람 행: web \| session, 나머지 null) | dev·plan-verifier·impl-verifier·qa-verifier·main-loop | 1 |
+| `board_get` | `{key, project?, qaSubmission?}` | 최신 보드 행 + 전이 이벤트 + 보고. 이벤트에 `channel` 포함(사람 행: web \| session, 나머지 null). `qaSubmission:{agentRunId, entry:{runId, entryId, slotId:"qa"}}`가 있으면 제출·종료 상태 `{qaSubmission:{state}}`만 읽는다. [QA 조회 계약](./qa-verifier.md#보고서-재전송과-제출-상태) | dev·plan-verifier·impl-verifier·qa-verifier·main-loop | 1 |
 | `board_propose` | `{key, agent, reason, project?}` | `proposed` 행 생성. **거부**: 미결 ≥ 2, agent가 roster 밖, reason > 150자, 이미 미결인 key, 최신 행이 `on_hold`인 key | pm | 1 |
 | `board_transition` | `{key, to, result?, project?}` | 에이전트는 planning·in_review·implementing에서 on_hold만 요청한다(§ `transitions.mjs`). in_review의 보류는 메인 루프가 계획 검증 정지 규칙을 적용할 때만 쓴다. `result` ≤ 150, 누적. `in_review`는 `plan_submit`으로 전이하며 `done`은 구현 구간 완료 증거를 확인한 pipeline이 기록한다 | dev · main loop | 1 |
 | `plan_submit` | `{key, path, commit, type?, project?}` | 계획서 위치 기록 — **`planning`·`in_review`에서만**. 검증 라운드가 계획서를 고치면 재호출해 승인 대상 커밋을 갱신한다. **게이트②가 승인하는 것은 이 커밋이다** — 소유자 편집도 커밋·재제출로 기록에 올린다 | dev·main-loop | 1 |
-| `report_submit` | `{key, actor, path, commit, runId?, project?}` | 행위자 기록 위치 — **`in_review`·`implementing`·`done`에서만**(검증 라운드·구현 보고·인수 기록). `main-loop`의 보고는 `in_review`와 `done`에서만 받는다 — `validation_record`가 항목을 넘긴 뒤 `implementing`에서는 거부한다. `done`에서 `main-loop`의 보고가 **인수 기록**이다 — 서버가 그 시각을 `BoardItem.acceptedAt`에 적는다 | dev·impl-verifier·qa-verifier·main-loop | 1 |
+| `report_submit` | `{key, actor, path, commit, runId?, qa?, project?}` | 행위자 기록 위치 — **`in_review`·`implementing`·`done`에서만**(검증 라운드·구현 보고·인수 기록). `main-loop`의 보고는 `in_review`와 `done`에서만 받는다 — `validation_record`가 항목을 넘긴 뒤 `implementing`에서는 거부한다. `done`에서 `main-loop`의 보고가 **인수 기록**이다 — 서버가 그 시각을 `BoardItem.acceptedAt`에 적는다. `qa`는 현재 열린 QA 역할의 구조화 보고이며 같은 보고의 재전송은 원본을 반환한다 | dev·impl-verifier·qa-verifier·main-loop | 1 |
 | `acceptance_fail` | `{key, checks, note, path?, commit?, project?}` | 최신 done·미인수·열린 accept 노드에 실패 조건 1–5(각각 한 번)와 150자 이하 note를 기록한다. path/commit은 함께 선택 입력. Failure는 Report와 별개이며 같은 상태 이벤트 `acceptance-failed`를 남긴다. 중복 실패는 거부하고 cursor·acceptedAt·backlog는 보존한다 | main-loop | 1 |
 | `validation_record` | `{key, text, verifierRunId?, project?}` | `validation` — **`in_review`일 때만**. 되돌리기 시 서버가 지움. **마지막 `plan_submit` 뒤에 `plan-verifier`의 `verify` ok 원장이 없으면 거부**(`no plan-verifier pass recorded after the last plan_submit — …`) | main-loop | 1 |
 | `agent_next` | `{agent, key?, outcome?, note?, entry?, agentRunId?, stepId?, receipt?, project?}` | 에이전트 템플릿의 **다음 단계 하나**(`{step, instruction, finish, receipt:{runId,revision,stepId}, done:false}` / `{done:true}`). 단계 본문은 이 도구로만 나간다 — 파일(`.claude/agents/*.md`)은 스텁이다. 모든 단계 응답의 `finish`에는 결과를 `agent_next`로 보내고 `done:true`까지 따른 뒤에 보고하라는 서버의 한 문장([제품 문구](../conventions/product-copy.md) 13절)이 들어간다. 결과를 보내지 않고 돌아간 역할의 단계는 보드에 남지 않기 때문이다. `instruction`은 run의 템플릿 릴리스에 고정된 내용이라 서버가 덧붙이지 않는다. **새 run은 `requires`가 맞는 첫 단계로 열린다**(실패 분기 전용 단계는 진입 후보가 아니다) — 그래서 보드 상태로 갈리는 에이전트도 스스로 분기하는 단계를 둘 필요가 없다. 열리는 단계가 하나도 없으면 run을 만들지 않고 거부한다. 보드 상태가 단계의 `requires`와 다르면 **거부**하며 그 단계를 여는 상태를 말한다(``not open: step `implement` opens when the item is `implementing` (now `proposed`)``). `key`가 있으면 그 항목에 배정된 에이전트만 부를 수 있다(``item FEAT-1 belongs to `api-dev`, not `web-dev```). 플랜 밖 에이전트·선택되지 않은 프로젝트도 거부. **`outcome: "handoff"`는 커밋 핸드오프다** — 원장(`AgentRunStep`)에 남기고 같은 단계를 돌려준다(전진·분기·거부 카운트 없음). 재개는 outcome 없는 호출 | 전부 | 4 |
@@ -714,6 +714,10 @@ wait-on-QA로 멈추고, 오래된 보고나 닫힌 실패 run은 완료 근거�
 루프만 한다. 기존 그래프·기본값은 보존한다. 계약과 배포 순서는
 [qa-verifier.md](./qa-verifier.md)를 따른다.
 
+QA 역할이 결과 없이 `agent_next`에 `agentRunId`를 명시하면 채널과 관계없이 현재 열린 역할
+실행에만 연결한다. ID가 다르면 새 역할을 만들거나 사용량을 기록하기 전에 거부한다.
+명시적으로 새 QA를 시작하는 기존 경로는 계속 사용할 수 있다.
+
 선택적 `impl-verify` 노드는 implement와 accept 사이(`qa`가 있으면 그 앞)에서 항목 key를 가진
 `impl-verifier`를 호출한다(Pro/Max). 진입 시 구현 완료 `done`을 기록하며, 현재 entry에서
 verify/ok·정상 report/ok로 닫힌 run과 그 run에 묶인 보고가 있어야 다음 노드로 간다. 보고는
@@ -978,6 +982,13 @@ helper는 full SHA·파일 경로·LF 정규화 내용 hash·agent/key·기존 r
 역할의 commit 생성 권한은 계속 false다. 소유자가 이미 커밋한 동일 산출물의 제출은 허용하며,
 내용이 바뀌면 이전 커밋으로 제출하지 못한다. board의 planCommit과 인계 커밋은 별도 증거다.
 승인 이후에는 저장된 next 조언 대신 현재 client/hash의 최신 pipeline 응답과 board 증거를 다시 읽는다.
+
+0.6.35부터 확인된 QA 보고서의 인계를 재개한 Codex 역할에는 `report_submit`의 `qa` 입력만
+제시한다. 역할은 준비한 판정과 증거를 그대로 전달하고 `qa.targetCommit`은 검증한 구현 커밋으로
+유지한다. 도우미는 현재 배정과 보고 단계의 receipt, 인계를 대조해 항목·역할·보고서 상대 경로·
+보고서 전체 커밋·실행을 붙인다. 기존 호출이 이 값을 명시하면 모두 일치해야 한다. 인계 없는 역할,
+다른 보고서와 서버의 QA 판정 검사는 그대로다. 거부 시 접근, 입력, 인계 대조, 도구 호출 중
+어느 단계에서 실패했는지와 분류만 진단에 남긴다.
 
 로컬 실행은 canonical common Git의 `harness/watch.json`, `watch.lock.json`, `watch.guard`를 공유한다.
 기존 binding 다섯 key는 그대로이고 새 metadata는 top-level `client`, `mode`, `lifecycle`, `children`이다.

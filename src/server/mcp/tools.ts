@@ -1,4 +1,5 @@
 import { modelControlSchema, modelProofSchema, withModelTool } from "@/server/pipeline/api";
+import type { qaSubmissionFor } from "@/server/pipeline/api";
 import type { ModelControl } from "@/server/pipeline/contracts";
 import { templateInstallationSchema } from "@/server/templates/api";
 import type { Installation } from "@harness/shared/templates/release-contract.mjs";
@@ -15,6 +16,11 @@ import { validateWorkspaceSemantics } from "@harness/shared/configuration/worksp
 import type { BacklogView, BacklogWithStatusView } from "./views";
 import type { SelectionContext, SelectionDecision } from "@harness/app-core/pipeline/work-selection.mjs";
 import { z } from "zod";
+
+const qaSubmissionSchema = z.object({
+  agentRunId: z.string().min(1),
+  entry: z.object({ runId: z.string().min(1), entryId: z.string().min(1), slotId: z.literal("qa") }).strict(),
+}).strict().describe("Read the QA submission and role closure for this exact run and entry. The state does not authorize a retry or establish acceptance.");
 
 const executionSchema = z.discriminatedUnion("kind", [z.object({ kind: z.literal("legacy"), runId: z.string().min(1), node: z.string().min(1) }).strict(), z.object({ kind: z.literal("standalone") }).strict()]);
 
@@ -50,6 +56,7 @@ export type ToolDeps = {
   backlogGet(projectId: string, key: string): Promise<BacklogView | null>;
   boardList(projectId: string, open: boolean): Promise<BoardRowView[]>;
   boardGet(projectId: string, key: string): Promise<BoardDetailView | null>;
+  boardQaSubmission(projectId: string, key: string, query: z.infer<typeof qaSubmissionSchema>): ReturnType<typeof qaSubmissionFor>;
   assignmentContext?(projectId: string, runId: string): Promise<ServerResult<SelectionContext>>;
   propose(projectId: string, input: { key: string; agent: string; reason: string; assignmentRunId?: string; selectionDecision?: SelectionDecision }, actorRef: string): Promise<ServerResult<BoardItemView>>;
   transition(projectId: string, input: { key: string; to: string; result?: string }, actorRef: string): Promise<ServerResult<unknown>>;
@@ -155,12 +162,13 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     if (unavailable) return unavailable;
     return text(await deps.boardList(projectId, args.open === true));
   });
-  server.registerTool("board_get", { description: "Latest board item with its transition history and reports.", inputSchema: z.object({ ...project, key: z.string() }) }, async (args, ctx: Ctx) => {
+  server.registerTool("board_get", { description: "Latest board item with its transition history and reports. Include qaSubmission to read only the QA submission state.", inputSchema: z.object({ ...project, key: z.string(), qaSubmission: qaSubmissionSchema.optional() }) }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);
     if (!s.ok) return fail(s.reason);
     const { projectId } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
+    if (args.qaSubmission) return unwrap(await deps.boardQaSubmission(projectId, args.key, args.qaSubmission));
     const row = await deps.boardGet(projectId, args.key);
     return row ? text(row) : fail(`no such board item: ${args.key}`);
   });
