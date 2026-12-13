@@ -355,6 +355,11 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   역할별 dispatch 횟수를 남긴다. `reviewRequired`이면 main 승격 전에 private 원문을 검토하고,
   계약·안내 문구가 원인이면 먼저 수정한다. 실행 identity와 단계별 요약만 게시하고 raw 기록·template·인증은
   Mac의 private 경로에 보존한다. 일회용 runner는 작업 후 해제하며 재실행 전에 시작해야 한다.
+- 같은 전용 수동 리허설의 QA 보고 인계는 `qa-handoff-check`에서 모델 없이, `qa-handoff --run-models`에서 보고 역할 한 턴으로 검사한다.
+  두 경로 모두 `--qa-verdict pass|fail|blocked`로 한 판정을 선택한다. 구현과 QA의 시작 상태는 합성 데이터로 준비한다.
+  보고서·보고 이벤트·승인된 종료가 각각 한 건이고 같은 실행·배정·근거인지 검사한다. 통과는 `accept` 안내로,
+  실패와 차단은 `wait/qa`로 끝난다. 추가 실행·사용량·인수·감사는 0이어야 한다. 모델 없는 경로는 별도 빈 홈을
+  사용한다. 기본 모드와 전체 파이프라인에는 이 실행을 추가하지 않는다.
 - dual-client 후보 판정의 순수 모듈은 `scripts/rehearsals/client-ci-contract.mjs`다. 네트워크·모델·게시를 수행하지 않는다.
   `clientTarget`은 client/OS/architecture/channel/phase/scenario와 phase별 identity를 검증한다. `normalizeClientEvidence`는
   schema 2의 허용 필드만 반환하고 `evidenceDigest`는 그 정규화 결과의 SHA256을 계산한다. source-copy Claude eval의
@@ -916,7 +921,7 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `macos/probe-codex-host.mjs` | `node scripts/macos/probe-codex-host.mjs` | 실제 Codex가 설치된 macOS에서 수동 | 모델 turn을 열지 않고 effective policy·명령 MCP timeout·skills·fresh thread와 session 정리를 확인한다. 실제 역할 수행이나 로그인 인수의 대체가 아니다 |
 | `macos/rehearse-project-build.mjs` | `node scripts/macos/rehearse-project-build.mjs --root <준비된 저장소> --runtime <검증 runtime> --evidence <새 외부 JSON>` | macOS 로컬·두 아키텍처 CI | 실제 프로젝트를 credentials·network 없는 snapshot에서 빌드한다. 정상 내부 dependency 링크와 원본 source·BUILD_ID 보존, quiescence를 확인하며 실패 결과도 외부 증거 파일에 기록한다. 빌드는 역할 command의 최대 시간을 요청하고, 걸린 시간을 증거의 `durationMs`와 출력에 남긴다 |
 | `rehearsals/prepare-codex-macos-database.mjs` | `node --env-file=<외부 시험 env> scripts/rehearsals/prepare-codex-macos-database.mjs --data-directory <자기 cluster 경로>` | 격리 PostgreSQL에서 수동 | loopback의 새 `stagekeeper_test_*` DB만 만들고 migrate deploy한다. 실제 data_directory와 자기 cluster 경로가 다르거나 DB가 이미 있으면 거부한다 |
-| `rehearsals/rehearse-codex-macos.mjs` | 아래 macOS 실제 모델 리허설 명령 | 기존 native Codex 로그인·설치 bundle·private template export·fresh build·새 시험 DB에서 수동 | global Node 없는 helper PATH로 init·resident·모든 선택 역할·인수·고정 log·선택 유휴 시간을 관찰한다. owner gate는 시험 controller가 실제 service를 호출한다. 운영 UI 인수·공개 배포는 포함하지 않는다 |
+| `rehearsals/rehearse-codex-macos.mjs` | 아래 macOS 리허설 명령 | 설치 bundle·private template export·fresh build·새 시험 DB에서 수동 | global Node 없는 helper PATH로 init·resident·모든 선택 역할·인수·선택 유휴 시간을 관찰한다. owner gate는 시험 controller가 실제 service를 호출한다. 모델 실행에는 승인된 native Codex 로그인이 필요하다. QA 보고 인계는 브라우저와 전체 역할 실행 없이 별도로 검사할 수 있다 |
 | `rehearsals/agent-eval/codex-init-eval.mjs`, `rehearsals/agent-eval/codex-init-eval.test.mjs` | macOS 리허설의 `--phase eval --run-models`; 모델 없는 판정 시험은 `test:scripts`·`test:architecture` | private Mac CI·승인된 수동 eval | 모델 호출 전 같은 권한으로 native launcher, 기기 확인(`connect --check`), 인증 디렉터리 거부를 확인한다. 실제 쓰기 대조군과 init 3개 사례를 각 3회 검사하며, 도구 실행·완료 event·파일 bytes와 mtime 보존을 함께 판정한다. raw 출력은 외부 private evidence에만 남긴다 |
 | `rehearsals/inspect-codex-macos.mjs` | `node --env-file=<외부 시험 env> --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/inspect-codex-macos.mjs <시험 디렉터리> [--cleanup]` | 실패한 자기 시험 fixture 확인·정리 시 수동 | 원장을 외부 evidence에 보존한다. 정리는 합성 사용자·저장소·단일 프로젝트와 runtime 소유권 부재를 확인한 뒤에만 수행한다. 일반 사용자 정리 도구가 아니다 |
 | `rehearsals/rehearse-multiple-pipelines.ts` | `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-multiple-pipelines.ts` | 격리 TEST_DATABASE_URL·fresh production build에서 수동 | 실제 Next action 7종, 소유자·타인·Free·미선택·연결 해제, 다섯 화면과 GET 무쓰기, 항목 선택·변경·감사·stale를 검사한다. 루프백 서버와 자기 fixture만 만들고 종료 시 정리한다. 별도 `multiple-pipelines-browser.tsx` fixture는 실제 컴포넌트의 pending·dirty·응답 유실 회복을 검증한다 |
@@ -1031,6 +1036,30 @@ parent 명령 sandbox의 중첩 Seatbelt·loopback 거부는 역할 backend의 �
 deny 정책을 바꾸지 않는다. 기본 Turbopack build가 host의 포트 bind 제한으로 실패한 경우
 그 실패를 보존하고 `node node_modules/next/dist/bin/next build --webpack` 결과를 별도로 기록한다.
 Webpack 성공이 기본 build 명령의 성공을 뜻하지 않는다.
+
+### QA 보고 인계 단독 리허설
+
+검토된 macOS 설치 bundle, 고정한 private template export, fresh production build와 새 loopback
+PostgreSQL DB를 사용한다. `prepare-codex-macos-database.mjs`로 전용 클러스터에 `stagekeeper_test_*`
+DB를 만들고 마이그레이션한다. QA 진입점은 접속 URL의 query·fragment와 기존 사용자·프로젝트·템플릿이
+들어 있는 DB를 거부한다. 판정마다 새 DB와 외부 증거 디렉터리를 사용한다.
+
+```sh
+node --env-file=<외부-시험-env> --import ./tests/server/register-server-only.mjs --import tsx \
+  scripts/rehearsals/rehearse-codex-macos.mjs \
+  --package <설치된-bundle> --templates <private-template-export> \
+  --work <새-외부-evidence-경로> --browser-cli <절대-경로> \
+  --phase qa-handoff-check --qa-verdict pass
+```
+
+`fail`과 `blocked`도 같은 명령으로 한 번씩 검사한다. `--browser-cli`는 공통 CLI 계약의 절대 경로이며
+이 모드에서는 실행하지 않는다. QA 모드에 유휴 관찰이나 이전 설치 업데이트를 함께 지정할 수 없다.
+실제 모델 대조는 승인된 전용 CI 로그인 홈에서 `--phase qa-handoff --run-models --qa-verdict <판정>`으로만 실행한다.
+
+`summary.json`의 `phase`와 `scenario`는 실행 단계와 합성 판정이다. `qaHandoff`에 합성 표식, driver,
+모델 턴 수와 고정된 집계만 남긴다. `result`가 `pass`이고 `runnerStopped`와 `fixtureCleaned`가 모두
+`true`여야 성공이다. 실행기 정리를 확인하지 못하면 소유한 서버를 닫고 DB 원장과 잠금을 보존한다.
+리허설을 호출한 쪽에서 전용 PostgreSQL을 종료한다. 이 결과로 실제 제품 QA나 항목 인수를 판정하지 않는다.
 
 ### Codex 대화에서 시작한 포그라운드 역할
 
