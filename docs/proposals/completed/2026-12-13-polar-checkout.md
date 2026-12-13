@@ -457,7 +457,8 @@ Polar 운영 조직은 2026-12-13에 심사를 통과했다. 같은 날 `POLAR_O
 - Polar 결제 화면은 결제 성공, 주문 생성, 웹훅 전달 성공을 모두 본 뒤에 복귀 주소로 보낸다. 15초 안에 셋이 갖춰지지 않으면 Polar의 확인 화면으로 갔다가 결제가 끝나는 대로 복귀 주소로 보낸다(Polar 공개 소스의 `clients/packages/checkout/src/hooks/fulfillment.ts`와 `clients/apps/web/src/hooks/checkout.ts`).
 - 그래서 보통은 돌아왔을 때 DB가 이미 새 요금제다. 복귀 요청의 다시 읽기는 웹훅이 늦거나 실패할 때를 덮는다.
 - 확인 중 안내는 웹훅과 복귀 요청의 다시 읽기가 둘 다 실패할 때만 보인다. 서버 오류나 Polar 장애일 때라, 화면이 스스로 다시 확인해도 결과가 같다.
-- 운영의 복귀 요청이 다시 읽기를 거친 것은 로그로 보았다. 복귀 뒤 주소에서 토큰이 빠지는 것은 샌드박스와 로컬에서 확인했고 운영에서는 보지 않았다.
+- 운영의 복귀 요청이 다시 읽기를 거친 것은 로그로 보았다(`Could not read the subscription after checkout`). 다시 읽기가 실패해도 복귀 처리는 이동할 경로를 돌려주므로, 그 요청은 `/billing?notice=confirming`으로 이동했고 주소에서 토큰이 빠졌다. 주소창은 직접 보지 않았다.
+- 로그인이 풀린 채 돌아오면 로그인 화면 주소에 토큰이 남았다. 로그인 화면으로 보내는 proxy가 원래 주소의 질의를 로그인 주소와 `callbackUrl`에 그대로 옮겼기 때문이다. 결제 개시 뒤(2026-12-13) 로그아웃 상태 요청으로 찾았고, 로그인 화면으로 보낼 때 `callbackUrl`만 넘기고 거기서 `customer_session_token`을 빼도록 고쳤다(브랜치 `harness/login-callback-token`).
 
 ## Risks and Rollback
 
