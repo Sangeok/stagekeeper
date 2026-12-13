@@ -110,17 +110,18 @@ Evidence Registry.
 - When a screen cannot be captured, write `Not captured: <reason>` in the Screens
   section. When nothing on screen changes, write `No screen change: <reason>`.
 - A pull request that changes a non-test file in `src/fsd` or in `src/app` outside
-  `src/app/api` needs an attachment or one of those two lines in its body. The
+  `src/app/api`, or a scene file in `tests/screens/`, needs an attachment or one of those two lines in its body. The
   `pr-screens` workflow checks it and sets the commit status `screens`; while that
   status is not successful, `npm run pr -- complete` does not merge. Editing the body
   runs the check again. To check a body before opening the pull request, run
   `node scripts/checks/verify-pr-screens.mjs --body <body file> --files <file of changed paths>`.
 - For a pull request that changes those files, the `screen-capture` workflow launches the base and the
-  merge result, captures every page at 375px and 1280px and lists the screens that differ in one pull
+  merge result, captures every page and every scene at 375px and 1280px and lists the screens that differ in one pull
   request comment. Download the pictures with `gh run download <run id> --name screen-capture-<head sha>`,
   look at them and attach the ones that show the change; fix or explain any other screen in the list.
-  It captures the demo data in the light theme only, so capture interaction states and other states
-  yourself with the verify-stagekeeper skill. It does not set `screens`; the attachment or reason line does.
+  It captures the demo data in the light theme only. To capture a state reached by clicking, typing or
+  changing the demo data, add a scene, `tests/screens/<name>.json` (format in `docs/architecture/verification.md`).
+  Capture the dark theme and states a scene cannot reach yourself with the verify-stagekeeper skill. It does not set `screens`; the attachment or reason line does.
 - The evidence behind these rules is in
   `docs/ADR/0011-attach-screen-media-to-pull-requests.md` and
   `docs/ADR/0013-check-screen-evidence-with-a-commit-status.md`.
