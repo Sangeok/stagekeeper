@@ -181,3 +181,37 @@ it("refuses a QA report handoff when the current receipt is for verification", a
   assert.ok((await f.submit({ qa: f.qa })).error);
   assert.deepEqual(f.submitted, []);
 });
+
+it("keeps ordinary and managed QA on the existing agent_next schema and managed authorization over HTTP", async t => {
+  const f = fixture(t, "docs/agents/qa-verifier/A.md");
+  const agent = "qa-verifier", entry = { ...f.dispatch.entry, slotId: "qa" }, client = "codex";
+  const role = { ...f.dispatch, agent, entry, project: "owner-repo" };
+  const commitHandoff = confirmCommitHandoff(f.root, "A", { ...f.next, resume: role }, f.commit);
+  const installation = { releaseId: "fixture" };
+  const properties = { agent: { type: "string" }, installation: { type: "object" }, note: { type: "string", maxLength: 500 } };
+  for (const [label, handoff, managed] of [["ordinary QA", null, false], ["ordinary handoff", commitHandoff, false], ["managed handoff", commitHandoff, true]]) {
+    const proof = { callId: "proof" }, events = [], authorized = [], calls = [];
+    const input = { client, binding: { root: f.root }, ...(managed && { modelWrites: () => {} }) };
+    const step = handoff ? "report" : "verify", receipt = { runId: role.agentRunId, stepId: step, revision: 1 };
+    const bridge = await roleBridge(input, {}, "s", { ...role, commitHandoff: handoff }, {
+      qaReportRecovery: managed,
+      listTools: async () => ROLE_TOOLS[agent].map(name => ({ name, inputSchema: { type: "object", properties } })),
+      checkSession: async () => ({ event: "owned", lifecycle: "active", client }),
+      record: event => events.push(event),
+      ...(managed && { authorizeTool: async (name, args) => { authorized.push({ name, args }); return proof; } }),
+      callTool: async (current, name, args) => {
+        calls.push({ proof: current.modelProof, name, args });
+        return { done: false, step, receipt, agentRunId: role.agentRunId, entry };
+      },
+    });
+    t.after(() => bridge.close());
+    const request = (method, params) => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(5000) }).then(response => response.json());
+    const tools = (await request("tools/list")).result.tools;
+    assert.deepEqual(tools.find(tool => tool.name === "agent_next").inputSchema.properties, properties, label);
+    const legacy = { agent, installation };
+    assert.equal((await request("tools/call", { name: "agent_next", arguments: legacy })).error, undefined, label);
+    assert.deepEqual(calls, [{ proof: managed ? proof : undefined, name: "agent_next", args: { ...legacy, client, entry, agentRunId: role.agentRunId, key: role.agentKey } }], label);
+    assert.deepEqual(authorized, managed ? [{ name: "agent_next", args: legacy }] : [], label);
+    assert.deepEqual(events, [], label);
+  }
+});

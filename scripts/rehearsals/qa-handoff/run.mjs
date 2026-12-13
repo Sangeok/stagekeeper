@@ -18,7 +18,7 @@ async function installedRuntime(packageRoot) {
   return Object.assign({}, ...loaded);
 }
 
-async function recover(installed, input, files, owner, fixture, live, signal) {
+async function recover(installed, input, files, owner, fixture, live, signal, diagnostics) {
   const controller = installed.createQaHandoffRecovery();
   const events = [];
   let deferred = false;
@@ -28,16 +28,18 @@ async function recover(installed, input, files, owner, fixture, live, signal) {
   let driverCleanupError;
   const record = event => {
     if (event.event === "qa-handoff-recovery") events.push([event.stage, event.reason]);
+    diagnostics.recordRecovery(event);
   };
   const dispatchFreshRole = async (roleInput, roleFiles, session, dispatch, operations) => {
     dispatched++;
     requireFact(followUp && dispatched === 1 && dispatch.agent === "qa-verifier" && dispatch.commitHandoff?.path === fixture.committed.path,
       "QA rehearsal attempted an unexpected role dispatch");
+    const roleOperations = diagnostics.wrapRole(operations);
     let result;
     if (live) {
-      result = await live.dispatch(roleInput, roleFiles, session, dispatch, operations);
+      result = await live.dispatch(roleInput, roleFiles, session, dispatch, roleOperations);
     } else {
-      try { result = await submitScriptedReport(installed, roleInput, roleFiles, session, dispatch, operations, fixture); }
+      try { result = await submitScriptedReport(installed, roleInput, roleFiles, session, dispatch, roleOperations, fixture); }
       catch (error) {
         if (error.cleanupFailed) driverCleanupError = error;
         throw error;
@@ -86,7 +88,7 @@ async function recover(installed, input, files, owner, fixture, live, signal) {
   }
 }
 
-export async function runQaHandoff(context) {
+export async function runQaHandoff(context, diagnostics) {
   validateRequest(context);
   const { repo, work, packageRoot, databaseUrl, projectId, key, server, token, verdict, models, signal } = context;
   requireFact(realpathSync.native(repo) === repo && realpathSync.native(work) === work && realpathSync.native(packageRoot) !== repo,
@@ -104,6 +106,7 @@ export async function runQaHandoff(context) {
     "QA rehearsal connection does not identify its fixture");
   await installed.verifyTemplateSupport(input, signal);
 
+  diagnostics.summary.stage = "fixture";
   return withPrisma(async db => {
     const live = models ? liveReportDriver(installed) : null;
     const owner = residentSession(installed, input, files, signal);
@@ -111,14 +114,18 @@ export async function runQaHandoff(context) {
       try { return await installed.callTool(input, name, args, signal); }
       catch (error) { throw new Error(`QA rehearsal MCP ${name} failed`, { cause: error }); }
     };
+    let checkedFixture;
     try {
       const identity = await call("project_get", {});
       requireFact(identity.available === true && identity.owner === "stagekeeper-e2e" && identity.slug === input.config.project.slug
         && identity.branch === input.config.project.branch, "QA rehearsal project identity differs");
       const fixture = await prepareFixture(db, context, input, installed, call);
       verifyBaseline(fixture);
+      checkedFixture = fixture;
       await owner.start(location.directory);
-      const modelTurns = await recover(installed, input, files, owner, fixture, live, signal);
+      diagnostics.summary.stage = "recovery";
+      const modelTurns = await recover(installed, input, files, owner, fixture, live, signal, diagnostics);
+      diagnostics.summary.stage = "verification";
       signal.throwIfAborted();
       const advice = await call("pipeline_next", { key });
       const query = { entry: fixture.binding.entry, agentRunId: fixture.receipt.agentRunId };
@@ -127,6 +134,7 @@ export async function runQaHandoff(context) {
       verifyLedger(fixture, await snapshot(db, context, fixture.board.id), advice);
       requireFact(git("rev-parse", "HEAD") === fixture.committed.commit && git("status", "--porcelain=v1", "--untracked-files=all") === "",
         "QA report role changed committed work");
+      diagnostics.summary.stage = "confirmed";
       return { synthetic: true, driver: models ? "model" : "scripted", verdict, modelTurns, reports: 1, reportEvents: 1,
         acceptedTerminals: 1, sameRun: true, sameEntry: true, matchesEvidence: true, distinctCommits: true, closed: true,
         extraRuns: 0, usageDelta: 0, accepted: false, auditRuns: 0, next: verdict === "pass" ? "accept" : "wait/qa", children: 0, sessionReleased: true };
@@ -135,6 +143,10 @@ export async function runQaHandoff(context) {
         owner.close(db, projectId),
         Promise.resolve().then(() => live?.cleanup()),
       ]);
+      if (checkedFixture) {
+        try { await diagnostics.captureLedger(db, context, checkedFixture); }
+        catch { }
+      }
       const failed = cleanup.filter(result => result.status === "rejected");
       if (failed.length) throw Object.assign(new AggregateError(failed.map(result => result.reason), "QA rehearsal cleanup was not confirmed"), { cleanupFailed: true });
     }

@@ -12,6 +12,7 @@ import { validateTestDatabase } from "../lib/test-database.mjs";
 import { BACKLOG_ITEM, FIXTURE_FILES, caseResults } from "./pipeline/pipeline-smoke-steps.mjs";
 import { linkedAuditRecorded } from "./pipeline/audit-completion.mjs";
 import { evaluateCodexInit, managedSnapshot } from "./agent-eval/codex-init-eval.mjs";
+import { createQaDiagnostics } from "./qa-handoff/diagnostics.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const qaOrigin = "http://127.0.0.1:45442", browserPort = 45443;
@@ -140,9 +141,10 @@ async function main(args) {
   const environment = scriptedHandoff
     ? { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, CODEX_HOME: codexHome, DATABASE_URL: databaseUrl, TEST_DATABASE_URL: databaseUrl }
     : { ...process.env, DATABASE_URL: databaseUrl, TEST_DATABASE_URL: databaseUrl };
+  const qaDiagnostics = qaHandoff ? createQaDiagnostics(options.models) : null;
   const summary = { platform: process.platform, architecture: process.arch,
     models: options.models, phase: options.phase, scenario: options.qaVerdict ?? (options.previousPackage ? "update" : "new-user"),
-    gates: [], stages: [], result: "running", startedAt: new Date().toISOString(), ...(qaHandoff ? { fixtureCleaned: false } : {}) };
+    gates: [], stages: [], result: "running", startedAt: new Date().toISOString(), ...(qaDiagnostics ? { fixtureCleaned: false, qaDiagnostics: qaDiagnostics.summary } : {}) };
   const save = () => writeFileSync(path.join(work, "summary.json"), JSON.stringify(summary, null, 2) + "\n", { mode: 0o600 });
   const progress = (stage, extra = {}) => { summary.stage = stage; save(); console.log(JSON.stringify({ stage, ...extra })); };
   let runtime, cli, helperEnv;
@@ -270,7 +272,7 @@ async function main(args) {
       progress("qa-handoff");
       const { runQaHandoff } = await import("./qa-handoff/run.mjs");
       const evidence = await runQaHandoff({ repo, work, packageRoot: options.packageRoot, databaseUrl, userId, projectId, key: itemKey,
-        server: server.origin, token: token.plain, verdict: options.qaVerdict, models: options.models, signal: startup.signal });
+        server: server.origin, token: token.plain, verdict: options.qaVerdict, models: options.models, signal: startup.signal }, qaDiagnostics);
       stopped = evidence?.sessionReleased === true && evidence.children === 0;
       summary.qaHandoff = qaHandoffSummary(evidence, options.qaVerdict, options.models);
       startup.signal.throwIfAborted();
@@ -416,6 +418,9 @@ async function main(args) {
     }
     if (browser?.exitCode === null) browser.kill();
     if (qaServer?.listening) { qaServer.closeAllConnections(); await new Promise(resolve => qaServer.close(resolve)); }
+    if (qaHandoff && summary.stage === "qa-handoff") {
+      try { save(); } catch { }
+    }
     if (!qaHandoff && userId && projectId) {
       try {
         const evidence = await withPrisma(async db => ({

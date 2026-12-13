@@ -26,6 +26,7 @@ const reasons = new Map([
   ["Role response arrived after stop", "ownership"], ["Local role result arrived after ownership ended", "ownership"],
   ["Local role project mismatch", "binding"], ["Role response binding mismatch", "binding"],
   ["Role project mismatch", "binding"], ["Role agent mismatch", "binding"], ["Role key mismatch", "binding"],
+  ["Role client mismatch", "binding"], ["Role installation mismatch", "installation"],
   ["Pipeline entry mismatch", "binding"], ["Pipeline execution mismatch", "binding"], ["Agent run mismatch", "binding"],
   ["Role artifact key mismatch", "binding"], ["Role report actor/run mismatch", "binding"], ["Report run mismatch", "binding"], ["Scout run mismatch", "binding"],
   ["Report-only continuation requires a current report step", "binding"],
@@ -43,4 +44,29 @@ export function roleToolDiagnostic(agent, tool, error) {
     : error instanceof McpInputError ? ({ receipt: "input-receipt", note: "input-note" }[error.kind] ?? "input-schema") : error instanceof McpDomainError ? "domain-refusal" : native ? "native-helper" : protocolFailure ? "mcp-protocol" : reasons.get(error?.message) ?? "unclassified";
   return { event: "role-tool-failed", agent, tool, reason, systemCode: systemCodes.has(error?.code) ? error.code : null,
     ...(native ? { native } : {}) };
+}
+
+export function markQaAgentNext(progress, stage, reason = null) {
+  if (!progress) return;
+  progress.stage = stage;
+  progress.reason = reason;
+  if (stage === "transport") progress.transportAttempted = true;
+}
+
+export function qaAgentNextDiagnostic(progress, error, complete = false) {
+  let { operation, stage, reason, transportAttempted } = progress;
+  if (complete) { stage = "complete"; reason = "ok"; }
+  else if (stage === "arguments") {
+    reason = error instanceof McpInputError ? (error.kind === "receipt" ? "receipt" : "input") : reasons.get(error?.message) ?? "unknown";
+  } else if (stage === "transport") {
+    if (error instanceof McpDomainError) reason = "domain";
+    else if (error instanceof McpInputError) reason = "input";
+    else if (/^MCP agent_next failed \((?:protocol-error|access-refused)\);/.test(error?.message ?? "")
+      || ["Unsupported Codex server runtime; no further calls allowed", "Unsupported template server protocol; no further calls allowed"].includes(error?.message)) {
+      stage = "response"; reason = "protocol";
+    } else reason = "transport";
+  }
+  if (!reason) reason = reasons.get(error?.message) ?? "unknown";
+  const allowed = ["ok", "binding", "installation", "input", "receipt", "ownership", "domain", "protocol", "transport", "response", "closed", "unknown"];
+  return { event: "qa-agent-next", operation, stage, reason: allowed.includes(reason) ? reason : "unknown", transportAttempted };
 }

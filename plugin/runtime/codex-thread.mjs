@@ -24,8 +24,9 @@ import { createQaBrowser, withQaBrowser } from "./qa-browser.mjs";
 import { createRoleGit, RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { codexExecutable } from "./codex-executable.mjs";
 import { assertCommitHandoff, assertHandoffSubmission, CommitHandoffRequired } from "./commit-handoff.mjs";
-import { roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
+import { markQaAgentNext, qaAgentNextDiagnostic, roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
 import { implementationGitTool, prepareImplementationCopy } from "./implementation-copy.mjs";
+import { isQaReportRecovery, qaAgentNextArguments, qaAgentNextClose, qaAgentNextRead, qaAgentNextTool } from "./qa-agent-next.mjs";
 export { codexExecutable } from "./codex-executable.mjs";
 
 export function rolePermissions(input, agent, key, scratch, managed = false) {
@@ -138,11 +139,15 @@ export async function roleBridge(input, files, session, dispatch, operations = {
   const domainTools = (await operations.listTools(input)).filter(tool => domainNames.includes(tool.name));
   if (domainTools.length !== domainNames.length || new Set(domainTools.map(tool => tool.name)).size !== domainNames.length) throw new Error("Role MCP allowlist incomplete");
   const noteLimit = domainTools.find(tool => tool.name === "agent_next")?.inputSchema?.properties?.note?.maxLength;
+  const boundedNote = Number.isInteger(noteLimit) && noteLimit >= 0 && noteLimit <= 10000;
+  const qaRecovery = isQaReportRecovery(input, dispatch, operations);
+  const qaNoteLimit = boundedNote ? noteLimit : 500;
   const localTools = (fileBroker?.tools ?? []).map(tool => ({ ...tool, inputSchema: { type: "object", ...tool.inputSchema,
     properties: { ...tool.inputSchema?.properties, project: { type: "string", description: "Optional project slug; must match this role's bound project." } } } }));
   const presentedDomainTools = domainTools.map(tool => tool.name === "report_submit" && isQaHandoff(dispatch) ? qaReportTool(tool)
+    : tool.name === "agent_next" && qaRecovery ? qaAgentNextTool(tool, qaNoteLimit)
     : tool.name === "agent_next" && isBoundAudit(dispatch) ? auditTool(tool)
-    : tool.name === "agent_next" && Number.isInteger(noteLimit) && noteLimit >= 0 && noteLimit <= 10000
+    : tool.name === "agent_next" && boundedNote
     ? { ...tool, description: `${tool.description ?? ""} Each note must be at most ${noteLimit} characters; put detailed evidence in the report. Input validation errors may be corrected within the same current receipt and binding.` }
     : tool);
   const tools = [...presentedDomainTools, ...localTools], names = tools.map(tool => tool.name);
@@ -152,7 +157,9 @@ export async function roleBridge(input, files, session, dispatch, operations = {
   let queue = Promise.resolve();
   const handlers = new Set();
   async function executeTool(message, progress) {
+    const { qaNext } = progress;
     if (controller.signal.aborted || done || !names.includes(message.params?.name) || (!stepResponse && message.params.name !== "agent_next")) throw new Error("Role tool or run closed");
+    markQaAgentNext(qaNext, "access", "ownership");
     const ownership = await operations.checkSession(files, session, input.binding);
     if (ownership.event !== "owned" || ownership.lifecycle !== "active" || ownership.client !== ownerClient) throw new Error("Role session no longer active");
     const name = message.params.name;
@@ -160,8 +167,11 @@ export async function roleBridge(input, files, session, dispatch, operations = {
     if (operations.callTool === callTool) readInstalledTemplate(input.binding.root, roleClient, dispatch.agent);
     if (controller.signal.aborted) throw new Error("Role bridge stopped");
     progress.stage = "arguments";
-    let args = domainNames.includes(name) ? boundArguments(name, message.params.arguments ?? {}, dispatch, stepResponse) : message.params.arguments;
-    if (name === "agent_next" && args.note !== undefined && Number.isInteger(noteLimit) && noteLimit >= 0 && noteLimit <= 10000
+    markQaAgentNext(qaNext, "arguments");
+    const supplied = message.params.arguments;
+    let args = qaNext ? qaAgentNextArguments(supplied === undefined ? {} : supplied, input, dispatch, stepResponse, qaNoteLimit)
+      : domainNames.includes(name) ? boundArguments(name, supplied ?? {}, dispatch, stepResponse) : supplied;
+    if (name === "agent_next" && !qaNext && args.note !== undefined && boundedNote
       && (typeof args.note !== "string" || args.note.length > noteLimit)) throw new McpInputError("note", noteLimit);
     if (!domainNames.includes(name) && args && Object.hasOwn(args, "project")) {
       if (args.project !== dispatch.project) throw new Error("Local role project mismatch");
@@ -172,11 +182,16 @@ export async function roleBridge(input, files, session, dispatch, operations = {
       if (args.note !== expected && args.note !== safeTarget(input.binding.root, expected)) throw new RoleFileInputError(`For this commit handoff, send the artifact path alone as note: ${expected}`);
     }
     progress.stage = "handoff";
+    markQaAgentNext(qaNext, "guard");
     assertHandoffSubmission(input.binding.root, dispatch, name, args, stepResponse);
     if (dispatch.agent === "qa-verifier" && name === "agent_next" && args.outcome === "ok" && stepResponse?.step === "verify" && !fileBroker?.qaVerified()) throw new Error("QA verify requires actual browser, snapshot, console and network observations");
     progress.stage = "call";
-    const value = domainNames.includes(name) ? await operations.callTool(modelProof ? { ...input, modelProof } : input, name, args, controller.signal) : await fileBroker.call(name, args, controller.signal);
+    const callInput = modelProof ? { ...input, modelProof } : input;
+    const value = qaNext ? await operations.callTool(callInput, name, args, controller.signal, qaNext)
+      : domainNames.includes(name) ? await operations.callTool(callInput, name, args, controller.signal) : await fileBroker.call(name, args, controller.signal);
+    markQaAgentNext(qaNext, "response", "ownership");
     if (controller.signal.aborted) throw new Error("Role response arrived after stop");
+    markQaAgentNext(qaNext, "response", "response");
     if (!domainNames.includes(name)) {
       const current = await operations.checkSession(files, session, input.binding);
       if (current.event !== "owned" || current.lifecycle !== "active" || current.client !== ownerClient) throw new Error("Local role result arrived after ownership ended");
@@ -195,7 +210,10 @@ export async function roleBridge(input, files, session, dispatch, operations = {
     return value?.mcpResult ?? { content: [{ type: "text", text: JSON.stringify(value) }], isError: false };
   }
   async function enqueueTool(message, progress) {
-    if (++requests > 100 || queued >= 32 || controller.signal.aborted) throw new Error("Role request limit or stop");
+    if (++requests > 100 || queued >= 32 || controller.signal.aborted) {
+      markQaAgentNext(progress.qaNext, "access", "closed");
+      throw new Error("Role request limit or stop");
+    }
     queued++;
     const task = queue.then(() => executeTool(message, progress));
     queue = task.catch(() => {});
@@ -205,6 +223,10 @@ export async function roleBridge(input, files, session, dispatch, operations = {
     if (request.url !== `/mcp/${capability}`) { response.writeHead(404); response.end(); return; }
     if (request.method !== "POST") { response.writeHead(405, { Allow: "POST" }); response.end(); return; }
     const progress = { stage: "access" };
+    const recordQaNext = (error, complete) => {
+      if (!progress.qaNext) return;
+      try { void Promise.resolve(operations.record?.(qaAgentNextDiagnostic(progress.qaNext, error, complete))).catch(() => {}); } catch { }
+    };
     pending++; let requestId = null, requestTool = null;
     try {
       if (pending > 32 || controller.signal.aborted) throw new Error("Role request limit or stop");
@@ -213,30 +235,39 @@ export async function roleBridge(input, files, session, dispatch, operations = {
       const message = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       requestId = message.id ?? null;
       if (message.method === "tools/call") requestTool = names.includes(message.params?.name) ? message.params.name : "unknown";
+      if (qaRecovery && requestTool === "agent_next") {
+        const args = message.params.arguments;
+        progress.qaNext = { operation: args && Object.hasOwn(args, "outcome") ? "close" : "read", stage: "access", reason: null, transportAttempted: false };
+      }
       let result;
       if (message.method === "initialize") result = { protocolVersion: message.params?.protocolVersion ?? "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "harness-role", version: "1" } };
       else if (message.method?.startsWith("notifications/")) { response.writeHead(202); response.end(); return; }
       else if (message.method === "tools/list") result = { tools };
       else if (message.method === "tools/call") result = await enqueueTool(message, progress);
       else throw new Error("Unsupported role bridge method");
+      const body = JSON.stringify({ jsonrpc: "2.0", id: message.id, result });
       response.writeHead(200, { "Content-Type": "application/json" });
-      response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
+      recordQaNext(undefined, true);
+      response.end(body);
     } catch (error) {
       if (requestTool !== null) {
         try {
           const diagnostic = roleToolDiagnostic(logical, requestTool, error);
           if (isQaHandoff(dispatch) && requestTool === "report_submit") diagnostic.stage = progress.stage;
+          if (progress.qaNext && diagnostic.reason === "unclassified") diagnostic.reason = qaAgentNextDiagnostic(progress.qaNext, error).reason;
           await operations.record?.(diagnostic);
         } catch { }
       }
-      if (response.destroyed) return;
+      if (response.destroyed) { recordQaNext(error); return; }
       let domainFailure = null;
       if (error instanceof McpDomainError && !controller.signal.aborted) {
         try {
           const current = await operations.checkSession(files, session, input.binding);
           if (!controller.signal.aborted && current.event === "owned" && current.lifecycle === "active" && current.client === ownerClient) domainFailure = error.body;
         } catch { domainFailure = null; }
+        if (!domainFailure && progress.qaNext?.transportAttempted) markQaAgentNext(progress.qaNext, "response", "ownership");
       }
+      recordQaNext(error);
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(JSON.stringify({ jsonrpc: "2.0", id: requestId, ...(domainFailure
         ? { result: { isError: true, content: [{ type: "text", text: JSON.stringify(domainFailure) }] } }
@@ -345,6 +376,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
   if (owned.event !== "owned" || owned.lifecycle !== "active" || owned.client !== (dispatch.ownerClient ?? "codex")) throw new Error("Active Codex session required");
   assertCommitHandoff(input.binding.root, dispatch);
   const reportOnly = ["qa-verifier", "impl-verifier"].includes(dispatch.agent) && dispatch.commitHandoff?.path === `docs/agents/${dispatch.agent}/${dispatch.key}.md`;
+  const qaRecovery = isQaReportRecovery(input, dispatch, operations);
   if (!/^[a-z][a-z0-9-]*$/.test(dispatch.agent)) throw new Error("Invalid role");
   const isClaude = dispatch.roleClient === "claude";
   const roleFile = isClaude ? `.claude/agents/${dispatch.agent}.md` : codexRoleFile(dispatch.agent);
@@ -405,7 +437,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     if (dispatch.agent === "qa-verifier" && !reportOnly) fileBroker = withQaBrowser(localFiles, await runtime.createQaBrowser(input.config.qa ?? undefined));
     const tools = [...(ROLE_TOOLS[dispatch.agent] ?? ROLE_TOOLS.dev), ...(fileBroker?.tools.map(tool => tool.name) ?? [])];
     bridge = await runtime.roleBridge(input, files, session, { ...dispatch, project: input.config.project.slug },
-      { listTools: runtime.listTools, callTool: runtime.callTool, checkSession: runtime.checkSession, record: runtime.record, authorizeTool: operations.modelAttempt?.authorize }, fileBroker);
+      { listTools: runtime.listTools, callTool: runtime.callTool, checkSession: runtime.checkSession, record: runtime.record, authorizeTool: operations.modelAttempt?.authorize, qaReportRecovery: qaRecovery }, fileBroker);
     runtime.signal?.throwIfAborted();
     const config = [
       'approval_policy="never"', 'agents.enabled=false', 'features.multi_agent=false', 'features.apps=false', 'features.hooks=false', 'features.memories=false', 'features.goals=false', 'features.view_image=false', 'features.request_permissions_tool=false', 'features.code_mode.enabled=false', `web_search=${JSON.stringify(["feature-scout", "work-discoverer"].includes(dispatch.agent) ? "live" : "disabled")}`, 'project_doc_max_bytes=0',
@@ -421,13 +453,15 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     const submission = isQaHandoff(dispatch)
       ? "Call report_submit with only qa. Preserve the prepared verdict, scenarios and evidence. qa.targetCommit identifies the observed implementation build. The helper binds the separate report commit, relative path, actor, key and run."
       : "Use the relative commitHandoff.path and its exact commit for plan_submit or report_submit.";
-    const handoffInstructions = dispatch.commitHandoff ? "\nThe briefing contains commitHandoff verified by the helper. This is a resume after the owner already committed that artifact, not a request to prepare it again. First call agent_next without outcome on the bound existing run. Read commitHandoff.absolutePath and continue at the current step's submission after commit. " + submission + " commitPermission:false forbids creating a commit; it does not forbid submitting this already committed artifact. Do not rewrite it or request the same handoff again. If a real defect requires an edit, report the changed evidence and stop for a new owner commit; never submit changed bytes with the old commit."
+    const handoffInstructions = dispatch.commitHandoff ? "\nThe briefing contains commitHandoff verified by the helper. This is a resume after the owner already committed that artifact, not a request to prepare it again. " + (qaRecovery ? qaAgentNextRead : "First call agent_next without outcome on the bound existing run.") + " Read commitHandoff.absolutePath and continue at the current step's submission after commit. " + submission + " commitPermission:false forbids creating a commit; it does not forbid submitting this already committed artifact. Do not rewrite it or request the same handoff again. If a real defect requires an edit, report the changed evidence and stop for a new owner commit; never submit changed bytes with the old commit."
       + (reportOnly ? " This is report recording only, including failed/blocked reports. The helper has verified these artifact bytes against the supplied commit. The report is read-only; no command, browser or verification copy is supplied. Do not repeat baseline, mutation or browser checks. Record the prepared verdict unchanged with report_submit and finish the current report step." : "") : "\nNo helper-confirmed commitHandoff was supplied. Perform the current server step. Existing planPath and planCommit describe prior context, not an artifact authorized for unchanged resubmission. When the current step is plan, execute the full planning procedure using current backlog evidence and owner feedback, prepare the required plan, and request its commit handoff. Do not treat commitHandoffPermission as confirmation of a handoff.";
     const implementationInstructions = implementationCopy ? "\nThis Codex adapter supplies implementation.copy as the detached verification copy and implementation.targetCommit as its resolved commit. The owner's repository is read-only except your report. Translate every git -C <copy> operation to implementation_git: identity for rev-parse and ancestry, changes for plan-to-target file lists, show for committed file contents, history for a file's commits, restore with ref plan or target for copy-only mutations, and status for differences from target. No raw Git command is needed. role_command_exec runs a fresh snapshot of this verification copy, not the owner's repository; run the configured verify commands using relative cwd. Make persistent mutation changes only in implementation.copy through implementation_git or guarded file tools. Build outputs are discarded after each command. Run and inspect baseline, required mutation assertion failures and restored baseline as the server instructions require. implementation.omitted lists protected files excluded before copying, including client metadata; implementation_git status compares permitted target files and reports those omissions separately. Missing protected metadata alone is not a restoration defect. If a planned product file or a required test dependency is omitted, report blocked. Keep the original verification/report procedure and never treat a blocked check as a pass." : "";
-    const entryInstructions = "\nThe installed harness-codex fresh-thread helper has already created this role and checked its session, installation, effective permissions and execution backend. You are inside that helper now. Do not locate or invoke harness-codex, harness-session, prepare, or another client entry point; those are the caller's responsibility. Use the supplied briefing and MCP bridge. Your first MCP call must be mcp__harness__agent_next for the bound current run, without an outcome. A CLI helper not appearing in your role tools is expected and is not a missing dependency.";
+    const entryInstructions = "\nThe installed harness-codex fresh-thread helper has already created this role and checked its session, installation, effective permissions and execution backend. You are inside that helper now. Do not locate or invoke harness-codex, harness-session, prepare, or another client entry point; those are the caller's responsibility. Use the supplied briefing and MCP bridge. "
+      + (qaRecovery ? `Use mcp__harness__agent_next with {} for the first call. ${qaAgentNextClose}` : "Your first MCP call must be mcp__harness__agent_next for the bound current run, without an outcome.")
+      + " A CLI helper not appearing in your role tools is expected and is not a missing dependency.";
     const briefing = { project: input.config.project.slug, repository: input.binding.root, scratch, agent: dispatch.agent, key: dispatch.agentKey ?? null, boardKey: dispatch.key ?? null, planPath: dispatch.planPath, planCommit: dispatch.planCommit, executionMode: dispatch.commitHandoff ? "commit-handoff" : "step", commitHandoff: dispatch.commitHandoff ?? null, requiredVerificationPaths: dispatch.requiredVerificationPaths, qaBriefing: dispatch.qaBriefing,
       ...(implementationCopy ? { implementation: { targetCommit: implementationCopy.targetCommit, copy: implementationCopy.copy, omitted: implementationCopy.omitted, snapshotHash: implementationCopy.snapshot.snapshotHash } } : {}),
-      entry: dispatch.entry ?? null, execution: dispatch.execution ?? null, installation: input.installation, templateRelease: dispatch.templateRelease, agentRunId: dispatch.agentRunId ?? null, commitPermission: false, commitHandoffPermission: owned.policy.commit, verifierPath: roleVerifier?.path };
+      entry: dispatch.entry ?? null, execution: dispatch.execution ?? null, ...(!qaRecovery && { installation: input.installation }), templateRelease: dispatch.templateRelease, agentRunId: dispatch.agentRunId ?? null, commitPermission: false, commitHandoffPermission: owned.policy.commit, verifierPath: roleVerifier?.path };
     if (operations.modelAttempt) {
       if (!nativeFiles) throw new Error("Managed models need the native role file broker.");
       const handle = operations.modelAttempt;
