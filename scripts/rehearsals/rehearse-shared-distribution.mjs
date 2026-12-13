@@ -23,6 +23,7 @@ const reviewedMigrations = [
   ["20261206150000_drop_legacy_tokens", "f6a1f6865bcfdf5e17ae1e00423c41d6f6939f75"],
   ["20261211120000_account_deletion", "e6c8770babf547606cd21f18d52b99c452684dc0"],
   ["20261212060000_polar_subscription", "52d5dc8af921c378494f26644ac73177ceaabde8"],
+  ["20261212130000_usage_reset_passes", "1bb6766b60654879704913e8c6af888ee628803e"],
 ];
 const migrationFile = name => `prisma/migrations/${name}/migration.sql`;
 const templateCommit = "7b3370fa27df1a5702b80eb0cb8962cbde70a154";
@@ -125,7 +126,7 @@ async function main() {
   assert.deepEqual(git(repository, ["diff", "--name-status", "--no-renames", previousCommit, sourceCommit, "--", "prisma/migrations"]).split("\n"),
     reviewedMigrations.map(([name]) => "A\t" + migrationFile(name)), "Only reviewed migrations may follow the previous server");
   for (const [name, blob] of reviewedMigrations) assert.equal(git(repository, ["rev-parse", sourceCommit + ":" + migrationFile(name)]), blob, "The reviewed migration changed");
-  assert.equal(git(repository, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "7a437844b96c52f15bf3893be9ed638837461423", "The candidate schema needs a matching upgrade rehearsal");
+  assert.equal(git(repository, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "5db60a39eaa1f4cdfb0a4ac1e884a43b3bd8ad4f", "The candidate schema needs a matching upgrade rehearsal");
   mkdirSync(options.evidence, { mode: 0o700 });
   const work = realpathSync.native(options.evidence), privateRoot = path.join(work, "private");
   mkdirSync(privateRoot, { mode: 0o700 });
@@ -300,6 +301,11 @@ console.log(JSON.stringify(value));`;
         steps: { orderBy: { id: "asc" }, select: { id: true, stepId: true, outcome: true, accepted: true } } } }));
     const pinned = await pinState(), files = managedBytes(previous.repo);
     assert.ok(pinned.length > 0);
+    const usage = () => db(client => client.user.findUniqueOrThrow({ where: { id: userId },
+      select: { usageRunCount: true, usageWindowStartedAt: true } }));
+    const usageBeforeMigration = await usage();
+    assert.ok(usageBeforeMigration.usageRunCount > 0);
+    assert.ok(usageBeforeMigration.usageWindowStartedAt instanceof Date);
     command("deploy-candidate-migrations", process.execPath, [path.join(repository, "node_modules/prisma/build/index.js"), "migrate", "deploy"],
       { env: { ...process.env, DATABASE_URL: database } });
     withDatabase = withPrisma;
@@ -311,6 +317,16 @@ console.log(JSON.stringify(value));`;
     assert.deepEqual(await db(client => client.pipelineRun.findUniqueOrThrow({ where: { id: waitingItem.board.currentRunId },
       select: { modelSnapshot: true, modelOwnerClient: true, modelOwnerModel: true, modelWorkRunId: true } })),
       { modelSnapshot: null, modelOwnerClient: null, modelOwnerModel: null, modelWorkRunId: null });
+    stage = "migrated-account-usage";
+    assert.deepEqual(await usage(), usageBeforeMigration);
+    const signupPass = { source: "signup", grantKey: "signup", position: 1, orderId: null, expiresAt: null, usedAt: null };
+    const passes = accountId => db(client => client.usageResetPass.findMany({ where: { userId: accountId },
+      select: { source: true, grantKey: true, position: true, orderId: true, expiresAt: true, usedAt: true } }));
+    assert.deepEqual(await passes(userId), [signupPass]);
+    const newAccount = await db(client => client.user.create({ data: { login: "acceptance-signup", githubId: -2_000_000_000 }, select: { id: true } }));
+    users.push(newAccount.id);
+    assert.deepEqual(await passes(newAccount.id), [signupPass]);
+    passed("migration-preserves-usage-and-grants-signup-passes");
     const migratedConnection = await connection("migrated-previous", oldInstalled, updateEnv);
     const migratedProject = await db(client => client.project.findUniqueOrThrow({ where: { slug: migratedConnection.project.slug },
       select: { id: true, modelRevision: true } }));
