@@ -24,7 +24,8 @@ the body file and pass the same file with gh pr create --attach or gh pr edit --
 In the browser, drag the files into this box. Do not commit them. Capture fixture data only.
 If a screen could not be captured, write "Not captured: <reason>".
 If nothing on screen changes, write "No screen change: <reason>".
-The pr-screens check needs one of these when src/fsd or src/app (outside src/app/api) changes.
+The pr-screens check needs one of these when src/fsd, src/app (outside src/app/api) or a scene in
+tests/screens changes.
 For such a change the screen-capture workflow comments with the screens that differ from the base;
 attach the pictures from its artifact that show the change.
 When neither changes, you may delete this section. Keep Verification in every pull request.

@@ -393,18 +393,64 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   남기고 성공한다. 숨긴 저장소는 이 실행의 id를 run API로 확인하므로 같은 실행을 다시 돌리면 반복 요청으로 거부된다. 시험이
   빠진 PR은 감시 저장소가 1시간마다 다시 요청한다. 결과는 App이 다는 `hidden-eval` 상태로 온다.
 - [screen-capture](../../.github/workflows/screen-capture.yml)는 화면 파일을 바꾼 PR(`pr-screens`와 같은 대상)에서 merge 커밋의
-  첫 부모(base)와 merge 커밋(head)을 차례로 `npm run app:verify -- launch`로 띄워, `src/app`의 모든 화면을 375px와 1280px에서 두 번씩
-  찍고 비교한다([ADR-0017](../ADR/0017-capture-changed-screens-in-ci.md)). 서버는 `scripts/verify/fixed-clock.cjs`로 `Date`를
+  첫 부모(base)와 merge 커밋(head)을 차례로 `npm run app:verify -- launch`로 띄워, `src/app`의 모든 화면과 `tests/screens/`의 모든 장면을
+  375px와 1280px에서 두 번씩 찍고 비교한다([ADR-0017](../ADR/0017-capture-changed-screens-in-ci.md)). 서버는 `scripts/verify/fixed-clock.cjs`로 `Date`를
   `SCREENS_CLOCK_AT`에 고정하고 loopback 밖 `fetch`를 거절한다. 브라우저는 같은 시각에 시계를 고정하고 loopback 밖 요청을 끊는다.
   같지 않은 화면의 base·head·차이 사진은 `screen-capture-<PR head>` artifact(30일)에, 목록은 PR 댓글 하나에 남긴다. 두 job은 결과와
   관계없이 성공하고 `screens`를 바꾸지 않는다. 한쪽을 찍지 못하면 댓글에 원인 한 줄을 적고, 앱을 띄우지 못했으면 띄우기 출력의
   끝부분을 접어 넣는다. 댓글 job은 PR 코드를 실행하지 않고, 쓰기 전에 PR head가 찍은 커밋인지 확인한다.
+  장면 형식은 아래 [화면 촬영의 장면](#화면-촬영의-장면)에 있다.
 - 신규 E2E suite의 위치는 `tests/e2e/`다. 현재 전용 runner·CI job은 없으며, 위치 규칙을
   문서화한 사실만으로 E2E 자동화가 완료된 것으로 보고하지 않는다.
 
 테스트 추가·이동 PR에는 실제 실행 명령과 결과를 남긴다. 설정 변경으로 파일이
 탐색 대상에서 빠지거나 테스트 타입 검사가 사라지지 않았는지 확인한다. 전체
 아키텍처 규칙의 예외가 필요하면 아래 예외 정책을 따른다.
+
+### 화면 촬영의 장면
+
+장면은 `tests/screens/<name>.json` 파일 하나다. 이름에는 소문자, 숫자, `-`만 쓴다. 촬영 도구(`scripts/verify/scenes.mjs`)가
+장면을 페이지처럼 두 폭에서 두 번 찍고 결과에 `scene:<name>`으로 적는다. 각 쪽은 자기 checkout의 장면을 읽는다. 그래서 head에만
+있는 장면은 새 화면이고, base에만 있는 장면은 없어진 화면이다.
+
+| 항목 | 값 | 없을 때 |
+| --- | --- | --- |
+| `route` | `/`로 시작하는 앱 주소. query를 붙일 수 있다 | 필수 |
+| `signedIn` | `true`면 데모 계정으로 로그인한 채 열고, `false`면 로그아웃 상태로 연다 | `true` |
+| `setup`, `undo` | 촬영 전과 후에 `stagekeeper_test_` DB에서 실행할 SQL | 실행하지 않음 |
+| `steps` | 차례로 실행할 단계. 20개까지 | 단계 없음 |
+| `shot` | 찍을 요소 하나 | 페이지 전체 |
+
+단계는 다음 가운데 하나다.
+
+- `{"click": 대상}`, `{"hover": 대상}`
+- `{"fill": 대상, "value": "넣을 글자"}`
+- `{"press": "Enter", "on": 대상}`. `on`이 없으면 페이지에서 누른다.
+- `{"wait": 대상}`. 대상이 보일 때까지 기다린다.
+
+대상은 `{"role": "button", "name": "Remove K-7"}`(역할과 접근 이름), `{"label": "Title"}`, `{"text": "Pro"}` 가운데 하나로
+고른다. 이름과 글자는 정확히 같아야 한다. 같은 대상이 여럿이면 `"nth": 0`처럼 몇 번째인지 적는다. 단계마다 15초 안에 끝나야 하고,
+촬영 도구는 단계가 보낸 요청이 모두 끝나고 0.5초가 지날 때까지 기다린다. 장면 파일은 JavaScript나 CSS 선택자를 받지 않는다.
+
+```json
+{
+  "route": "/p/demo/backlog",
+  "steps": [
+    { "click": { "role": "button", "name": "Remove K-7" } },
+    { "wait": { "role": "region", "name": "Remove K-7" } }
+  ]
+}
+```
+
+장면 한 번은 준비 SQL, 페이지 열기, 단계, 촬영, 되돌림 SQL, 데이터 복원 순서로 돈다.
+
+- 장면이 하나라도 있으면 촬영 도구는 처음에 데모 데이터를 같은 DB의 `screens_snapshot` 스키마에 복사해 둔다.
+  `@prisma/dev`에는 `pg_dump`가 없기 때문이다.
+- 장면을 돌릴 때마다 transaction 하나 안에서 외래 키 검사를 끄고 모든 표를 그 복사본으로 되돌린다. 장면이 항목을 지워도 다음
+  화면과 다음 차례는 처음 데이터를 본다.
+- 단계나 SQL이 실패하면 그 장면은 "찍지 못함"이고 이유 한 줄이 남는다. 형식이 틀린 장면 파일도 촬영을 멈추지 않고, 두 폭 모두
+  "찍지 못함"과 그 이유로 남는다.
+- 복원이 실패하면 그 뒤 사진을 믿을 수 없으므로 그 쪽 촬영 전체를 멈춘다.
 
 ## CI 검사의 OS 범위
 
@@ -444,7 +490,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | FSD·서버 시험, 빌드와 빌드 산출물 검사, DB 통합 시험 | 공통 | | | `check/common`, `check/server` | | |
 | 제품 코드 시험 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `npm test`의 대상 묶음. 출시 이력을 읽는 시험이 건너뛰지 않도록 `fetch-depth: 0`과 `STAGEKEEPER_RELEASED_READERS: required`도 있어야 한다 |
 | smoke 서버 소유권·생명주기 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test scripts/rehearsals/support/smoke-server.test.mjs`로 실제 자식·IPC·loopback·종료를 검증한다 |
-| 앱 검증 보조 스크립트 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test "scripts/verify/*.test.mjs"`로 실행별 경로 제한, 실행 표시가 있는 프로세스와 그 자식만 정지, 직렬 DB 프록시의 동시 연결·transaction, run token이 있어야 하는 제어 포트 정지, 화면 촬영의 주소 찾기·비교 분류·시계 preload를 검증한다 |
+| 앱 검증 보조 스크립트 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test "scripts/verify/*.test.mjs"`로 실행별 경로 제한, 실행 표시가 있는 프로세스와 그 자식만 정지, 직렬 DB 프록시의 동시 연결·transaction, run token이 있어야 하는 제어 포트 정지, 화면 촬영의 주소 찾기·장면 형식과 실행 순서·비교 분류·시계 preload를 검증한다 |
 | Windows 역할 런타임 | 단일 OS | `windows-role-runtime/native-runtime` | | | | Windows에만 있는 구현이다(전용 Node 빌드, 격리된 역할 명령) |
 | macOS 런타임 계약 | 단일 OS | | `macos-runtime-contracts/contracts` | | | macOS에만 있는 구현이다(Seatbelt, launchd, 후손 프로세스 추적) |
 | 설치와 init | OS별 | `client-init-smoke/claude` | `client-init-smoke/claude` | | | `scripts/rehearsals/rehearse-client-init-smoke.ts` |
@@ -891,11 +937,11 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `checks/verify-design-tokens.mjs`, `checks/verify-design-tokens.test.mjs` | `npm run verify:design`, `npm run lint`, `npm run check`; `test:scripts`, `test:architecture` | CI마다 | [design.md](../conventions/design.md) front matter의 색(라이트·다크)·글자 단계·폭 토큰이 `src/app/globals.css`와 같은지, `--text-*: initial`로 Tailwind 기본 크기를 지웠는지 검사한다. `src`의 시험이 아닌 source에서 숫자 `text-[…]`·`leading-[…]`·`tracking-[…]`·px 단위 `max-w-[…]`, `text-base`·`text-lg`·`text-xl` 이상, 옛 `type-display`를 찾으면 위치와 함께 실패한다. ch 단위 폭과 다른 임의 크기는 보지 않는다. 미추적 source도 포함하며 파일을 읽기만 한다 |
 | `checks/verify-docs.mjs`, `checks/verify-docs.test.mjs` | `npm run docs:check`, `npm run check`; `test:scripts` | CI마다 | `docs/test-reports`의 front matter 규칙([보고서 README](../test-reports/README.md)의 Validation 절), `docs/bugs`의 front matter 규칙([버그 README](../bugs/README.md)의 Validation 절)과 추적 중인 모든 Markdown 본문의 상대 링크가 추적 파일·디렉터리를 가리키는지 검사한다. 대소문자를 구분하며 외부 URL·anchor는 검사하지 않는다 |
 | `checks/verify-media.mjs`, `checks/verify-media.test.mjs` | `npm run verify:media`, `npm run check`; `test:scripts`, `test:architecture` | CI마다 | 추적 중인 파일과 무시되지 않은 미추적 파일에서 이미지·영상(png, jpg, jpeg, gif, webp, avif, mp4, webm, mov)을 찾으면 경로와 함께 실패한다. `public/`과 `src/app/`의 Next.js 메타데이터 이미지(icon, apple-icon, opengraph-image, twitter-image)는 예외다. 화면 사진과 영상은 PR에 첨부한다([ADR-0011](../ADR/0011-attach-screen-media-to-pull-requests.md)). 파일 목록만 읽는다 |
-| `checks/verify-pr-screens.mjs`, `checks/verify-pr-screens.test.mjs` | `node scripts/checks/verify-pr-screens.mjs --body <본문 파일> --files <바뀐 경로 목록 파일>`; `pr-screens/screens`; `test:scripts`, `test:architecture` | PR을 열거나 커밋을 올리거나 본문을 고치거나 draft를 풀 때, 요청 시 | 바뀐 경로에 `src/app`(`src/app/api` 제외)이나 `src/fsd`의 시험이 아닌 파일(`*.test.*`, `*.fixture.*`, `src/fsd/shared/lib/testing/` 제외)이 있으면, HTML 주석을 뺀 본문에 첨부(`github.com/user-attachments/assets/` 주소나 이미지·영상 파일 주소)나 `No screen change: <이유>`·`Not captured: <이유>` 줄이 있어야 성공이다. 결과를 JSON 한 줄로 출력하고, 증거가 없으면 1, 입력 오류면 2로 끝난다. workflow는 실행할 때의 본문과 파일 목록(바꾸기 전 이름 포함)을 API로 읽어 넘기고, 결과를 PR 커밋의 `screens` 커밋 상태로 쓴다. 같은 커밋에서 실패한 job은 나중에 성공해도 PR 상태에 남지만 커밋 상태는 같은 이름의 최신 값만 반영되므로 job은 실패하지 않는다([ADR-0013](../ADR/0013-check-screen-evidence-with-a-commit-status.md)). 늘 성공하는 job이 판정으로 읽히지 않도록 job 표시 이름은 `write screens status`다. draft, 봇, fork의 PR은 건너뛴다 |
+| `checks/verify-pr-screens.mjs`, `checks/verify-pr-screens.test.mjs` | `node scripts/checks/verify-pr-screens.mjs --body <본문 파일> --files <바뀐 경로 목록 파일>`; `pr-screens/screens`; `test:scripts`, `test:architecture` | PR을 열거나 커밋을 올리거나 본문을 고치거나 draft를 풀 때, 요청 시 | 바뀐 경로에 `src/app`(`src/app/api` 제외)이나 `src/fsd`의 시험이 아닌 파일(`*.test.*`, `*.fixture.*`, `src/fsd/shared/lib/testing/` 제외), 또는 `tests/screens/`의 장면 파일(`*.json`)이 있으면, HTML 주석을 뺀 본문에 첨부(`github.com/user-attachments/assets/` 주소나 이미지·영상 파일 주소)나 `No screen change: <이유>`·`Not captured: <이유>` 줄이 있어야 성공이다. 결과를 JSON 한 줄로 출력하고, 증거가 없으면 1, 입력 오류면 2로 끝난다. workflow는 실행할 때의 본문과 파일 목록(바꾸기 전 이름 포함)을 API로 읽어 넘기고, 결과를 PR 커밋의 `screens` 커밋 상태로 쓴다. 같은 커밋에서 실패한 job은 나중에 성공해도 PR 상태에 남지만 커밋 상태는 같은 이름의 최신 값만 반영되므로 job은 실패하지 않는다([ADR-0013](../ADR/0013-check-screen-evidence-with-a-commit-status.md)). 늘 성공하는 job이 판정으로 읽히지 않도록 job 표시 이름은 `write screens status`다. draft, 봇, fork의 PR은 건너뛴다 |
 | `checks/verify-ci-coverage.mjs`, `checks/verify-ci-coverage.test.mjs` | `npm run verify:ci-coverage`, `npm run check`; `test:scripts` | CI마다 | `.github/workflows/`의 job과 위 [CI 검사의 OS 범위](#ci-검사의-os-범위) 표를 대조한다. 표에 없는 job, 지원 OS의 job이나 확인 문자열이 없는 "OS별" 검사, 이유 없는 "단일 OS" 검사, 낡은 "미충족" 칸, gate job의 출력과 다른 `record` job의 `legs`에서 실패한다. 읽지 못하는 모양의 workflow도 실패로 처리한다. 파일을 읽기만 한다 |
 | `checks/verify-skills.mjs`, `checks/verify-skills.test.mjs` | `npm run verify:skills`, `npm run check`; `test:scripts` | CI마다 | 추적 중이거나 무시되지 않은 파일에서 저장소 루트가 아닌 곳의 `.claude/skills/`·`.agents/skills/`와 루트의 `.claude/skills/verify/`를 찾으면 실패한다. 화면 확인 절차가 [`verify-stagekeeper`](../../.claude/skills/verify-stagekeeper/SKILL.md) 한 벌로 남게 한다. 파일을 읽기만 한다 |
 | `verify/stagekeeper.ts`와 `verify/`의 보조 모듈, `verify/*.test.mjs` | `npm run app:verify -- launch [--reuse-build]`, `doctor`, `cleanup`; 테스트는 `test:scripts`, `test:architecture`, 위 표의 "앱 검증 보조 스크립트" 행 | 화면 변경을 실제 앱에서 확인할 때 수동; 테스트는 CI마다 | `@prisma/dev`(PGlite)를 실행별 임시 HOME의 자식 프로세스로 띄우고 `stagekeeper_test_<run>`을 만들어 migration·데모 데이터를 넣은 뒤 production build를 `127.0.0.1`에서 실행한다. 자식은 run token이 있어야 응답하는 loopback 제어 포트를 열고, cleanup은 그 포트나 실행 표시가 있는 명령줄로 확인한 프로세스만 정지한다. 증거는 저장소 밖 OS 임시 폴더에 남는다. 절차는 [verify-stagekeeper 스킬](../../.claude/skills/verify-stagekeeper/SKILL.md), 결정은 [ADR-0012](../ADR/0012-verify-screen-changes-with-a-project-skill.md) |
-| `verify/screens.mjs`, `verify/fixed-clock.cjs`, `verify/demo.mjs`, `verify/screens.test.mjs` | `node scripts/verify/screens.mjs targets --files <바뀐 경로 목록 파일>` / `skip --out <폴더> --head-sha <sha>` / `capture --repository <launch한 checkout> --out <폴더>` / `compare --base <폴더> --head <폴더> --out <폴더> ...`; `screen-capture/capture`; 테스트는 `test:scripts`, 위 표의 "앱 검증 보조 스크립트" 행 | 화면 파일을 바꾼 PR의 커밋마다; 로컬에서는 요청 시(`npx playwright-core install --only-shell chromium` 뒤) | `targets`는 바뀐 경로 중 `pr-screens`가 세는 화면 파일 수를 출력한다. `capture`는 그 checkout에서 launch한 앱을 lockfile의 `playwright-core`가 정하는 Chromium으로 찍는다. `src/app`의 `page.*`를 주소로 바꾸고(`(group)`·`@slot` 구간 제외, `api`·`_` 폴더 건너뜀, 동적 구간은 `demo.mjs`의 `slug`·`itemKey`), `(app)` 아래만 데모 계정으로 로그인한 채 375px·1280px 전체 페이지를 두 번 찍는다. loopback·data·blob이 아닌 요청은 끊고, `SCREENS_CLOCK_AT`이 있으면 브라우저 시계를 고정한다. 두 사진이 threshold 0.1에서 다르면 불안정이다. `compare`는 같음·바뀜·새 화면·없어진 화면·불안정·찍지 못함으로 나눠 같지 않은 사진과 `report.json`·`comment.md`를 쓴다. `manifest.json`이 없는 쪽은 촬영 단계가 그 폴더에 남긴 `install-outcome`·`launch-exit`·`launch.log`로 이유를 고르고, 띄우기가 실패했으면 `launch.log` 끝 6,000자를 댓글에 접어 넣는다. `fixed-clock.cjs`는 `NODE_OPTIONS=--require`로 넣는 preload로, `SCREENS_CLOCK_AT`에 `Date`를 고정하고 `SCREENS_OFFLINE=1`이면 loopback 밖 `fetch`를 거절한다. 입력 오류는 2, 실패는 1로 끝난다 |
+| `verify/screens.mjs`, `verify/scenes.mjs`, `verify/fixed-clock.cjs`, `verify/demo.mjs`, `verify/screens.test.mjs`, `verify/scenes.test.mjs` | `node scripts/verify/screens.mjs targets --files <바뀐 경로 목록 파일>` / `skip --out <폴더> --head-sha <sha>` / `capture --repository <launch한 checkout> --out <폴더>` / `compare --base <폴더> --head <폴더> --out <폴더> ...`; `screen-capture/capture`; 테스트는 `test:scripts`, 위 표의 "앱 검증 보조 스크립트" 행 | 화면 파일을 바꾼 PR의 커밋마다; 로컬에서는 요청 시(`npx playwright-core install --only-shell chromium` 뒤) | `targets`는 바뀐 경로 중 `pr-screens`가 세는 화면 파일 수를 출력한다. `capture`는 그 checkout에서 launch한 앱을 lockfile의 `playwright-core`가 정하는 Chromium으로 찍는다. `src/app`의 `page.*`를 주소로 바꾸고(`(group)`·`@slot` 구간 제외, `api`·`_` 폴더 건너뜀, 동적 구간은 `demo.mjs`의 `slug`·`itemKey`), `(app)` 아래만 데모 계정으로 로그인한 채 375px·1280px 전체 페이지를 두 번 찍는다. `tests/screens/`의 장면도 같은 폭과 횟수로 찍고, 장면마다 데모 데이터를 되돌린다([화면 촬영의 장면](#화면-촬영의-장면)). loopback·data·blob이 아닌 요청은 끊고, `SCREENS_CLOCK_AT`이 있으면 브라우저 시계를 고정한다. 두 사진이 threshold 0.1에서 다르면 불안정이다. `compare`는 같음·바뀜·새 화면·없어진 화면·불안정·찍지 못함으로 나눠 같지 않은 사진과 `report.json`·`comment.md`를 쓴다. `manifest.json`이 없는 쪽은 촬영 단계가 그 폴더에 남긴 `install-outcome`·`launch-exit`·`launch.log`로 이유를 고르고, 띄우기가 실패했으면 `launch.log` 끝 6,000자를 댓글에 접어 넣는다. `fixed-clock.cjs`는 `NODE_OPTIONS=--require`로 넣는 preload로, `SCREENS_CLOCK_AT`에 `Date`를 고정하고 `SCREENS_OFFLINE=1`이면 loopback 밖 `fetch`를 거절한다. 입력 오류는 2, 실패는 1로 끝난다 |
 | `checks/find-green-dev-commit.mjs`, `checks/find-green-dev-commit.test.mjs` | `npm run find:green-dev [-- --limit <수> --json]`; `test:scripts`, `test:architecture` | 승격 전, 요청 시 | `git fetch origin` 뒤에 실행한다. `origin/dev`의 first-parent 커밋을 최신부터 읽어 `check`, `windows-role-runtime`, `macos-runtime-contracts`의 push 실행이 모두 성공한 가장 최근 커밋의 전체 SHA를 출력하고, 그보다 뒤의 커밋과 각 상태(failed, pending, missing)를 함께 출력한다. 다시 실행해 통과했으면 통과로 본다. 읽기만 하며 브랜치나 태그를 만들지 않는다. 토큰은 `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` 순으로 쓴다. 찾지 못하면 1로 끝난다 |
 | `checks/verify-plugin-version.mjs`, `checks/verify-plugin-version.test.mjs` | `npm run verify:plugin-version [-- --base <ref> --head <ref>]`; `test:scripts` | `main` 승격 직전 | `origin`의 `main`·`dev`를 fetch한 뒤 기본값 `origin/main`→`origin/dev` 사이에서 출하 대상 `plugin/` 파일(Windows 패키지와 같은 기준: `plugin/templates/`·`plugin/evals/`·`*.test.mjs` 제외)이 바뀌었으면 두 plugin manifest의 판이 같고 둘 다 base보다 높은지 검사한다. dev CI에는 넣지 않는다. 판은 배포 때 올리므로 dev는 이 검사에서 실패하는 상태일 수 있다 |
 | `tests/server/register-server-only.mjs` | `npm run test:server:bootstrap` | CI마다, 서버 변경 시 로컬 | server-only marker만 대체하며 일반 React를 유지하는 교차 모듈 테스트 |

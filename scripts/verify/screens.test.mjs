@@ -293,7 +293,7 @@ test("targets and skip run before the image and browser packages are installed",
     const block = join(dir, "block.mjs");
     writeFileSync(block, [
       "import { registerHooks } from 'node:module';",
-      "const missing = new Set(['pixelmatch', 'pngjs', 'playwright-core']);",
+      "const missing = new Set(['pixelmatch', 'pngjs', 'playwright-core', 'pg']);",
       "registerHooks({ resolve(specifier, context, next) { if (missing.has(specifier)) throw new Error(`Cannot find package '${specifier}'`); return next(specifier, context); } });",
     ].join("\n"));
     const files = join(dir, "files.txt");

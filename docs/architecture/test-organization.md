@@ -53,6 +53,7 @@ FSD layer·slice 규칙은 `src/fsd`에만 적용한다. 생성물과 배포 복
 | `npm run build`가 만든 `.next`를 읽는 빌드 산출물 검사 | `tests/build-output/` | 빌드 뒤에만 실행하며 `test:build-output`이 실행한다 |
 | private 템플릿·HTTP·실제 init CLI의 조합 | `tests/templates/` | 명시한 private source를 trusted 계약 시험으로 검사하며 `test:template-release`가 실행한다 |
 | 플러그인 설치 시험의 공유 데이터 | `tests/plugin/` | 제품 코드에서 import하지 않는 생성물·CLI fixture |
+| PR 화면 촬영이 찍는 장면 | `tests/screens/` | 페이지를 열고 단계를 거쳐 찍을 상태를 적은 JSON. 코드를 담지 않으며 `screen-capture`가 읽는다([형식](./verification.md#화면-촬영의-장면)) |
 | 브라우저로 전체 사용자 흐름을 검증하는 E2E | `tests/e2e/` | 소스 파일 구조보다 사용자 시나리오를 기준으로 구성한다 |
 
 브라우저에서 실행해도 한 컴포넌트의 동작만 검증하면 컴포넌트 테스트다.

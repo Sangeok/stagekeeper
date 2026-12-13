@@ -24,13 +24,17 @@ const TEMPLATE = [
   "",
 ].join("\n");
 
-test("counts non-test files under src/app outside its api routes and under src/fsd as screen files", () => {
+test("counts non-test files under src/app outside its api routes, under src/fsd, and scene files as screen files", () => {
   const files = [
     "src/app/(app)/p/[slug]/page.tsx",
     "src/app/globals.css",
     "src/app/icon.tsx",
     "src/fsd/entities/device/model/device-row.ts",
     "src/fsd/widgets/turn-banner/ui/turn-banner.tsx",
+    "tests/screens/backlog-remove-confirm.json",
+    "tests/screens/README.md",
+    "tests/screens/old/remove.json",
+    "tests/server/fixture.json",
     "src/app/api/projects/route.ts",
     "src/fsd/widgets/turn-banner/ui/turn-banner.test.ts",
     "src/fsd/pages/project-board/model/briefing.fixture.mjs",
@@ -40,7 +44,7 @@ test("counts non-test files under src/app outside its api routes and under src/f
     "docs/ADR/README.md",
   ];
 
-  assert.deepEqual(screenFiles(files), files.slice(0, 5));
+  assert.deepEqual(screenFiles(files), files.slice(0, 6));
 });
 
 test("passes a pull request that changes no screen file whatever its body says", () => {
