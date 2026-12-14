@@ -64,7 +64,11 @@ async function superviseMacosCommand(request, { signal, onSpawn = async () => {}
     phase = "supervisor";
     monitor = setInterval(() => {
       if (pending) return;
-      pending = Promise.resolve().then(beforeActivate).catch(error => { failed("monitor", error); stop(); }).finally(() => { pending = null; });
+      pending = Promise.resolve().then(beforeActivate).catch(error => {
+        clearInterval(monitor);
+        failed("monitor", error);
+        stop();
+      }).finally(() => { pending = null; });
     }, 200);
     timer = setTimeout(() => { failed("supervisor", new Error("macOS supervisor acknowledgement timed out")); child.kill("SIGKILL"); }, request.timeoutMs + 35000);
     const code = await ended;

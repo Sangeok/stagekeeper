@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { it } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { installedMacosRuntime } from "./macos-runtime.mjs";
@@ -84,6 +86,79 @@ const diskError = code => Object.assign(new Error("private-path-raw-error"), { c
 const command = "printf launched >> ../scratch/executions";
 const request = (f, source = command) => ({ root: f.base, runtime: runtime.directory, command: source, cwd: "", timeoutMs: 10000 });
 const row = (phase, systemCode, outcome) => ({ event: "macos-command-settlement", phase, systemCode, outcome });
+
+it("stops renewing ownership after monitor refusal while the native supervisor is still closing",
+  { ...local, skip: process.platform !== "darwin" && "macOS supervisor required" }, async t => {
+    const f = fixture(t), diagnostics = [];
+    const fault = armLockFault(t, f.files, diskError("ENOSPC"), 1);
+    const child = Object.assign(new EventEmitter(), { pid: 99401, stdin: new PassThrough(), stdout: new PassThrough(),
+      stderr: new PassThrough(), kill() {} });
+    const originalSpawn = childProcess.spawn, originalScan = childProcess.execFileSync;
+    let reportStarted, reportStop, monitorFailure, scans = 0, closing = false;
+    const started = new Promise(resolve => { reportStarted = resolve; });
+    const stopped = new Promise(resolve => { reportStop = resolve; });
+    child.stdin.on("data", chunk => {
+      if (chunk.toString() === "start\n") child.stdout.write("__stagekeeper_native_started__\r\n");
+      if (chunk.toString() === "stop\n") reportStop();
+    });
+    childProcess.spawn = executable => {
+      assert.equal(executable, path.join(f.base, "bin/node"));
+      return child;
+    };
+    childProcess.execFileSync = executable => {
+      assert.equal(executable, path.join(f.base, "sandbox-identity"));
+      assert.equal(closing, true);
+      scans++;
+      return JSON.stringify({ selfSandboxed: 0, quiescent: true,
+        rounds: Array.from({ length: 3 }, () => ({ errors: 0, overflow: 0, untimed: 0, matches: [] })) });
+    };
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    syncBuiltinESMExports();
+    t.after(() => {
+      t.mock.timers.reset();
+      childProcess.spawn = originalSpawn;
+      childProcess.execFileSync = originalScan;
+      syncBuiltinESMExports();
+    });
+    let activated = false;
+    const originalSeenAt = f.state().seenAt;
+    const rejected = assert.rejects(runMacosCommand({ root: f.base, runtime: f.base, command, cwd: "", timeoutMs: 10000 }, {
+      ...lifecycle(f, diagnostics), onStarted() { activated = true; reportStarted(); },
+      async beforeActivate() {
+        if (!activated) return;
+        fault.arm();
+        try {
+          await sessions.withGuard(f.files, () => {
+            const lock = f.state();
+            lock.seenAt = "2026-01-01T00:00:00.000Z";
+            sessions.atomicWrite(f.files.lock, lock);
+          });
+        } catch (error) { monitorFailure ??= error; throw error; }
+        finally { fault.disarm(); }
+      },
+    }), error => error === monitorFailure && error.diagnostic?.systemCode === "ENOSPC");
+    try {
+      await started;
+      t.mock.timers.tick(200);
+      await stopped;
+      await nextTurn();
+      t.mock.timers.tick(200);
+      await nextTurn();
+      assert.equal(scans, 0);
+      assert.equal(sessions.recordedChildren(f.state()).length, 1);
+      assert.equal(fault.attempts, 1);
+      assert.equal(f.state().seenAt, originalSeenAt);
+    } finally {
+      closing = true;
+      child.emit("close", 0);
+      child.stdout.end();
+      child.stderr.end();
+      await rejected;
+    }
+    assert.equal(scans, 1);
+    assert.equal(sessions.recordedChildren(f.state()).length, 0);
+    assert.deepEqual(diagnostics, [row("monitor", "ENOSPC", "settled")]);
+  });
 
 for (const [code, faults, expectedAttempts] of [["ENOSPC", 4, 4], ["EIO", 1, 1]]) {
   it(`preserves the registered sandbox after ${code} makes its permitted settlement attempts fail`, native, async t => {
