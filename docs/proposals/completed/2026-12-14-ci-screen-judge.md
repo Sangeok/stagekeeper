@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-13"
 approved-by: "user:Sangeok"
 approved-at: "2026-12-13"
 approval-scope: "설계 확정(2026-12-11~13 대화). Proposal 1~14절의 구현 착수. 각 PR 병합, 연습 PR, main 승격과 그 게이트, 판정 강제 켜기, ADR-0019의 accepted 전환은 따로 승인"
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-14"
+verification-summary: "장면 연습 PR #682와 판정 연습 PR #687, #689에서 연습 기준을 모두 확인했다. 강제를 켠 뒤 첫 실제 화면 PR #694는 판정이 멈추고 사용자가 이유를 말해 넘긴 뒤 병합됐다. #694에서 드러난 바뀌기 전 문장 멈춤(#695)과 그 뒤 찾은 옅은 색 놓침(#697), 장면 상태 짐작(#698)을 고친 뒤 연습 PR #702에서 셋을 CI로 확인했다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -228,7 +228,7 @@ Haiku는 세 번 틀렸다.
   말인지 표시한다. Summary에서 바뀌기 전 화면을 설명한 문장(이유)도 옮기고 "바뀌기 전"으로 표시한다. 연결 문서는
   화면이 어때야 하는지를 말하므로 코드가 그 문장에는 표시를 붙이지 않는다. 화면별 판정은 "바뀌기 전" 문장을 base
   사진과, 나머지 문장을 head 사진과 맞춘다. 그런 문장을 빼지 않는 이유는, 빼면 바뀐 뒤를 말하는 문장을 모델이
-  잘못 분류했을 때 그 문장이 검사 없이 지나가기 때문이다([결함 기록](../../bugs/active/screen-judge-stops-on-before-change-sentences.md)).
+  잘못 분류했을 때 그 문장이 검사 없이 지나가기 때문이다([결함 기록](../../bugs/completed/2026-12-14-screen-judge-stops-on-before-change-sentences.md)).
 - 코드는 각 문장을 기준 글에서 찾는다. markdown 표시를 지우고 공백을 하나로 합친 뒤 찾는다. 저장소 문서는 줄이
   나뉘어 있고 `**굵게**`를 쓰기 때문이다.
   - 찾지 못한 문장은 버리고 댓글에 적는다.
@@ -255,7 +255,7 @@ Haiku는 세 번 틀렸다.
   - 작업 폴더는 그 화면의 사진 폴더이고, Read를 허용하는 규칙은 두지 않는다.
 - 모델에 주는 것: 경로나 장면 이름, 폭, 결과 종류, 번호 매긴 문장, base, head, 차이 사진이다.
   - 장면이면 그 쪽이 연 주소와 사진을 찍기 전에 거친 단계를 글로 더 준다. 장면 이름만으로는 모델이 무엇을 눌렀는지 짐작해야 했다
-    ([결함 기록](../../bugs/active/screen-judge-guesses-scene-state-from-its-name.md)).
+    ([결함 기록](../../bugs/completed/2026-12-14-screen-judge-guesses-scene-state-from-its-name.md)).
   - 두 쪽의 주소와 단계가 같으면 한 번 적고, 다르면 base와 head를 따로 적는다. 없어진 장면은 base의 것만, 새 장면은 head의 것만 있다.
   - 단계 글은 PR의 장면 파일에서 오므로, 문장과 화면 이름처럼 지시가 아니라 확인할 데이터라고 지시문에 적는다. 길이는 따로 줄이지
     않는다. 장면은 단계 20개까지이고, 같은 PR이 쓰는 Summary도 길이를 줄이지 않는다.
@@ -403,7 +403,7 @@ Haiku는 세 번 틀렸다.
 
 | 경로 또는 영역 | 작업 | 판단 근거 | 리스크 |
 | --- | --- | --- | --- |
-| `docs/proposals/active/ci-screen-judge.md` | add | 이 문서 | none |
+| `docs/proposals/completed/2026-12-14-ci-screen-judge.md` | add, move | 이 문서. 완료 뒤 `completed/`로 옮겼다 | none |
 | `docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md`, `docs/ADR/README.md` | add, update | 결정과 기존 ADR과의 관계 | none |
 | `tests/screens/` | add | 1절의 장면 파일. 첫 장면은 #656의 행 확인 패널 | low |
 | `scripts/verify/screens.mjs`와 시험 | update | 1절의 장면 읽기, 단계, SQL, 데이터 복원 | medium: 복원이 틀리면 다음 촬영이 거짓 차이를 낸다 |
@@ -507,12 +507,17 @@ npm run verify:skills
 | 실행 이름 결함 | Fixed | #687의 첫 판정에서 실행 이름이 `screen judge`로만 붙어 `complete`와 이전 판정 찾기가 실행을 찾지 못했다. #688로 고치고 같은 연습 PR에서 확인했다([결함 기록](../../bugs/completed/2026-12-14-screen-judge-run-name-drops-pr-and-head.md)) |
 | 추가 연습 PR #689 | Pass | 실험과 #687은 영어 Summary와 연결 문서 없이 돌았으므로 따로 확인했다. 한국어 Summary 세 문장과 연결한 한국어 bug 기록의 `- Expected:` 두 문장이 원문 그대로 뽑혔고 빠진 문장이 없었다. 연결한 proposal에서는 화면 문장이 나오지 않았다. 네 화면 🟢 뒤 한 단어 바꿈은 Summary 문장과 bug 기록 문장 모두 not_held로 🔴. 홈 1280px의 `seen`만 두 번 한국어로 나와, 7단계 PR에서 지시문에 영어로 쓰라고 더했다 |
 | 강제 켜기(7단계 PR) | Pass | `SCREEN_JUDGE.enforced`를 켰다. `complete`가 화면 PR을 판정 없음과 멈춤에서 병합하지 않고 사용자가 말한 이유로만 넘기는 시험을 더했다. 검증 명령은 그 PR 본문에 적는다 |
+| 첫 실제 화면 PR #694(병합 `ab0d8b16`, 2026-12-14) | Pass, 결함 1건 수정 | 강제를 켠 뒤 처음 나온 실제 화면 PR로, 다른 세션이 세션 승인 설명을 바꿨다. 판정(실행 49222661064)이 `/settings/devices` 두 폭을 🔴로 멈췄는데, 멈춘 문장은 Summary가 이유로 옛 화면을 설명한 문장이었다. 사용자가 `judge-wrong`을 말했고 그 이유를 PR 댓글에 남긴 뒤 병합했다. 바뀌기 전 문장은 #695가 표시해 base 사진으로 판정하게 고쳤다([결함 기록](../../bugs/completed/2026-12-14-screen-judge-stops-on-before-change-sentences.md)) |
+| 옅은 색 결함 | Fixed | 촬영 비교의 threshold 0.1이 옅은 디자인 색끼리의 바꿈을 같음으로 봐서, 그 화면이 댓글 목록과 판정에서 빠졌다. #697이 0.01로 낮췄다([결함 기록](../../bugs/completed/2026-12-14-screen-capture-misses-pale-color-changes.md)) |
+| 장면 상태 결함 | Fixed | 판정이 장면의 단계를 받지 못해 장면 이름으로 상태를 짐작했다. #698이 장면의 주소와 단계를 판정 메시지에 넣었다([결함 기록](../../bugs/completed/2026-12-14-screen-judge-guesses-scene-state-from-its-name.md)) |
+| 연습 PR #702(병합하지 않고 닫음, 2026-12-14) | Pass | 세 수정을 CI에서 함께 확인했다. 확인 패널 배경을 `--ground`에서 `--risk-soft`로 바꾸자 촬영(실행 49304740413)이 1280px 72953 px, 375px 32263 px 바뀜으로 셌다. 같은 사진을 예전 기준 0.1로 비교하면 두 폭 모두 0 px다. 바꾸지 않은 50개는 같음이었고 불안정은 0이었다. 상태를 말하지 않는 이름의 새 장면(K-7의 Remove 뒤 Cancel)은 report에 주소와 단계가 실렸고, 판정(실행 49306512973)은 두 폭 모두 🟢로 봤다. Summary의 바뀌기 전 문장은 "(before the change)"로 표시돼 두 폭 모두 base 사진과 맞았다. 연결한 한국어 bug 기록 문장의 `seen`은 영어였다. 375px 하나가 🔴였다. Summary는 패널 주변을 off-white 페이지로, 연결 문서는 흰 배경으로 말해 연습 글끼리 어긋났기 때문이다. 같은 문장을 1280px은 held로 봤다. 모델 호출 5번, $0.10 |
 
 ## Risks and Rollback
 
 잔여 리스크:
 
 - 모델은 틀릴 수 있다. 헛 멈춤은 사용자의 넘기기로 풀지만, 헛 통과는 아무도 모른다. 실험은 18개 사례뿐이다.
+- 기준 글끼리 어긋나거나 모호하면 폭마다 판정이 갈릴 수 있다. 연습 PR #702에서는 375px만 멈췄다.
 - 공유 구독 토큰을 agent-eval, pipeline-smoke, 자동 수정과 같이 쓴다. 한도에 걸리면 판정이 실패하고 멈춘다.
 - PR 글이 모델을 속여 판정을 바꿀 수 있다(12절).
 - 판정은 촬영 job이 남긴 사진을 믿는다. 촬영 도구는 head 쪽 것이므로, 그것을 바꾼 PR은 댓글이 표시만 한다.
@@ -530,21 +535,21 @@ npm run verify:skills
 
 완료 또는 닫힘 처리 후 `completed/`로 이동할 때 작성합니다.
 
-완료 기록(`status: "completed"`일 때 작성):
+완료 기록:
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
-
-닫힘 기록(`status: "closed"`일 때 작성):
-
-- closed-at: TBD
-- closed-by: TBD
-- closed-reason: TBD
-- close summary: TBD
-- remaining follow-up: TBD
+- completed-at: 2026-12-14
+- verification-summary: 위 Verification Results와 front matter의 요약.
+- implementation PR/commit: 제안서와 ADR [PR #679](https://github.com/Sangeok/stagekeeper/pull/679)(병합 `a1752f59`), 장면 [PR #681](https://github.com/Sangeok/stagekeeper/pull/681)(병합 `7ba88e66`), 장면 연습
+  [PR #682](https://github.com/Sangeok/stagekeeper/pull/682)(병합하지 않고 닫음), 판정 [PR #684](https://github.com/Sangeok/stagekeeper/pull/684)(병합 `67470e1a`), 판정 연습 [PR #687](https://github.com/Sangeok/stagekeeper/pull/687)과 [PR #689](https://github.com/Sangeok/stagekeeper/pull/689)(병합하지 않고 닫음),
+  실행 이름 수정 [PR #688](https://github.com/Sangeok/stagekeeper/pull/688)(병합 `a52fc5e8`), 강제 켜기 [PR #693](https://github.com/Sangeok/stagekeeper/pull/693)(병합 `12725733`), 첫 실제 화면 PR [PR #694](https://github.com/Sangeok/stagekeeper/pull/694)(병합
+  `ab0d8b16`), 바뀌기 전 문장 [PR #695](https://github.com/Sangeok/stagekeeper/pull/695)(병합 `eccb51ba`), 옅은 색 [PR #697](https://github.com/Sangeok/stagekeeper/pull/697)(병합 `000b1e6d`), 장면 단계 [PR #698](https://github.com/Sangeok/stagekeeper/pull/698)(병합
+  `c1c062a7`), 연습 [PR #702](https://github.com/Sangeok/stagekeeper/pull/702)(병합하지 않고 닫음). main에는 2026-12-14 `67470e1a` 승격으로 판정 PR #684까지 들어갔고, 그 뒤 PR은
+  다음 승격에 들어간다.
+- changed files summary: Affected Files 표의 파일. 이 문서는 `completed/`로 옮기고, 이 문서를 가리키는 ADR-0019,
+  verification.md, handbook과 결함 기록의 링크를 고쳤다.
+- 계획과 달라진 것: 첫 실제 화면 PR #694에서 판정이 잘못 멈춰 #695로 고쳤다. 그 뒤 찾은 빈틈 둘(옅은 색 놓침, 장면 상태 짐작)을
+  #697과 #698로 고치고, 연습 PR #702로 셋을 CI에서 함께 확인한 뒤 ADR-0019를 `accepted`로 바꿨다.
+- 남은 일: 없음. 잔여 리스크는 Risks and Rollback 그대로다.
 
 ## Review Checklist
 
@@ -559,7 +564,7 @@ npm run verify:skills
 - [x] 영향 파일별 작업과 판단 근거가 적혀 있다.
 - [x] 안전성 분석에서 라우팅, import, 자산, 타입, 런타임 side effect를 필요한 만큼 확인했다.
 - [x] 검증 명령과 성공 기준이 적혀 있다.
-- [ ] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
+- [x] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
 - [x] 잔여 리스크를 명시했다. 없으면 "없음"이라고 적었다.
-- [ ] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 실제 수행 결과로 갱신되어 있다.
+- [x] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 실제 수행 결과로 갱신되어 있다.
 - [ ] 닫힌 문서라면 `closed-at`, `closed-by`, `closed-reason`, Completion or Closure Notes가 닫힘 결정과 일치한다.

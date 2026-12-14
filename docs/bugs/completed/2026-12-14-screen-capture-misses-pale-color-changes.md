@@ -1,22 +1,23 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-14"
-completed-at: null
+completed-at: "2026-12-14"
 found-in: "dev `eccb51ba`(촬영 도구는 #639의 `83a6fa4c`부터 같음)"
 owners: ["user:Sangeok"]
 related:
   - "docs/proposals/completed/2026-12-10-ci-screen-capture.md"
   - "docs/ADR/0017-capture-changed-screens-in-ci.md"
   - "https://github.com/Sangeok/stagekeeper/pull/694"
+  - "https://github.com/Sangeok/stagekeeper/pull/702"
 primary-area: "ci/screen-capture"
 observed-environments:
   - "로컬 | macOS | Node 26, playwright-core Chromium | 촬영 도구 비교 단계"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/697"
-conclusion-summary: null
+conclusion-summary: "#697이 촬영 비교의 threshold를 0.01로 낮췄고, 연습 PR #702의 CI 촬영에서 예전 기준으로는 0 px이던 옅은 배경 바꿈이 두 폭 모두 바뀜으로 나왔으며, 바꾸지 않은 50개는 같음, 불안정은 0이었다."
 follow-up: []
 ---
 
@@ -26,7 +27,7 @@ follow-up: []
 
 화면 촬영의 비교 단계는 배경이나 칸의 색이 옅은 디자인 색끼리 바뀐 화면을 "같음"으로 분류한다. 같음인 화면은 댓글 목록과
 artifact에 들어가지 않고 화면 판정도 묻지 않으므로, PR 작성자와 판정 모두 그 변화를 보지 못한다. 원인은 다른 픽셀을 세는
-`pixelmatch`의 threshold 0.1이 디자인 색 쌍의 4분의 1가량보다 크다는 것이다. threshold를 0.01로 낮추는 수정 PR #697을 열었다.
+`pixelmatch`의 threshold 0.1이 디자인 색 쌍의 4분의 1가량보다 크다는 것이다. #697이 threshold를 0.01로 낮췄고, 연습 PR #702의 CI 촬영에서 확인했다.
 
 ## Symptom
 
@@ -90,16 +91,17 @@ artifact에 들어가지 않고 화면 판정도 묻지 않으므로, PR 작성�
 | 색 값 한 단계 흔들림은 같음이다 | `screens.test.mjs`의 반올림 시험 | Pass | `/connect`에서 관찰한 두 색 쌍 |
 | 같은 코드의 촬영끼리 바뀜이나 불안정이 없다 | 로컬 macOS에서 네 번 찍은 사진을 새 기준으로 비교 | Pass | 실행 안의 두 사진 52개씩 네 번, 같은 코드의 실행 사이 두 쌍 모두 같음 |
 | 실제 화면의 옅은 색 바꿈을 센다 | 같은 사진에 색 바꿈 202건 | Pass | 0으로 센 것 116건에서 0건 |
-| CI(Linux)에서 PR이 바꾸지 않은 화면이 바뀜이나 불안정으로 나오지 않는다 | 병합 뒤 첫 실제 화면 PR의 촬영 댓글 | Not verified yet | |
+| CI(Linux)에서 PR이 바꾸지 않은 화면이 바뀜이나 불안정으로 나오지 않는다 | 병합 뒤 연습 PR #702의 촬영 댓글(실행 49304740413) | Pass | PR이 바꾸지 않은 50개가 모두 같음이었고, 불안정은 0이었다 |
+| CI(Linux)에서 실제 화면의 옅은 색 바꿈을 센다 | 같은 연습 PR에서 확인 패널 배경을 `--ground`에서 `--risk-soft`로 바꿨다 | Pass | 그 장면이 1280px 72953 px, 375px 32263 px 바뀜으로 나왔다. 받은 두 사진을 예전 기준 0.1로 비교하면 두 폭 모두 0 px였다 |
 
 - Regression test: `scripts/verify/screens.test.mjs`의 두 시험. 디자인 색이 더해지거나 바뀌어 기준보다 가까운 쌍이 생기면
   디자인 색 시험이 실패한다.
 
 ## Resolution
 
-아직 닫지 않음.
-
-- Outcome: 아직 정하지 않음
-- Fix: 수정 PR 병합 전
+- Outcome: `fixed`. 옅은 디자인 색끼리의 바꿈이 바뀜으로 나오고, 같은 코드의 촬영은 같음으로 남는다.
+- Fix: #697(dev `000b1e6d`)
 - Remaining risk: CI에서 색 값 두 단계 이상의 흔들림이 있으면 그 화면이 바뀜이나 불안정으로 나온다. 같음으로 숨지 않고 댓글에
-  드러나는 쪽이다.
+  드러나는 쪽이다. 연습 PR #702의 CI 촬영에서는 그런 화면이 없었다.
+
+

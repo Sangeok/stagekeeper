@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: "2026-12-13"
 applies-to: [".github/workflows/screen-judge.yml", ".github/actions/screen-judge/", ".github/workflows/screen-capture.yml", "scripts/verify/screens.mjs", "tests/screens/", "scripts/pr/", "AGENTS.md"]
 decision-makers: ["repository maintainer"]
@@ -124,8 +124,9 @@ because 어긋난 화면을 병합 전에 멈추면서도, 판정이 틀렸을 �
 ### Acceptance
 
 maintainer가 2026-12-11~13 Claude Code 대화에서 설계를 확인하고 시작을 결정했다. 모델 실험과 보완 아홉 가지도 그때 검토했다.
-구현은 [proposal](../proposals/active/ci-screen-judge.md)을 따른다. 연습 PR로 확인하고, 첫 실제 화면 PR에서 흐름을
-확인한 뒤 `accepted`로 바꾼다.
+구현은 [proposal](../proposals/completed/2026-12-14-ci-screen-judge.md)을 따른다. 연습 PR #687과 #689, 첫 실제 화면 PR
+#694로 흐름을 확인했다. #694에서 드러난 결함과 그 뒤 찾은 빈틈 둘을 고친 뒤, maintainer가 2026-12-14 연습 PR #702의 결과를 보고
+`accepted` 전환을 승인했다.
 
 ### Consequences
 
@@ -158,6 +159,12 @@ Negative / trade-offs:
   - 긴 페이지를 판정한다.
   - Summary만 고치면 기준 글 바뀜으로 멈춘다.
 - 리뷰어는 넘긴 PR에 이유가 남았는지 본다.
+- 확인한 결과(2026-12-14):
+  - 연습 PR #687과 #689(병합하지 않고 닫음)에서 위 다섯 기준이 모두 맞았다.
+  - 첫 실제 화면 PR #694에서 판정이 Summary의 바뀌기 전 문장으로 잘못 멈췄다. 사용자가 `judge-wrong`을 말했고, 그 이유를 PR
+    댓글에 남긴 뒤 병합했다. 그 결함은 #695가 고쳤다.
+  - 옅은 색 바꿈을 같음으로 보는 촬영(#697)과 장면 이름으로 상태를 짐작하는 판정(#698)을 고친 뒤, 연습 PR #702에서 옅은 배경
+    바꿈이 바뀜으로 나왔다. 단계를 받은 장면과 바뀌기 전 문장도 맞게 판정됐다.
 
 ## Pros and Cons of the Options
 
@@ -191,7 +198,7 @@ Negative / trade-offs:
 
 ## More Information
 
-- 설계와 근거, 실험 결과: [proposal](../proposals/active/ci-screen-judge.md)
+- 설계와 근거, 실험 결과: [proposal](../proposals/completed/2026-12-14-ci-screen-judge.md)
 - 재검토 조건:
   - 공유 토큰의 한도로 판정이 되풀이해 실패하면 API 키로 바꾼다. 바뀌는 것은 인증뿐이다.
   - 작은 결함을 놓친 판정이 생기면 effort를 `high`로 올린다.

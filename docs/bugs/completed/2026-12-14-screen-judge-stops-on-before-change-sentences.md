@@ -1,23 +1,24 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "high"
 created-at: "2026-12-14"
-completed-at: null
+completed-at: "2026-12-14"
 found-in: "PR #694 head `e7e5e3b9`(dev `12725733`, 판정 강제 켬)"
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/ci-screen-judge.md"
+  - "docs/proposals/completed/2026-12-14-ci-screen-judge.md"
   - "docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md"
   - "https://github.com/Sangeok/stagekeeper/pull/694"
   - "https://github.com/Sangeok/stagekeeper/actions/runs/49222661064"
+  - "https://github.com/Sangeok/stagekeeper/pull/702"
 primary-area: "ci/screen-judge"
 observed-environments:
   - "CI | GitHub Actions ubuntu-latest | Node 22 | screen-judge의 judge job"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/695"
-conclusion-summary: null
+conclusion-summary: "#695가 Summary의 바뀌기 전 문장을 표시해 base 사진으로 판정하게 했고, 로컬 모델 시험과 연습 PR #702의 CI 판정에서 그 문장이 base와 맞춰 판정되어 판정이 잘못 멈추지 않는 것을 확인했다."
 follow-up: []
 ---
 
@@ -28,12 +29,12 @@ follow-up: []
 PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 문장을 "바뀌지 않는 문장"으로 뽑아 바뀐 뒤 화면과 맞춘다.
 옛 문구는 사라졌으므로 그 화면이 🔴 Mismatch가 되고 판정이 멈춘다. 판정 강제가 켜진 뒤 처음 나온 실제 화면 PR #694가
 화면은 모두 설명대로인데 이렇게 멈췄다. 원인은 문장 뽑기 지시문이 "이미 그랬던 화면"을 설명하는 문장도 뽑게 한 것이다.
-수정 PR이 열려 있다.
+#695로 고쳤고, 연습 PR #702의 CI 판정에서 확인했다.
 
 ## Symptom
 
 - Expected: 판정은 이 PR 뒤에 화면이 보여 줄 것을 판정한다. 문장 뽑기는 "이 PR이 화면을 새로 또는 다르게 보이게 한다"는
-  문장과 그대로 남는다는 문장을 다룬다([proposal](../../proposals/active/ci-screen-judge.md) 5절). 지시문도 이유는 빼라고 한다
+  문장과 그대로 남는다는 문장을 다룬다([proposal](../../proposals/completed/2026-12-14-ci-screen-judge.md) 5절). 지시문도 이유는 빼라고 한다
   (`.github/actions/screen-judge/statements-prompt.md`).
 - Actual: #694의 Summary 첫 문단 "The Connected devices page explained session approvals as letting a session "open a gate" and
   told people to turn them off "for a device that should not approve"."가 문장 1(`changes: false`)로 뽑혔다. `/settings/devices`
@@ -91,7 +92,7 @@ PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 �
   `judge-wrong`으로 넘긴다.
 - Affected files: `.github/actions/screen-judge/statements-prompt.md`, `.github/actions/screen-judge/screen-prompt.md`,
   `.github/actions/screen-judge/model.mjs`, `.github/actions/screen-judge/comment.mjs`와 각 시험,
-  `docs/handbook/ci/screen-capture/index.html`, `docs/proposals/active/ci-screen-judge.md`
+  `docs/handbook/ci/screen-capture/index.html`, `docs/proposals/completed/2026-12-14-ci-screen-judge.md`
 - Out of scope: #694 자체. 그 PR은 다른 작업이고, 이 수정 전에 다른 세션이 병합했다(dev `ab0d8b16`). 모델이 화면 문장을 아예
   뽑지 않는 경우는 이 결함 전부터 있던 일이라 이 수정이 바꾸지 않는다.
 - Design change: 없음. proposal 5절이 정한 문장 뽑기에 "바뀌기 전" 표시를 더하고 5절에 적었다.
@@ -104,6 +105,7 @@ PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 �
 | #694의 이유 문장이 판정을 멈추지 않는다 | #694는 병합돼 dev에서 다시 판정할 수 없어, #694의 Summary와 촬영 사진(실행 49221742244)으로 판정의 모델 단계를 로컬에서 돌렸다 | Pass | 아래 2차 시험 |
 | 바뀐 뒤 문장은 그대로 검사된다 | 같은 시험 | Pass | 아래 2차 시험 |
 | 연결 문서 문장이 "바뀌기 전"으로 빠지지 않는다 | 같은 시험의 #691 문장 뽑기 | Pass | 1차 Fail, 2차 Pass |
+| CI에서 바뀌기 전 문장이 표시되고 base 사진으로 판정된다 | 병합 뒤 연습 PR #702의 판정(실행 49306512973) | Pass | Summary의 "Before this change, ..." 문장만 `before: true`로 뽑혔고, 두 폭 모두 base 사진과 맞춰 held였다. 같은 판정에서 바뀐 뒤 문장은 head와 맞춰 held였고, 연결 문서 문장에는 표시가 붙지 않았다 |
 
 1차 시험(2026-12-14, 커밋 `d4b8c857`, `claude-sonnet-5-5`, 42회, 약 1.03달러):
 
@@ -146,7 +148,10 @@ EN1 앞부분("The Connected devices page told people to turn session approvals 
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. Summary의 바뀌기 전 문장이 표시되어 base 사진으로 판정되고, 그 문장 때문에 판정이 잘못 멈추지 않는다.
+- Fix: #695(dev `eccb51ba`)
+- Remaining risk: Fix의 Remaining risk 그대로다. 표시가 빠지면 #694처럼 잘못 멈추고 사용자가 `judge-wrong`으로 넘긴다. "그대로"
+  문장에 표시가 잘못 붙으면 그 문장은 base 사진과만 맞춰진다. 어느 쪽이든 댓글이 표시를 보여 준다.
 
 ## Review Checklist
 

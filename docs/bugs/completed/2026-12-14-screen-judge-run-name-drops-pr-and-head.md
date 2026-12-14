@@ -8,7 +8,7 @@ completed-at: "2026-12-14"
 found-in: "연습 PR #687 head `efbcb2ff`(판정 PR #684, dev `67470e1a`)"
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/ci-screen-judge.md"
+  - "docs/proposals/completed/2026-12-14-ci-screen-judge.md"
   - "docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md"
   - "https://github.com/Sangeok/stagekeeper/pull/687"
   - "https://github.com/Sangeok/stagekeeper/actions/runs/49200292955"
@@ -33,7 +33,7 @@ follow-up: []
 ## Symptom
 
 - Expected: 판정 실행의 이름은 `screen judge #<pr> <head>`다(`.github/actions/screen-judge/judge.mjs:25`의 `runName`,
-  [proposal](../../proposals/active/ci-screen-judge.md)). `complete`와 이전 판정 찾기는 이 이름으로 실행을 고른다.
+  [proposal](../../proposals/completed/2026-12-14-ci-screen-judge.md)). `complete`와 이전 판정 찾기는 이 이름으로 실행을 고른다.
 - Actual: 연습 PR #687의 head `efbcb2ff`에서 촬영 job이 판정을 시작했고, 판정은 🟢 Pass로 성공했지만 실행 이름은
   `screen judge`였다(실행 49200292955). 같은 PR에 `scripts/pr/screen-judge-status.mjs`를 강제 켬으로 읽기만 하자
   `{"refusal":"screen-judge-missing","override":null}`이 나왔다.
