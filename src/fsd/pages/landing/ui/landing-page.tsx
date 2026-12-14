@@ -161,7 +161,9 @@ export function LandingPage({ signedIn, signInAction }: SignInProps) {
             <p className="max-w-[48ch] text-sm text-quiet">
               <span className="font-mono text-ink">/harness:watch</span> watches for the next available work and lets your Claude Code session continue through steps that do not need you. It does not open gates or push commits for you.
             </p>
-            <p className="mt-3 max-w-[48ch] text-sm text-quiet">The session waits at a gate and at a failed check. An item waiting at a gate does not block other ready work.</p>          </div>
+            <p className="mt-3 max-w-[48ch] text-sm text-quiet">The session waits at a gate and at a failed check. An item waiting at a gate does not block other ready work.</p>
+            <p className="mt-3 max-w-[48ch] text-sm text-quiet">Pro and Max also add a background runner.</p>
+          </div>
         </section>
 
         <section className="border-t border-rule pt-11">
