@@ -5,7 +5,7 @@ proposal-size: "standard"
 created-at: "2026-12-14"
 approved-by: "user"
 approved-at: "2026-12-14"
-approval-scope: "남은 목록 거부 한 건을 조사하고 Codex 메인 디렉터리 조회 안내와 로컬 진단을 개선해 격리 환경에서 검증한다."
+approval-scope: "목록 거부를 조사하고 Codex 메인 디렉터리 조회 안내와 진단을 개선한다. 로컬 검증 후 공개 PR의 양 OS 검사를 확인해 dev에 병합하고 전용 CI 대상을 갱신해 기존 구독으로 전체 파이프라인을 한 번 실행한다."
 completed-at: null
 verification-summary: null
 closed-at: null
@@ -72,11 +72,13 @@ Codex 메인의 목록 안내와 거부 진단을 바꾼다. 공통 브리지에
 
 ## Approval
 
-실제 모델 재실행, 원격 게시와 운영 반영은 범위에서 제외한다.
+로컬 검증을 마친 뒤 후속 검증을 승인받았다. 운영 승격은 보류한다.
 
 ## Execution Plan
 
 기준 버전에서 사례를 대조한 뒤 안내와 진단을 각각 구현한다. 합성 브리지에서 검토 판정까지 대조하고 설치용 번들을 확인한다.
+공개 저장소와 전용 CI의 검사가 각각 통과하면 해당 변경을 순서대로 병합한다.
+공개 병합 커밋을 대상으로 한 번 실행해 목록 거부와 검토 판정, QA·인수·감사 완료 여부를 대조한다.
 
 ## Verification Plan
 
