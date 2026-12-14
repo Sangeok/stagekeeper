@@ -35,7 +35,7 @@
 
     <section class="chapter">
       <h2>판정</h2>
-      <p>각 쪽에서 모든 화면을 두 번 찍습니다. 두 사진이 다르면 그 화면은 &ldquo;불안정&rdquo;이고 base와 비교하지 않습니다. base와 head는 먼저 파일 내용으로 비교하고, 다르면 다른 픽셀을 셉니다(<code>pixelmatch</code>, threshold 0.1). 다른 픽셀이 0이면 같음입니다.</p>
+      <p>각 쪽에서 모든 화면을 두 번 찍습니다. 두 사진이 다르면 그 화면은 &ldquo;불안정&rdquo;이고 base와 비교하지 않습니다. base와 head는 먼저 파일 내용으로 비교하고, 다르면 다른 픽셀을 셉니다(<code>pixelmatch</code>, threshold 0.01). 색 값이 한 단계만 다른 반올림 차이는 세지 않고, 디자인 색 하나가 다른 디자인 색으로 바뀐 픽셀은 모두 셉니다. 다른 픽셀이 0이면 같음입니다.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th scope="col">결과</th><th scope="col">뜻과 댓글 표기</th></tr></thead>

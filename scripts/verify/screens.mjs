@@ -161,6 +161,8 @@ let imageTools;
 const loadImageTools = () => (imageTools ??= Promise.all([import("pixelmatch"), import("pngjs")])
   .then(([match, png]) => ({ pixelmatch: match.default, PNG: png.PNG })));
 
+const PIXEL_THRESHOLD = 0.01;
+
 export async function diffImages(before, after) {
   const { pixelmatch, PNG } = await loadImageTools();
   const a = PNG.sync.read(before);
@@ -168,7 +170,7 @@ export async function diffImages(before, after) {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
   const diff = new PNG({ width, height });
-  const pixels = pixelmatch(padded(a, width, height), padded(b, width, height), diff.data, width, height, { threshold: 0.1 });
+  const pixels = pixelmatch(padded(a, width, height), padded(b, width, height), diff.data, width, height, { threshold: PIXEL_THRESHOLD });
   const sizes = a.width === b.width && a.height === b.height ? null : [`${a.width}x${a.height}`, `${b.width}x${b.height}`];
   return { pixels, sizes, diff: PNG.sync.write(diff) };
 }

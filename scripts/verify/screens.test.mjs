@@ -122,6 +122,25 @@ test("two captures are the same picture when no pixel differs beyond the thresho
   assert.equal(await sameImage(white, picture(2, 3, WHITE)), false);
 });
 
+test("a picture whose color changes from one design color to another is never the same picture", async () => {
+  const css = readFileSync(join(repository, "src/app/globals.css"), "utf8");
+  const colors = [...new Set([...css.matchAll(/#([0-9a-f]{6})\b/gi)].map(match => match[1].toLowerCase()))];
+  const rgba = hex => [0, 2, 4].map(start => Number.parseInt(hex.slice(start, start + 2), 16)).concat(255);
+  assert.ok(colors.length > 10);
+  const missed = [];
+  for (const [index, first] of colors.entries()) {
+    for (const second of colors.slice(index + 1)) {
+      if (await sameImage(picture(4, 4, rgba(first)), picture(4, 4, rgba(second)))) missed.push(`#${first} and #${second}`);
+    }
+  }
+  assert.deepEqual(missed, []);
+});
+
+test("a one-step rounding difference in every channel, as one screen showed between two runs, is the same picture", async () => {
+  assert.equal(await sameImage(picture(4, 4, [237, 235, 233, 255]), picture(4, 4, [238, 236, 234, 255])), true);
+  assert.equal(await sameImage(picture(4, 4, [233, 231, 228, 255]), picture(4, 4, [232, 230, 227, 255])), true);
+});
+
 test("a side without captures is reported instead of compared", async t => {
   const root = mkdtempSync(join(tmpdir(), "screens-missing-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
