@@ -129,7 +129,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
         [path.join(root, ".git")]: "deny", [path.dirname(gitRoot(root).directory)]: "deny", [path.join(root, ".codex")]: "deny", [path.join(root, ".claude")]: "deny", [path.join(homedir(), ".codex")]: "deny" };
       if (target.key) permissions[path.join(root, "docs/agents/main-loop", target.key + ".md")] = "write";
       Object.assign(permissions, managedProfileDenials(root));
-      const fileBroker = createRoleFiles(permissions, "main-loop");
+      const fileBroker = createRoleFiles(permissions, "main-loop", { correctReadPath: parent.client === "codex" });
       broker = fileBroker;
       const guard = async () => {
         signal.throwIfAborted();
@@ -160,12 +160,12 @@ async function executeStep(input, files, session, target, signal, record, diagno
         return callTool({ ...connection, modelWrites: parent.write, modelProof: { ...proof, callId: callIdentity(proof.callId + "/" + name) } }, name, args, innerSignal);
       };
       const operations = await createMainLoopTools({ input: connection, files, session, branch, scratch, fileBroker, commandBroker: broker, guard,
-        lifecycle, signal, record, parentAttempt: parent, itemKey: target.key, managedVerify: target.entry.slotId === "verify", managedAccept: target.entry.slotId === "accept" }, { callTool: scopedCall });
+        lifecycle, signal, record, parentAttempt: parent, itemKey: target.key, itemStage: target.entry.slotId, itemAgent: target.agent, managedVerify: target.entry.slotId === "verify", managedAccept: target.entry.slotId === "accept" }, { callTool: scopedCall });
       const delegateOnly = ["work-assigner","work-discoverer","pm","feature-scout","doc-auditor"].includes(target.agent);
       const exposed = delegateOnly ? operations.tools.filter(tool => tool.name === "resident_dispatch") : operations.tools;
       const reviewScope = { root, scratch, key: target.key, verifier: verifier.path, slot: target.entry.slotId };
       const tools = {
-        tools: exposed, receiveDispatch: trace.receiveDispatch, receivePlanReview: trace.receivePlanReview,
+        tools: exposed, fileReadScope: parent.client === "codex" ? operations.fileReadScope : undefined, receiveDispatch: trace.receiveDispatch, receivePlanReview: trace.receivePlanReview,
         startReviewTool: (name, args) => trace.startReviewTool(name, args, reviewScope),
         async call(name, args = {}, message, dispatchReceipt) {
           dispatchReceipt?.at("authorization");

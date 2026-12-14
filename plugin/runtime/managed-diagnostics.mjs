@@ -1,6 +1,6 @@
 import { isModelId } from "../lib/execution/model-selection.mjs";
 import { RoleBriefingInputError } from "./verifier-dispatch.mjs";
-import { roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
+import { fileReadDiagnosticRow, roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
 import { startReviewTool } from "./plan-review-activity.mjs";
 
 const event = "managed-step-diagnostic";
@@ -12,7 +12,8 @@ function fields(target, actor, selection) {
 }
 
 export function writeManagedDiagnostic(row) {
-  if (row.event === event) process.stderr.write(JSON.stringify(row) + "\n");
+  const output = row.event === event ? row : fileReadDiagnosticRow(row);
+  if (output) process.stderr.write(JSON.stringify(output) + "\n");
 }
 
 export function managedWait(next) {
