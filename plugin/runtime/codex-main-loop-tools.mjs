@@ -15,6 +15,7 @@ import { createQaBrowser } from "./qa-browser.mjs";
 import { RoleFileInputError, RolePathMissingError } from "./role-files.mjs";
 import { PLAN_REVIEW_LIMIT, clearPlanReview, planReviewSummary, readPlanReview, recordPlanReviewPass, reviewRound } from "./plan-review-state.mjs";
 import { checkDecisionPlan, resolveReviewDecision, reviewDecisionInstructions, reviewDecisionTool } from "./managed-review-decision.mjs";
+import { knownDeveloper } from "./role-tool-diagnostics.mjs";
 
 const DOMAIN = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
 const keySchema = { type: "string", pattern: "^[A-Za-z0-9_-]+$" };
@@ -36,6 +37,13 @@ const LOCAL = [
 const ROUND_LOG_NOTE = "Not written. During plan review the resident tools write the round log docs/agents/main-loop/<key>.md when the item is held; keep your own notes under the supplied scratch path.";
 const validKey = key => typeof key === "string" && /^[A-Za-z0-9_-]+$/.test(key);
 const digest = value => createHash("sha256").update(value.replaceAll("\r\n", "\n")).digest("hex");
+const activeAdvice = next => next?.action === "dispatch" || next?.action === "accept" || next?.action === "wait" && next.on === "handoff";
+
+function observedAdvice(value, key) {
+  if (key !== undefined) return value?.key === key && activeAdvice(value) ? value : null;
+  const active = [value?.head, ...(Array.isArray(value?.items) ? value.items : [])].filter(activeAdvice);
+  return active.length === 1 ? active[0] : null;
+}
 
 export async function createMainLoopTools(context, operations = {}) {
   const { input, files, session, branch, scratch, fileBroker, commandBroker, guard, lifecycle, signal, itemKey } = context;
@@ -45,6 +53,7 @@ export async function createMainLoopTools(context, operations = {}) {
   let qaObservation = null;
   const observedQaHandoffs = new Map();
   let reviewedPlan = null;
+  let fileReadItem = context.parentAttempt ? { key: itemKey, stage: context.itemStage, implementationAgent: context.itemAgent } : {};
   const domain = (await runtime.listTools(input)).filter(value => DOMAIN.includes(value.name));
   if (domain.length !== DOMAIN.length || new Set(domain.map(value => value.name)).size !== DOMAIN.length) throw new Error("Main-loop domain inventory incomplete");
   const inventory = [...domain.map(value => value.name === "board_transition"
@@ -56,8 +65,24 @@ export async function createMainLoopTools(context, operations = {}) {
     const value = await runtime.callTool(input, name, args, signal);
     await guard();
     if (name === "pipeline_next" && value.runbook?.stale) throw new Error("Resident runbook is stale");
+    observeFileReadItem(name, args, value);
     return value;
   };
+  function observeFileReadItem(name, args, value) {
+    try {
+      if (name === "pipeline_next" && !context.parentAttempt) {
+        const next = observedAdvice(value, args.key), key = next?.key;
+        const currentAgent = key === fileReadItem.key ? fileReadItem.implementationAgent : undefined;
+        const agent = next?.agent ?? next?.resume?.agent;
+        fileReadItem = { key, stage: next?.entry?.slotId ?? next?.node ?? next?.resume?.entry?.slotId,
+          implementationAgent: knownDeveloper(agent, input.config.workspaces) ? agent : currentAgent };
+      } else if (name === "board_get" && validKey(fileReadItem.key) && value?.backlogItem?.key === fileReadItem.key && args.key === fileReadItem.key) {
+        fileReadItem.implementationAgent = value.agent;
+      } else if (!context.parentAttempt && ["validation_record", "report_submit", "acceptance_fail", "board_transition", "plan_submit"].includes(name)) {
+        fileReadItem = {};
+      }
+    } catch { }
+  }
   const nextFor = async key => {
     if (key !== undefined && !validKey(key)) throw new Error("Safe item key required");
     const value = await request("pipeline_next", key === undefined ? {} : { key });
@@ -146,6 +171,7 @@ export async function createMainLoopTools(context, operations = {}) {
     dispatchReceipt?.at("role-setup");
     const result = await runtime.dispatchFreshRole(input, files, session, binding, {
       signal, parentAttempt: context.parentAttempt, dispatchReceipt, record: context.record, checkSession: async () => guard({ allowPaused: true }),
+      fileReadImplementationAgent: board?.backlogItem?.key === binding.key ? board?.agent : undefined,
       callTool: async (target, name, values, roleSignal) => {
         await guard({ remote: true });
         const value = await runtime.callTool(target, name, values, roleSignal ? AbortSignal.any([signal, roleSignal]) : signal);
@@ -154,6 +180,7 @@ export async function createMainLoopTools(context, operations = {}) {
       },
     });
     await guard({ allowPaused: true });
+    if (!context.parentAttempt) fileReadItem = {};
     if (allowReportResume && !result.done && ["impl-verifier", "qa-verifier"].includes(binding.agent)) {
       const current = await guard({ remote: true });
       const pending = await nextFor(binding.key), { receipt } = result;
@@ -196,7 +223,8 @@ export async function createMainLoopTools(context, operations = {}) {
     return { event: result.event, threadId: result.threadId, done: result.done, receipt: result.receipt?.receipt ?? null, report: result.report, ...(recordedReport ? { recordedReport } : {}), ...(review ? { review } : {}) };
   }
 
-  return { tools: inventory, async call(name, original = {}, _message, dispatchReceipt) {
+  const fileReadScope = () => ({ root: input.binding.root, scratch, config: input.config, agent: "main-loop", ...fileReadItem });
+  return { tools: inventory, fileReadScope, async call(name, original = {}, _message, dispatchReceipt) {
     signal.throwIfAborted();
     if (original === null || typeof original !== "object" || Array.isArray(original)) throw new Error("Object arguments required");
     let args = { ...original };

@@ -24,7 +24,7 @@ import { createQaBrowser, withQaBrowser } from "./qa-browser.mjs";
 import { createRoleGit, RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { codexExecutable } from "./codex-executable.mjs";
 import { assertCommitHandoff, assertHandoffSubmission, CommitHandoffRequired } from "./commit-handoff.mjs";
-import { markQaAgentNext, qaAgentNextDiagnostic, roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
+import { createFileReadDiagnostics, markQaAgentNext, qaAgentNextDiagnostic, roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
 import { implementationGitTool, prepareImplementationCopy } from "./implementation-copy.mjs";
 import { isQaReportRecovery, qaAgentNextArguments, qaAgentNextClose, qaAgentNextRead, qaAgentNextTool } from "./qa-agent-next.mjs";
 export { codexExecutable } from "./codex-executable.mjs";
@@ -133,6 +133,14 @@ export function boundArguments(name, args, dispatch, stepResponse) {
   return args;
 }
 
+function roleToolErrorCode(error) {
+  if (error instanceof RoleFileInputError || error instanceof RoleCommandInputError || error instanceof RoleGitInputError || error instanceof McpInputError) return -32602;
+  if (error instanceof RolePathMissingError || error instanceof RoleGitPathMissingError) return -32004;
+  if (error instanceof RoleFileRevisionError) return -32005;
+  if (error instanceof CommitHandoffRequired) return -32006;
+  return -32000;
+}
+
 export async function roleBridge(input, files, session, dispatch, operations = { listTools, callTool, checkSession }, fileBroker = null) {
   const ownerClient = dispatch.ownerClient ?? "codex", roleClient = dispatch.roleClient ?? "codex";
   const logical = ROLE_TOOLS[dispatch.agent] ? dispatch.agent : "dev", domainNames = ROLE_TOOLS[logical];
@@ -153,6 +161,11 @@ export async function roleBridge(input, files, session, dispatch, operations = {
   const tools = [...presentedDomainTools, ...localTools], names = tools.map(tool => tool.name);
   if (new Set(names).size !== names.length) throw new Error("Role tool names conflict");
   const capability = randomUUID(); let stepResponse = null, done = false, requests = 0, pending = 0, queued = 0;
+  let implementationAgent = operations.fileReadImplementationAgent ?? dispatch.agent;
+  const fileReads = roleClient === "codex" && typeof input.binding.root === "string" && names.includes("role_file_read")
+    ? createFileReadDiagnostics(() => ({ root: input.binding.root, scratch: operations.scratch, config: input.config,
+      agent: dispatch.agent, key: dispatch.key, implementationAgent, stage: stepResponse?.step }), operations.record)
+    : null;
   const controller = new AbortController();
   let queue = Promise.resolve();
   const handlers = new Set();
@@ -196,6 +209,8 @@ export async function roleBridge(input, files, session, dispatch, operations = {
       const current = await operations.checkSession(files, session, input.binding);
       if (current.event !== "owned" || current.lifecycle !== "active" || current.client !== ownerClient) throw new Error("Local role result arrived after ownership ended");
     }
+    if (fileReads && name === "board_get" && dispatch.key && value?.backlogItem?.key === dispatch.key && args.key === dispatch.key) implementationAgent = value.agent;
+    fileReads?.settled(name, args, value);
     if (name === "agent_next") {
       if (dispatch.commitHandoff && ["qa-verifier", "impl-verifier"].includes(dispatch.agent) && !value.done
         && !["report", "failed-report", "blocked-report"].includes(value.step)) throw new Error("Report-only continuation requires a current report step");
@@ -215,7 +230,13 @@ export async function roleBridge(input, files, session, dispatch, operations = {
       throw new Error("Role request limit or stop");
     }
     queued++;
-    const task = queue.then(() => executeTool(message, progress));
+    const task = queue.then(async () => {
+      try { return await executeTool(message, progress); }
+      catch (error) {
+        if (message.params?.name === "role_file_read") fileReads?.failed(message.params.arguments, roleToolErrorCode(error));
+        throw error;
+      }
+    });
     queue = task.catch(() => {});
     try { return await task; } finally { queued--; }
   }
@@ -268,15 +289,11 @@ export async function roleBridge(input, files, session, dispatch, operations = {
         if (!domainFailure && progress.qaNext?.transportAttempted) markQaAgentNext(progress.qaNext, "response", "ownership");
       }
       recordQaNext(error);
+      const code = roleToolErrorCode(error);
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(JSON.stringify({ jsonrpc: "2.0", id: requestId, ...(domainFailure
         ? { result: { isError: true, content: [{ type: "text", text: JSON.stringify(domainFailure) }] } }
-        : { error: error instanceof RoleFileInputError || error instanceof RoleCommandInputError || error instanceof RoleGitInputError || error instanceof McpInputError
-        ? { code: -32602, message: error.message }
-        : error instanceof RolePathMissingError || error instanceof RoleGitPathMissingError ? { code: -32004, message: error.message }
-        : error instanceof RoleFileRevisionError ? { code: -32005, message: error.message }
-        : error instanceof CommitHandoffRequired ? { code: -32006, message: error.message }
-        : { code: -32000, message: "Role request refused; stop without bypassing permissions or ownership." } }) }));
+        : { error: { code, message: code === -32000 ? "Role request refused; stop without bypassing permissions or ownership." : error.message } }) }));
     } finally { pending--; }
   }
   const server = createServer((request, response) => {
@@ -291,6 +308,7 @@ export async function roleBridge(input, files, session, dispatch, operations = {
       controller.abort(); server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
       await Promise.allSettled([...handlers]);
+      fileReads?.clear();
       await fileBroker?.close();
       if (pending || queued) throw new Error("Role requests still pending");
     } };
@@ -437,7 +455,8 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     if (dispatch.agent === "qa-verifier" && !reportOnly) fileBroker = withQaBrowser(localFiles, await runtime.createQaBrowser(input.config.qa ?? undefined));
     const tools = [...(ROLE_TOOLS[dispatch.agent] ?? ROLE_TOOLS.dev), ...(fileBroker?.tools.map(tool => tool.name) ?? [])];
     bridge = await runtime.roleBridge(input, files, session, { ...dispatch, project: input.config.project.slug },
-      { listTools: runtime.listTools, callTool: runtime.callTool, checkSession: runtime.checkSession, record: runtime.record, authorizeTool: operations.modelAttempt?.authorize, qaReportRecovery: qaRecovery }, fileBroker);
+      { listTools: runtime.listTools, callTool: runtime.callTool, checkSession: runtime.checkSession, record: runtime.record, authorizeTool: operations.modelAttempt?.authorize, qaReportRecovery: qaRecovery,
+        scratch, fileReadImplementationAgent: operations.fileReadImplementationAgent }, fileBroker);
     runtime.signal?.throwIfAborted();
     const config = [
       'approval_policy="never"', 'agents.enabled=false', 'features.multi_agent=false', 'features.apps=false', 'features.hooks=false', 'features.memories=false', 'features.goals=false', 'features.view_image=false', 'features.request_permissions_tool=false', 'features.code_mode.enabled=false', `web_search=${JSON.stringify(["feature-scout", "work-discoverer"].includes(dispatch.agent) ? "live" : "disabled")}`, 'project_doc_max_bytes=0',

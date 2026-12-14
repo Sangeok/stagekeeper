@@ -1,9 +1,12 @@
-import { RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
+import path from "node:path";
+import { readPathForm, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
 import { RoleCommandInputError } from "./role-commands.mjs";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { McpDomainError, McpInputError } from "./mcp-client.mjs";
 import { readNativeCommandDiagnostic } from "./native-command-diagnostics.mjs";
 import { CommitHandoffRequired } from "./commit-handoff.mjs";
+import { ROLE_TOOLS } from "./codex-agent.mjs";
+import { residentRoleReportPath } from "./report-artifacts.mjs";
 
 const reasons = new Map([
   ["Handoff submission tool mismatch", "handoff-tool"], ["Handoff submission path mismatch", "handoff-path"],
@@ -13,6 +16,8 @@ const reasons = new Map([
   ["Absolute file path required", "file-path"], ["Device and network paths refused", "file-path"],
   ["Ambiguous Windows path refused", "file-path"], ["File permission refused", "file-permission"],
   ["File alias refused", "file-alias"], ["Hard-linked file refused", "file-alias"],
+  ["Only the current acceptance report may be written", "acceptance-write-scope"],
+  ["Main-loop project mismatch", "binding"], ["Main-loop client mismatch", "binding"],
   ["Text file too large or unsupported", "file-type-or-size"], ["Binary file refused", "file-type-or-size"],
   ["Read page too large", "file-page-size"], ["Directory required", "file-type-or-size"],
   ["Directory too large", "file-scan-size"], ["Invalid scan pagination", "invalid-input"],
@@ -69,4 +74,107 @@ export function qaAgentNextDiagnostic(progress, error, complete = false) {
   if (!reason) reason = reasons.get(error?.message) ?? "unknown";
   const allowed = ["ok", "binding", "installation", "input", "receipt", "ownership", "domain", "protocol", "transport", "response", "closed", "unknown"];
   return { event: "qa-agent-next", operation, stage, reason: allowed.includes(reason) ? reason : "unknown", transportAttempted };
+}
+
+export const FILE_READ_DIAGNOSTIC = "file-read-diagnostic";
+const mainLoopStages = ["propose", "discover-work", "assign-work", "plan", "verify", "implement", "impl-verify", "qa", "accept", "doc-audit", "scout"];
+const roleStages = ["start", "read", "audit", "research", "write", "plan", "implement", "verify", "report", "failed-report", "blocked-report", "hold"];
+const stages = [...mainLoopStages, ...roleStages];
+const roles = ["main-loop", ...Object.keys(ROLE_TOOLS)];
+const targets = ["runbook", "configuration", "qa-scenarios", "plan", "implementation-report", "role-report", "scouting-log", "scratch"];
+const pathForms = ["missing", "non-string", "too-long", "control", "absolute", "relative", "ambiguous"];
+const fileReadCodes = [-32000, -32004, -32005, -32006, -32602];
+const configurationFiles = ["harness.json", "harness.lock.json", ".mcp.json", ".codex/config.toml", "docs/harness/codex-package.json"];
+
+export function fileReadDiagnosticRow(value) {
+  if (value?.event !== FILE_READ_DIAGNOSTIC) return null;
+  const { role, stage, target, pathForm, rpcCode, outcome } = value;
+  if (!(roles.includes(role) || role === "unknown") || !(stages.includes(stage) || stage === "unknown")
+    || !(targets.includes(target) || target === "other") || !pathForms.includes(pathForm)
+    || !(outcome === "failed" && fileReadCodes.includes(rpcCode) || outcome === "created-after-missing" && rpcCode === null)) return null;
+  return { event: FILE_READ_DIAGNOSTIC, role, stage, target, pathForm, rpcCode, outcome };
+}
+
+export function fileToolFailureReason(agent, name, error) {
+  try { return roleToolDiagnostic(agent, name, error).reason; }
+  catch { return "unclassified"; }
+}
+
+export function recordFileDiagnostic(record, event) {
+  try { void Promise.resolve(record?.(event)).catch(() => {}); } catch { }
+}
+
+export function knownDeveloper(agent, workspaces) {
+  return typeof agent === "string" && /^[a-z][a-z0-9-]*$/.test(agent)
+    && (agent === "dev" || workspaces?.some(workspace => workspace.agent === agent));
+}
+
+const slotStages = new Map([["doc-auditor", "doc-audit"], ["feature-scout", "scout"], ["work-discoverer", "discover-work"], ["discover-work", "discover-work"]]);
+
+function mainLoopStage(stage) {
+  if (mainLoopStages.includes(stage)) return stage;
+  if (typeof stage !== "string") return "unknown";
+  const alias = /^(doc-auditor|feature-scout|work-discoverer|discover-work)(?:#(?:[2-9]|[1-9][0-9]+))?$/.exec(stage)?.[1];
+  return slotStages.get(alias) ?? "unknown";
+}
+
+function fileTarget(target, { root, scratch, key, implementationAgent, config }) {
+  if (!target) return "other";
+  const relative = path.relative(root, target).split(path.sep).join("/");
+  const exact = name => typeof name === "string" && relative === name;
+  if (exact("docs/harness/codex-runbook.md")) return "runbook";
+  if (configurationFiles.some(exact)) return "configuration";
+  if (exact(config?.qa?.scenariosPath)) return "qa-scenarios";
+  if (exact(residentRoleReportPath("feature-scout"))) return "scouting-log";
+  if (exact(residentRoleReportPath("doc-auditor"))) return "role-report";
+  if (typeof key === "string" && /^[A-Za-z0-9_-]+$/.test(key)) {
+    if (exact(`docs/plans/${key}.md`)) return "plan";
+    if (knownDeveloper(implementationAgent, config?.workspaces) && exact(`docs/agents/${implementationAgent}/${key}.md`)) return "implementation-report";
+    if (["main-loop", "impl-verifier", "qa-verifier"].some(agent => exact(`docs/agents/${agent}/${key}.md`))) return "role-report";
+  }
+  if (scratch && target.startsWith(scratch + path.sep)) return "scratch";
+  return "other";
+}
+
+function exactAbsolutePath(value, pathForm) {
+  if (pathForm !== "absolute") return null;
+  const target = path.resolve(value);
+  return (process.platform === "win32" ? value.replaceAll("/", "\\") : value) === target ? target : null;
+}
+
+export function createFileReadDiagnostics(scope, record) {
+  const missing = new Map();
+  return {
+    failed(args, rpcCode) {
+      try {
+        const context = scope(), { agent, stage, config } = context;
+        const pathForm = args && Object.hasOwn(args, "path") ? readPathForm(args.path) : "missing";
+        const target = exactAbsolutePath(args?.path, pathForm);
+        const role = roles.includes(agent) ? agent : knownDeveloper(agent, config?.workspaces) ? "dev" : "unknown";
+        const event = fileReadDiagnosticRow({ event: FILE_READ_DIAGNOSTIC, role,
+          stage: role === "main-loop" ? mainLoopStage(stage) : roleStages.includes(stage) ? stage : "unknown",
+          target: fileTarget(target, context), pathForm, rpcCode, outcome: "failed" });
+        if (!event) return;
+        if (rpcCode === -32004 && target) missing.set(target, event);
+        recordFileDiagnostic(record, event);
+      } catch { }
+    },
+    settled(name, args, result) {
+      try {
+        if (name !== "role_file_read" && name !== "role_file_write") return;
+        const target = exactAbsolutePath(args?.path, readPathForm(args?.path));
+        if (!target || result?.path !== target || typeof result.hash !== "string" || !/^[a-f0-9]{64}$/.test(result.hash) || !missing.has(target)) return;
+        const confirmed = name === "role_file_read"
+          ? result.exists !== false && typeof result.text === "string"
+          : result.written !== false && Number.isSafeInteger(result.bytes) && result.bytes >= 0;
+        if (!confirmed) return;
+        const event = missing.get(target);
+        missing.delete(target);
+        if (name === "role_file_write" && args.expectedHash === null) {
+          recordFileDiagnostic(record, { ...event, rpcCode: null, outcome: "created-after-missing" });
+        }
+      } catch { }
+    },
+    clear() { missing.clear(); },
+  };
 }

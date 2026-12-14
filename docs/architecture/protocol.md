@@ -429,6 +429,28 @@ workspace·관리 파일 판정은 대소문자를 구분하지 않고 실제 �
 교정 가능한 입력·누락 경로 오류를 제외한 도구 거부는 bridge를 닫고 현재 turn을
 중단한다. 거부 전에 함께 요청된 대기열의 dispatch도 실행하지 않는다. policy 거부 뒤
 늦은 completed 응답이 와도 실패를 성공으로 분류하지 않는다.
+
+상주 실행과 단계별 모델을 지정한 실행에서 Codex 메인 루프는 `role_file_read`에 절대 경로를 보낸다.
+런북은 시작할 때 받은 절대 경로를 그대로 쓴다. 일반적인 상대 파일명이 들어오면 파일을 열거나
+기준 폴더를 추측하지 않고 `-32602`를 반환한다. 같은 턴에서 올바른 절대 경로를 다시 제출할 수 있다.
+교정은 읽기에만 적용한다. 상위 폴더 이동과 모호한 장치 경로, 제어문자, 과도한 길이, 권한·소유권·별칭
+거부는 기존 중단 규칙을 따른다. Claude 메인과 개별 역할의 입력 규칙, `resident_commit`의 상대 경로 계약은 유지한다.
+
+Codex의 로컬 `file-read-diagnostic`은 아래 필드만 남긴다. 상주 실행의 로그와 관리형 실행의
+표준 오류 출력에서 확인한다. 파일 읽기·쓰기 거부 사유도 고정 분류로 표시한다.
+
+| 필드 | 의미 |
+| --- | --- |
+| `role` · `stage` | 메인 또는 역할과 서버 응답에서 확인한 단계. 확인할 수 없는 값은 `unknown` |
+| `pathForm` | 필드 누락, 비문자열, 길이 초과, 제어문자, 절대 경로, 일반 상대 경로, 모호한 입력을 각각 `missing`, `non-string`, `too-long`, `control`, `absolute`, `relative`, `ambiguous`로 구분 |
+| `target` | `runbook`, `configuration`, `qa-scenarios`, `plan`, `implementation-report`, `role-report`, `scouting-log`, `scratch` 중 확인된 대상. 나머지는 `other` |
+| `outcome` · `rpcCode` | 읽기 실패는 `failed`와 반환 코드, 해당 경로에 신규 쓰기가 성공한 경우는 `created-after-missing`과 `null` |
+
+경로는 같은 브리지의 메모리에서만 대조한다. `-32004` 뒤 같은 경로에 `expectedHash:null`로 새 파일을 썼을 때
+앞선 조회의 분류를 한 번 더 기록한다. 그사이 읽기에 성공하거나 기존 파일을 갱신하면 연결을 끝낸다.
+다른 역할 또는 다음 턴까지 연결하지 않는다. 파일명·본문·요청 인자·식별자·해시를 새 진단에 넣지 않는다.
+이 기록은 기존 실패 이벤트와 별개이며 최초 실패 건수나 검토 판정을 바꾸지 않는다.
+
 실제 설치·native 인수와 OS별 지원 판정은 [C4 후속 인수](../proposals/completed/2026-11-12-codex-dual-client-runtime-follow-ups.md)에 별도로 기록한다.
 
 구 서버는 client를 검사하지 않고 session만으로 행을 삭제할 수 있다. 따라서 schema
