@@ -10,7 +10,7 @@ A tall screen is cut into pieces from top to bottom, such as head-1.png and head
 Answer once for every statement number:
 - "held": the screen after the change shows what the statement says.
 - "not_held": the statement is about this screen in this state, and the screen after the change shows something else.
-- "absent": the statement is about another screen, another state, or something a picture cannot show.
+- "absent": the statement is about another screen, another state, how the screen was before the change, or something a picture cannot show.
 
 When a screen was removed, a statement that says it is removed is "held".
 
