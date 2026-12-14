@@ -129,6 +129,64 @@ it("preserves relative-path refusals for non-read tools, other roles and default
   assert.equal(fs.readFileSync(f.runbook, "utf8"), "installed runbook\n");
 });
 
+it("publishes directory discovery guidance only on the Codex main-loop list tool", async t => {
+  const f = fixture(t);
+  const codex = createRoleFiles(f.filesystem, "main-loop", { correctReadPath: true });
+  const claude = createRoleFiles(f.filesystem, "main-loop");
+  const role = createRoleFiles(f.filesystem, "dev", { correctReadPath: true });
+  t.after(() => { claude.close(); role.close(); });
+  const request = await listen(t, codex);
+  const inventory = (await request("tools/list")).result.tools;
+  const list = inventory.find(tool => tool.name === "role_file_list");
+  const claudeList = claude.tools.find(tool => tool.name === "role_file_list");
+  const roleList = role.tools.find(tool => tool.name === "role_file_list");
+
+  assert.match(list.description, /For working-tree files, read supplied file paths directly with role_file_read/);
+  assert.match(list.description, /confirmed permitted absolute directory/);
+  assert.match(list.description, /returned paths with type "directory"/);
+  assert.match(list.description, /Follow a non-null nextOffset, even when skipped is nonzero or incomplete is true/);
+  assert.match(list.description, /report any required input you cannot verify/);
+  assert.match(list.description, /When preparing to write the acceptance report, skip listing or creating its parent/);
+  assert.deepEqual({ ...list, description: claudeList.description }, claudeList);
+  assert.deepEqual(roleList, claudeList);
+  assert.doesNotMatch(claudeList.description, /confirmed permitted absolute directory/);
+  for (const name of ["role_file_search", "role_file_write"]) {
+    assert.deepEqual(inventory.find(tool => tool.name === name), claude.tools.find(tool => tool.name === name));
+  }
+});
+
+it("paginates sorted directory entries after a missing lookup, even with a skipped entry", async t => {
+  const f = fixture(t);
+  const root = path.dirname(f.denied);
+  const folder = path.join(root, "browse");
+  const child = path.join(folder, "a-directory");
+  const hidden = path.join(folder, "hidden");
+  fs.mkdirSync(child, { recursive: true });
+  fs.writeFileSync(hidden, "denied");
+  fs.linkSync(f.denied, path.join(folder, "linked-entry"));
+  const leaves = Array.from({ length: 200 }, (_, index) => path.join(folder, `entry-${String(index).padStart(3, "0")}`));
+  for (const leaf of leaves.toReversed()) fs.writeFileSync(leaf, "");
+  const files = createRoleFiles({ ...f.filesystem, [hidden]: "deny" }, "main-loop", { correctReadPath: true });
+  const request = await listen(t, files);
+  const list = args => request("tools/call", { name: "role_file_list", arguments: args });
+
+  assert.equal((await list({ path: path.join(folder, "missing") })).error.code, -32004);
+  assert.equal((await list({ path: folder, offset: -1 })).error.code, -32602);
+  const firstPage = JSON.parse((await list({ path: folder })).result.content[0].text);
+  assert.deepEqual(firstPage, {
+    entries: [{ path: child, type: "directory" }, ...leaves.slice(0, -1).map(leaf => ({ path: leaf, type: "file" }))],
+    skipped: 1, incomplete: true, nextOffset: 200,
+  });
+  const secondPage = JSON.parse((await list({ path: folder, offset: firstPage.nextOffset })).result.content[0].text);
+  assert.deepEqual(secondPage, {
+    entries: [{ path: leaves.at(-1), type: "file" }],
+    skipped: 1, incomplete: true, nextOffset: null,
+  });
+  const discovered = JSON.parse((await list({ path: firstPage.entries[0].path })).result.content[0].text);
+  assert.deepEqual(discovered, { entries: [], skipped: 0, incomplete: false, nextOffset: null });
+  assert.equal((await list({ path: hidden })).error.code, -32000);
+});
+
 it("classifies a supplied path's form without deciding its permissions", () => {
   const cases = [
     [42, "non-string"],

@@ -85,6 +85,9 @@ it("gives the resident the absolute runbook read path and enables correction wit
   assert.match(f.threadStarts[0].developerInstructions, /supplied runbook absolute path unchanged to role_file_read/);
   assert.match(f.threadStarts[0].developerInstructions, /resident_commit.+providing repository-relative paths and observed file hashes/);
   assert.match(f.threadStarts[0].developerInstructions, /4096 UTF-16 code units.+role_file_write.+short Node command.+STAGEKEEPER_ROLE_SCRATCH/);
+  assert.match(f.threadStarts[0].developerInstructions, /confirmed permitted absolute directory.+nextOffset/);
+  assert.match(f.threadStarts[0].developerInstructions, /acceptance report[^.]*parent/i);
+  assert.match(f.threadStarts[0].developerInstructions, /For an existing report, use the returned hash/);
   const prompt = JSON.parse(f.turnStarts[0].input[0].text);
   assert.equal(prompt.runbook, path.join(f.root, "docs/harness/codex-runbook.md"));
   assert.match(prompt.instruction, /supplied absolute runbook path unchanged with role_file_read/);

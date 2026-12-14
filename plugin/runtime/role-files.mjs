@@ -71,20 +71,32 @@ export function isExactFilePath(value, target) {
     !/[<>:"|?*]|[. ]$/.test(part) && !/^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?: *\.|$)/i.test(part));
 }
 
+export const codexDirectoryLookupInstructions = [
+  "For working-tree files, read supplied file paths directly with role_file_read using their exact absolute paths.",
+  'For discovery, start from a confirmed permitted absolute directory and descend only via returned paths with type "directory".',
+  "Follow a non-null nextOffset, even when skipped is nonzero or incomplete is true. Treat unlisted entries as unresolved in those cases.",
+  "If a directory is missing, return to a confirmed path and report any required input you cannot verify.",
+  "When preparing to write the acceptance report, skip listing or creating its parent and skip placeholders. A permitted role_file_write creates any missing parents with the report.",
+].join(" ");
+
+const directoryListDescription = "List up to 200 permitted directory entries. A denied workspace is omitted.";
+
 const schemas = {
   role_file_read: { description: "Read a permitted UTF-8 file, with line pagination and a SHA-256 for guarded editing. Absolute paths only. maxLines is 1..500 (default 200); follow nextLine to continue reading the complete file.", properties: { path: { type: "string" }, startLine: { type: "integer", minimum: 1 }, maxLines: { type: "integer", minimum: 1, maximum: 500 } }, required: ["path"] },
-  role_file_list: { description: "List up to 200 permitted directory entries. A denied workspace is omitted. Use the nextOffset to continue.", properties: { path: { type: "string" }, offset: { type: "integer", minimum: 0 } }, required: ["path"] },
+  role_file_list: { description: `${directoryListDescription} Use the nextOffset to continue.`, properties: { path: { type: "string" }, offset: { type: "integer", minimum: 0 } }, required: ["path"] },
   role_file_search: { description: "Search a nonempty literal string of 1..200 characters in permitted UTF-8 files in an absolute directory. Use role_file_list to discover files without a search string. Reports incomplete scans explicitly; never interprets a regex or shell command.", properties: { path: { type: "string" }, text: { type: "string", minLength: 1, maxLength: 200 }, offset: { type: "integer", minimum: 0 } }, required: ["path", "text"] },
   role_file_write: { description: "Write a permitted UTF-8 file. expectedHash must be the SHA-256 from a current read, or null for a new file. Managed and Git files remain protected, including absent paths.", properties: { path: { type: "string" }, content: { type: "string" }, expectedHash: { type: ["string", "null"] } }, required: ["path", "content", "expectedHash"] },
 };
 
 export function roleFileTools(agent, { correctReadPath = false } = {}) {
+  const codexMainLoop = agent === "main-loop" && correctReadPath === true;
   return roleFileToolNames(agent).map(name => {
     const { description, properties, required } = schemas[name];
-    const exposedProperties = name === "role_file_read" && agent === "main-loop" && correctReadPath === true
+    const exposedProperties = name === "role_file_read" && codexMainLoop
       ? { ...properties, path: { ...properties.path, description: "Absolute path of a permitted file. Use a supplied absolute path as given. For resident_commit, use repository-relative paths." } }
       : properties;
-    return { name, description, inputSchema: { type: "object", properties: exposedProperties, required, additionalProperties: false } };
+    const exposedDescription = name === "role_file_list" && codexMainLoop ? `${directoryListDescription} ${codexDirectoryLookupInstructions}` : description;
+    return { name, description: exposedDescription, inputSchema: { type: "object", properties: exposedProperties, required, additionalProperties: false } };
   });
 }
 
