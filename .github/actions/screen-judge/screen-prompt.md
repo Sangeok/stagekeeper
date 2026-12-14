@@ -7,10 +7,12 @@ The user message names the screen (an address, or a scene that opens an address 
 
 A tall screen is cut into pieces from top to bottom, such as head-1.png and head-2.png, which overlap a little. Read every picture file the user message lists before you answer.
 
+A statement that starts with [before the change] describes the screen before the change, such as the problem the pull request fixes. Judge it only by the before pictures (base.png or its pieces), even when the after pictures show the same thing or something else. Judge every other statement by the after pictures (head.png or its pieces).
+
 Answer once for every statement number:
-- "held": the screen after the change shows what the statement says.
-- "not_held": the statement is about this screen in this state, and the screen after the change shows something else.
-- "absent": the statement is about another screen, another state, or something a picture cannot show.
+- "held": the picture the statement is checked against shows what the statement says.
+- "not_held": the statement is about this screen in this state, and that picture shows something else.
+- "absent": the statement is about another screen, another state, or something a picture cannot show, or it starts with [before the change] and there is no before picture.
 
 When a screen was removed, a statement that says it is removed is "held".
 
