@@ -427,10 +427,11 @@ async function qaReportHandoffFixture(t, { managed = false, commitFailed = false
   const baseline = git("rev-parse", "HEAD"), entry = { runId: "pipeline", entryId: "entry", slotId: "qa" }, key = "K-1";
   const artifact = `docs/agents/qa-verifier/${key}.md`, content = "Existing QA evidence\n";
   const receipt = { done: false, step: "blocked-report", agentRunId: "same-qa-run", entry, receipt: { runId: "same-qa-run", revision: 1, stepId: "blocked-report" } };
-  const board = { status: "done", planCommit: baseline, planPath: "plan.md" };
+  const board = { id: "board-item", backlogItem: { key }, agent: "dev", status: "done", planCommit: baseline, planPath: `docs/plans/${key}.md`,
+    reports: [{ actor: "dev", agentRunId: "impl-run", boardItemId: "board-item", path: `docs/agents/dev/${key}.md`, commit: baseline }] };
   const modelTarget = managed ? { service: "fixture" } : undefined;
   let next = { key, action: "dispatch", agent: "qa-verifier", format: "slots-v1", entry, modelTarget };
-  const roles = [], received = [], controller = new AbortController();
+  const roles = [], roleOptions = [], received = [], controller = new AbortController();
   const files = createRoleFiles({ ":root": "deny", [root]: "read" }, "main-loop");
   t.after(() => files.close());
   const tools = await createMainLoopTools({ input: { binding: { root }, config: { project: { slug: "fixture" }, workspaces: [], qa: { baseUrl: "http://127.0.0.1:3000" } } },
@@ -447,8 +448,9 @@ async function qaReportHandoffFixture(t, { managed = false, commitFailed = false
     ...(commitFailed ? { commitResidentArtifacts() { throw new Error("Fixture commit failed"); } } : {}),
     createQaBrowser: async () => ({ call: async () => ({ mcpResult: { content: [{ type: "text", text: `Build ${baseline}` }] } }), close: async () => {} }),
     verifierTarget: () => ({ targetCommit: baseline, planCommit: baseline }),
-    dispatchFreshRole: async (_input, _files, _session, binding) => {
+    dispatchFreshRole: async (_input, _files, _session, binding, options) => {
       roles.push(binding);
+      roleOptions.push(options);
       if (binding.commitHandoff) return { event: "done", done: true, receipt: { done: true } };
       mkdirSync(path.dirname(path.join(root, artifact)), { recursive: true }); writeFileSync(path.join(root, artifact), content);
       next = { action: "wait", on: "handoff", key, note: artifact, resume: { agent: "qa-verifier", key, agentRunId: "same-qa-run", format: "slots-v1", entry, modelTarget, ...changed } };
@@ -457,7 +459,7 @@ async function qaReportHandoffFixture(t, { managed = false, commitFailed = false
   });
   const observe = () => tools.call("resident_qa_environment", { key });
   const dispatch = () => tools.call("resident_dispatch", { key });
-  return { observe, dispatch, roles, received, board, receipt, artifact, git, baseline, next: () => next };
+  return { observe, dispatch, roles, roleOptions, received, board, receipt, artifact, git, baseline, next: () => next };
 }
 
 it("uses the private continuation after committing the original QA role's handoff", async t => {
@@ -481,6 +483,9 @@ it("preserves the existing managed QA continuation and starts no private recover
   assert.equal((await managed.observe()).event, "ready");
   assert.equal((await managed.dispatch()).done, true);
   assert.equal(managed.roles.length, 2);
+  assert.deepEqual(managed.roleOptions[0].qaInputs.plan, { path: managed.board.planPath, commit: managed.baseline });
+  assert.deepEqual(managed.roleOptions[0].qaInputs.implementationReport, { path: "docs/agents/dev/K-1.md", commit: managed.baseline });
+  assert.equal(managed.roleOptions[1].qaInputs, undefined);
   assert.equal(managed.received.length, 0);
   assert.equal((await failed.observe()).event, "ready");
   await assert.rejects(failed.dispatch(), /Fixture commit failed/);
@@ -535,7 +540,10 @@ it("reports a controlled QA deferral without a general refusal or a second dispa
 it("resident QA requires an observed matching build and preserves explicit retry after failure", async () => {
   let text = "wrong build", closes = 0;
   const f = await fixture({ createQaBrowser: async () => ({ call: async () => ({ mcpResult: { content: [{ type: "text", text }] } }), close: async () => { closes++; } }) });
-  f.state.next = { ...f.state.next, agent: "qa-verifier" };
+  f.state.next = { ...f.state.next, agent: "qa-verifier", entry: { ...f.state.next.entry, slotId: "qa" } };
+  f.state.board = { ...f.state.board, id: "item", backlogItem: { key: "K-1" }, agent: "dev", status: "done",
+    reports: [{ actor: "dev", agentRunId: "dev-run", boardItemId: "item", path: "docs/agents/dev/K-1.md", commit: "b".repeat(40) },
+      { actor: "qa-verifier", path: "docs/agents/qa-verifier/K-1.md", qa: { verdict: "private earlier verdict" } }] };
   await assert.rejects(f.tools.call("resident_dispatch", { key: "K-1" }), /resident_qa_environment/);
   await assert.rejects(f.tools.call("resident_qa_environment", { key: "K-1", url: "https://production.invalid" }), /Unexpected/);
   const blocked = await f.tools.call("resident_qa_environment", { key: "K-1" });
@@ -543,9 +551,16 @@ it("resident QA requires an observed matching build and preserves explicit retry
   text = `- Page URL: http://127.0.0.1:3000\nBuild ${"b".repeat(40)}`;
   const observed = await f.tools.call("resident_qa_environment", { key: "K-1" });
   assert.equal(observed.event, "ready"); assert.equal(closes, 2);
+  const priorCalls = f.calls.length;
   await f.tools.call("resident_dispatch", { key: "K-1" });
+  assert.deepEqual(f.calls.slice(priorCalls).map(call => call.name), ["pipeline_next", "board_get"]);
   assert.equal(f.roles[0][3].qaBriefing.targetCommit, "b".repeat(40));
   assert.match(f.roles[0][3].qaBriefing.testBuildIdentity, /Observed.*Browser snapshot SHA-256/);
+  assert.deepEqual(f.roles[0][4].qaInputs, {
+    plan: { path: "docs/plans/K-1.md", commit: "a".repeat(40) },
+    implementationReport: { path: "docs/agents/dev/K-1.md", commit: "b".repeat(40) },
+    scenarioConflict: false,
+  });
   f.state.next = { action: "wait", on: "qa", key: "K-1" };
   assert.equal((await f.tools.call("resident_dispatch", { key: "K-1" })).event, "waiting");
   assert.equal(f.roles.length, 1);

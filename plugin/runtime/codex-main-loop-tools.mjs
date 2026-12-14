@@ -13,6 +13,7 @@ import { commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlan
 import { residentRoleReportPath } from "./report-artifacts.mjs";
 import { verifierTarget, RoleBriefingInputError } from "./verifier-dispatch.mjs";
 import { createQaBrowser } from "./qa-browser.mjs";
+import { qaBoardInputs } from "./qa/input-paths.mjs";
 import { expectedAbsentRead, isExactFilePath, isInitialFileAbsence, RoleFileInputError, RolePathMissingError } from "./role-files.mjs";
 import { PLAN_REVIEW_LIMIT, clearPlanReview, planReviewSummary, readPlanReview, recordPlanReviewPass, reviewRound } from "./plan-review-state.mjs";
 import { checkDecisionPlan, resolveReviewDecision, reviewDecisionInstructions, reviewDecisionTool } from "./managed-review-decision.mjs";
@@ -170,7 +171,7 @@ export async function createMainLoopTools(context, operations = {}) {
     }
     if (binding.agent === "plan-verifier" && next.planVerification?.state === "resume") binding.agentRunId = next.planVerification.verifierRunId;
     if (handoff) binding.commitHandoff = handoff;
-    let board = null;
+    let board = null, qaInputs;
     if (binding.key) {
       board = await request("board_get", { key: binding.key });
       binding.planPath = board.planPath; binding.planCommit = board.planCommit;
@@ -182,6 +183,7 @@ export async function createMainLoopTools(context, operations = {}) {
         else {
           if (!qaObservation || qaObservation.key !== binding.key || qaObservation.targetCommit !== target.targetCommit) throw new Error("Observe the current QA test build with resident_qa_environment before dispatch");
           binding.qaBriefing = { targetCommit: target.targetCommit, testBuildIdentity: qaObservation.testBuildIdentity };
+          qaInputs = qaBoardInputs(input.config, binding.key, board, target.targetCommit);
         }
       }
     }
@@ -206,7 +208,7 @@ export async function createMainLoopTools(context, operations = {}) {
     if (binding.agent === "plan-verifier") dispatchReceipt?.verifierBriefing(binding.planCommit, binding.requiredVerificationPaths.length);
     dispatchReceipt?.at("role-setup");
     const result = await runtime.dispatchFreshRole(input, files, session, binding, {
-      signal, parentAttempt: context.parentAttempt, dispatchReceipt, record: context.record, checkSession: async () => guard({ allowPaused: true }),
+      signal, parentAttempt: context.parentAttempt, dispatchReceipt, record: context.record, checkSession: async () => guard({ allowPaused: true }), qaInputs,
       fileReadImplementationAgent: board?.backlogItem?.key === binding.key ? board?.agent : undefined,
       callTool: async (target, name, values, roleSignal) => {
         await guard({ remote: true });

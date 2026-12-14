@@ -18,6 +18,7 @@ import { codexModelEnvironment } from "../runtime/model-transport.mjs";
 import { confirmCommitHandoff } from "../runtime/commit-handoff.mjs";
 import { recoverMacosCommands } from "../runtime/macos-recovery.mjs";
 import { verifierTarget } from "../runtime/verifier-dispatch.mjs";
+import { qaBoardInputs } from "../runtime/qa/input-paths.mjs";
 import { verifierWorkflowFile } from "../runtime/report-artifacts.mjs";
 import { CodexRoleFilesMoved } from "../runtime/template-installation.mjs";
 
@@ -197,6 +198,7 @@ async function main() {
     }
     if (!next.key && !owned.policy.propose) throw new Error("New-work permission is disabled for this session");
     const dispatch = dispatchBinding(next, input.config.workspaces);
+    let qaInputs;
     if (commitHandoff) dispatch.commitHandoff = commitHandoff;
     if (dispatch.key) {
       const board = await callTool(input, "board_get", { key: dispatch.key });
@@ -226,10 +228,14 @@ async function main() {
       const changed = execFileSync("git", ["-C", location.root, "diff", "--name-only", briefing.targetCommit], { windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim().split(/\r?\n/).filter(Boolean);
       if (changed.some(name => !qaWorkflowFile(name, dispatch.key))) throw new Error("Product files changed since the QA implementation target");
       dispatch.qaBriefing = briefing;
+      if (!commitHandoff) {
+        qaInputs = qaBoardInputs(input.config, dispatch.key, board, briefing.targetCommit);
+        dispatch.planCommit = qaInputs.plan?.commit;
+      }
     } else if (options.briefing) throw new Error("Only independent verifiers accept a minimal briefing");
     const cli = codexExecutable();
     console.log(JSON.stringify({ event: "cli-selected", ...cli }));
-    console.log(JSON.stringify({ session: options.session, ...await dispatchFreshRole(input, files, options.session, dispatch, { codexExecutable: () => cli }) }));
+    console.log(JSON.stringify({ session: options.session, ...await dispatchFreshRole(input, files, options.session, dispatch, { codexExecutable: () => cli, qaInputs }) }));
   } catch (error) {
     console.log(JSON.stringify(codexFailure(error, options?.session ?? null))); process.exitCode = 1;
   }

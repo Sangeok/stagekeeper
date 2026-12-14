@@ -16,6 +16,7 @@ import { managedProfileDenials, runIsolatedModelTurn } from "./model-transport.m
 import { checkSession, gitRoot, registerChild, settleChild } from "./local-session.mjs";
 import { createRoleFiles } from "./role-files.mjs";
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
+import { roleCommandLengthGuidance } from "./role-commands.mjs";
 import { callTool } from "./mcp-client.mjs";
 import { readInstalledTemplate } from "./template-installation.mjs";
 import { residentGit } from "./resident-commit.mjs";
@@ -198,6 +199,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
       else if (target.entry.slotId === "implement") guidance = managedImplementationInstructions(parent.client, target.key);
       else if (target.entry.slotId === "accept") guidance = managedAcceptanceInstructions(parent.client, target.key);
       else if (target.agent === "plan-verifier") guidance = managedVerifyInstructions(parent.client, target.key);
+      if (parent.client === "codex" && exposed.some(tool => tool.name === "role_command_exec")) guidance += "\n" + roleCommandLengthGuidance;
       const result = await runIsolatedModelTurn({ ...parent, cwd: scratch, url: bridge.url, tools: tools.tools.map(tool => tool.name), timeoutMs: 30 * 60000,
         instructions: (delegateOnly ? delegatedRoleInstructions(parent.client, target.key) : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop when the current entry changes or waits, except to handle a permitted commit handoff for this entry. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate." + "\n" + guidance),
         prompt: JSON.stringify({ project: input.config.project.slug, repository: root, scratch, verifierPath: verifier.path, entry: target.entry, key: target.key, policy: owner.policy }),

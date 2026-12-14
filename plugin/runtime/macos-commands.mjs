@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:net";
-import { ROLE_COMMAND_DEFAULT_TIMEOUT_MS, ROLE_COMMAND_MAX_TIMEOUT_MS, ROLE_COMMAND_MIN_TIMEOUT_MS, RoleCommandInputError, roleCommandTool, snapshotRepository, validRoleCommandTimeout } from "./role-commands.mjs";
+import { ROLE_COMMAND_DEFAULT_TIMEOUT_MS, ROLE_COMMAND_MAX_TIMEOUT_MS, ROLE_COMMAND_MIN_TIMEOUT_MS, RoleCommandInputError, roleCommandFieldsReason, roleCommandLengthGuidance, roleCommandTool, snapshotRepository, validRoleCommandTimeout } from "./role-commands.mjs";
 import { installedMacosRuntime, macosDigest } from "./macos-runtime.mjs";
 import { endSandbox } from "./macos/sandbox.mjs";
 
 export const macosCommandTool = { ...roleCommandTool,
-  description: "Execute a POSIX /bin/sh -c command in fresh disposable snapshots of permitted repository and role scratch files. Node/npm are bundled. Use repository-relative paths; STAGEKEEPER_ROLE_SCRATCH is the copied scratch. All command writes are discarded. Original checkout, Git metadata, owner credentials, .env files, foreign workspaces and network are unavailable. Every result identifies its snapshot. Timeout, stopped, truncated or unconfirmed descendant termination never mean success." };
+  description: `Execute a POSIX /bin/sh -c command in fresh disposable snapshots of permitted repository and role scratch files. Node/npm are bundled. Use repository-relative paths. ${roleCommandLengthGuidance} All command writes are discarded. Original checkout, Git metadata, owner credentials, .env files, foreign workspaces and network are unavailable. Every result identifies its snapshot. Timeout, stopped, truncated or unconfirmed descendant termination never mean success.` };
 
 export async function runMacosCommand(request, { signal, onSpawn = async () => {}, onStarted = async () => {}, beforeActivate = async () => {}, onSettled = async () => {} } = {}) {
   if (process.platform !== "darwin") throw new Error("macOS native backend required");
@@ -101,18 +101,21 @@ export async function createMacosCommands({ root, scratch, agent, fileBroker, ru
   if (["pm", "work-assigner", "qa-verifier"].includes(agent)) throw new Error("Role command backend refused");
   let closed = false, pending = null; const controller = new AbortController();
   async function execute(args, signal) {
-    if (!args || Array.isArray(args) || Object.keys(args).some(key => !["command", "cwd", "timeoutMs"].includes(key))
-      || typeof args.command !== "string" || !args.command.trim() || args.command.length > 4096 || args.command.includes("\0")) throw new RoleCommandInputError("Use only command, optional repository-relative cwd and optional timeoutMs. command must be a nonempty string of at most 4096 characters without null bytes. Save longer scripts in permitted scratch files with role_file_write, then run a short command.");
+    const fieldsReason = roleCommandFieldsReason(args);
+    if (fieldsReason) throw new RoleCommandInputError("Use only command, optional repository-relative cwd and optional timeoutMs. command must be a nonempty string of at most 4096 characters without null bytes. Save longer scripts in permitted scratch files with role_file_write, then run a short command.", fieldsReason);
     const cwd = args.cwd === "." ? "" : args.cwd ?? "", timeoutMs = args.timeoutMs ?? ROLE_COMMAND_DEFAULT_TIMEOUT_MS;
-    if (typeof cwd !== "string" || path.isAbsolute(cwd) || /[\\\x00-\x1f]/.test(cwd) || cwd.split("/").some(part => [".", ".."].includes(part))
-      || !validRoleCommandTimeout(timeoutMs)) throw new RoleCommandInputError(`cwd must stay inside the repository and timeoutMs must be from ${ROLE_COMMAND_MIN_TIMEOUT_MS} through ${ROLE_COMMAND_MAX_TIMEOUT_MS}.`);
+    const optionsMessage = `cwd must stay inside the repository and timeoutMs must be from ${ROLE_COMMAND_MIN_TIMEOUT_MS} through ${ROLE_COMMAND_MAX_TIMEOUT_MS}.`;
+    if (typeof cwd !== "string" || path.isAbsolute(cwd) || /[\\\x00-\x1f]/.test(cwd) || cwd.split("/").some(part => [".", ".."].includes(part))) {
+      throw new RoleCommandInputError(optionsMessage, "cwd-format");
+    }
+    if (!validRoleCommandTimeout(timeoutMs)) throw new RoleCommandInputError(optionsMessage, "timeout-invalid");
     const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     combined.throwIfAborted();
     const directory = await mkdtemp(path.join(realpathSync(tmpdir()), "harness-command-"));
     let complete = false;
     try {
       const snapshot = await snapshotRepository(root, path.join(directory, "repo"), fileBroker, combined, { internalLinks: true });
-      if (cwd && !lstatSync(fileBroker.resolveRead(path.resolve(root, cwd))).isDirectory()) throw new RoleCommandInputError("cwd must name a permitted directory");
+      if (cwd && !lstatSync(fileBroker.resolveRead(path.resolve(root, cwd))).isDirectory()) throw new RoleCommandInputError("cwd must name a permitted directory", "cwd-not-directory");
       const scratchSnapshot = scratch ? await snapshotRepository(scratch, path.join(directory, "scratch"), fileBroker, combined, { internalLinks: true }) : null;
       if (!scratch) await mkdir(path.join(directory, "scratch"));
       const result = await runMacosCommand({ root: directory, runtime: runtime.directory, command: args.command, cwd, timeoutMs }, { ...lifecycle, signal: combined });
