@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "high"
 created-at: "2026-12-14"
@@ -15,7 +15,8 @@ related:
 primary-area: "ci/screen-judge"
 observed-environments:
   - "CI | GitHub Actions ubuntu-latest | Node 22 | screen-judge의 judge job"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/695"
 conclusion-summary: null
 follow-up: []
 ---
@@ -27,7 +28,7 @@ follow-up: []
 PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 문장을 "바뀌지 않는 문장"으로 뽑아 바뀐 뒤 화면과 맞춘다.
 옛 문구는 사라졌으므로 그 화면이 🔴 Mismatch가 되고 판정이 멈춘다. 판정 강제가 켜진 뒤 처음 나온 실제 화면 PR #694가
 화면은 모두 설명대로인데 이렇게 멈췄다. 원인은 문장 뽑기 지시문이 "이미 그랬던 화면"을 설명하는 문장도 뽑게 한 것이다.
-수정 PR은 아직 없다.
+수정 PR이 열려 있다.
 
 ## Symptom
 
