@@ -86,8 +86,9 @@ PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 �
 - Remaining risk: Summary에서 "그대로 남는다"는 문장을 모델이 "바뀌기 전"으로 잘못 표시하고 그 PR이 그것을 깨뜨리면, 그 문장은 base
   사진과만 맞춰져 놓친다. 사진만으로는 "고친 이유가 사라졌다"와 "남아야 할 것이 사라졌다"를 구별할 수 없어 분류에 기댄다. 댓글이 표시를
   보여 주므로 사람이 볼 수 있다. 시험에서 실제 PR의 "그대로" 문장 45건과 일부러 헷갈리게 쓴 "그대로" 문장·부분 75건(마지막 지시문)
-  가운데 표시된 것은 없었다. 반대로 이유 부분에 표시가 빠지면 #694처럼 잘못 멈추는데, 마지막 지시문에서 판단이 갈리는 문장 하나가 5회 중
-  1회 그랬다.
+  가운데 표시된 것은 없었다. 반대로 이유 부분에 표시가 빠지면 #694처럼 잘못 멈춘다. 마지막 지시문에서 이런 일은 Summary가 옛 문구가 사라졌는지
+  말하지 않아 판단이 갈리는 이유 문장에서만 15회 중 2회 있었고, 사라졌다고 분명히 쓴 판에서는 10회 중 0회였다. 잘못 멈추면 사용자가
+  `judge-wrong`으로 넘긴다.
 - Affected files: `.github/actions/screen-judge/statements-prompt.md`, `.github/actions/screen-judge/screen-prompt.md`,
   `.github/actions/screen-judge/model.mjs`, `.github/actions/screen-judge/comment.mjs`와 각 시험,
   `docs/handbook/ci/screen-capture/index.html`, `docs/proposals/active/ci-screen-judge.md`
@@ -132,9 +133,13 @@ PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 �
 | 섞인 문장 예시 추가 | 35회, 0.34달러 | 65건 모두 표시 없음 | 10건 모두 표시 없음 | EN1 앞부분 5회 중 1회 표시 없음 | 5회 모두 맞음 |
 | 예시 문구 다듬음(최종) | 35회, 0.33달러 | 65건 모두 표시 없음 | 10건 모두 표시 없음 | EN1 앞부분 5회 중 1회 표시 없음 | 5회 모두 맞음 |
 
-EN1 앞부분("The Connected devices page told people to turn session approvals off ...")은 바뀐 뒤 화면에도 남을 수 있는 말이라 판단이
-갈린다. 틀렸다면 head와 맞춰 잘못 멈추는 쪽이고, 조용히 놓치는 쪽이 아니다. 최종 지시문은 1·2차 시험 뒤에 바뀌었으므로, 화면별 판정을
-다시 돌리지는 않았다. 바뀐 것은 문장 뽑기 지시문의 "before" 설명 한 곳이다.
+EN1 앞부분("The Connected devices page told people to turn session approvals off ...")은, EN1의 바뀐 뒤 문장이 새 문단이 생겼다고만
+하고 옛 문구가 사라졌다고는 하지 않아 판단이 갈린다. 이를 가르려고 최종 지시문으로 20회(0.16달러)를 더 돌렸다. 바뀐 뒤 문장에
+"in place of that sentence"를 붙여 옛 문구가 사라졌다고 분명히 쓴 판은 이유 앞부분이 10회 모두 표시됐고(둘로 나눈 3회 포함),
+원래 판은 10회 중 1회 표시가 없었다. 나머지 문장은 20회 모두 맞았다. 그래서 지시문은 그대로 두고 남은 위험에 적었다.
+
+1·2차 화면별 판정 시험은 표시를 미리 정해 고정한 #694 문장을 넣었으므로, 문장 뽑기 지시문이 바뀌어도 입력이 같다. 화면 판정
+지시문과 코드는 2차 시험 뒤 바뀌지 않았다.
 
 - Regression test: `.github/actions/screen-judge/model.test.mjs`와 `comment.test.mjs`가 표시가 전해지는 길과 연결 문서에 표시가 붙지
   않는 것을 고정한다. 모델이 표시를 맞게 붙이는지는 단위 시험으로 고정할 수 없어 위 시험으로 확인한다.
