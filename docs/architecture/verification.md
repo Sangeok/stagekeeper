@@ -416,7 +416,7 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   ([ADR-0019](../ADR/0019-judge-captured-screens-against-the-pr-summary.md)). 실행 이름은 `screen judge #<PR 번호> <head SHA>`다.
   PR 본문의 `## Summary`와, `## Related`에 연결된 bug 기록의 `- Expected:` 줄과 proposal의 `## Goal`·`## Verification Plan`에서
   화면에 대한 문장을 모델이 뽑는다. 원문에서 찾지 못한 문장은 버린다. 같지 않은 화면마다 그 사진이 문장대로인지
-  `claude-sonnet-5-5`에 묻고, 코드와 diff는 주지 않는다. 화면마다 🔴 Mismatch, 🟠 No scene, 🟣 Not checked, 🟢 Match를
+  `claude-sonnet-5-5`에 묻고, 코드와 diff는 주지 않는다. 장면이면 연 주소와 사진을 찍기 전에 거친 단계도 글로 준다. 화면마다 🔴 Mismatch, 🟠 No scene, 🟣 Not checked, 🟢 Match를
   댓글 하나에 쓴다. 안 맞음, 장면 없음(바뀐다고 한 Summary 문장에 답한 화면이 없음), 멈춘 뒤 기준 글 바뀜, 판정 실패에서
   실패로 끝난다. 결과는 `screen-judge-<PR 번호>-<head SHA>` artifact(30일)의 `judge.json`에 남는다. 판정 step에만 구독 토큰
   `E2E_CLAUDE_OAUTH_TOKEN`을 넘긴다. 판정 도구는 `.github/actions/screen-judge/`에 있다. `workflow_dispatch`는 기본
@@ -473,6 +473,9 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
 - 단계나 SQL이 실패하면 그 장면은 "찍지 못함"이고 이유 한 줄이 남는다. 형식이 틀린 장면 파일도 촬영을 멈추지 않고, 두 폭 모두
   "찍지 못함"과 그 이유로 남는다.
 - 복원이 실패하면 그 뒤 사진을 믿을 수 없으므로 그 쪽 촬영 전체를 멈춘다.
+
+촬영 도구는 장면마다 연 주소와 단계를 글로 바꿔 `manifest.json`에 적는다(예: `click button "Remove K-7"`). `compare`는 장면의
+결과에 그 장면이 있는 쪽마다 주소와 단계를 싣고, 화면 판정은 그것을 사진을 찍기 전에 거친 단계로 모델에게 준다. 준비 SQL은 주지 않는다.
 
 ## CI 검사의 OS 범위
 

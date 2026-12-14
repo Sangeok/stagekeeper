@@ -67,7 +67,7 @@
       <ol class="sequence">
         <li><strong>기준 글을 읽습니다.</strong> PR 본문의 <code>## Summary</code>와, <code>## Related</code>에 연결된 bug 기록의 <code>- Expected:</code> 줄, proposal의 <code>## Goal</code>·<code>## Verification Plan</code>입니다. 연결 문서는 base 커밋에서 읽고, PR이 그 문서를 바꿨으면 head에서 읽은 뒤 댓글에 표시합니다.</li>
         <li><strong>문장을 뽑습니다.</strong> 모델이 화면에 대한 문장을 원문 그대로 뽑고, 원문에서 찾지 못한 문장은 버립니다. Summary에서 바뀌기 전 화면을 설명한 문장(고치는 이유)에는 "바뀌기 전" 표시를 붙입니다. 연결 문서의 문장에는 붙이지 않습니다. 코드와 diff는 모델에 주지 않습니다.</li>
-        <li><strong>화면마다 묻습니다.</strong> 촬영에서 바뀜, 새 화면, 없어진 화면인 화면마다 base·head·차이 사진과 문장 목록을 주고, 문장마다 맞음, 안 맞음, 이 화면과 무관 가운데 하나로 답하게 합니다. "바뀌기 전" 문장은 base 사진과, 나머지는 head 사진과 맞춥니다. 2,000px보다 긴 사진은 100px씩 겹쳐 잘라 줍니다. 불안정이나 찍지 못한 화면은 묻지 않습니다.</li>
+        <li><strong>화면마다 묻습니다.</strong> 촬영에서 바뀜, 새 화면, 없어진 화면인 화면마다 base·head·차이 사진과 문장 목록을 주고(장면이면 연 주소와 사진을 찍기 전에 누르거나 입력한 단계도 글로 줍니다), 문장마다 맞음, 안 맞음, 이 화면과 무관 가운데 하나로 답하게 합니다. "바뀌기 전" 문장은 base 사진과, 나머지는 head 사진과 맞춥니다. 2,000px보다 긴 사진은 100px씩 겹쳐 잘라 줍니다. 불안정이나 찍지 못한 화면은 묻지 않습니다.</li>
       </ol>
       <div class="table-wrap">
         <table>

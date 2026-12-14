@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { captureScene, parseScene, readScenes, restoreStatements, sceneRoute, sceneShotName, SCENES_DIR, snapshotStatements } from "./scenes.mjs";
+import { captureScene, describeScene, parseScene, readScenes, restoreStatements, sceneRoute, sceneShotName, SCENES_DIR, snapshotStatements } from "./scenes.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -39,6 +39,36 @@ test("a scene keeps its route, sign-in, SQL, steps and shot, and is signed in un
     ],
     shot: { role: "region", name: "Remove K-7" },
   });
+});
+
+test("a scene is described for the judge by its address and its steps in words, with the text from the scene file quoted", () => {
+  const scene = parseScene({
+    route: "/p/demo/backlog",
+    setup: "DELETE FROM \"Subscription\"",
+    steps: [
+      { click: { role: "button", name: "Remove K-7" } },
+      { fill: { label: "Title" }, value: "Say \"hi\"\nnow" },
+      { press: "Enter" },
+      { press: "Escape", on: { role: "dialog", name: "Remove K-7" } },
+      { hover: { text: "Plan", nth: 1 } },
+      { wait: { role: "region", name: "Remove K-7" } },
+    ],
+  });
+
+  assert.deepEqual(describeScene({ name: "backlog-remove", ...scene }), {
+    name: "backlog-remove",
+    signedIn: true,
+    route: "/p/demo/backlog",
+    steps: [
+      'click button "Remove K-7"',
+      'type "Say \\"hi\\"\\nnow" into the field labeled "Title"',
+      'press "Enter"',
+      'press "Escape" on dialog "Remove K-7"',
+      'hover over the text "Plan" (match 2)',
+      'wait for region "Remove K-7"',
+    ],
+  });
+  assert.deepEqual(describeScene({ name: "plain", ...parseScene({ route: "/settings" }) }).steps, []);
 });
 
 test("a scene that leaves the app, runs code, or names a step or target unclearly is refused with the reason", () => {

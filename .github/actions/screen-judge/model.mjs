@@ -86,9 +86,24 @@ export const BEFORE_MARK = "[before the change]";
 
 const RESULT_WORDS = { changed: "changed (the before and after pictures differ)", added: "new screen (no before picture)", removed: "removed screen (no after picture)" };
 
+const oneLine = text => String(text).replace(/\s+/g, " ");
+
+function sceneLines(scene) {
+  const sides = [["base", scene?.base], ["head", scene?.head]].filter(([, side]) => side);
+  const describe = ({ route, steps }, pictures, labeled) => [
+    `Address opened${labeled ? ` for ${pictures}` : ""}: ${oneLine(route)}`,
+    steps.length
+      ? `Steps taken on the page before ${pictures}, in order: ${steps.map((step, index) => `${index + 1}) ${oneLine(step)}`).join("; ")}`
+      : `Steps taken on the page before ${pictures}: none`,
+  ];
+  if (sides.length === 2 && JSON.stringify(sides[0][1]) === JSON.stringify(sides[1][1])) return describe(sides[1][1], "base.png and head.png", false);
+  return sides.flatMap(([name, side]) => describe(side, `${name}.png`, sides.length === 2));
+}
+
 export function screenMessage({ entry, files, statements }) {
   return [
     `Screen: ${entry.route}`,
+    ...sceneLines(entry.scene),
     `Width: ${entry.width}px`,
     `Result: ${RESULT_WORDS[entry.result] ?? entry.result}`,
     `Pictures to read: ${files.map(file => file.name).join(", ")}`,
