@@ -1,5 +1,5 @@
 name: screen-judge
-run-name: screen judge #${{ inputs.pr }} ${{ inputs.head }}
+run-name: "screen judge #${{ inputs.pr }} ${{ inputs.head }}"
 
 on:
   workflow_dispatch:

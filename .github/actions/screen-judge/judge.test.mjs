@@ -213,3 +213,10 @@ test("inputs are a pull request number, a full head SHA and run ids", () => {
   assert.equal(runName(7, HEAD), `screen judge #7 ${HEAD}`);
   assert.equal(artifactName(7, HEAD), `screen-judge-7-${HEAD}`);
 });
+
+test("the workflow names each run the way complete and later judgments look for it", () => {
+  const line = readFileSync(new URL("../../workflows/screen-judge.yml", import.meta.url), "utf8").split("\n").find(entry => entry.startsWith("run-name:"));
+  const value = line.slice("run-name:".length).trim();
+  const template = value.startsWith('"') ? JSON.parse(value) : value.split(" #")[0].trim();
+  assert.equal(template.replace("${{ inputs.pr }}", "7").replace("${{ inputs.head }}", HEAD), runName(7, HEAD));
+});
