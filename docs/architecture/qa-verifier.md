@@ -15,6 +15,20 @@ Include `--briefing <file>` for every QA dispatch/resume. This minimal JSON cont
 The helper verifies the target against the developer's report and current tracked product
 files. QA independently checks the running page identity. It receives no previous verdict.
 
+For a fresh Codex QA turn, the helper prepares `qaInputPaths` for the role using the
+repository, installation, test configuration and current board item. This internal
+field is separate from the caller's two-field briefing. It can supply the absolute
+paths of the configuration, runbook, scenario document, approved plan and implementation
+report. Each path remains subject to the role's file permissions. The helper omits
+unconfirmed paths. A path in this list does not guarantee that the file exists.
+
+Read the supplied paths directly and follow pagination to the end of each required
+file. Check a permitted directory listing before opening optional project documents.
+If required material is missing or cannot be fully inspected, report the blocker.
+The [local read diagnostics](./protocol.md#codex가-새-보고서와-이전-탐색-로그를-읽을-때)
+record categories for these reads. An observed first page does not establish that
+the role completed its review. A report-only continuation keeps its existing scope.
+
 For resident Codex, `resident_qa_environment` first navigates the explicitly configured test
 page and reads its actual snapshot. The page must expose the full implementation report commit
 before unattended dispatch. Only matching observed evidence is passed to the independent QA

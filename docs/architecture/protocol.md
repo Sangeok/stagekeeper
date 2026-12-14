@@ -462,9 +462,12 @@ Codex의 로컬 `file-read-diagnostic`은 아래 필드만 남긴다. 상주 실
 | `role` · `stage` | 메인 또는 역할과 서버 응답에서 확인한 단계. 확인할 수 없는 값은 `unknown` |
 | `pathForm` | 필드 누락, 비문자열, 길이 초과, 제어문자, 절대 경로, 일반 상대 경로, 모호한 입력을 각각 `missing`, `non-string`, `too-long`, `control`, `absolute`, `relative`, `ambiguous`로 구분 |
 | `target` | `runbook`, `configuration`, `qa-scenarios`, `plan`, `implementation-report`, `role-report`, `scouting-log`, `scratch` 중 확인된 대상. 나머지는 `other` |
-| `outcome` · `rpcCode` | 읽기 실패는 `failed`와 반환 코드, 정상 부재는 `expected-absence`와 `null`, 이후 신규 쓰기가 성공한 경우는 `created-after-missing`과 `null` |
+| `outcome` · `rpcCode` | 읽기 실패는 `failed`와 반환 코드, 정상 부재는 `expected-absence`와 `null`, 이후 신규 쓰기가 성공한 경우는 `created-after-missing`과 `null`, QA의 확인된 입력 첫 페이지 읽기는 `first-page-read`와 `null` |
 | `area` | 정규 절대 경로에서 확인한 부재와 그 후속 생성에만 표시한다. 고정된 문서 영역과 인수·구현 검증·QA 보고서 등을 구분하며 실제 폴더명은 기록하지 않는다. |
 | `missingReads` | 같은 경로에서 해소되지 않은 부재를 1부터 256까지 누적한다. 이전 버전의 기록에는 이 필드와 `area`가 없다. |
+| `qaLookup` | QA 조회에서 확인된 입력은 `required-input`, 기준 경로 중복은 `repeated-root` 또는 `repeated-docs`, 관례적인 문서 후보는 `conventional-document`, 판별할 수 없으면 `unknown` |
+| `qaInput` | 확인한 입력의 종류만 표시한다. `configuration`, `runbook`, `scenarios`, `plan`, `implementation-report` 중 하나다. |
+| `hasMorePages` | QA가 실제로 읽은 첫 페이지의 뒤에 추가 페이지가 있는지 표시한다. 첫 페이지 기록만으로 전체 검토를 판정하지 않는다. |
 
 경로는 같은 브리지의 메모리에서만 대조한다. 정상 부재 또는 `-32004` 뒤 같은 경로에 `expectedHash:null`로 새 파일을 썼을 때
 앞선 조회의 분류를 한 번 더 기록한다. 그사이 읽기에 성공하거나 기존 파일을 갱신하면 연결을 끝낸다.
@@ -472,6 +475,9 @@ Codex의 로컬 `file-read-diagnostic`은 아래 필드만 남긴다. 상주 실
 이 숫자는 한 파일의 조회 이력이므로 각 행의 값을 합산하지 않는다.
 다른 역할 또는 다음 턴까지 연결하지 않는다. 파일명·본문·요청 인자·식별자·해시를 새 진단에 넣지 않는다.
 정상 부재는 도구 실패로 집계하지 않는다. 실제로 거부된 호출은 이후 파일을 만들더라도 기존 검토 대상으로 남는다.
+QA의 분류는 확인된 입력과 요청 경로를 메모리에서 대조한다. 관례적인 문서로 분류해도 실제 선택 입력인지
+단정하지 않는다. 분류를 위해 새로 파일을 읽거나 목록을 가져오지 않고, 경로를 자동으로 다시 조합하지 않는다.
+QA 조회 실패와 정상 읽기 기록은 별개다. 성공 행과 신규 생성 행은 검토 집계에 더하지 않는다.
 
 실제 설치·native 인수와 OS별 지원 판정은 [C4 후속 인수](../proposals/completed/2026-11-12-codex-dual-client-runtime-follow-ups.md)에 별도로 기록한다.
 
@@ -1162,6 +1168,27 @@ generation과 함께 background log에, foreground는 stderr에 남긴다. nativ
 검증된 stage·exit·출력 크기 진단을 포함한다. 도구 인자·경로·파일 본문·요청 ID·토큰과
 임의 exception 문구는 남기지 않는다. 이 기록은 실패 원인 관찰이며 실행 권한이나 재시도
 허용 범위를 바꾸지 않는다.
+
+`role_command_exec` 입력 거부는 역할의 `role-tool-failed`와 메인의 `tool-refused`에
+`commandInputReason`을 추가한다. 실행기가 해당 입력을 검사하면서 판정한 경우에만 첫 거부 조건을 남긴다.
+
+| 사유 | 거부 조건 |
+| --- | --- |
+| `arguments-type` · `unexpected-field` | 인자가 객체가 아니거나 도구가 받지 않는 필드가 있다. |
+| `command-missing` · `command-type` | 명령이 누락됐거나 문자열이 아니다. |
+| `command-empty` · `command-too-long` · `command-nul` | 공백을 제외하면 비어 있거나 원래 문자열이 4,096 UTF-16 코드 단위를 넘거나 널 문자를 포함한다. |
+| `cwd-format` · `cwd-not-directory` | 작업 폴더 형식이 잘못됐거나 허용된 위치에 디렉터리 대신 파일이 있다. |
+| `timeout-invalid` | 제한 시간이 허용된 정수 범위를 벗어난다. |
+
+도구 인자를 검사하기 전에 브리지가 프로젝트를 확인하고 일치하는 `project` 필드를 제거한다. 프로젝트·소유권·권한
+거부는 명령 형식 오류로 분류하지 않는다. 디렉터리가 아닌 작업 위치의 기존 거부 코드는 Windows `-32000`,
+macOS `-32602`다. 명령 원문, 임의 필드명과 작업 폴더명은 세부 사유에 넣지 않는다.
+
+4,096단위는 스크립트 파일의 바이트 수와 다르다. 길이가 긴 검증 코드는 실행할 역할의 허용된 임시 폴더에
+`role_file_write`로 준비하고 짧은 Node 명령으로 실행한다. 명령이 참조할 위치는 복사본의
+`STAGEKEEPER_ROLE_SCRATCH`다. 파일을 준비할 때도 기존 쓰기 권한과 해시 검사가 적용된다.
+입력 거부를 받은 도구는 자동으로 파일을 쓰거나 명령을 다시 실행하지 않는다.
+
 `view_image`와 `request_permissions_tool`도 모든 역할에서 비활성화하며 effective config로
 확인한다. 기존 named filesystem/network policy와 승인 거부는 유지한다.
 

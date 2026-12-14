@@ -19,7 +19,7 @@ import { checkSession, registerChild, settleChild, gitRoot } from "./local-sessi
 import { safeTarget } from "./file-ownership.mjs";
 import { createRoleFiles, expectedAbsentRead, isExpectedAbsentRead, isInitialFileAbsence, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
 import { roleFileAbsencePolicy } from "./codex-role-file-absence.mjs";
-import { roleCommandTimeGuidance, RoleCommandInputError } from "./role-commands.mjs";
+import { roleCommandLengthGuidance, roleCommandTimeGuidance, RoleCommandInputError } from "./role-commands.mjs";
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
 import { createQaBrowser, withQaBrowser } from "./qa-browser.mjs";
 import { createRoleGit, RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
@@ -28,6 +28,7 @@ import { assertCommitHandoff, assertHandoffSubmission, CommitHandoffRequired } f
 import { createFileReadDiagnostics, markQaAgentNext, qaAgentNextDiagnostic, roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
 import { implementationGitTool, prepareImplementationCopy } from "./implementation-copy.mjs";
 import { isQaReportRecovery, qaAgentNextArguments, qaAgentNextClose, qaAgentNextRead, qaAgentNextTool } from "./qa-agent-next.mjs";
+import { qaInputInstructions, qaInputPaths } from "./qa/input-paths.mjs";
 export { codexExecutable } from "./codex-executable.mjs";
 
 export function rolePermissions(input, agent, key, scratch, managed = false) {
@@ -167,7 +168,7 @@ export async function roleBridge(input, files, session, dispatch, operations = {
   let implementationAgent = operations.fileReadImplementationAgent ?? dispatch.agent;
   const fileReads = roleClient === "codex" && typeof input.binding.root === "string" && names.includes("role_file_read")
     ? createFileReadDiagnostics(() => ({ root: input.binding.root, scratch: operations.scratch, config: input.config,
-      agent: dispatch.agent, key: dispatch.key, implementationAgent, stage: stepResponse?.step }), operations.record)
+      agent: dispatch.agent, key: dispatch.key, implementationAgent, stage: stepResponse?.step, qaInputPaths: operations.qaInputPaths }), operations.record)
     : null;
   const controller = new AbortController();
   let queue = Promise.resolve();
@@ -468,9 +469,10 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     fileBroker = localFiles;
     if (dispatch.agent === "qa-verifier" && !reportOnly) fileBroker = withQaBrowser(localFiles, await runtime.createQaBrowser(input.config.qa ?? undefined));
     const tools = [...(ROLE_TOOLS[dispatch.agent] ?? ROLE_TOOLS.dev), ...(fileBroker?.tools.map(tool => tool.name) ?? [])];
+    const qaPaths = qaInputPaths(input, dispatch, operations.qaInputs, nativeFileBroker);
     bridge = await runtime.roleBridge(input, files, session, { ...dispatch, project: input.config.project.slug },
       { listTools: runtime.listTools, callTool: runtime.callTool, checkSession: runtime.checkSession, record: runtime.record, authorizeTool: operations.modelAttempt?.authorize, qaReportRecovery: qaRecovery,
-        scratch, roleFilePermission: nativeFileBroker?.permission, fileReadImplementationAgent: operations.fileReadImplementationAgent }, fileBroker);
+        scratch, roleFilePermission: nativeFileBroker?.permission, fileReadImplementationAgent: operations.fileReadImplementationAgent, qaInputPaths: qaPaths }, fileBroker);
     runtime.signal?.throwIfAborted();
     const config = [
       'approval_policy="never"', 'agents.enabled=false', 'features.multi_agent=false', 'features.apps=false', 'features.hooks=false', 'features.memories=false', 'features.goals=false', 'features.view_image=false', 'features.request_permissions_tool=false', 'features.code_mode.enabled=false', `web_search=${JSON.stringify(["feature-scout", "work-discoverer"].includes(dispatch.agent) ? "live" : "disabled")}`, 'project_doc_max_bytes=0',
@@ -479,6 +481,8 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
       `mcp_servers={harness={url=${JSON.stringify(bridge.url)},enabled_tools=${JSON.stringify(tools)}}}`, 'shell_environment_policy.inherit="none"',
     ];
     const roleToolTimeout = nativeRuntime ? 900 : null;
+    const commandInstructions = !isClaude && tools.includes("role_command_exec") ? "\n" + roleCommandLengthGuidance : "";
+    const qaInstructions = qaPaths ? qaInputInstructions : "";
     const nativeInstructions = nativeFiles && !["pm", "work-assigner"].includes(dispatch.agent) ? "\nNative file operations use only mcp__harness__role_file_read/list/search/write with absolute paths. role_file_read accepts maxLines 1..500 (default 200); follow nextLine until null to read the full file. Invalid read pagination (-32602) may be corrected within those bounds; permission or ownership refusals must not be bypassed. File writes require the current hash (null only for an absent file). These operations preserve role filesystem permissions. Literal search reports incomplete/truncated/skipped scans; finish reading the affected files before claiming a complete review. "
       + (nativeRuntime ? "Run build/test commands through mcp__harness__role_command_exec using relative paths in its fresh disposable repository snapshot. For repository-root cwd, omit cwd or use an empty string or exactly .; " + roleCommandTimeGuidance + " Invalid command parameters (-32602) may be corrected within those bounds without changing permissions. STAGEKEEPER_ROLE_SCRATCH points to a fresh copy of the supplied role scratch, including any prepared verification sketches and staged skill files. Original absolute repository/scratch paths cannot be used by commands. It excludes Git metadata, .env files and denied paths; no owner environment or network is available. All snapshot writes and generated outputs are discarded. Edit originals through guarded file tools and run a fresh command afterward. Record the snapshot hash and omissions in verification evidence; a zero exit alone does not cover omitted dependencies or original files changed afterward. Timeout, stop and output-limit are blocked/failed, never passed. " : "Shell commands, builds and tests are unavailable in this backend: report requested command checks as blocked, never passed. ")
       + (nativeGit ? "Git read checks use mcp__harness__role_git_read, never role_command_exec. Translate git diff/status/show/rev-parse checks in the supplied role or skill to its fixed operations. Select concrete permitted absolute file paths through file tools; directories, wildcards and repository-wide claims are unavailable. show/diff accept HEAD, the exact supplied planCommit, or commitHandoff.commit for its one confirmed path; show reads one file. diff compares committed content with current original bytes. status uses a private index copy and explicit files; ignore rules, rename tracking, filters and line-ending conversion are unavailable. Record its head, ref, file hashes and explicit-files scope. Original Git metadata stays private and unchanged; commit remains an owner handoff. " : "")
@@ -493,7 +497,9 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     const entryInstructions = "\nThe installed harness-codex fresh-thread helper has already created this role and checked its session, installation, effective permissions and execution backend. You are inside that helper now. Do not locate or invoke harness-codex, harness-session, prepare, or another client entry point; those are the caller's responsibility. Use the supplied briefing and MCP bridge. "
       + (qaRecovery ? `Use mcp__harness__agent_next with {} for the first call. ${qaAgentNextClose}` : "Your first MCP call must be mcp__harness__agent_next for the bound current run, without an outcome.")
       + " A CLI helper not appearing in your role tools is expected and is not a missing dependency.";
-    const briefing = { project: input.config.project.slug, repository: input.binding.root, scratch, agent: dispatch.agent, key: dispatch.agentKey ?? null, boardKey: dispatch.key ?? null, planPath: dispatch.planPath, planCommit: dispatch.planCommit, executionMode: dispatch.commitHandoff ? "commit-handoff" : "step", commitHandoff: dispatch.commitHandoff ?? null, requiredVerificationPaths: dispatch.requiredVerificationPaths, qaBriefing: dispatch.qaBriefing,
+    const planPath = qaPaths ? qaPaths.plan && operations.qaInputs.plan.path : dispatch.planPath;
+    const briefing = { project: input.config.project.slug, repository: input.binding.root, scratch, agent: dispatch.agent, key: dispatch.agentKey ?? null, boardKey: dispatch.key ?? null, planPath, planCommit: dispatch.planCommit, executionMode: dispatch.commitHandoff ? "commit-handoff" : "step", commitHandoff: dispatch.commitHandoff ?? null, requiredVerificationPaths: dispatch.requiredVerificationPaths, qaBriefing: dispatch.qaBriefing,
+      ...(qaPaths && { qaInputPaths: qaPaths }),
       ...(implementationCopy ? { implementation: { targetCommit: implementationCopy.targetCommit, copy: implementationCopy.copy, omitted: implementationCopy.omitted, snapshotHash: implementationCopy.snapshot.snapshotHash } } : {}),
       entry: dispatch.entry ?? null, execution: dispatch.execution ?? null, ...(!qaRecovery && { installation: input.installation }), templateRelease: dispatch.templateRelease, agentRunId: dispatch.agentRunId ?? null, commitPermission: false, commitHandoffPermission: owned.policy.commit, verifierPath: roleVerifier?.path };
     if (operations.modelAttempt) {
@@ -502,7 +508,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
       handle.onPhase?.("role-backend");
       if (nativeFileBroker && !reportOnly) await runtime.verifyRoleExecution(null, scratch, dispatch.agent, process.platform, nativeFileBroker);
       const outcome = await runIsolatedModelTurn({ ...handle, cwd: scratch, url: bridge.url, tools,
-        instructions: roleConfig.developer_instructions + nativeInstructions + absenceInstructions + implementationInstructions + handoffInstructions +
+        instructions: roleConfig.developer_instructions + nativeInstructions + commandInstructions + qaInstructions + absenceInstructions + implementationInstructions + handoffInstructions +
           "\nExecute the assigned role through the supplied Stagekeeper MCP tools. Read files with role_file_read/list/search and run allowed checks with role_command_exec. Always call agent_next first and send each outcome before returning. For a commit handoff the note must contain only the exact artifact path and no other words. After the handoff receipt stop immediately so the main loop can commit it.",
         prompt: JSON.stringify(briefing), signal: runtime.signal, timeoutMs: (reportOnly ? 2 : 15) * 60000,
         onTurn: handle.started, onTerminal: handle.settled,
@@ -526,7 +532,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     const skills = (inventory.data ?? []).flatMap(value => value.skills ?? []);
     const isRoleVerifier = skill => roleVerifier !== null && skill.name === "reconciling-proposals-with-codebase" && realpathSync(skill.path) === realpathSync(roleVerifier.path);
     if (roleVerifier && skills.filter(isRoleVerifier).length !== 1) throw new Error("Actual staged verifier loader path differs");
-    const thread = await server.request("thread/start", { cwd: scratch, ephemeral: true, baseInstructions: "You are a Stagekeeper role in a new independent context. Use only the supplied role and current server instructions. No parent conversation is provided.", developerInstructions: roleConfig.developer_instructions + nativeInstructions + absenceInstructions + implementationInstructions + handoffInstructions + entryInstructions, config: { "skills.config": skills.map(skill => ({ path: skill.path, enabled: isRoleVerifier(skill) })) } });
+    const thread = await server.request("thread/start", { cwd: scratch, ephemeral: true, baseInstructions: "You are a Stagekeeper role in a new independent context. Use only the supplied role and current server instructions. No parent conversation is provided.", developerInstructions: roleConfig.developer_instructions + nativeInstructions + commandInstructions + qaInstructions + absenceInstructions + implementationInstructions + handoffInstructions + entryInstructions, config: { "skills.config": skills.map(skill => ({ path: skill.path, enabled: isRoleVerifier(skill) })) } });
     threadId = thread.thread?.id;
     if (!threadId) throw new Error("Fresh thread identity missing");
     const completion = new Promise((resolve, reject) => { complete = message => {

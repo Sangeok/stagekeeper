@@ -1,12 +1,13 @@
 import path from "node:path";
 import { isExactFilePath, isExpectedAbsentRead, readPathForm, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
-import { RoleCommandInputError } from "./role-commands.mjs";
+import { isRoleCommandInputReason, roleCommandInputReason, RoleCommandInputError } from "./role-commands.mjs";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { McpDomainError, McpInputError } from "./mcp-client.mjs";
 import { readNativeCommandDiagnostic } from "./native-command-diagnostics.mjs";
 import { CommitHandoffRequired } from "./commit-handoff.mjs";
 import { ROLE_TOOLS } from "./codex-agent.mjs";
 import { residentRoleReportPath } from "./report-artifacts.mjs";
+import { qaFileReadFields, qaFileReadLookup } from "./qa-file-read-diagnostics.mjs";
 
 const reasons = new Map([
   ["Handoff submission tool mismatch", "handoff-tool"], ["Handoff submission path mismatch", "handoff-path"],
@@ -47,8 +48,9 @@ export function roleToolDiagnostic(agent, tool, error) {
     : error instanceof RoleFileRevisionError ? "file-revision"
     : error instanceof CommitHandoffRequired ? "handoff-required"
     : error instanceof McpInputError ? ({ receipt: "input-receipt", note: "input-note" }[error.kind] ?? "input-schema") : error instanceof McpDomainError ? "domain-refusal" : native ? "native-helper" : protocolFailure ? "mcp-protocol" : reasons.get(error?.message) ?? "unclassified";
+  const commandInputReason = tool === "role_command_exec" ? roleCommandInputReason(error) : null;
   return { event: "role-tool-failed", agent, tool, reason, systemCode: systemCodes.has(error?.code) ? error.code : null,
-    ...(native ? { native } : {}) };
+    ...(native ? { native } : {}), ...(commandInputReason ? { commandInputReason } : {}) };
 }
 
 export function markQaAgentNext(progress, stage, reason = null) {
@@ -93,6 +95,14 @@ const roleReportAreas = new Map([["main-loop", "acceptance-report"], ["impl-veri
 const areas = new Set(["repository", "scratch", "outside-repository", "docs", "other-role-report", ...documentAreas.values(), ...roleReportAreas.values()]);
 const maxMissingReads = 256;
 
+export function roleCommandDiagnosticRow(value) {
+  if (value?.event !== "role-tool-failed" || value.tool !== "role_command_exec" || !roles.includes(value.agent)
+    || !isRoleCommandInputReason(value.commandInputReason)) return null;
+  const { agent, tool, reason, systemCode, commandInputReason } = value;
+  if (reason !== "invalid-input" && !(reason === "unclassified" && commandInputReason === "cwd-not-directory")) return null;
+  return { event: "role-tool-failed", agent, tool, reason, systemCode: systemCodes.has(systemCode) ? systemCode : null, commandInputReason };
+}
+
 export function fileReadDiagnosticRow(value) {
   if (value?.event !== FILE_READ_DIAGNOSTIC) return null;
   const { role, stage, target, pathForm, rpcCode, outcome, area, missingReads } = value;
@@ -101,12 +111,15 @@ export function fileReadDiagnosticRow(value) {
   const expectedAbsence = outcome === "expected-absence" && pathForm === "absolute";
   const created = outcome === "created-after-missing";
   const failure = outcome === "failed" && fileReadCodes.includes(rpcCode);
-  if (!failure && !((expectedAbsence || created) && rpcCode === null)) return null;
+  const firstPage = outcome === "first-page-read";
+  if (!failure && !((expectedAbsence || created || firstPage) && rpcCode === null)) return null;
   const canDescribeAbsence = pathForm === "absolute" && (expectedAbsence || created || (failure && rpcCode === -32004));
   if (area !== undefined && (!canDescribeAbsence || !areas.has(area))) return null;
   if (missingReads !== undefined && (!canDescribeAbsence || !Number.isSafeInteger(missingReads) || missingReads < 1 || missingReads > maxMissingReads)) return null;
+  const qa = qaFileReadFields(value);
+  if (!qa) return null;
   return { event: FILE_READ_DIAGNOSTIC, role, stage, target, pathForm, rpcCode, outcome,
-    ...(area !== undefined && { area }), ...(missingReads !== undefined && { missingReads }) };
+    ...(area !== undefined && { area }), ...(missingReads !== undefined && { missingReads }), ...qa };
 }
 
 export function fileToolFailureReason(agent, name, error) {
@@ -186,7 +199,20 @@ export function createFileReadDiagnostics(scope, record) {
       target: targetKind, pathForm, rpcCode, outcome, ...details });
     if (!event) return;
     if (confirmedMissing) missing.set(target, event);
-    recordFileDiagnostic(record, event);
+    recordFileDiagnostic(record, { ...event, ...(target && rpcCode === -32004 && qaFileReadLookup(context, target, relative, true)) });
+  }
+
+  function observeQaFirstPage(args, target, result) {
+    if ((args.startLine ?? 1) !== 1 || result.startLine !== 1 || !Number.isSafeInteger(result.totalLines) || result.totalLines < 1) return;
+    const { nextLine } = result;
+    if (nextLine !== null && (!Number.isSafeInteger(nextLine) || nextLine <= 1 || nextLine > result.totalLines)) return;
+    const context = scope(), relative = repositoryRelativePath(context.root, target);
+    const lookup = qaFileReadLookup(context, target, relative, false);
+    if (!lookup.qaInput) return;
+    const event = fileReadDiagnosticRow({ event: FILE_READ_DIAGNOSTIC, role: "qa-verifier",
+      stage: roleStages.includes(context.stage) ? context.stage : "unknown", target: lookup.qaInput === "scenarios" ? "qa-scenarios" : lookup.qaInput,
+      pathForm: "absolute", rpcCode: null, outcome: "first-page-read", ...lookup, hasMorePages: nextLine !== null });
+    if (event) recordFileDiagnostic(record, event);
   }
 
   return {
@@ -205,14 +231,15 @@ export function createFileReadDiagnostics(scope, record) {
           observedRead("absolute", target, null, "expected-absence");
           return;
         }
-        if (typeof result.hash !== "string" || !/^[a-f0-9]{64}$/.test(result.hash) || !missing.has(target)) return;
+        if (typeof result.hash !== "string" || !/^[a-f0-9]{64}$/.test(result.hash)) return;
         const confirmed = name === "role_file_read"
           ? result.exists !== false && typeof result.text === "string"
           : result.written !== false && Number.isSafeInteger(result.bytes) && result.bytes >= 0;
         if (!confirmed) return;
         const event = missing.get(target);
         missing.delete(target);
-        if (name === "role_file_write" && args.expectedHash === null) {
+        if (name === "role_file_read") observeQaFirstPage(args, target, result);
+        if (name === "role_file_write" && event && args.expectedHash === null) {
           recordFileDiagnostic(record, { ...event, rpcCode: null, outcome: "created-after-missing" });
         }
       } catch { }
