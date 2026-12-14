@@ -1,10 +1,10 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-14"
-completed-at: null
+completed-at: "2026-12-14"
 found-in: "연습 PR #687 head `efbcb2ff`(판정 PR #684, dev `67470e1a`)"
 owners: ["user:Sangeok"]
 related:
@@ -12,12 +12,13 @@ related:
   - "docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md"
   - "https://github.com/Sangeok/stagekeeper/pull/687"
   - "https://github.com/Sangeok/stagekeeper/actions/runs/49200292955"
+  - "https://github.com/Sangeok/stagekeeper/actions/runs/49202268356"
 primary-area: "ci/screen-judge"
 observed-environments:
   - "CI | GitHub Actions ubuntu-latest | Node 22 | screen-judge의 judge job"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/688"
-conclusion-summary: null
+conclusion-summary: "#688이 run-name 값을 따옴표로 감쌌고, 병합 뒤 연습 PR #687에서 직접 시작한 판정 실행의 이름이 screen judge #687 <head>로 붙고 complete의 판정 확인이 그 실행을 찾는 것을 확인했다."
 follow-up: []
 ---
 
@@ -27,7 +28,7 @@ follow-up: []
 
 화면 판정 workflow의 실행 이름이 `screen judge #<pr> <head>`가 아니라 `screen judge`로만 붙는다. `complete`의 판정 확인과
 판정의 "이전 판정 찾기"는 둘 다 이 이름으로 실행을 찾으므로, 판정이 끝나도 판정이 없는 것으로 읽고 기준 글 바뀜을 잡지 못한다.
-원인은 workflow의 `run-name` 값에 따옴표가 없어 ` #` 뒤가 YAML 주석이 된 것이다. 수정 PR이 열려 있다.
+원인은 workflow의 `run-name` 값에 따옴표가 없어 ` #` 뒤가 YAML 주석이 된 것이다. #688로 고쳤고 연습 PR #687에서 확인했다.
 
 ## Symptom
 
@@ -84,14 +85,16 @@ follow-up: []
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
 | workflow의 `run-name`이 `runName()`과 같은 이름을 만든다 | `node --test .github/actions/screen-judge/judge.test.mjs` | Pass | 고치기 전 파일에서 `actual: 'screen judge'`로 실패했고, 따옴표를 넣은 뒤 통과했다 |
-| 실제 판정 실행의 이름이 `screen judge #<pr> <head>`다 | 수정 병합 뒤 연습 PR #687에 커밋을 올려 판정을 돌린다 | Not verified yet | |
-| `complete`의 판정 확인이 그 실행을 찾는다 | 연습 PR에 `screenJudgeStatus`를 강제 켬으로 읽기만 한다 | Not verified yet | |
+| 실제 판정 실행의 이름이 `screen judge #<pr> <head>`다 | 수정 병합 뒤 연습 PR #687의 같은 head에 판정을 직접 시작한다 | Pass | 실행 49202268356의 이름이 `screen judge #687 efbcb2ff…`였다. 그 뒤 #687과 #689의 판정 다섯 번이 모두 같은 PR의 앞선 판정을 찾았다(`previousRun`) |
+| `complete`의 판정 확인이 그 실행을 찾는다 | 연습 PR에 `screenJudgeStatus`를 강제 켬으로 읽기만 한다 | Pass | 실행 49202268356이 도는 동안 `screen-judge-running`, 끝난 뒤 거부 없음. 고치기 전 같은 head에서는 판정이 성공한 뒤에도 `screen-judge-missing`이었다 |
 
 - Regression test: `judge.test.mjs`의 "the workflow names each run the way complete and later judgments look for it"
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. 실행 이름이 정해진 형식으로 붙고, 그 이름으로 찾는 두 곳이 실행을 찾는다.
+- Fix: #688(dev `a52fc5e8`)
+- Remaining risk: 없음. 고치기 전의 실행 49200292955는 이름 없이 남지만, 그 PR(#687)은 닫혔다.
 
 ## Review Checklist
 

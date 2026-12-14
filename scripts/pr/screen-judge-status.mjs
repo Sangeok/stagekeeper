@@ -1,4 +1,4 @@
-export const SCREEN_JUDGE = Object.freeze({ enforced: false });
+export const SCREEN_JUDGE = Object.freeze({ enforced: true });
 export const OVERRIDES = Object.freeze(["judge-wrong", "screen-wrong", "intent-changed", "not-capturable"]);
 export const WORKFLOW_PATH = ".github/workflows/screen-judge.yml";
 

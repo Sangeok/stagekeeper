@@ -41,7 +41,7 @@ export function fixture(t, { native = false } = {}) {
   const base = git(["rev-parse", "HEAD"]), common = path.join(root, ".git");
   let now = 0, usageCalls = 0;
   const repository = { id: 42, full_name: "fixture/stagekeeper", archived: false, disabled: false };
-  const state = { pr: null, puts: 0, gets: [], mode: "merge", checks: null, readiness: { mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "", required: [{ bucket: "pass" }] }, mutate: null, dependency: false };
+  const state = { pr: null, puts: 0, gets: [], mode: "merge", checks: null, files: [{ filename: "change.txt", status: "added" }], judgeRuns: [], readiness: { mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "", required: [{ bucket: "pass" }] }, mutate: null, dependency: false };
   const github = {
     async request(method, endpoint, body) {
       if (method === "PUT") {
@@ -63,8 +63,10 @@ export function fixture(t, { native = false } = {}) {
           head: { ref: p.head.ref, sha: p.head.sha }, base: { ref: p.base.ref } })) };
       }
       if (suffix.startsWith("/pulls?")) return { status: 200, data: state.dependency ? [{ number: 999 }] : [] };
+      if (suffix.startsWith("/pulls/1/files?")) return { status: 200, data: structuredClone(state.files) };
       if (suffix === "/pulls/1") return { status: 200, data: structuredClone(state.pr) };
       if (suffix === "/git/ref/heads/dev") return { status: 200, data: { ref: "refs/heads/dev", object: { type: "commit", sha: git(["rev-parse", "dev"], origin) } } };
+      if (suffix.startsWith("/actions/workflows/screen-judge.yml/runs?")) return { status: 200, data: { total_count: state.judgeRuns.length, workflow_runs: structuredClone(state.judgeRuns) } };
       if (suffix.startsWith("/actions/")) {
         const head = state.pr.head;
         const runs = state.checks ?? [{ id: 10, run_number: 1, run_attempt: 1, head_sha: head.sha, head_branch: head.ref, head_repository: repository,

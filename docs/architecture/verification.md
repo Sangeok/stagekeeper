@@ -594,13 +594,13 @@ PR 연관 정보, required checks, MERGEABLE+CLEAN 및 승인 또는 명시적 n
 `scripts/pr/hidden-eval-status.mjs`의 `HIDDEN_EVAL.enforced`가 켜져 있으면, 판정 기준 글이나 그 실행 코드
 (`evaluate.mjs`, `coverage.mjs`)를 바꾼 PR은 head에 App(`HIDDEN_EVAL.appLogin`)이 만든 가장 최근 `hidden-eval` 상태가
 성공이어야 병합한다(`hidden-eval-missing`). 지금은 꺼져 있다([숨긴 시험 제안](../proposals/active/hidden-weakening-eval.md) 7단계에서 켠다).
-`scripts/pr/screen-judge-status.mjs`의 `SCREEN_JUDGE.enforced`가 켜져 있으면, 화면 파일(`screenFiles()`와 같은 기준)을 바꾼
-PR은 `dev`에서 돈 `screen-judge` 실행 가운데 이름이 `screen judge #<번호> <head SHA>`인 최신 실행이 성공해야 병합한다
+화면 파일(`screenFiles()`와 같은 기준)을 바꾼 PR은 `dev`에서 돈 `screen-judge` 실행 가운데 이름이
+`screen judge #<번호> <head SHA>`인 최신 실행이 성공해야 병합한다
 (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`, 응답을 읽지 못하면 `screen-judge-unverified`).
 사용자가 그 PR에 대해 말한 뒤에만 `--screen-judge-override judge-wrong|screen-wrong|intent-changed|not-capturable`로
 `screen-judge-stopped`를 넘기고, 고른 이유는 결과의 `screenJudgeOverride`에 남는다. `screen-wrong`은 PR이
-`docs/bugs/active/`에 기록을 더해야 한다(`screen-judge-bug-missing`). 지금은 꺼져 있다
-([화면 판정 제안](../proposals/active/ci-screen-judge.md) 7단계에서 켠다).
+`docs/bugs/active/`에 기록을 더해야 한다(`screen-judge-bug-missing`). `scripts/pr/screen-judge-status.mjs`의
+`SCREEN_JUDGE.enforced`를 끄면 이 확인을 하지 않는다([화면 판정 제안](../proposals/active/ci-screen-judge.md) 7단계에서 켰다).
 OPEN에만 readiness를 적용한다. MERGED는 정확한 head/merge SHA와 fresh GitHub dev ref,
 Git origin/dev 및 ancestry를 확인해 인수하고 다시 PUT하지 않는다. CLOSED-unmerged는
 complete에서 보존한다. 외부 squash/rebase 병합도 이 merge 증명으로 확인한다.

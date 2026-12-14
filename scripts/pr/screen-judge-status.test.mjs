@@ -22,9 +22,9 @@ async function refusal({ files = [{ filename: "src/fsd/pages/billing/ui/billing-
   return { reason: status.refusal, override: status.override, calls };
 }
 
-test("the judge check is off until enforcement is turned on and then asks nothing for a pull request without screen files", async () => {
-  assert.equal(SCREEN_JUDGE.enforced, false);
-  assert.deepEqual(await refusal({ config: SCREEN_JUDGE, override: "judge-wrong" }), { reason: null, override: null, calls: [] });
+test("the judge check is on, asks nothing when turned off and only lists the files of a pull request without screen files", async () => {
+  assert.equal(SCREEN_JUDGE.enforced, true);
+  assert.deepEqual(await refusal({ config: { enforced: false }, override: "judge-wrong" }), { reason: null, override: null, calls: [] });
   const { reason, calls } = await refusal({ files: [{ filename: "scripts/pr/index.mjs", status: "modified" }, { filename: "src/fsd/x.test.ts", status: "added" }] });
   assert.equal(reason, null);
   assert.deepEqual(calls, ["/pulls/7/files?per_page=100&page=1"]);

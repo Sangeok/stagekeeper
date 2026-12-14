@@ -60,6 +60,19 @@ test("PR binding, latest check failure, and non-clean readiness all forbid PUT",
   }
 });
 
+test("a screen pull request merges only after its head's judge run succeeded or with the reason the user named", async t => {
+  const f = fixture(t); await f.bootstrap(); const a = await f.create(), head = f.commit(a); f.pr(a, head);
+  f.state.files = [{ filename: "src/fsd/pages/billing/ui/billing-page.tsx", status: "modified" }];
+  const missing = await f.run(f.effect(a, head));
+  assert.deepEqual(missing.reasons, ["screen-judge-missing"], JSON.stringify(missing)); assert.equal(f.state.puts, 0);
+  f.state.judgeRuns = [{ id: 7, display_title: "screen judge #1 " + head, event: "workflow_dispatch", head_branch: "dev",
+    path: ".github/workflows/screen-judge.yml", status: "completed", conclusion: "failure" }];
+  const stopped = await f.run(f.effect(missing, head));
+  assert.deepEqual(stopped.reasons, ["screen-judge-stopped"], JSON.stringify(stopped)); assert.equal(f.state.puts, 0);
+  const passed = await f.run(f.effect(stopped, head, "complete", { screenJudgeOverride: "judge-wrong" }));
+  assert.equal(f.state.puts, 1, JSON.stringify(passed)); assert.equal(passed.screenJudgeOverride, "judge-wrong"); assert.equal(passed.merge.head, head);
+});
+
 test("lost merge response is recovered from exact PR and dev proof without a second PUT", async t => {
   const f = fixture(t); await f.bootstrap(); const a = await f.create(), head = f.commit(a); f.pr(a, head); f.state.mode = "lost";
   const input = f.effect(a, head), result = await f.run(input);
