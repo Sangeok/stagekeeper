@@ -77,7 +77,7 @@ export function numberStatements(sources, answer) {
       dropped.push({ source: source.id, text, reason: "over the statement limit" });
       continue;
     }
-    statements.push({ number: statements.length + 1, source: source.id, text, summary: source.id === "summary", changes: entry.changes === true, before: entry.before === true });
+    statements.push({ number: statements.length + 1, source: source.id, text, summary: source.id === "summary", changes: entry.changes === true, before: source.id === "summary" && entry.before === true });
   }
   return { statements, dropped };
 }

@@ -69,16 +69,21 @@ PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 �
 ## Fix
 
 - Approach:
-  - 문장 뽑기는 바뀌기 전 화면을 설명한 문장도 옮기고 `before: true`로 표시한다(`STATEMENTS_SCHEMA`, `numberStatements`).
-    `changes`는 이 PR이 화면을 새로 또는 다르게 보이게 한다는 문장에만 true다.
-  - 화면별 호출은 그 문장 앞에 `[before the change]`를 붙여 받고(`screenMessage`), 그 문장을 base 사진과, 나머지를 head 사진과
-    맞춘다(`screen-prompt.md`). 댓글도 그 문장에 "(before the change)"를 붙인다(`comment.mjs`).
-  - 표시가 어느 쪽으로 틀려도 조용히 통과하지 않는다. 바뀐 뒤를 말하는 문장을 "바뀌기 전"으로 잘못 표시하면 base 사진에는 새 문구가
-    없어 not_held가 되고, 반대로 틀리면 이번 결함처럼 not_held가 된다. 둘 다 멈춘다.
-- Alternatives: 처음 고친 방식은 바뀌기 전 화면 문장을 뽑지 않고, 화면별 판정도 그런 문장을 "absent"로 답하게 했다. 사용자가
-  2026-12-14에 그 방식이 판정을 느슨하게 하는지 물었고, 확인해 보니 모델이 바뀐 뒤를 말하는 문장을 "바뀌기 전"으로 잘못 보면
-  그 문장은 검사 없이 지나갔다(뽑기에서 빠지면 기록도 남지 않는다). 그래서 문장을 빼지 않고 맞출 사진을 나누는 방식으로 바꿨다.
-  PR 템플릿에서 이유에 옛 화면을 설명하지 말라고 하는 방법은 쓰는 사람에게 짐을 지우고 이미 열린 PR을 고치지 못해 고르지 않았다.
+  - 문장 뽑기는 Summary에서 바뀌기 전 화면을 설명한 문장(이 PR이 바꾸는 것, 이유로 든 문제)도 옮기고 `before: true`로 표시한다
+    (`STATEMENTS_SCHEMA`, `statements-prompt.md`). 연결 문서는 화면이 어때야 하는지를 말하므로, 코드가 연결 문서 문장의 `before`를
+    늘 false로 둔다(`numberStatements`). `changes`는 이 PR이 화면을 새로 또는 다르게 보이게 한다는 문장에만 true다.
+  - 화면별 호출은 그 문장 앞에 `[before the change]`를 붙여 받고(`screenMessage`), 그 문장을 base 사진만으로, 나머지를 head 사진으로
+    판정한다(`screen-prompt.md`). 댓글도 그 문장에 "(before the change)"를 붙인다(`comment.mjs`).
+- Alternatives:
+  - 처음 고친 방식은 바뀌기 전 화면 문장을 뽑지 않았다. 사용자가 2026-12-14에 그 방식이 판정을 느슨하게 하는지 물었고, 확인해 보니
+    모델이 바뀐 뒤를 말하는 문장을 바뀌기 전으로 잘못 보면 그 문장은 검사 없이 지나갔고 기록도 남지 않았다. 아래 모델 시험에서 #691의
+    연결 문서 문장(지난 proposal의 Goal과 Verification Plan)이 5회 중 4회 "바뀌기 전"으로 분류됐으므로, 그 방식이면 실제로 빠졌을 것이다.
+  - 연결 문서 문장에도 표시를 허용한 판은 같은 시험에서 그 문장들을 base 사진과 맞추게 되어, head에서 깨진 것을 놓칠 수 있었다.
+    그래서 표시를 Summary 문장으로 좁혔다.
+  - PR 템플릿에서 이유에 옛 화면을 설명하지 말라고 하는 방법은 쓰는 사람에게 짐을 지우고 이미 열린 PR을 고치지 못해 고르지 않았다.
+- Remaining risk: Summary에서 "그대로 남는다"는 문장을 모델이 "바뀌기 전"으로 잘못 표시하고 그 PR이 그것을 깨뜨리면, 그 문장은 base
+  사진과만 맞춰져 놓친다. 사진만으로는 "고친 이유가 사라졌다"와 "남아야 할 것이 사라졌다"를 구별할 수 없어 분류에 기댄다. 댓글이 표시를
+  보여 주므로 사람이 볼 수 있다. 아래 1차 시험에서 Summary의 "그대로" 문장은 20회(#694 10회, #691 5회, #689 5회) 모두 표시되지 않았다.
 - Affected files: `.github/actions/screen-judge/statements-prompt.md`, `.github/actions/screen-judge/screen-prompt.md`,
   `.github/actions/screen-judge/model.mjs`, `.github/actions/screen-judge/comment.mjs`와 각 시험,
   `docs/handbook/ci/screen-capture/index.html`, `docs/proposals/active/ci-screen-judge.md`
@@ -90,12 +95,23 @@ PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 �
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| "바뀌기 전" 표시가 화면별 호출과 댓글까지 전해진다 | `model.test.mjs`, `comment.test.mjs`의 새 시험 | Pass | 고치기 전 코드에서 세 시험이 단언으로 실패하고 고친 뒤 통과 |
-| #694의 이유 문장이 판정을 멈추지 않는다 | #694는 병합돼 dev에서 다시 판정할 수 없다. #694의 Summary와 촬영 사진(실행 49221742244)으로 판정의 모델 단계를 새 지시문으로 돌린다 | Not verified yet | |
-| 바뀐 뒤 문장은 그대로 검사된다 | 같은 판정에서 문장 3~7이 "바뀌기 전" 표시 없이 head와 맞춰 held인지 본다 | Not verified yet | |
+| "바뀌기 전" 표시가 화면별 호출과 댓글까지 전해지고, 연결 문서 문장에는 붙지 않는다 | `model.test.mjs`, `comment.test.mjs`의 새 시험 | Pass | 고치기 전 코드에서 시험 세 개가 단언으로 실패하고 고친 뒤 통과 |
+| #694의 이유 문장이 판정을 멈추지 않는다 | #694는 병합돼 dev에서 다시 판정할 수 없어, #694의 Summary와 촬영 사진(실행 49221742244)으로 판정의 모델 단계를 로컬에서 돌렸다 | 1차 Pass, 수정판 Not verified yet | 아래 1차 시험 |
+| 바뀐 뒤 문장은 그대로 검사된다 | 같은 시험 | 1차 Pass, 수정판 Not verified yet | 아래 1차 시험 |
+| 연결 문서 문장이 "바뀌기 전"으로 빠지지 않는다 | 같은 시험의 #691 문장 뽑기 | 1차 Fail, 수정판 Not verified yet | 아래 1차 시험 |
 
-- Regression test: `.github/actions/screen-judge/model.test.mjs`와 `comment.test.mjs`가 표시가 전해지는 길을 고정한다. 모델이
-  표시를 맞게 붙이는지는 단위 시험으로 고정할 수 없어 실제 판정으로 확인한다.
+1차 시험(2026-12-14, 커밋 `d4b8c857`, `claude-sonnet-5-5`, 42회, 약 1.03달러):
+
+- 문장 뽑기 #694 10회: 이유 문장 1·2번은 10회 모두 "바뀌기 전", 새 문구 문장 3~6번과 "그대로" 문장 7번은 10회 모두 표시 없음.
+  #689 5회: 표시된 문장 없음. #691 5회: Summary의 이유 문장(지금은 0초부터 다시 재생된다, 바꾸는 옛 규칙)은 맞게 표시됐지만,
+  연결 문서 문장이 5회 중 4회 "바뀌기 전"으로 표시됐다.
+- `/settings/devices` 판정, 맞는 사진(1280·375 각 5회): 10회 모두 mismatch 없음(이유 문장은 base에서 held, 새 문구는 head에서 held).
+- base와 head를 뒤바꾼 사진(각 3회): 6회 모두 이유 문장과 새 문구가 not_held로 멈춤.
+- 새 문구 문장에 일부러 "바뀌기 전"을 붙인 경우(각 3회): 1280은 3회 모두 base와 맞춰 not_held로 멈췄고, 375는 3회 모두 표시를
+  무시하고 head와 맞춰 held였다. 어느 쪽이든 검사 없이 지나가지는 않았다. 수정판은 지시문에 "base 사진만으로 판정한다"를 더했다.
+
+- Regression test: `.github/actions/screen-judge/model.test.mjs`와 `comment.test.mjs`가 표시가 전해지는 길과 연결 문서에 표시가 붙지
+  않는 것을 고정한다. 모델이 표시를 맞게 붙이는지는 단위 시험으로 고정할 수 없어 위 시험으로 확인한다.
 
 ## Resolution
 

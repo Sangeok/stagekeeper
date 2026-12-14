@@ -30,15 +30,16 @@ test("only statements found word for word in their source are numbered; the rest
   assert.deepEqual(numberStatements(SOURCES, null), { statements: [], dropped: [] });
 });
 
-test("a statement about the screen before the change keeps its mark, and the screen call reads it as checked against the before picture", () => {
+test("only a Summary statement can describe the screen before the change, and the screen call reads its mark as checked against the before picture", () => {
   assert.deepEqual(STATEMENTS_SCHEMA.properties.statements.items.required, ["source", "text", "changes", "before"]);
   const { statements } = numberStatements(SOURCES, { statements: [
     { source: "summary", text: "The Remove button opens a confirm panel.", changes: true, before: false },
+    { source: "summary", text: "Nothing else moves.", changes: false, before: true },
     { source: "doc-1", text: "The panel names the item.", changes: false, before: true },
   ] });
-  assert.deepEqual(statements.map(statement => statement.before), [false, true]);
+  assert.deepEqual(statements.map(statement => statement.before), [false, true, false]);
   assert.match(screenMessage({ entry: { route: "/billing", width: 1280, result: "changed" }, files: [{ name: "base.png" }, { name: "head.png" }], statements }),
-    /\nStatements:\n1\. The Remove button opens a confirm panel\.\n2\. \[before the change\] The panel names the item\.$/);
+    /\nStatements:\n1\. The Remove button opens a confirm panel\.\n2\. \[before the change\] Nothing else moves\.\n3\. The panel names the item\.$/);
 });
 
 test("each statement gets one answer: unknown numbers are ignored, a missing one is absent, and of two answers the stricter stays", () => {
