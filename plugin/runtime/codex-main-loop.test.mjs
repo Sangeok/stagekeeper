@@ -31,7 +31,7 @@ async function fixture(t, options = {}) {
     verifierPackage: () => verifier, stageVerifierPackage: (_verifier, directory) => { scratch.push(directory); return { ...verifier, path: path.join(directory, ".agents/skills/verifier/SKILL.md") }; },
     createRoleFiles: (_filesystem, agent, options) => { counts.file++; fileOptions.push({ agent, options }); return { close: async () => { counts.fileClosed++; } }; },
     installedRoleRuntime: () => ({}), verifyRoleRuntime: async () => { fail("native"); },
-    createRoleCommandBackend: async ({ fileBroker }) => { fail("commands"); return fileBroker; },
+    createRoleCommandBackend: async ({ fileBroker }, lifecycle) => { fail("commands"); options.onCommandLifecycle?.(lifecycle); return fileBroker; },
     createMainLoopTools: async context => { fail("inventory"); counts.tools++; options.onTools?.(context); return { tools: [{ name: "pipeline_next" }] }; },
     createMainLoopBridge: async (_tools, _signal, record, onRefusal) => { options.onRecord?.(record); policyRefusal = onRefusal; counts.bridge++; return { url: "http://fixture", close: async () => { await options.beforeBridgeClose?.(); counts.bridgeClosed++; } }; },
     codexExecutable: () => ({ executable: "test", prefix: [] }), inspectHostPolicy: async () => { fail("policy"); return []; },
@@ -92,6 +92,20 @@ it("gives the resident the absolute runbook read path and enables correction wit
   assert.equal(prompt.runbook, path.join(f.root, "docs/harness/codex-runbook.md"));
   assert.match(prompt.instruction, /supplied absolute runbook path unchanged with role_file_read/);
   assert.deepEqual(f.records.filter(value => value.event === "file-read-diagnostic"), [diagnostic]);
+});
+
+it("records one fixed native settlement diagnostic in the resident generation without counting it as a refusal", async t => {
+  const event = { event: "macos-command-settlement", phase: "settlement", systemCode: "ENOSPC", outcome: "settled" };
+  const f = await fixture(t, { onCommandLifecycle(lifecycle) {
+    lifecycle.onMacosCommandDiagnostic({ ...event, command: "PRIVATE_COMMAND", path: "PRIVATE_PATH", generation: 500 });
+    lifecycle.onMacosCommandDiagnostic({ ...event, outcome: "PRIVATE_OUTCOME" });
+  } });
+  const cycle = f.execution.start({ generation: 8 });
+  while (!f.records.some(value => value.event === "model-start")) await new Promise(resolve => setImmediate(resolve));
+  f.servers.at(-1).emit();
+  assert.equal(f.execution.classify(await cycle.done).outcome, "success");
+  assert.deepEqual(f.records.filter(value => value.event === "macos-command-settlement"), [{ ...event, generation: 8 }]);
+  assert.equal(f.records.some(value => value.event === "tool-refused"), false);
 });
 
 it("tells the main loop to keep and run a mutation table in its own round before every plan-verifier dispatch", async t => {

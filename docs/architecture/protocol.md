@@ -1197,6 +1197,15 @@ generation과 함께 background log에, foreground는 stderr에 남긴다. nativ
 임의 exception 문구는 남기지 않는다. 이 기록은 실패 원인 관찰이며 실행 권한이나 재시도
 허용 범위를 바꾸지 않는다.
 
+macOS에서 Codex가 명령을 실행하거나 등록 해제를 처리할 때 오류가 발생하면 로컬
+`macos-command-settlement` 행을 남긴다. `phase`는 처음 관찰한 오류 지점인
+`registration`, `activation`, `monitor`, `supervisor`, `quiescence`, `settlement` 중 하나다.
+`systemCode`는 허용 목록에 있는 시스템 오류 코드이며 알 수 없으면 `null`이다.
+`outcome`은 자식 등록을 확인하지 못한 경우 `not-confirmed`, 정산하지 못한 경우 `retained`,
+세션이나 자식이 달라진 경우 `replaced`, 등록 해제를 마친 경우 `settled`다.
+여기서 `settled`는 명령 자체의 성공을 뜻하지 않는다. 이 진단을 도구 거부로 중복 집계하지 않는다.
+저장 공간이 부족한 동안에는 진단도 기록되지 않을 수 있다.
+
 `role_command_exec` 입력 거부는 역할의 `role-tool-failed`와 메인의 `tool-refused`에
 `commandInputReason`을 추가한다. 실행기가 해당 입력을 검사하면서 판정한 경우에만 첫 거부 조건을 남긴다.
 

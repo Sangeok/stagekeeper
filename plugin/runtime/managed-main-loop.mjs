@@ -13,7 +13,7 @@ import { modelCaller } from "./runner-client.mjs";
 import { callIdentity, recoverModelAttempts, withModelAttempt } from "./model-attempt.mjs";
 import { supportsManagedModelHost } from "./codex-platform.mjs";
 import { managedProfileDenials, runIsolatedModelTurn } from "./model-transport.mjs";
-import { checkSession, gitRoot, registerChild, settleChild } from "./local-session.mjs";
+import { checkSession, gitRoot, registerChild, settleChild, settleMacosCommandChild } from "./local-session.mjs";
 import { codexDirectoryLookupInstructions, createRoleFiles } from "./role-files.mjs";
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
 import { roleCommandLengthGuidance } from "./role-commands.mjs";
@@ -141,7 +141,11 @@ async function executeStep(input, files, session, target, signal, record, diagno
           || state.policy.propose !== owner.policy.propose || residentGit(root, ["symbolic-ref", "--short", "HEAD"]) !== branch) throw new Error("Execution ownership changed.");
         return state;
       };
-      const lifecycle = { onSpawn: child => registerChild(files, session, input.binding, child), onSettled: child => settleChild(files, session, child), beforeActivate: guard };
+      const lifecycle = { onSpawn: child => registerChild(files, session, input.binding, child), onSettled: child => settleChild(files, session, child), beforeActivate: guard,
+        ...(parent.client === "codex" ? {
+          onMacosCommandSettled: (child, onWriteFailure) => settleMacosCommandChild(files, session, input.binding, child, onWriteFailure),
+          onMacosCommandDiagnostic: record,
+        } : {}) };
       trace.update("native-runtime");
       const native = installedRoleRuntime(); await verifyRoleRuntime(native, lifecycle);
       broker = await createRoleCommandBackend({ root, scratch, agent: "main-loop", fileBroker, runtime: native }, lifecycle);

@@ -1,11 +1,11 @@
 ---
 status: "pending"
-stage: "awaiting-approval"
+stage: "approved"
 proposal-size: "standard"
 created-at: "2026-12-14"
-approved-by: null
-approved-at: null
-approval-scope: null
+approved-by: "user"
+approved-at: "2026-12-14"
+approval-scope: "확인된 macOS 명령 종료의 등록 해제 저장 재시도와 고정 진단, 같은 실행의 보류 상태에서만 리허설 소유 HTTP 서버 종료를 구현하고 로컬 회귀 검증을 진행한다."
 completed-at: null
 verification-summary: null
 closed-at: null
@@ -76,7 +76,7 @@ Windows 실행기, 모델·구독·명령 한도, 제품 권한, 사용자 실�
 
 ## Approval
 
-실제 파이프라인을 다시 실행하기 전에는 구독 사용과 실행 범위를 확인한다. 운영 승격은 제외한다.
+이번 단계에서는 실제 모델 호출과 원격 게시, 운영 승격을 제외한다.
 
 ## Execution Plan
 
@@ -96,6 +96,12 @@ Windows 실행기, 모델·구독·명령 한도, 제품 권한, 사용자 실�
 225ms 동안 잠금 및 로그 저장 영역에만 오류를 주입해 미정산과 기록 누락을 재현했다.
 정상 및 반례 대조와 원본에 대한 판단 한계는 연결된 결함 기록을 따른다.
 
+0.6.42 로컬 변경에서 최초 명령 실패의 유지와 일시적·지속적 저장 오류, 보호 구역 해제,
+동일성 재확인과 임시 디렉터리 교체를 대조했다. 관리형·상주 메인 진단에는 허용한 값만 남았다.
+리허설 인접 시험 51건이 통과했다. 실제 자식 HTTP 서버와 통신 채널을 사용한 합성 대조 16건에서
+정상 결과 3건과 실패 결과 13건을 확인했다. 실험 종료 후 남은 합성 프로세스와 열린 포트는 0개였다.
+실제 모델을 다시 호출하지 않았다.
+
 ## Risks and Rollback
 
 장기간의 저장 공간 부족은 복구할 수 없다. 이때 자동 해제를 막고 실패를 유지한다.
@@ -103,4 +109,4 @@ Windows 실행기, 모델·구독·명령 한도, 제품 권한, 사용자 실�
 
 ## Completion or Closure Notes
 
-재현한 장애와 과거 실행의 최초 원인 판정을 분리한다.
+로컬 개선 결과와 과거 실행의 최초 원인 판정을 분리한다. 저장소 반영과 실제 모델 결과는 후속 검증으로 남긴다.

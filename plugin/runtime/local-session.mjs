@@ -353,3 +353,33 @@ export async function settleChild(files, session, child) {
     return { event: "settled", session };
   });
 }
+
+const recoveredMacosSettlements = new WeakMap();
+export const macosCommandSettlementRecovered = (result, child) => recoveredMacosSettlements.has(result) && recoveredMacosSettlements.get(result) === child;
+
+export async function settleMacosCommandChild(files, session, binding, child, onWriteFailure = () => {}) {
+  for (const wait of [0, 250, 500, 1000]) {
+    if (wait) await delay(wait);
+    let writeFailure;
+    try {
+      const result = await withGuard(files, () => {
+        const state = readState(files);
+        if (state?.lock.id !== session || state.lock.client !== "codex" || !matchesBinding(state.lock.binding, binding)) return replaced(session, state);
+        const children = state.lock.children ?? [];
+        const matches = children.filter(record => record.pid === child.pid && record.nonce === child.nonce);
+        if (matches.length !== 1 || child.sandbox?.kind !== "macos-seatbelt-v1" || !isDeepStrictEqual(matches[0].sandbox, child.sandbox)) return replaced(session, state);
+        state.lock.children = children.filter(record => record !== matches[0]);
+        try { atomicWrite(files.lock, state.lock); }
+        catch (error) { writeFailure = error; throw error; }
+        return { event: "settled", session };
+      });
+      if (wait && result.event === "settled") recoveredMacosSettlements.set(result, child);
+      return result;
+    } catch (error) {
+      if (writeFailure) { try { onWriteFailure(writeFailure); } catch { } }
+      const diagnostic = writeFailure?.diagnostic;
+      if (error !== writeFailure || !(writeFailure instanceof WatchFailure) || writeFailure.code !== "corrupt-state"
+        || diagnostic?.phase !== "state-write" || diagnostic.target !== "lock" || diagnostic.systemCode !== "ENOSPC" || wait === 1000) throw error;
+    }
+  }
+}

@@ -404,16 +404,28 @@ async function main(args) {
     summary.error = qaHandoff ? `qa-rehearsal-${summary.stage}` : String(error.message).replaceAll(token.plain, "[redacted]").slice(0, 1000);
     throw error;
   } finally {
-    if (runnerSession) {
+    let runnerHeld = false;
+    if (typeof runnerSession === "string" && runnerSession.trim() !== "") {
+      const observeRunner = () => {
+        const status = helper("background", ["--status"], 30000);
+        if (status?.event !== "status" || status.client !== "codex" || status.newer !== false || status.otherSession !== null) return "unknown";
+        if (status.session === null && status.lifecycle === null && status.state === "stopped" && status.running === false && status.held === false) return "stopped";
+        if (status.session !== runnerSession) return "unknown";
+        if (status.running === false && status.held === true) return "held";
+        return status.running === true && status.held === false ? "running" : "unknown";
+      };
       try {
-        const current = helper("background", ["--status"], 30000);
-        if (!current.running && !current.held) stopped = true;
-        else helper("background", ["--stop"], 30000);
-        for (let attempt = 0; attempt < 60; attempt++) {
-          const status = helper("background", ["--status"], 30000);
-          if (!status.running && !status.held) { stopped = true; break; }
-          await delay(1000);
+        let status = observeRunner();
+        if (status === "running") {
+          try { helper("background", ["--stop"], 30000); }
+          catch { status = observeRunner() === "held" ? "held" : "unknown"; }
+          for (let attempt = 0; attempt < 60 && status === "running"; attempt++) {
+            status = observeRunner();
+            if (status === "running") await delay(1000);
+          }
         }
+        stopped = status === "stopped";
+        runnerHeld = status === "held";
       } catch { stopped = false; }
     }
     if (browser?.exitCode === null) browser.kill();
@@ -431,7 +443,7 @@ async function main(args) {
         writeFileSync(path.join(work, "private-final-ledger.json"), JSON.stringify(evidence, null, 2) + "\n", { flag: "wx", mode: 0o600 });
       } catch { summary.ledgerCaptureFailed = true; }
     }
-    if (stopped || qaHandoff) {
+    if (stopped || qaHandoff || runnerHeld) {
       try { await server?.stop(); }
       catch { serverCleanupFailed = true; }
       if (serverCleanupFailed) {
@@ -450,7 +462,7 @@ async function main(args) {
           summary.cleanupError = "fixture-cleanup";
           process.exitCode = 1;
         }
-      } else if (!qaHandoff && userId) await deleteFixtureUser(userId, databaseUrl);
+      } else if (!qaHandoff && stopped && userId) await deleteFixtureUser(userId, databaseUrl);
     }
     if (!stopped) {
       summary.result = "fail";

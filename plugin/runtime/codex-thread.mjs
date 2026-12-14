@@ -15,7 +15,7 @@ import { createServer } from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import { ROLE_TOOLS, codexRoleFile, verifierPackage, readCodexRole } from "./codex-agent.mjs";
 import { callTool, listTools, McpDomainError, McpInputError } from "./mcp-client.mjs";
-import { checkSession, registerChild, settleChild, gitRoot } from "./local-session.mjs";
+import { checkSession, registerChild, settleChild, settleMacosCommandChild, gitRoot } from "./local-session.mjs";
 import { safeTarget } from "./file-ownership.mjs";
 import { createRoleFiles, expectedAbsentRead, isExpectedAbsentRead, isInitialFileAbsence, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
 import { roleFileAbsencePolicy } from "./codex-role-file-absence.mjs";
@@ -449,6 +449,10 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
       try { nativeRuntime = runtime.installedRoleRuntime(); } catch (error) { if (operations.modelAttempt || error.code !== "ENOENT" || process.platform === "darwin") throw error; }
     }
     const commandLifecycle = { onSpawn: identity => registerChild(files, session, input.binding, identity), onSettled: identity => settleChild(files, session, identity),
+      ...(owned.client === "codex" ? {
+        onMacosCommandSettled: (child, onWriteFailure) => settleMacosCommandChild(files, session, input.binding, child, onWriteFailure),
+        onMacosCommandDiagnostic: runtime.record,
+      } : {}),
       beforeActivate: async () => { runtime.signal?.throwIfAborted(); const state = await runtime.checkSession(files, session, input.binding); if (state.event !== "owned" || state.lifecycle !== "active") throw new Error("Native command owner no longer active"); } };
     if (nativeRuntime) { try { await runtime.verifyRoleRuntime(nativeRuntime, commandLifecycle); } catch { await commandLifecycle.beforeActivate(); throw new RoleExecutionUnavailable(); } }
     if (dispatch.agent === "impl-verifier" && !reportOnly) {
