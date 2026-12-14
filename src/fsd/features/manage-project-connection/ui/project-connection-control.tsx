@@ -96,7 +96,7 @@ export function ProjectConnectionControl({ target, summary, disconnect, reconnec
           <Button ref={actionRef} size="sm" variant={disconnected ? "mine" : "risk"} disabled={busy} onClick={send}>{busy ? "Updating…" : label}</Button>
           <Button size="sm" disabled={busy} onClick={cancel} autoFocus>Cancel</Button>
         </div>
-        {!disconnected ? <p className="text-xs text-quiet">New requests stop at once. Approved ones may finish, and local Claude Code keeps running.</p> : null}
+        {!disconnected ? <p className="text-xs text-quiet">New requests pause at once. Approved ones may finish, and local Claude Code keeps running.</p> : null}
         {error ? <p role="alert" className="text-risk">{error}</p> : null}
       </section>
     )}
