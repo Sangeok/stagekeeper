@@ -66,17 +66,22 @@ async function fixture(t, options = {}) {
 }
 
 it("gives the resident the absolute runbook read path and enables correction without changing the commit path convention", async t => {
-  const diagnostic = { event: "file-read-diagnostic", role: "main-loop", stage: "unknown", target: "runbook", pathForm: "absolute", rpcCode: -32004, outcome: "failed" };
-  const f = await fixture(t, { onRecord: record => {
-    record({ ...diagnostic, path: "PRIVATE_PATH_CANARY" });
-    record({ ...diagnostic, stage: "PRIVATE_STAGE_CANARY" });
-  } });
+  const diagnostic = { event: "file-read-diagnostic", role: "main-loop", stage: "unknown", target: "runbook", pathForm: "absolute", rpcCode: -32004, outcome: "failed", area: "docs-harness", missingReads: 1 };
+  const acceptanceReads = [];
+  const f = await fixture(t, {
+    onTools: context => acceptanceReads.push(context.residentAcceptanceReads),
+    onRecord: record => {
+      record({ ...diagnostic, path: "PRIVATE_PATH_CANARY" });
+      record({ ...diagnostic, stage: "PRIVATE_STAGE_CANARY" });
+    },
+  });
   const cycle = f.execution.start({ generation: 1 });
   while (!f.records.some(value => value.event === "model-start")) await new Promise(resolve => setImmediate(resolve));
   f.servers.at(-1).emit();
   assert.equal(f.execution.classify(await cycle.done).outcome, "success");
 
   assert.deepEqual(f.fileOptions, [{ agent: "main-loop", options: { correctReadPath: true } }]);
+  assert.deepEqual(acceptanceReads, [true]);
   assert.match(f.threadStarts[0].developerInstructions, /supplied runbook absolute path unchanged to role_file_read/);
   assert.match(f.threadStarts[0].developerInstructions, /resident_commit.+providing repository-relative paths and observed file hashes/);
   const prompt = JSON.parse(f.turnStarts[0].input[0].text);

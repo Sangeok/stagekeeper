@@ -1,5 +1,5 @@
 import path from "node:path";
-import { readPathForm, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
+import { isExactFilePath, isExpectedAbsentRead, readPathForm, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
 import { RoleCommandInputError } from "./role-commands.mjs";
 import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { McpDomainError, McpInputError } from "./mcp-client.mjs";
@@ -85,14 +85,28 @@ const targets = ["runbook", "configuration", "qa-scenarios", "plan", "implementa
 const pathForms = ["missing", "non-string", "too-long", "control", "absolute", "relative", "ambiguous"];
 const fileReadCodes = [-32000, -32004, -32005, -32006, -32602];
 const configurationFiles = ["harness.json", "harness.lock.json", ".mcp.json", ".codex/config.toml", "docs/harness/codex-package.json"];
+const documentAreas = new Map([
+  ["agents", "docs-agents"], ["architecture", "docs-architecture"], ["bugs", "docs-bugs"], ["conventions", "docs-conventions"],
+  ["harness", "docs-harness"], ["plans", "docs-plans"], ["proposals", "docs-proposals"], ["qa", "docs-qa"], ["test-reports", "docs-test-reports"],
+]);
+const roleReportAreas = new Map([["main-loop", "acceptance-report"], ["impl-verifier", "implementation-verification-report"], ["qa-verifier", "qa-report"]]);
+const areas = new Set(["repository", "scratch", "outside-repository", "docs", "other-role-report", ...documentAreas.values(), ...roleReportAreas.values()]);
+const maxMissingReads = 256;
 
 export function fileReadDiagnosticRow(value) {
   if (value?.event !== FILE_READ_DIAGNOSTIC) return null;
-  const { role, stage, target, pathForm, rpcCode, outcome } = value;
+  const { role, stage, target, pathForm, rpcCode, outcome, area, missingReads } = value;
   if (!(roles.includes(role) || role === "unknown") || !(stages.includes(stage) || stage === "unknown")
-    || !(targets.includes(target) || target === "other") || !pathForms.includes(pathForm)
-    || !(outcome === "failed" && fileReadCodes.includes(rpcCode) || outcome === "created-after-missing" && rpcCode === null)) return null;
-  return { event: FILE_READ_DIAGNOSTIC, role, stage, target, pathForm, rpcCode, outcome };
+    || !(targets.includes(target) || target === "other") || !pathForms.includes(pathForm)) return null;
+  const expectedAbsence = outcome === "expected-absence" && pathForm === "absolute";
+  const created = outcome === "created-after-missing";
+  const failure = outcome === "failed" && fileReadCodes.includes(rpcCode);
+  if (!failure && !((expectedAbsence || created) && rpcCode === null)) return null;
+  const canDescribeAbsence = pathForm === "absolute" && (expectedAbsence || created || (failure && rpcCode === -32004));
+  if (area !== undefined && (!canDescribeAbsence || !areas.has(area))) return null;
+  if (missingReads !== undefined && (!canDescribeAbsence || !Number.isSafeInteger(missingReads) || missingReads < 1 || missingReads > maxMissingReads)) return null;
+  return { event: FILE_READ_DIAGNOSTIC, role, stage, target, pathForm, rpcCode, outcome,
+    ...(area !== undefined && { area }), ...(missingReads !== undefined && { missingReads }) };
 }
 
 export function fileToolFailureReason(agent, name, error) {
@@ -118,9 +132,14 @@ function mainLoopStage(stage) {
   return slotStages.get(alias) ?? "unknown";
 }
 
-function fileTarget(target, { root, scratch, key, implementationAgent, config }) {
+function repositoryRelativePath(root, target) {
+  const relative = path.relative(root, target);
+  if (path.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + path.sep)) return null;
+  return relative.split(path.sep).join("/");
+}
+
+function fileTarget(target, relative, { scratch, key, implementationAgent, config }) {
   if (!target) return "other";
-  const relative = path.relative(root, target).split(path.sep).join("/");
   const exact = name => typeof name === "string" && relative === name;
   if (exact("docs/harness/codex-runbook.md")) return "runbook";
   if (configurationFiles.some(exact)) return "configuration";
@@ -136,34 +155,57 @@ function fileTarget(target, { root, scratch, key, implementationAgent, config })
   return "other";
 }
 
+function fileArea(targetKind, relative) {
+  if (targetKind === "scratch") return "scratch";
+  if (relative === null) return "outside-repository";
+  const [directory, section, role] = relative.split("/");
+  if (targetKind === "role-report") return roleReportAreas.get(role) ?? "other-role-report";
+  if (directory === "docs") return documentAreas.get(section) ?? "docs";
+  return "repository";
+}
+
 function exactAbsolutePath(value, pathForm) {
   if (pathForm !== "absolute") return null;
   const target = path.resolve(value);
-  return (process.platform === "win32" ? value.replaceAll("/", "\\") : value) === target ? target : null;
+  return isExactFilePath(value, target) ? target : null;
 }
 
 export function createFileReadDiagnostics(scope, record) {
   const missing = new Map();
+
+  function observedRead(pathForm, target, rpcCode, outcome) {
+    const context = scope(), { agent, stage, config, root } = context;
+    const relative = target ? repositoryRelativePath(root, target) : null;
+    const targetKind = fileTarget(target, relative, context);
+    const role = roles.includes(agent) ? agent : knownDeveloper(agent, config?.workspaces) ? "dev" : "unknown";
+    const confirmedMissing = target && (rpcCode === -32004 || outcome === "expected-absence");
+    const details = confirmedMissing ? { area: fileArea(targetKind, relative),
+      missingReads: Math.min((missing.get(target)?.missingReads ?? 0) + 1, maxMissingReads) } : {};
+    const event = fileReadDiagnosticRow({ event: FILE_READ_DIAGNOSTIC, role,
+      stage: role === "main-loop" ? mainLoopStage(stage) : roleStages.includes(stage) ? stage : "unknown",
+      target: targetKind, pathForm, rpcCode, outcome, ...details });
+    if (!event) return;
+    if (confirmedMissing) missing.set(target, event);
+    recordFileDiagnostic(record, event);
+  }
+
   return {
     failed(args, rpcCode) {
       try {
-        const context = scope(), { agent, stage, config } = context;
         const pathForm = args && Object.hasOwn(args, "path") ? readPathForm(args.path) : "missing";
-        const target = exactAbsolutePath(args?.path, pathForm);
-        const role = roles.includes(agent) ? agent : knownDeveloper(agent, config?.workspaces) ? "dev" : "unknown";
-        const event = fileReadDiagnosticRow({ event: FILE_READ_DIAGNOSTIC, role,
-          stage: role === "main-loop" ? mainLoopStage(stage) : roleStages.includes(stage) ? stage : "unknown",
-          target: fileTarget(target, context), pathForm, rpcCode, outcome: "failed" });
-        if (!event) return;
-        if (rpcCode === -32004 && target) missing.set(target, event);
-        recordFileDiagnostic(record, event);
+        observedRead(pathForm, exactAbsolutePath(args?.path, pathForm), rpcCode, "failed");
       } catch { }
     },
     settled(name, args, result) {
       try {
         if (name !== "role_file_read" && name !== "role_file_write") return;
         const target = exactAbsolutePath(args?.path, readPathForm(args?.path));
-        if (!target || result?.path !== target || typeof result.hash !== "string" || !/^[a-f0-9]{64}$/.test(result.hash) || !missing.has(target)) return;
+        if (!target || result?.path !== target) return;
+        if (name === "role_file_read" && isExpectedAbsentRead(result)) {
+          observedRead("absolute", target, null, "expected-absence");
+          return;
+        }
+        if (typeof result.hash !== "string" || !/^[a-f0-9]{64}$/.test(result.hash) || !missing.has(target)) return;
         const confirmed = name === "role_file_read"
           ? result.exists !== false && typeof result.text === "string"
           : result.written !== false && Number.isSafeInteger(result.bytes) && result.bytes >= 0;
