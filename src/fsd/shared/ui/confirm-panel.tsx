@@ -16,7 +16,7 @@ type Props = {
 };
 
 export function ConfirmPanel({ label, title, children, action, busyAction, busy, error, className, onConfirm, onCancel }: Props): ReactElement {
-  return <section aria-label={label} className={cn("flex w-full flex-col gap-2 rounded-lg border border-rule bg-ground p-3 text-left text-sm whitespace-normal", className)}
+  return <section aria-label={label} className={cn("flex w-full flex-col gap-2 rounded-lg border border-rule bg-risk-soft p-3 text-left text-sm whitespace-normal", className)}
     onKeyDown={(event) => { if (event.key === "Escape" && !busy) onCancel(); }}>
     <p className="font-medium">{title}</p>
     <div className="flex flex-col gap-1 text-quiet">{children}</div>

@@ -1,0 +1,8 @@
+{
+  "route": "/p/demo/backlog",
+  "steps": [
+    { "click": { "role": "button", "name": "Remove K-7" } },
+    { "wait": { "role": "region", "name": "Remove K-7" } },
+    { "click": { "role": "button", "name": "Cancel" } }
+  ]
+}
