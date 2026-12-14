@@ -1,0 +1,63 @@
+name: issue-language
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read
+
+jobs:
+  language:
+    name: mark Korean text
+    if: ${{ github.event.sender.login == github.repository_owner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: issue-language-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Read the current text
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          issue="repos/$GITHUB_REPOSITORY/issues/$NUMBER"
+          gh api "$issue" > "$RUNNER_TEMP/issue.json"
+          jq -c '. as $issue | select($issue.pull_request == null) | ({where: "title", text: $issue.title}, {where: "body", text: ($issue.body // "")}) | . + {author: $issue.user.login, createdAt: $issue.created_at}' "$RUNNER_TEMP/issue.json" > "$RUNNER_TEMP/texts.ndjson"
+          gh api --paginate "$issue/comments?per_page=100" --jq '.[] | {where: .html_url, text: (.body // ""), author: .user.login, createdAt: .created_at}' >> "$RUNNER_TEMP/texts.ndjson"
+      - name: Look for Korean text
+        run: |
+          status=0
+          node scripts/checks/verify-written-language.mjs --texts "$RUNNER_TEMP/texts.ndjson" --author "$GITHUB_REPOSITORY_OWNER" > "$RUNNER_TEMP/result.json" || status=$?
+          cat "$RUNNER_TEMP/result.json"
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+      - name: Add or remove the label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          LABEL: language:needs-english
+        run: |
+          labels="repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels"
+          labelled=$(jq --arg label "$LABEL" 'any(.labels[]; .name == $label)' "$RUNNER_TEMP/issue.json")
+          if [ "$(jq -r .state "$RUNNER_TEMP/result.json")" = failure ]; then
+            jq -r '"Korean text:", "", (.found[] | "- \(.where) line \(.line)")' "$RUNNER_TEMP/result.json" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$labelled" = false ]; then
+              gh label create "$LABEL" --repo "$GITHUB_REPOSITORY" --color D93F0B --description "The issue text or a comment has Korean outside code; write it in English" --force
+              gh api "$labels" -f "labels[]=$LABEL" --silent
+            fi
+          elif [ "$labelled" = true ]; then
+            gh api -X DELETE "$labels/$(jq -rn --arg label "$LABEL" '$label | @uri')" --silent
+          fi

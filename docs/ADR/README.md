@@ -48,6 +48,7 @@ ADR은 결정이 *왜* 내려졌는지, 어떤 대안을 비교했는지, 어떤
 | [0017](0017-capture-changed-screens-in-ci.md) | 화면 파일을 바꾼 PR은 CI가 base와 head 화면을 찍어 바뀐 화면을 artifact로 남긴다 | accepted |
 | [0018](0018-check-the-weakening-judge-with-a-hidden-eval.md) | 판정 기준 글의 변경은 별도 계정에 숨긴 시험지로 다시 확인한다 | proposed |
 | [0019](0019-judge-captured-screens-against-the-pr-summary.md) | 화면 파일을 바꾼 PR은 모델이 CI 사진을 PR 설명과 맞춰 보고, 어긋나면 complete가 병합을 멈춘다 | proposed |
+| [0020](0020-write-pull-requests-and-issues-in-english.md) | PR과 이슈는 영어로 쓰고, PR은 커밋 상태로, 이슈와 댓글은 라벨로 확인한다 | accepted |
 
 0008은 MIGRATE에서 활성화한 현재 경계다. 0005·0007은 역사로 보존하며 0008이 대체한다.
 

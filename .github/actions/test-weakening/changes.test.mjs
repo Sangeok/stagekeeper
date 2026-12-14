@@ -32,6 +32,13 @@ describe("declaredReasons", () => {
     const body = ["## Summary", "- a.test.mjs: not this one", "## 테스트 변경", "<!-- - b.test.mjs: example -->", "- `lib/x.test.mjs`: the feature was removed", "* lib/y.test.mjs: ", "- lib/z.test.mjs: kept the case in z2", "## Verification", "- lib/w.test.mjs: later section"].join("\n");
     assert.deepEqual([...declaredReasons(body)], [["lib/x.test.mjs", "the feature was removed"], ["lib/z.test.mjs", "kept the case in z2"]]);
   });
+
+  it("reads the section under its heading and under the former Korean heading", () => {
+    for (const heading of ["## Test changes", "## 테스트 변경"]) {
+      const body = `## Summary\n\n${heading}\n\n- lib/x.test.mjs: the feature was removed\n\n## Verification\n`;
+      assert.deepEqual([...declaredReasons(body)], [["lib/x.test.mjs", "the feature was removed"]], heading);
+    }
+  });
 });
 
 describe("judge", () => {
