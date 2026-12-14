@@ -44,6 +44,14 @@ describe("planMatrix — pipeline rows", () => {
   });
 });
 
+describe("planMatrix — gate approvals", () => {
+  it("says where each plan can approve a gate", () => {
+    const row = planMatrix().find((r) => r.label === "Gate approvals");
+    assert.ok(row, "the gate approvals row is missing");
+    assert.deepEqual(row.values, { free: "Inbox", pro: "Inbox or your session", max: "Inbox or your session" });
+  });
+});
+
 describe("planMatrix — background runner", () => {
   it("shows the background runner on Pro and Max only", () => {
     const row = planMatrix().find((r) => r.label === "Background runner");

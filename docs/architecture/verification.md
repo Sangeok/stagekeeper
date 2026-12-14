@@ -1404,7 +1404,7 @@ Board의 `activityDispatched`와 배너의 `turnDispatched`는 서로 다른 기
 | --- | --- | --- | --- |
 | §13 표의 행 | `board_transition`·`plan_submit`·`agent_next`·`backlog_add` | `src/server/mcp/tools.test.mjs` | MCP 도구 설명(글자 일치) |
 | `connect-device` | §9 Connect a device | `src/fsd/features/connect-device/ui/connect-device-form.test.ts`, `src/fsd/pages/connect-device/ui/connect-device-page.test.ts` | 코드 입력·요청 확인·결과·오류 화면을 합친 렌더(`{name}`·`{OS}`·`{time}`은 값을 채워 비교), 제목 |
-| `connected-devices` | §9 Connected devices | `src/fsd/pages/connected-devices/ui/connected-devices-page.test.ts` | 목록이 있는 화면과 빈 화면을 합친 렌더(열 이름·Disconnect·빈 문장의 init 명령 Code) |
+| `connected-devices` | §9 Connected devices | `src/fsd/pages/connected-devices/ui/connected-devices-page.test.ts` | 목록이 있는 화면과 빈 화면을 합친 렌더(열 이름·Session approvals 설명·Disconnect·빈 문장의 init 명령 Code) |
 | `connected-devices-install` | §9 Connected devices (Install the plugin) | `src/fsd/pages/connected-devices/ui/connected-devices-page.test.ts` | 목록이 있는 화면과 빈 화면 각각에서 기기 목록 아래 `#install-the-plugin` 절의 글자, Claude Code·Codex 명령의 순서와 명령마다 붙은 Copy 버튼 |
 | `project-created` | §10 Projects (New project 성공) | `src/fsd/features/create-project/ui/new-project-form.test.ts` | 연결 단계 세 줄의 순서와 글자 일치, init 명령 Code |
 | `plugin-install-link` | §5 First run, §10 Projects | `src/fsd/widgets/turn-banner/ui/turn-banner.test.ts`, `src/fsd/features/create-project/ui/new-project-form.test.ts` | 저장소 단계(연결 전)와 새 프로젝트 단계의 링크 글자와 목적지 `/settings/devices#install-the-plugin`; 그 설치 절은 `connected-devices-install`이 검사 |

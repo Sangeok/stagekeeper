@@ -1,0 +1,4 @@
+{
+  "route": "/settings/devices",
+  "setup": "DELETE FROM \"Subscription\""
+}
