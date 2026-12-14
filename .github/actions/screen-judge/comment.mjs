@@ -18,7 +18,7 @@ export function escapeText(value, limit = MAX_CELL) {
 export const codeText = (value, limit = 120) => String(value ?? "").replace(/[`|\s]+/g, " ").trim().slice(0, limit);
 
 const short = sha => String(sha ?? "").slice(0, 7);
-const quote = statement => `${statement.number}. "${escapeText(statement.text)}"`;
+const quote = statement => `${statement.number}. ${statement.before ? "(before the change) " : ""}"${escapeText(statement.text)}"`;
 
 function summaryLine(result) {
   if (result.decision.stop) {

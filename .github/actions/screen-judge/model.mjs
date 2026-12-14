@@ -26,8 +26,8 @@ export const STATEMENTS_SCHEMA = Object.freeze({
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["source", "text", "changes"],
-        properties: { source: { type: "string" }, text: { type: "string" }, changes: { type: "boolean" } },
+        required: ["source", "text", "changes", "before"],
+        properties: { source: { type: "string" }, text: { type: "string" }, changes: { type: "boolean" }, before: { type: "boolean" } },
       },
     },
   },
@@ -77,10 +77,12 @@ export function numberStatements(sources, answer) {
       dropped.push({ source: source.id, text, reason: "over the statement limit" });
       continue;
     }
-    statements.push({ number: statements.length + 1, source: source.id, text, summary: source.id === "summary", changes: entry.changes === true });
+    statements.push({ number: statements.length + 1, source: source.id, text, summary: source.id === "summary", changes: entry.changes === true, before: entry.before === true });
   }
   return { statements, dropped };
 }
+
+export const BEFORE_MARK = "[before the change]";
 
 const RESULT_WORDS = { changed: "changed (the before and after pictures differ)", added: "new screen (no before picture)", removed: "removed screen (no after picture)" };
 
@@ -92,7 +94,7 @@ export function screenMessage({ entry, files, statements }) {
     `Pictures to read: ${files.map(file => file.name).join(", ")}`,
     "",
     "Statements:",
-    ...statements.map(statement => `${statement.number}. ${statement.text.replace(/\s+/g, " ")}`),
+    ...statements.map(statement => `${statement.number}. ${statement.before ? `${BEFORE_MARK} ` : ""}${statement.text.replace(/\s+/g, " ")}`),
   ].join("\n");
 }
 

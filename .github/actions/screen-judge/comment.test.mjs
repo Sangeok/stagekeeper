@@ -27,6 +27,17 @@ test("the summary line follows the merge result: red stop with reasons, purple p
   assert.ok(stop.startsWith(MARKER));
 });
 
+test("a statement about the screen before the change is marked wherever the comment quotes it", () => {
+  const before = { number: 3, source: "summary", text: "The page said open a gate.", summary: true, changes: false, before: true };
+  const comment = renderComment(base({
+    statements: [...statements, before],
+    screens: [screen("devices", "mismatch", [{ number: 3, verdict: "not_held", seen: "the before picture shows Approve" }])],
+    decision: { stop: true, reasons: ["mismatch"] },
+  }));
+  assert.match(comment, /\n\| 🔴 Mismatch \| `\/devices` \| 375 \| 3\. \(before the change\) "The page said open a gate\." \| 3: the before picture shows Approve \|\n/);
+  assert.match(comment, /\n- 3\. \(before the change\) "The page said open a gate\." \(Summary\)\n/);
+});
+
 test("the table lists mismatches first with the statements and what the picture shows, then unchecked screens with the reason", () => {
   const comment = renderComment(base({
     screens: [

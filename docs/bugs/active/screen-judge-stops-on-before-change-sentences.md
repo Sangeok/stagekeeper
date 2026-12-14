@@ -69,24 +69,33 @@ PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 �
 ## Fix
 
 - Approach:
-  - 문장 뽑기 지시문: 이 PR 뒤에 화면이 보여 줄 것만 뽑고, 바뀌기 전 화면을 설명한 문장(Summary가 이유로 드는 문제)은 빼게 한다.
-    `changes: false`는 그대로 남는다는 문장만 뜻한다.
-  - 화면 판정 지시문: 바뀌기 전 화면에 대한 문장은 "absent"로 답하게 한다. 뽑기가 그런 문장을 놓쳐도 멈추지 않는다.
-- Alternatives: PR 템플릿에서 이유에 옛 화면을 설명하지 말라고 하는 방법은 쓰는 사람에게 짐을 지우고 이미 열린 PR을 고치지 못해
-  고르지 않았다.
+  - 문장 뽑기는 바뀌기 전 화면을 설명한 문장도 옮기고 `before: true`로 표시한다(`STATEMENTS_SCHEMA`, `numberStatements`).
+    `changes`는 이 PR이 화면을 새로 또는 다르게 보이게 한다는 문장에만 true다.
+  - 화면별 호출은 그 문장 앞에 `[before the change]`를 붙여 받고(`screenMessage`), 그 문장을 base 사진과, 나머지를 head 사진과
+    맞춘다(`screen-prompt.md`). 댓글도 그 문장에 "(before the change)"를 붙인다(`comment.mjs`).
+  - 표시가 어느 쪽으로 틀려도 조용히 통과하지 않는다. 바뀐 뒤를 말하는 문장을 "바뀌기 전"으로 잘못 표시하면 base 사진에는 새 문구가
+    없어 not_held가 되고, 반대로 틀리면 이번 결함처럼 not_held가 된다. 둘 다 멈춘다.
+- Alternatives: 처음 고친 방식은 바뀌기 전 화면 문장을 뽑지 않고, 화면별 판정도 그런 문장을 "absent"로 답하게 했다. 사용자가
+  2026-12-14에 그 방식이 판정을 느슨하게 하는지 물었고, 확인해 보니 모델이 바뀐 뒤를 말하는 문장을 "바뀌기 전"으로 잘못 보면
+  그 문장은 검사 없이 지나갔다(뽑기에서 빠지면 기록도 남지 않는다). 그래서 문장을 빼지 않고 맞출 사진을 나누는 방식으로 바꿨다.
+  PR 템플릿에서 이유에 옛 화면을 설명하지 말라고 하는 방법은 쓰는 사람에게 짐을 지우고 이미 열린 PR을 고치지 못해 고르지 않았다.
 - Affected files: `.github/actions/screen-judge/statements-prompt.md`, `.github/actions/screen-judge/screen-prompt.md`,
+  `.github/actions/screen-judge/model.mjs`, `.github/actions/screen-judge/comment.mjs`와 각 시험,
   `docs/handbook/ci/screen-capture/index.html`, `docs/proposals/active/ci-screen-judge.md`
-- Out of scope: #694 자체. 그 PR은 다른 작업이고, 수정이 병합된 뒤 그 head를 다시 판정하면 풀린다.
-- Design change: 없음. proposal 5절이 정한 문장 뽑기 범위를 지시문에 맞춘다.
+- Out of scope: #694 자체. 그 PR은 다른 작업이고, 수정이 병합된 뒤 그 head를 다시 판정하면 풀린다. 모델이 화면 문장을 아예
+  뽑지 않는 경우는 이 결함 전부터 있던 일이라 이 수정이 바꾸지 않는다.
+- Design change: 없음. proposal 5절이 정한 문장 뽑기에 "바뀌기 전" 표시를 더하고 5절에 적었다.
 
 ## Verification
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| #694의 이유 문장이 판정을 멈추지 않는다 | 고친 지시문으로 #694의 촬영 결과를 다시 판정한다 | Not verified yet | |
-| 고친 뒤에도 바뀐 문구의 결함은 멈춘다 | 같은 판정에서 문장 3~6이 held로 남고, 연습 PR #689처럼 한 단어 결함이 not_held가 되는지 본다 | Not verified yet | |
+| "바뀌기 전" 표시가 화면별 호출과 댓글까지 전해진다 | `model.test.mjs`, `comment.test.mjs`의 새 시험 | Pass | 고치기 전 코드에서 세 시험이 단언으로 실패하고 고친 뒤 통과 |
+| #694의 이유 문장이 판정을 멈추지 않는다 | 병합 뒤 #694의 head를 dev에서 다시 판정한다 | Not verified yet | |
+| 바뀐 뒤 문장은 그대로 검사된다 | 같은 판정에서 문장 3~7이 "바뀌기 전" 표시 없이 head와 맞춰 held인지 본다 | Not verified yet | |
 
-- Regression test: 지시문의 동작은 모델이 정하므로 단위 시험으로 고정하지 않는다. 실제 판정으로 확인한다.
+- Regression test: `.github/actions/screen-judge/model.test.mjs`와 `comment.test.mjs`가 표시가 전해지는 길을 고정한다. 모델이
+  표시를 맞게 붙이는지는 단위 시험으로 고정할 수 없어 실제 판정으로 확인한다.
 
 ## Resolution
 
