@@ -593,6 +593,7 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
 <!-- copy-lock:connected-devices -->
 > Connected devices
 > Each computer you connect with `/harness:init` (Claude Code) or `$harness-init` (Codex) appears here. Disconnect a device you no longer use.
+> With session approvals on, you can approve a gate by telling Claude Code or Codex on that device, for example "approve implementation for ITEM-01". With them off, Stagekeeper refuses approvals from sessions on that device; approve in the project's Inbox instead. New devices start with them on.
 > Device · Last used · Session approvals
 > Connected
 > Rename · Disconnect
@@ -613,10 +614,12 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
   authentication use recorded since tracking began."), or **Unknown** ("Usage before tracking began is
   unavailable."). A recorded time takes precedence; both null fields mean Unknown, only tracking start means
   Never used. "Usage reflects recorded authentication, not task completion."
-- Session approvals, Pro and Max: "Session approvals let your own Claude Code or Codex session open a gate when you ask it to. New devices start with them on. Turn them off for a device that should not approve."
-  Each row has a switch **On** / **Off** (accessible name `Session approvals for {name}`); it submits the
-  opposite value and the list refreshes. Free: "Session approvals are available on Pro and Max." and no switch
-  column. The plan comes from the account's subscription (the same source as the header and `/billing`). A
+- Session approvals, Pro and Max: the paragraph in the block above. It names where approval still works when
+  the switch is off, and says what the server does instead of "can't approve": a session that can drive a
+  browser can still try the website. Each row has a switch **On** / **Off** (accessible name
+  `Session approvals for {name}`); it submits the opposite value and the list refreshes. Free has no switch
+  column and shows "Session approvals are available on Pro and Max. They let you approve a gate by telling Claude Code or Codex. On Free, approve in the project's Inbox."
+  The plan comes from the account's subscription (the same source as the header and `/billing`). A
   stored value is kept across plan changes; the server rechecks the plan on every approval.
 - **Disconnect** (accessible name `Disconnect {name}`) opens a confirmation under the row:
   **Disconnect {name}?** · "Its runner and sessions stop reaching Stagekeeper at once. Projects, history and
@@ -1868,7 +1871,8 @@ after the title links to it and shows on hover or keyboard focus.
 
 English, public. Decided 2026-12-11: Pro is $12 per month or $120 per year, Max is $29 per month or $290 per
 year, in US dollars. The numbers live in `src/fsd/entities/account-plan/model/plan-prices.ts`; the limit table
-is the same one the Plan page (`/billing`) shows.
+is the same one the Plan page (`/billing`) shows. Its **Gate approvals** row says **Inbox** on Free and
+**Inbox or your session** on Pro and Max, the same words as the table in the approval gates article (§20).
 
 <!-- copy-lock:pricing-meta -->
 > Pricing — Stagekeeper
