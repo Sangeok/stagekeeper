@@ -261,7 +261,8 @@ export async function createMainLoopTools(context, operations = {}) {
     return { event: result.event, threadId: result.threadId, done: result.done, receipt: result.receipt?.receipt ?? null, report: result.report, ...(recordedReport ? { recordedReport } : {}), ...(review ? { review } : {}) };
   }
 
-  const fileReadScope = () => ({ root: input.binding.root, scratch, config: input.config, agent: "main-loop", ...fileReadItem });
+  const fileReadScope = () => ({ root: input.binding.root, scratch, config: input.config, agent: "main-loop", ...fileReadItem,
+    acceptanceReport: acceptanceReport ?? (residentAcceptance && !requiredAcceptanceKeys.has(residentAcceptance.key) ? residentAcceptance.target : null) });
   return { tools: inventory, fileReadScope, async call(name, original = {}, _message, dispatchReceipt) {
     signal.throwIfAborted();
     if (original === null || typeof original !== "object" || Array.isArray(original)) throw new Error("Object arguments required");

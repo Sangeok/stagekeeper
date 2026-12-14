@@ -774,6 +774,12 @@ it("the managed verify handoff sends only the bound key and the selected checks 
 it("gives the acceptance owner distinct calls to submit the committed report or record failed checks", async () => {
   const key = "FEAT-72", commit = "b".repeat(40), checks = [1, 3], note = "Unexpected file and failed test.";
   const guide = managedAcceptanceInstructions("codex", key);
+  assert.match(guide, /confirmed permitted absolute directory/);
+  assert.match(guide, /When preparing to write the acceptance report, skip listing or creating its parent/);
+  assert.match(guide, /On all five passes, read your output report "docs\/agents\/main-loop\/FEAT-72\.md" with role_file_read using its absolute path\./);
+  assert.match(guide, /Write the report only with write permission\. If exists is false, create the new report now with role_file_write and expectedHash:null\./);
+  assert.match(guide, /If exists is true, append your observations to the existing text using its observed hash\./);
+  assert.match(guide, /With commit permission, call resident_commit with the relative report path and the updated hash/);
   const snippets = guide.split("\n").filter(line => line.startsWith("text(await tools."));
   const calls = [];
   for (const code of snippets) await runInNewContext("(async () => {" + code + "})()", { text() {}, commit, checks, note, tools: {
@@ -792,4 +798,8 @@ it("gives the acceptance owner distinct calls to submit the committed report or 
   assert.match(claude, /coversCommittedChanges/);
   assert.ok(claude.includes('backlog_list({includeRemoved:false})') && claude.includes('backlog_get({key:"FEAT-72"})'));
   assert.doesNotMatch(claude, /functions\.exec/);
+  assert.doesNotMatch(claude, /confirmed permitted absolute directory|Write the report only with write permission/);
+  for (const other of [managedPlanInstructions, managedImplementationInstructions, managedVerifyInstructions]) {
+    assert.doesNotMatch(other("codex", key), /confirmed permitted absolute directory/);
+  }
 });

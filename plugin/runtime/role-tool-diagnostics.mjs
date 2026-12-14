@@ -183,6 +183,35 @@ function exactAbsolutePath(value, pathForm) {
   return isExactFilePath(value, target) ? target : null;
 }
 
+function directoryArea(target, context) {
+  const { root, scratch, stage, key, acceptanceReport } = context;
+  const within = directory => target === directory || target.startsWith(directory + path.sep);
+  const docs = path.join(root, "docs"), agents = path.join(docs, "agents"), reports = path.join(agents, "main-loop");
+  if (target === reports) {
+    const currentAcceptance = stage === "accept" && typeof key === "string" && /^[A-Za-z0-9_-]+$/.test(key)
+      && acceptanceReport === path.join(reports, key + ".md");
+    return currentAcceptance ? "acceptance-parent" : "main-loop-reports";
+  }
+  if (within(scratch)) return "scratch";
+  if (within(agents)) return "docs-agents";
+  if (within(docs)) return "docs";
+  return within(root) ? "repository" : "other";
+}
+
+export function mainLoopDirectoryFields(scope, args) {
+  try {
+    const context = scope();
+    if (context?.agent !== "main-loop" || !isExactFilePath(context.root, context.root) || !isExactFilePath(context.scratch, context.scratch)) return {};
+    if (path.resolve(context.root) !== context.root || path.resolve(context.scratch) !== context.scratch) return {};
+    const offset = args.offset ?? 0;
+    if (!Number.isSafeInteger(offset) || offset < 0) return {};
+    const target = exactAbsolutePath(args.path, readPathForm(args.path));
+    return { directoryStage: mainLoopStage(context.stage),
+      directoryArea: target ? directoryArea(target, context) : "other",
+      directoryPage: offset === 0 ? "first" : "continuation" };
+  } catch { return {}; }
+}
+
 export function createFileReadDiagnostics(scope, record) {
   const missing = new Map();
 
