@@ -15,8 +15,12 @@ import { readStateDiagnostic, stateDiagnostic } from "./state-diagnostics.mjs";
 export const macosCommandTool = { ...roleCommandTool,
   description: `Execute a POSIX /bin/sh -c command in fresh disposable snapshots of permitted repository and role scratch files. Node/npm are bundled. Use repository-relative paths. ${roleCommandLengthGuidance} All command writes are discarded. Original checkout, Git metadata, owner credentials, .env files, foreign workspaces and network are unavailable. Every result identifies its snapshot. Timeout, stopped, truncated or unconfirmed descendant termination never mean success.` };
 
-export async function runMacosCommand(request, { signal, onSpawn = async () => {}, onStarted = async () => {}, beforeActivate = async () => {}, onSettled = async () => {},
-  onMacosCommandSettled, onMacosCommandDiagnostic } = {}) {
+export function runMacosCommand(request, lifecycle) {
+  return superviseMacosCommand(request, lifecycle);
+}
+
+async function superviseMacosCommand(request, { signal, onSpawn = async () => {}, onStarted = async () => {}, beforeActivate = async () => {}, onSettled = async () => {},
+  onMacosCommandSettled, onMacosCommandDiagnostic } = {}, onRecovered) {
   if (process.platform !== "darwin") throw new Error("macOS native backend required");
   signal?.throwIfAborted();
   const nonce = randomUUID(), allowed = path.join(request.root, `allow-${nonce}`), denied = path.join(request.root, `deny-${nonce}`);
@@ -99,6 +103,8 @@ export async function runMacosCommand(request, { signal, onSpawn = async () => {
           if (saved?.event === "replaced") outcome = "replaced";
           throw new Error("macOS command registration changed");
         }
+        const monitorError = failure?.phase === "monitor" ? failure.error : undefined;
+        if (onRecovered && macosCommandSettlementRecovered(saved, identity, monitorError)) onRecovered();
       } else await onSettled(identity);
       outcome = "settled";
     }
@@ -160,18 +166,13 @@ export async function createMacosCommands({ root, scratch, agent, fileBroker, ru
     const directory = await mkdtemp(path.join(realpathSync(tmpdir()), "harness-command-"));
     let complete = false, recovered = false;
     const directoryIdentity = lstatSync(directory, { bigint: true });
-    const onMacosCommandSettled = lifecycle.onMacosCommandSettled && (async (child, onWriteFailure) => {
-      const result = await lifecycle.onMacosCommandSettled(child, onWriteFailure);
-      recovered = macosCommandSettlementRecovered(result, child);
-      return result;
-    });
     try {
       const snapshot = await snapshotRepository(root, path.join(directory, "repo"), fileBroker, combined, { internalLinks: true });
       if (cwd && !lstatSync(fileBroker.resolveRead(path.resolve(root, cwd))).isDirectory()) throw new RoleCommandInputError("cwd must name a permitted directory", "cwd-not-directory");
       const scratchSnapshot = scratch ? await snapshotRepository(scratch, path.join(directory, "scratch"), fileBroker, combined, { internalLinks: true }) : null;
       if (!scratch) await mkdir(path.join(directory, "scratch"));
-      const result = await runMacosCommand({ root: directory, runtime: runtime.directory, command: args.command, cwd, timeoutMs },
-        { ...lifecycle, onMacosCommandSettled, signal: combined });
+      const result = await superviseMacosCommand({ root: directory, runtime: runtime.directory, command: args.command, cwd, timeoutMs },
+        { ...lifecycle, signal: combined }, () => { recovered = true; });
       complete = true;
       return { ...result, nonce: undefined, ...snapshot, repositorySnapshotHash: snapshot.snapshotHash, scratchSnapshot,
         snapshotHash: macosDigest(JSON.stringify([snapshot.snapshotHash, scratchSnapshot?.snapshotHash ?? null])), snapshotWrites: "discarded", originalRepositoryWrites: false };

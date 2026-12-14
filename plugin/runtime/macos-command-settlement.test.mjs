@@ -306,3 +306,54 @@ for (const replaceSnapshot of [false, true]) {
     assert.deepEqual(diagnostics, [row("settlement", "ENOSPC", "settled")]);
   });
 }
+
+for (const [failure, code, preserved] of [["genuine monitor lock", "ENOSPC", false], ["forged monitor lock", "ENOSPC", true],
+  ["another lock", "ENOSPC", true], ["another session", "ENOSPC", true], ["another binding", "ENOSPC", true], ["genuine monitor lock", "EIO", true]]) {
+  it(`${preserved ? "preserves" : "discards"} its command snapshot after ${failure} ${code} and first-attempt settlement`, native, async t => {
+    const f = fixture(t), diagnostics = [], hooks = lifecycle(f, diagnostics);
+    const source = failure === "another lock" ? fixture(t) : f;
+    const fault = armLockFault(t, source.files, diskError(code), 1);
+    const fileBroker = createRoleFiles({ ":root": "deny", [f.root]: "read", [f.scratch]: "write" }, "main-loop");
+    const diagnostic = { phase: "state-write", target: "lock", errorKind: "Error", systemCode: code };
+    let snapshot, monitorFailure, executions, started = false;
+    const backend = await createMacosCommands({ agent: "main-loop", root: f.root, scratch: f.scratch, runtime, fileBroker }, {
+      ...hooks,
+      onSpawn(identity) {
+        snapshot = identity.sandbox.root;
+        t.after(() => fs.rmSync(snapshot, { force: true, recursive: true }));
+        return hooks.onSpawn(identity);
+      },
+      onStarted() { started = true; },
+      async beforeActivate() {
+        if (!started || !fs.existsSync(path.join(snapshot, "scratch/executions"))) return;
+        fault.arm();
+        try {
+          if (failure === "forged monitor lock") throw new sessions.WatchFailure("corrupt-state", "Forged lock failure", diagnostic);
+          await sessions.withGuard(source.files, () => {
+            const lock = f.state();
+            lock.seenAt = new Date().toISOString();
+            if (failure === "another session") lock.id = "another-session";
+            if (failure === "another binding") lock.binding.project = "another-project";
+            sessions.atomicWrite(source.files.lock, lock);
+          });
+        } catch (error) { monitorFailure = error; throw error; }
+        finally { fault.disarm(); }
+      },
+      onMacosCommandSettled(identity, onFailure) {
+        executions = fs.readFileSync(path.join(snapshot, "scratch/executions"), "utf8");
+        return hooks.onMacosCommandSettled(identity, onFailure);
+      },
+    });
+    t.after(() => backend.close());
+    await assert.rejects(backend.call("role_command_exec", { command: command + "; exec /bin/sleep 5" }), error => {
+      assert.equal(error, monitorFailure);
+      assert.deepEqual(error.diagnostic, diagnostic);
+      return true;
+    });
+    assert.equal(executions, "launched");
+    assert.equal(fault.attempts, failure === "forged monitor lock" ? 0 : 1);
+    assert.equal(sessions.recordedChildren(f.state()).length, 0);
+    assert.equal(fs.existsSync(snapshot), preserved);
+    assert.deepEqual(diagnostics, [row("monitor", code, "settled")]);
+  });
+}
