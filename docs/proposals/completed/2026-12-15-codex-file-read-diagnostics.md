@@ -1,19 +1,19 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-14"
 approved-by: "user"
 approved-at: "2026-12-14"
 approval-scope: "Codex 메인 루프의 파일 읽기 경로 입력 교정과 메인·역할의 경로 원문 없는 진단을 구현하고 모델 없이 검증한다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-15"
+verification-summary: "PR #685 병합판의 macOS ARM64·Intel·Windows에서 같은 턴 경로 교정과 원문 없는 진단을 확인했다. 실제 모델의 상대 경로 재시도는 관찰하지 않았다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/bugs/active/codex-file-read-ends-main-cycle.md"
+  - "docs/bugs/completed/2026-12-15-codex-file-read-ends-main-cycle.md"
   - "docs/architecture/macos-runtime.md"
   - "docs/architecture/protocol.md"
   - "docs/architecture/verification.md"
@@ -36,7 +36,7 @@ related:
 
 ## Current State
 
-[관찰한 결함](../../bugs/active/codex-file-read-ends-main-cycle.md)에서 메인의 경로 형식 오류 한 번으로 턴이 끝났다.
+[관찰한 결함](../../bugs/completed/2026-12-15-codex-file-read-ends-main-cycle.md)에서 메인의 경로 형식 오류 한 번으로 턴이 끝났다.
 일반 부재 응답 여덟 건은 실행을 막지 않았으나 어떤 파일을 읽으려 했는지 알 수 없었다.
 
 ## Scope
@@ -96,7 +96,17 @@ Codex 상주 메인 및 관리형 메인의 읽기 입력과 메인·역할의 �
 - 위 세 모음과 `role-files`, `codex-bridge`, `codex-main-loop-tools`, `managed-diagnostics`를 함께 실행해 124건이 통과했다.
   변경된 실행기와 시험 파일의 ESLint, 경계 검사 세 가지, 빌드와 산출물 시험 15건도 통과했다.
   아키텍처 시험은 819건 통과, 7건 건너뜀, 실패 0건이었다.
-- Windows 실기와 실제 모델은 실행하지 않았다. 기존 실행의 원래 경로는 확인할 수 없다.
+- 이 로컬 검증은 macOS ARM64에서 모델 없이 수행했다. 기존 실행의 원래 경로는 확인할 수 없다.
+
+[PR #685](https://github.com/Sangeok/stagekeeper/pull/685)의 0.6.38 `04e2c788` 병합판에서
+경로 교정·진단·런북 연결 표적 10건이 [macOS ARM64](https://github.com/Sangeok/stagekeeper/actions/runs/49187814798/job/151315583944),
+[Intel](https://github.com/Sangeok/stagekeeper/actions/runs/49187814798/job/151315584353),
+[Windows](https://github.com/Sangeok/stagekeeper/actions/runs/49187814881/job/151315584152)에서 각각
+건너뛰기 없이 통과했다. 잘못된 일반 상대 경로는 파일을 조회하지 않고 `-32602`로 반환했으며
+같은 HTTP 브리지에서 교정한 절대 경로 읽기가 성공했다.
+
+후속 0.6.42 실제 실행 `49305225462`에서 전체 파이프라인이 완료됐고 메인 도구 거부는 0건이었다.
+같은 턴에서 잘못된 상대 경로를 고쳐 읽는 분기는 합성 HTTP 시험으로 검증했다.
 
 ## Risks and Rollback
 
@@ -105,4 +115,6 @@ Codex 상주 메인 및 관리형 메인의 읽기 입력과 메인·역할의 �
 
 ## Completion or Closure Notes
 
-검증과 반영 확인 전에는 진행 상태로 유지한다.
+모델 없는 승인 범위에 따라 경로 교정과 고정 진단을 구현해 `dev`에 통합했다.
+부재의 응답 의미는 [후속 제안](./2026-12-15-codex-expected-file-absence.md)에서 별도로 정리했다.
+후속 실제 실행의 정상 진행만으로 0.6.37 당시 요청의 경로 형식이나 재시도 동작을 특정할 수 없다.

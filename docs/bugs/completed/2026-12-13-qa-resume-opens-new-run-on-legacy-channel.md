@@ -71,7 +71,7 @@ follow-up: []
 
 위 회귀 기준을 확인하고 [PR #674](https://github.com/Sangeok/stagekeeper/pull/674)를
 `c95355d7`로 `dev`에 병합해 종결했다. 실제 모델의 인계 중단은
-[별도 검증 기록](../active/codex-qa-report-handoff-does-not-finish.md)에서 추적한다.
+[별도 검증 기록](./2026-12-15-codex-qa-report-handoff-does-not-finish.md)에서 추적한다.
 
 ## Review Checklist
 

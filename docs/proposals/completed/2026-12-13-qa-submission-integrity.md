@@ -15,7 +15,7 @@ owners: []
 related:
   - "docs/bugs/completed/2026-12-13-qa-report-retry-duplicates-records.md"
   - "docs/bugs/completed/2026-12-13-qa-resume-opens-new-run-on-legacy-channel.md"
-  - "docs/bugs/active/codex-qa-report-handoff-does-not-finish.md"
+  - "docs/bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md"
   - "docs/architecture/qa-verifier.md"
   - "docs/architecture/protocol.md"
 ---
@@ -128,7 +128,7 @@ related:
 그룹 A의 적용 결과를 [PR #674](https://github.com/Sangeok/stagekeeper/pull/674)에서 확인하고
 `c95355d7`로 `dev`에 병합했다. 위 CI 결과는 PR 커밋의 검증이다.
 실제 모델의 QA 인계 중단은 별도 이슈로 검증 중이다.
-[Codex QA 인계 버그](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)
+[Codex QA 인계 버그](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)
 
 ## Review Checklist
 

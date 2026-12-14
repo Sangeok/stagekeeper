@@ -13,7 +13,7 @@ closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/bugs/active/codex-qa-report-handoff-does-not-finish.md"
+  - "docs/bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md"
   - "docs/proposals/completed/2026-12-13-codex-qa-handoff-recovery.md"
   - "docs/architecture/verification.md"
   - "docs/architecture/qa-verifier.md"
@@ -37,7 +37,7 @@ related:
 
 ## 변경 전 상태
 
-[실제 모델 인계](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)는 전체 실행에서
+[실제 모델 인계](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)는 전체 실행에서
 상위 기한이 먼저 끝난 사례와 원래 제출 거부 사례가 있다. QA 전 단계의 지연만으로도
 검증에 도달하지 못한다. [기존 복구](./2026-12-13-codex-qa-handoff-recovery.md)의 격리 시험은 실제
 모델의 보고를 확인하지 않았다.
@@ -120,7 +120,7 @@ PostgreSQL 18.7로 모델 없는 검사를 수행했다. 설치된 역할 브리
 ## Completion or Closure Notes
 
 설치본으로 합성 인계를 재현했다. 검증한 공개 커밋을 전용 CI에 고정하는 작업과 실제 실행 결과는
-전용 저장소에서 추적한다. [실제 QA 인계 검증](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)은 계속 열어 둔다.
+전용 저장소에서 추적한다. [실제 QA 인계 검증](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)은 계속 열어 둔다.
 
 ## Review Checklist
 

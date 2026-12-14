@@ -1,19 +1,19 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-13"
 approved-by: "user"
 approved-at: "2026-12-13"
 approval-scope: "Codex QA 보고 인계의 agent_next 입력 안내와 실행기 검사를 맞추고 거부 위치와 원장 집계를 남긴다. 모델 없는 회귀 검증과 dev 반영 후 같은 단독 통과 사례를 실제 모델로 한 번 확인한다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-15"
+verification-summary: "PR #683 병합 뒤 0.6.37 실제 단독 통과에서 조회·제출·이벤트·승인 종료를 각 한 건 확인했다. 0.6.42 전체 실행에서도 QA 인계와 인수, 문서 감사가 완료됐다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/bugs/active/codex-qa-report-handoff-does-not-finish.md"
+  - "docs/bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md"
   - "docs/proposals/completed/2026-12-13-codex-qa-handoff-recovery.md"
   - "docs/proposals/completed/2026-12-13-codex-qa-report-rehearsal.md"
   - "docs/architecture/qa-verifier.md"
@@ -45,7 +45,7 @@ QA 보고와 승인된 종료가 추가됐다는 증거는 없다. 당시 원래
 기준 `59ae0e4d`에서는 QA 보고 역할에 일반 단계 입력 정의를 노출한다. 이 정의가 허용하는
 설치 정보를 그대로 넣으면 `qa-handoff-recovery.mjs`의 허용 목록에서 거부된다.
 결과 없는 조회의 단계 ID, receipt와 note도 거부된다. 전용 리허설은 도구 실패 여부만 확인하고
-상세 거부 지점은 요약에 남기지 않는다. 이 문제는 [기존 인계 결함](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)과 연결해 추적한다.
+상세 거부 지점은 요약에 남기지 않는다. 이 문제는 [기존 인계 결함](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)과 연결해 추적했다.
 
 ## Scope
 
@@ -113,6 +113,18 @@ QA 보고와 승인된 종료가 추가됐다는 증거는 없다. 당시 원래
   추가 역할·사용량·인수·감사는 모두 0건이었다. 통과는 인수 단계로 넘어갔고 실패·차단은 QA에 남았다.
   시험 사용자, 세션과 시험 DB 정리를 확인했다.
 
+[PR #683](https://github.com/Sangeok/stagekeeper/pull/683)의 `23a02f89`는
+[macOS 런타임](https://github.com/Sangeok/stagekeeper/actions/runs/49080085045)과
+[Windows 런타임](https://github.com/Sangeok/stagekeeper/actions/runs/49080085122) 검사를 통과해 `dev`에 병합됐다.
+이 커밋의 0.6.37 단독 실제 실행 `49178845214`는 기존 QA 보고 단계의 조회 한 건과 같은 실행의
+보고 제출, 보고 이벤트, 승인된 종료를 각각 한 건 기록했다. 추가 사용량은 0, 다음 안내는
+`accept`였다. 이 실행은 인수와 문서 감사를 수행하는 전체 파이프라인에는 들어가지 않았다.
+
+전체 실행 `49180280067`에서는 QA 인계 뒤 인수와 문서 감사까지 완료했으나 역할 도구 실패
+7건과 메인 거부 2건이 남았다. 0.6.42 전체 실행 `49305225462`은 같은 단계들을 마치고
+실제 도구·단계 거부 0건을 기록했다. [QA 관측 불일치 한 건](../../bugs/active/codex-qa-observation-disagrees-with-snapshot.md)은
+보고 단계 조회, 제출 및 역할 종료의 완료 판정과 구분한다.
+
 ## Risks and Rollback
 
 이전 설치본은 상세 진단을 제공하지 않는다. 문제가 있으면 전용 CI 실행을 멈추고 확인된
@@ -120,10 +132,11 @@ QA 보고와 승인된 종료가 추가됐다는 증거는 없다. 당시 원래
 
 ## Completion or Closure Notes
 
-단독 보고 성공과 브라우저 검증을 포함한 실제 전체 인수, 문서 감사 완료를 따로 판정한다.
+승인 범위의 단독 실제 보고 한 건과 후속 전체 파이프라인에서의 인계 완료를 확인했다.
+`49076344689`의 최초 거부 조건은 미확정이다. 전송 시도만 기록된 진단은 서버 수신 근거로 사용하지 않는다.
 
 ## Review Checklist
 
 - [x] 실제 관측과 독립 재현의 범위를 구분했다.
 - [x] 허용한 입력과 거부 및 진단의 경계를 기록했다.
-- [x] 모델 없는 검증을 기록했다. 실제 보고 결과는 검증한 커밋과 대조한다.
+- [x] 모델 없는 검증과 고정 커밋의 실제 보고 결과를 대조했다.

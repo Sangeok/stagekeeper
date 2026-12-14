@@ -1,19 +1,19 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-14"
 approved-by: "user"
 approved-at: "2026-12-14"
 approval-scope: "macOS 명령 종료 기록과 보류된 리허설의 서버 종료를 보완한다. 로컬 검증 후 공개 PR의 양 OS 검사를 확인해 dev에 병합하고 전용 CI 대상을 갱신한 뒤 기존 구독으로 파이프라인을 한 번 검증한다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-15"
+verification-summary: "PR #699와 양 OS 검사를 완료했다. 저장 장애 및 보류된 서버 종료는 합성 대조에서 검증했고, 0.6.42 실제 파이프라인은 검증·인수·감사·탐색 및 실행기와 DB 정리를 완료했다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/bugs/active/codex-verify-command-unsettled.md"
+  - "docs/bugs/completed/2026-12-15-codex-verify-command-unsettled.md"
   - "docs/architecture/macos-runtime.md"
   - "docs/architecture/protocol.md"
   - "docs/architecture/verification.md"
@@ -38,7 +38,7 @@ macOS 명령 실행기와 시험 리허설의 수명주기 두 곳에 영향을 
 
 ## Current State
 
-[결함 기록](../../bugs/active/codex-verify-command-unsettled.md)의 전용 실행에서 명령 감독 기록 한 건과 잠금이 남았다.
+[결함 기록](../../bugs/completed/2026-12-15-codex-verify-command-unsettled.md)의 전용 실행에서 명령 감독 기록 한 건과 잠금이 남았다.
 실행기 실패 257ms 전에 macOS 파일 시스템 서비스에서 공간 부족이 관찰됐으나 최초 내부 예외는 확인되지 않았다.
 격리 시험에서 명령 실행 중 잠금 쓰기와 거부 기록 추가에 공간 부족 오류를 주입하면 같은 증상을 만들 수 있었다.
 리허설은 실행기 종료를 확인하지 못하면 서버 종료도 건너뛴다. 이때 자식 프로세스와 통신 채널이 남아
@@ -104,6 +104,24 @@ Windows 실행기, 모델·구독·명령 한도, 제품 권한, 사용자 실�
 실패시키는 한 건, 등록 해제 저장까지 실패하는 다섯 건을 대조했다. 명령을 다시 실행하지 않았고
 첫 오류와 거부 판정을 유지하면서 등록과 해당 명령이 소유한 임시 복사본이 정리됐다.
 
+100ms 장애 대조에서는 모니터의 쓰기만 실패해 등록 해제에 재시도가 없었지만 복사본이 남았다.
+`340c3e6b` 이후 같은 잠금 쓰기의 실패와 같은 자식의 등록 해제 성공을 확인한 경우에만 이
+복사본을 정리한다. 공개 PR의 첫 Intel 검사에서는 감독 프로세스가 닫히기 전에 모니터가 한 번
+더 실행됐다. `486e7c7f`에서 첫 거부 직후 모니터를 중단했으며 수정 전 실패한 두 시험과
+새 모니터 시험이 [Intel 병합 후 실행](https://github.com/Sangeok/stagekeeper/actions/runs/49285607626/job/151639345399)에서 통과했다.
+
+[PR #699](https://github.com/Sangeok/stagekeeper/pull/699)의 `93b5b873`이 `dev`에 병합됐다.
+병합 후 [ARM64](https://github.com/Sangeok/stagekeeper/actions/runs/49285607626/job/151649098756)와
+[Intel](https://github.com/Sangeok/stagekeeper/actions/runs/49285607626/job/151639345399)의 정산 회귀 시험은
+각 28건 통과했다. [Windows](https://github.com/Sangeok/stagekeeper/actions/runs/49285607789/job/151639345705)는
+공통 시험 9건이 통과했고 macOS 전용 19건은 건너뛰었다. 병합 후 ARM64 작업 두 건의 첫 시도는
+러너가 배정되지 않아 취소됐고 자동 재실행이 통과했다. [#700](https://github.com/Sangeok/stagekeeper/issues/700)과
+[#701](https://github.com/Sangeok/stagekeeper/issues/701)은 종료됐다.
+
+0.6.42·R8 전용 실행 `49305225462`는 검증·구현·브라우저 QA·보고 인계·인수·감사·탐색을 마쳤다.
+역할 7종의 실행 8건이 정상 완료됐고, 실제 도구·단계 거부와 추가 역할 시작은 0건이었다.
+검토 표시는 거짓으로 남았고 실행기와 시험 DB가 정리됐다.
+
 ## Risks and Rollback
 
 장기간의 저장 공간 부족은 복구할 수 없다. 이때 자동 해제를 막고 실패를 유지한다.
@@ -111,4 +129,6 @@ Windows 실행기, 모델·구독·명령 한도, 제품 권한, 사용자 실�
 
 ## Completion or Closure Notes
 
-로컬 개선 결과와 과거 실행의 최초 원인 판정을 분리한다. 저장소 반영과 실제 모델 결과는 후속 검증으로 남긴다.
+쓰기 장애와 잠금 보류 시의 정리는 합성·격리 대조에서 검증했다. 실제 전체 실행에서는 이전
+계획 검증 중단과 목록 거부가 재발하지 않았다. 0.6.41 원본 실행의 최초 내부 예외는 여전히
+미확정이며 후속 정상 실행에 저장 장애를 주입하지 않았다. 운영 승격은 이 완료 범위에 포함하지 않는다.

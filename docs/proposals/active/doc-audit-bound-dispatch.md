@@ -214,8 +214,12 @@ macOS, Node 26.4.0, PostgreSQL 18.7, MCP SDK 2.3.1과 실제 HTTP 라우트를 �
 
 [병합본 확인](../../test-reports/completed/2026-12-12-background-and-doc-audit-regression.md)에서
 배정별 중복 실행 방지와 실제 Windows·macOS Claude의 연결된 감사 완료를 확인했다.
-전용 macOS Codex 실행은 [QA 인계 단계](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)에서 멈췄다.
-실제 Codex의 감사와 두 항목 동시 실행·응답 유실을 포함한 전체 모델 조합은 확인하지 못했다.
+당시 전용 macOS Codex 실행은 [QA 인계 단계](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)에서 멈췄다.
+
+2026년 12월 14일 후속 전용 실행 `49305225462`에서 0.6.42로 QA와 인수를 마쳤다.
+문서 감사가 한 번만 실행됐고 승인된 마지막 보고와 연결된 완료 이벤트를 확인하는 검사가 통과했다.
+한 항목을 사용한 실행이다. 두 항목 동시 실행과 응답 유실을 조합한 실제 모델 검증과
+[최초 Windows 거부 조건](../../bugs/active/doc-auditor-first-agent-next-refused-as-stale.md)은 확인하지 못했다.
 
 ## Risks and Rollback
 

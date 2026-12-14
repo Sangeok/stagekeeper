@@ -1,19 +1,19 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-12"
 approved-by: "user"
 approved-at: "2026-12-12"
 approval-scope: "확인된 Codex QA 인계의 제출 정보 고정과 불일치 거부, 전용 CI의 대상 갱신과 실제 모델 재검증"
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-15"
+verification-summary: "PR #668의 인계 고정과 부정 입력 차단을 격리 DB로 확인했다. #676·#683을 포함한 0.6.42 전체 실행에서 QA 인계, 인수와 문서 감사를 완료했다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/bugs/active/codex-qa-report-handoff-does-not-finish.md"
+  - "docs/bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md"
   - "docs/architecture/protocol.md"
   - "docs/architecture/qa-verifier.md"
 ---
@@ -36,7 +36,7 @@ QA 보고서를 커밋한 뒤 같은 실행을 재개할 때 도우미는 이미
 
 ## Current State
 
-[조사 기록](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)의 실패는 QA 검증과 커밋 뒤 발생했다.
+[조사 기록](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)의 실패는 QA 검증과 커밋 뒤 발생했다.
 잘못된 인계 커밋, 절대 경로, receipt 불일치가 모두 같은 진단값을 남겼다.
 
 ## Scope
@@ -80,7 +80,23 @@ QA 결과가 없는 요청을 보완하거나 판정을 생성하지 않는다. 
 실패했다. 수정 후 로컬 브리지에서 정상 인계와 기존 명시 형식은 정확한 제출 인자가 만들어졌고
 변조, 다른 식별자, 이전 단계는 제출되지 않았다. [PR #668](https://github.com/Sangeok/stagekeeper/pull/668)의
 병합본에서는 격리 DB까지 연결해 통과·실패·차단의 제출과 인수 가능 여부를 대조했다.
-전용 CI 확인 범위는 [버그 기록](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)에 구분해 남겼다.
+전용 CI 확인 범위는 [버그 기록](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)에 구분해 남겼다.
+
+공개 PR의 [Windows 런타임 검사](https://github.com/Sangeok/stagekeeper/actions/runs/48977029959)는
+통과했다. [macOS 런타임 검사](https://github.com/Sangeok/stagekeeper/actions/runs/48977029950)는
+첫 실행에서 ARM64 권한·후손 격리 검사 단계가 실패했고 재실행에서 통과했다.
+
+0.6.35의 실행 `48979407009`는 계획 검증 시간 한도에 걸려 QA에 도달하지 못했다.
+`48989346891`은 QA 커밋 인계 뒤 상위 실행의 남은 시간이 먼저 끝나 보고 등록과 종료를
+확인하지 못했다. 같은 인계를 다음 상주 실행에서 이어가는 [#676](https://github.com/Sangeok/stagekeeper/pull/676)과
+보고 단계 입력 및 종료를 맞춘 [#683](https://github.com/Sangeok/stagekeeper/pull/683)이 뒤따랐다.
+
+0.6.37의 단독 실행 `49178845214`에서 같은 QA 실행에 조회, 제출, 보고 이벤트, 승인된 종료가
+각각 한 건씩 남았고 추가 사용량 없이 다음 안내가 `accept`로 바뀌었다. 전체 실행 `49180280067`은
+QA 인계와 인수, 문서 감사까지 마쳤으나 역할 도구 실패 7건과 메인 거부 2건으로 검토가 필요했다.
+0.6.42의 전체 실행 `49305225462`도 QA 인계, 인수와 문서 감사를 마쳤으며 실제 도구 실패와
+단계 거부가 없었다. [QA 관측 설명과 스냅샷이 일치하지 않은 한 건](../../bugs/active/codex-qa-observation-disagrees-with-snapshot.md)은
+인계 완료와 별도로 추적한다.
 
 ## Risks and Rollback
 
@@ -89,10 +105,12 @@ QA 결과가 없는 요청을 보완하거나 판정을 생성하지 않는다. 
 
 ## Completion or Closure Notes
 
-실제 검증 결과와 원래 실패의 원인 확정 여부를 따로 남긴다.
+제출 정보를 고정하는 변경은 [#668](https://github.com/Sangeok/stagekeeper/pull/668)의 `8291dac1`로
+`dev`에 병합됐다. 당시 두 시도에서 확인하지 못한 인계 완료는 후속 복구와 입력 계약까지 포함한
+단독 및 전체 검증에서 확인했다. 최초 제출 실패의 입력과 조건은 여전히 미확인이다.
 
 ## Review Checklist
 
 - [x] 서버의 검증 책임과 역할 도구의 책임을 분리했다.
 - [x] 호환성 및 변조 거부 조건을 기록했다.
-- [ ] 실행 결과와 남은 제약을 기록한다.
+- [x] 실행 결과와 남은 제약을 기록했다.

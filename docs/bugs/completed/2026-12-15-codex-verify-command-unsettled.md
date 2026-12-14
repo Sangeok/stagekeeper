@@ -1,14 +1,14 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "high"
 created-at: "2026-12-14"
-completed-at: null
+completed-at: "2026-12-15"
 found-in: "60af9aa7, plugin 0.6.41"
 owners: []
 related:
-  - "docs/proposals/active/codex-command-settlement-and-rehearsal-exit.md"
+  - "docs/proposals/completed/2026-12-15-codex-command-settlement-and-rehearsal-exit.md"
   - "docs/architecture/macos-runtime.md"
   - "docs/architecture/protocol.md"
   - "docs/proposals/active/role-command-time-limit.md"
@@ -18,7 +18,7 @@ observed-environments:
   - "전용 CI | macOS ARM64 | Codex CLI 0.167.1 | 상주 메인 | 계획 검증"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/699"
-conclusion-summary: null
+conclusion-summary: "일시적 잠금 저장 오류에서 등록 해제와 소유 복사본 정리를 검증했고, 잠금이 남은 시험의 실패 전달과 0.6.42 전체 실행 완료를 확인했다."
 follow-up: []
 ---
 
@@ -38,11 +38,11 @@ follow-up: []
 
 ## Reproduction
 
-실제 실행에서 한 번 관찰했다. 같은 실패를 만드는 입력은 아직 확인하지 못했다.
-실제 모델을 쓰지 않는 첫 대조는 설치한 0.6.41과 합성 저장소에서 독립 검증 결과를 받은 뒤
-메인이 수정한 계획을 다시 검증하는 순서로 진행한다. 연속 두 명령의 정상 종료를 기준으로,
-두 번째 명령 중 감독 프로세스 종료, 자식 종료 확인 실패, 세션 갱신 실패와 턴 종료를 하나씩 따로 주입한다.
-각 경우에 첫 실패 위치, 등록 자식의 해제, 실행기 잠금과 리허설 종료를 대조한다.
+0.6.41의 합성 저장소에서 연속 두 명령을 실행한다. 두 번째 명령 중 잠금 파일과 로그 쓰기에만
+225ms 동안 `ENOSPC`를 주입한다. 소유권 갱신과 등록 해제가 모두 오류 구간에 들어가도록 하고
+App Server가 종료될 때는 쓰기를 복구한다. 해당 구간과 실제 쓰기가 겹치는지에 따라 결과가 달라진다.
+여섯 번 중 네 번에서 감독 기록 한 건과 잠금이 남고 거부 로그가 빠지는 조합을 재현했다.
+실제 실행의 원래 명령과 오류 지속 시간은 알 수 없다.
 
 ## Evidence
 
@@ -87,8 +87,8 @@ macOS 명령은 실행 중 이 검사를 200ms마다 요청한다. 실패하면 
 등록 해제를 시도한다. 같은 구간에 등록 해제와 [로그 추가](../../../plugin/bin/harness-background.mjs)가
 함께 실패하면 자식 기록은 남고 도구 거부 기록은 빠질 수 있다.
 
-[리허설](../../../scripts/rehearsals/rehearse-codex-macos.mjs) 406–464행은 종료 미확인 시
-서버 정리를 건너뛴다. 실제로 실패 요약이 작성된 뒤에도 자식 HTTP 서버와 리허설이 남아 있었다.
+[0.6.41 리허설](https://github.com/Sangeok/stagekeeper/blob/60af9aa72a10d57803ca3abc779a79498d0b6aa3/scripts/rehearsals/rehearse-codex-macos.mjs#L406-L464)은
+종료 미확인 시 서버 정리를 건너뛰었다. 실제로 실패 요약이 작성된 뒤에도 자식 HTTP 서버와 리허설이 남아 있었다.
 소유자가 잠금을 해제하고 이 시험의 HTTP 서버에 정상 종료 신호를 한 번 보낸 뒤 외부 실행기가
 DB를 종료했다. 이 사후 복구는 앞선 종료 미확인 오류의 원인을 설명하지 않는다.
 
@@ -98,7 +98,7 @@ DB를 종료했다. 이 사후 복구는 앞선 종료 미확인 오류의 원�
 
 ## Fix
 
-[명령 종료 기록과 시험 서버 정리 제안](../../proposals/active/codex-command-settlement-and-rehearsal-exit.md)에
+[명령 종료 기록과 시험 서버 정리 제안](../../proposals/completed/2026-12-15-codex-command-settlement-and-rehearsal-exit.md)에
 확인된 장애 경로와 보호 조건을 기록했다. 잠금 강제 해제나 명령 시간 한도 일괄 연장은 제외한다.
 
 로컬 수정판 0.6.42는 macOS에서 명령 종료를 확인한 뒤 자식 등록 해제 저장이 `ENOSPC`로 실패하면
@@ -133,12 +133,12 @@ Codex 실행기의 프로세스가 끝나고 같은 세션의 잠금만 남은 �
   종료하지 않았다. 상위 실행기는 자식 종료를 기다리므로 그동안 최종 결과를 생성하지 못했다.
   시험 서버를 종료하자 실패 상태로 결과가 생성됐다. DB와 프로세스 그룹 신호는 대역을 사용했다.
 
-### 수정 후 통과 기준
+### 수정 후 검증 기준
 
 - 정상 종료와 시간 초과, 취소 및 실제 종료 미확인 사례를 구분한다. 정상 경로에서는 등록과 잠금이 남지 않아야 한다.
 - 확인되지 않은 자식은 보존하고, 별도 소유자의 프로세스와 자료에 영향이 없어야 한다.
 - 리허설이 실패해도 종료 상태와 남은 자원을 구분할 수 있어야 한다. 복구가 성공해도 원래 실패는 남긴다.
-- 실제 모델의 QA·인수 진행과 목록 거부 재발 여부는 후속 실행에서 확인한다.
+- 실제 모델이 QA·인수까지 진행하며 인수 중 목록 거부가 재발하지 않아야 한다.
 
 ### 로컬 수정판 검증
 
@@ -173,8 +173,26 @@ Codex 실행기의 프로세스가 끝나고 같은 세션의 잠금만 남은 �
 같은 시험에서 갱신 시도는 한 번이었다. 종료 확인 전까지는 자식 등록이 남고 종료 확인 뒤에만
 해제됐다. 이 결과만으로 0.6.41 실행의 최초 오류를 특정할 수는 없다.
 
+### 병합본의 회귀 시험과 실제 파이프라인
+
+[PR #699](https://github.com/Sangeok/stagekeeper/pull/699)의 `dev` 병합본 `93b5b873`을 확인했다.
+등록 해제 시험은 [Apple Silicon](https://github.com/Sangeok/stagekeeper/actions/runs/49285607626/job/151649098756)과
+[Intel](https://github.com/Sangeok/stagekeeper/actions/runs/49285607626/job/151639345399)에서 각각 28건이 통과했다.
+[Windows](https://github.com/Sangeok/stagekeeper/actions/runs/49285607789/job/151639345705)에서는
+공통 9건이 통과했고 macOS 전용 19건은 건너뛰었다.
+[리허설 시험](https://github.com/Sangeok/stagekeeper/actions/runs/49285607737/job/151639346777)에서
+같은 세션의 보류와 다른 세션, 상태 불명, 실행 중인 경우를 구분했다.
+Apple Silicon은 최초 실행기 배정 실패 후 자동 재실행에서 통과했다.
+
+같은 커밋으로 실행한 전용 macOS ARM64 `49305225462`에서는 계획 검증부터 QA·인수·문서 감사와
+후속 탐색까지 완료했다. 역할 실행 8건이 모두 종료됐다. 메인 목록 조회는 계획 검증 3건과 인수 12건 모두
+성공했다. 도구 거부와 명령 정산 오류 진단은 0건이었고 실행기와 DB는 수동 조치 없이 종료됐다.
+이 실행에는 저장 오류를 주입하지 않았다. 공간 부족 시의 복구는 위의 격리 시험으로 확인했다.
+
 ## Resolution
 
-0.6.42의 로컬 재현 경로를 검증했다. 실제 실행에서 최초로 실패한 지점과 후속 모델 검증은 미확정이다.
+0.6.42에서 재현한 일시적 저장 오류의 처리와 리허설 종료 지연을 수정하고 실제 모델 완료 조건을 충족했다.
+0.6.41의 최초 시스템 호출 실패는 미확정이다. 저장 공간 부족이 지속되거나 종료를 확인하지 못하면
+기존처럼 잠금과 증거를 보존하며 소유자의 별도 확인이 필요하다.
 0.6.41 실행은 승인된 공식 해제 후 전용 실행기의 최종 `runnerSettled`와
 `databaseStopped`가 모두 참이었고 등록된 실행기는 0개였다. 최초 실행의 실패 판정은 유지했다.

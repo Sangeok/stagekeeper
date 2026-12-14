@@ -1,19 +1,19 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-14"
 approved-by: "user"
 approved-at: "2026-12-14"
 approval-scope: "Codex 신규 보고서와 선택 탐색 로그의 부재 응답 및 미확정 읽기 진단을 보완하고 모델 없이 검증한다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-15"
+verification-summary: "PR #686의 정상 부재·필수 누락 회귀와 양 OS 검사를 확인했다. 0.6.42 실제 실행에서 예상 부재 5건과 신규 생성 연결 4건을 관찰했다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/proposals/active/codex-file-read-diagnostics.md"
+  - "docs/proposals/completed/2026-12-15-codex-file-read-diagnostics.md"
   - "docs/architecture/protocol.md"
   - "docs/architecture/macos-runtime.md"
   - "docs/architecture/qa-verifier.md"
@@ -112,7 +112,16 @@ QA 시작 조회 두 건과 나머지 인수 조회 한 건의 정확한 대상�
   반복 조회의 상한과 초기화, 원문 미노출과 이전 진단 형식 호환을 대조했다.
 - 관련 시험 146건, 빌드 및 산출물 시험 15건, 경계 검사와 변경 파일 ESLint가 통과했다.
   아키텍처 시험은 819건 통과와 7건 건너뜀, `npm run check`의 스크립트 시험은 936건 통과와 8건 건너뜀이었다.
-  Windows 실기와 실제 모델 동작은 이번 로컬 검증에서 확인하지 않았다.
+  이 로컬 검증은 macOS ARM64에서 모델 없이 수행했다.
+
+[PR #686](https://github.com/Sangeok/stagekeeper/pull/686)의 0.6.39 `df93c9bc`가
+[macOS 런타임](https://github.com/Sangeok/stagekeeper/actions/runs/49196917834)과
+[Windows 런타임](https://github.com/Sangeok/stagekeeper/actions/runs/49196917805) 검사를 통과한 뒤
+`dev`에 병합됐다. 후속 실제 실행 `49199989523`은 인수와 감사를 마쳤고, 명령 입력 거부 두 건과
+QA 시작 위치의 일반 부재 네 건은 별도 검토 대상으로 남았다.
+
+0.6.42 실제 실행 `49305225462`에서 예상 부재 다섯 건과 같은 경로의 신규 생성 연결 네 건을
+확인했다. 전체 파이프라인이 완료됐고 도구 실패와 서버 단계 거부는 0건이었다.
 
 ## Risks and Rollback
 
@@ -121,4 +130,6 @@ QA 시작 조회 두 건과 나머지 인수 조회 한 건의 정확한 대상�
 
 ## Completion or Closure Notes
 
-검증과 반영 결과를 확인하기 전까지 진행 상태로 둔다.
+모델 없는 승인 범위에서 출력 경로의 최초 부재와 필수 입력 누락을 구분해 반영했다.
+후속 실제 실행에서 정상 부재 기록을 확인했다. 이전 실행의 부재 여덟 건 중 대상이 확인되지 않은
+세 건의 분류는 그대로 미확인이다.

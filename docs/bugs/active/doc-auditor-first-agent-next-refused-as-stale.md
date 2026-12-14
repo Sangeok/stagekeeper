@@ -175,7 +175,7 @@ follow-up: []
   별도 권한 거부 집계 `denials`는 1이었다. 이 기록으로 과거 요청의 입력을 소급해 알 수는 없다.
 - [병합 뒤 재검증](../../test-reports/completed/2026-12-12-background-and-doc-audit-regression.md)에서
   Windows와 macOS 모두 연결된 감사를 완료했고 하네스 오류·단계 거부·권한 거부가 없었다.
-  Codex는 [QA 보고서 제출](./codex-qa-report-handoff-does-not-finish.md)에서 멈춰 문서 감사에 도달하지 못했다.
+  당시 Codex는 [QA 보고서 제출](../completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)에서 멈춰 문서 감사에 도달하지 못했다.
 - Codex macOS 리허설의 기존 판정은 역할 종료와 성공한 보고 단계만 확인했다. 독립 감사도 이 조건을
   통과했다. `scripts/rehearsals/rehearse-codex-macos.test.mjs`에서 감사 뒤 scout가 있는 경우에도
   현재 부모와 감사 배정, 마지막 승인과 완료 이벤트를 함께 확인한다. 다른 부모, 독립 실행과
@@ -195,9 +195,21 @@ follow-up: []
 별도 권한 거부 집계는 Windows 1건, macOS 2건이었다. [검토 이슈 #671](https://github.com/Sangeok/stagekeeper/issues/671)에
 오류 원인과 검토 결과를 기록했다.
 
+### 2026년 12월 15일 재평가
+
+공개 [파이프라인 검사](https://github.com/Sangeok/stagekeeper/actions/runs/49178943865)에서는 Windows와 macOS 모두
+역할 완료 검사를 통과했고 하네스 오류와 단계 거부는 0건이었다. 전용 Mac의 `49305225462`는
+0.6.42와 R8을 사용했다. QA와 인수 후 감사 실행 한 건이 열리고 승인된 보고 단계로 종료됐다.
+서버 단계 거부와 추가 역할 시작은 0건이었다.
+[연결된 감사의 완료 검사](../../../scripts/rehearsals/pipeline/audit-completion.mjs)가 통과했다.
+최종 원장 요약에 연결 식별자와 완료 이벤트 원본 전체가 담기지는 않으므로 해당 조건은 실행 시점의
+검사 결과를 근거로 삼는다.
+
 ## Resolution
 
-아직 닫지 않음. 재발하지 않은 채 오래 지나면 `cannot-reproduce`로 닫는 것을 검토한다.
+감사 연결과 완료 기준을 충족했으나 최초 Windows 거부의 원인 조건은 여전히 미확인이다.
+이슈를 열어 둔다. 재발 시 [PR #519](https://github.com/Sangeok/stagekeeper/pull/519)에서 추가한
+`check`와 같은 배정의 단계 순서를 우선 대조한다. 장기 미재발에 따른 `cannot-reproduce` 종결 여부는 별도로 판단한다.
 
 ## Review Checklist
 

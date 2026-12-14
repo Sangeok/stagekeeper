@@ -1,21 +1,21 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-14"
 approved-by: "user"
 approved-at: "2026-12-14"
 approval-scope: "목록 거부를 조사하고 Codex 메인 디렉터리 조회 안내와 진단을 개선한다. 로컬 검증 후 공개 PR의 양 OS 검사를 확인해 dev에 병합하고 전용 CI 대상을 갱신해 기존 구독으로 전체 파이프라인을 한 번 실행한다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-15"
+verification-summary: "PR #696과 양 OS의 표적 시험을 확인했다. 0.6.41 실행은 계획 검증에서 실패했고, 0.6.42 전체 실행에서 목록 조회 15건이 반환되며 도구 거부 0건이었다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/bugs/active/codex-directory-error-log.md"
-  - "docs/proposals/active/codex-expected-file-absence.md"
-  - "docs/proposals/active/codex-verification-inputs.md"
+  - "docs/bugs/completed/2026-12-15-codex-directory-error-log.md"
+  - "docs/proposals/completed/2026-12-15-codex-expected-file-absence.md"
+  - "docs/proposals/completed/2026-12-15-codex-verification-inputs.md"
   - "docs/architecture/protocol.md"
 ---
 
@@ -39,7 +39,7 @@ related:
 실행 `49220413529`의 인수 중 목록 15회에서 14회가 성공했다. 허용된 경로의 부재 한 건은
 `-32004`로 기록됐다. 인수 보고서 폴더는 약 33초 뒤에 생성됐다. 다른 폴더도 당시 없었고 요청 인자는 남지 않았다.
 합성 시험에서는 여러 다른 디렉터리의 부재가 같은 기록을 남겼다. 상위 경로가 파일이면
-[경로가 로컬 기록에 남는 별도 결함](../../bugs/active/codex-directory-error-log.md)도 재현됐다.
+[경로가 로컬 기록에 남는 별도 결함](../../bugs/completed/2026-12-15-codex-directory-error-log.md)도 재현됐다.
 
 ## Scope
 
@@ -106,6 +106,19 @@ Codex 메인의 목록 안내와 거부 진단을 바꾼다. 공통 브리지에
 세 경계 검사, 아키텍처 시험 827건과 빌드 산출물 시험 15건이 통과했다. 아키텍처 시험 7건은
 실행 환경에 따라 건너뛰었다. 실제 모델 응답과 Windows 네이티브 실행은 이 시험으로 판정하지 않는다.
 
+[PR #696](https://github.com/Sangeok/stagekeeper/pull/696)의 0.6.41 `60af9aa7`가
+`dev`에 병합됐다. 목록 브리지 일곱 건과 안내·페이지 처리 두 건이
+[macOS ARM64](https://github.com/Sangeok/stagekeeper/actions/runs/49232515833/job/151459535938),
+[Intel](https://github.com/Sangeok/stagekeeper/actions/runs/49232515833/job/151459536622),
+[Windows](https://github.com/Sangeok/stagekeeper/actions/runs/49232515756/job/151459535982)에서 각각
+건너뛰기 없이 통과했다. Windows는 탐색 실패 시 응답과 진단의 원문 미노출을 검증했고
+`ENOTDIR` 자체는 macOS에서 확인했다.
+
+0.6.41 전용 실행 `49233736295`은 계획 검증에서 멈췄고 목록 호출·QA·인수에 도달하지 않아
+재발 여부를 판정할 수 없었다. 후속 0.6.42 전체 실행 `49305225462`에서는 앞서 관측한
+계획 검증 중 목록 조회 세 건과 인수 중 열두 건이 모두 반환됐다. QA·인수·문서 감사·탐색을
+완료했고 목록 거부와 실제 도구·단계 거부는 모두 0건, `reviewRequired`는 거짓이었다.
+
 ## Risks and Rollback
 
 안내만으로 모델의 행동을 보장할 수 없다. 진단에서 인수 보고서 영역으로 분류해도 실제 조회 의도는 알 수 없다.
@@ -113,4 +126,6 @@ Codex 메인의 목록 안내와 거부 진단을 바꾼다. 공통 브리지에
 
 ## Completion or Closure Notes
 
-로컬 검증과 저장소 반영, 실제 모델에서의 재발 여부는 각각 구분해 기록한다.
+목록 안내와 진단을 반영하고 양 OS의 오류 대조 및 0.6.42의 실제 사용에서 검증했다.
+0.6.40에서 거부된 한 건의 정확한 디렉터리와 조회 목적은 미확정이다. 후속 실제 실행에서
+오류 응답을 관찰하지 않았으므로 오류 원문 보호는 합성 브리지와 OS별 시험으로 판정했다.
