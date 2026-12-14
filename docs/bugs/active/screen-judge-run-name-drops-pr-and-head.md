@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-14"
@@ -15,7 +15,8 @@ related:
 primary-area: "ci/screen-judge"
 observed-environments:
   - "CI | GitHub Actions ubuntu-latest | Node 22 | screen-judge의 judge job"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/688"
 conclusion-summary: null
 follow-up: []
 ---
@@ -26,7 +27,7 @@ follow-up: []
 
 화면 판정 workflow의 실행 이름이 `screen judge #<pr> <head>`가 아니라 `screen judge`로만 붙는다. `complete`의 판정 확인과
 판정의 "이전 판정 찾기"는 둘 다 이 이름으로 실행을 찾으므로, 판정이 끝나도 판정이 없는 것으로 읽고 기준 글 바뀜을 잡지 못한다.
-원인은 workflow의 `run-name` 값에 따옴표가 없어 ` #` 뒤가 YAML 주석이 된 것이다. 수정 PR은 아직 없다.
+원인은 workflow의 `run-name` 값에 따옴표가 없어 ` #` 뒤가 YAML 주석이 된 것이다. 수정 PR이 열려 있다.
 
 ## Symptom
 
