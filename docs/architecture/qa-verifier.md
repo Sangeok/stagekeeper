@@ -78,6 +78,11 @@ dispatch and compares it, report excluded, when QA returns (runbook *Verifier tr
 Codex enforces the report leaf through file ownership. The main loop arranges a real report
 commit through the existing handoff procedure.
 
+During the initial Codex report step, a first-page read of the role's own permitted output
+can return `exists:false` and `hash:null`. This allows a new report to be written with
+`expectedHash:null`. The scenario file, plan, implementation report and the committed QA
+report required for a handoff must still be present. A missing input remains a tool error.
+
 The browser allowlist supports navigation, snapshots, forms, waiting, screenshots,
 console messages and network requests. It excludes executable code, uploads, profiles and
 arbitrary file outputs. Codex requires navigation, snapshot, console and network observations

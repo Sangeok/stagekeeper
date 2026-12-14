@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { callTool, listTools } from "./mcp-client.mjs";
 import { dispatchFreshRole } from "./codex-thread.mjs";
+import { isRequiredFileInput } from "./codex-role-file-absence.mjs";
 import { dispatchBinding } from "../bin/harness-codex.mjs";
 import { confirmCommitHandoff } from "./commit-handoff.mjs";
 import { safeTarget } from "./file-ownership.mjs";
@@ -12,12 +13,13 @@ import { commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlan
 import { residentRoleReportPath } from "./report-artifacts.mjs";
 import { verifierTarget, RoleBriefingInputError } from "./verifier-dispatch.mjs";
 import { createQaBrowser } from "./qa-browser.mjs";
-import { RoleFileInputError, RolePathMissingError } from "./role-files.mjs";
+import { expectedAbsentRead, isExactFilePath, isInitialFileAbsence, RoleFileInputError, RolePathMissingError } from "./role-files.mjs";
 import { PLAN_REVIEW_LIMIT, clearPlanReview, planReviewSummary, readPlanReview, recordPlanReviewPass, reviewRound } from "./plan-review-state.mjs";
 import { checkDecisionPlan, resolveReviewDecision, reviewDecisionInstructions, reviewDecisionTool } from "./managed-review-decision.mjs";
 import { knownDeveloper } from "./role-tool-diagnostics.mjs";
 
 const DOMAIN = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
+const PIPELINE_WRITES = ["validation_record", "report_submit", "acceptance_fail", "board_transition", "plan_submit"];
 const keySchema = { type: "string", pattern: "^[A-Za-z0-9_-]+$" };
 const tool = (name, description, properties, required = []) => ({ name, description,
   inputSchema: { type: "object", properties, required, additionalProperties: false } });
@@ -38,6 +40,7 @@ const ROUND_LOG_NOTE = "Not written. During plan review the resident tools write
 const validKey = key => typeof key === "string" && /^[A-Za-z0-9_-]+$/.test(key);
 const digest = value => createHash("sha256").update(value.replaceAll("\r\n", "\n")).digest("hex");
 const activeAdvice = next => next?.action === "dispatch" || next?.action === "accept" || next?.action === "wait" && next.on === "handoff";
+const currentAcceptance = next => next?.action === "accept" && next.node === "accept" && validKey(next.key) && Number.isSafeInteger(next.version) && next.version > 0;
 
 function observedAdvice(value, key) {
   if (key !== undefined) return value?.key === key && activeAdvice(value) ? value : null;
@@ -47,12 +50,16 @@ function observedAdvice(value, key) {
 
 export async function createMainLoopTools(context, operations = {}) {
   const { input, files, session, branch, scratch, fileBroker, commandBroker, guard, lifecycle, signal, itemKey } = context;
-  const acceptanceReport = context.managedAccept === true && validKey(itemKey) ? path.join(input.binding.root, "docs/agents/main-loop", itemKey + ".md") : null;
+  const acceptanceReportPath = key => path.join(input.binding.root, "docs/agents/main-loop", key + ".md");
+  const acceptanceReport = context.managedAccept === true && validKey(itemKey) ? acceptanceReportPath(itemKey) : null;
+  const residentAcceptanceReads = context.residentAcceptanceReads === true && input.client === "codex" && !context.parentAttempt && context.managedAccept !== true;
   const runtime = { callTool, listTools, dispatchFreshRole, commitResidentArtifacts, commitResidentPlanRevision, recordResidentPlanReviewRound, recordResidentRoleReport, createRoleGit, verifierTarget, createQaBrowser, ...operations };
   const reviews = () => path.join(path.dirname(files.lock), "plan-review");
   let qaObservation = null;
   const observedQaHandoffs = new Map();
   let reviewedPlan = null;
+  let residentAcceptance = null;
+  const requiredAcceptanceKeys = new Set();
   let fileReadItem = context.parentAttempt ? { key: itemKey, stage: context.itemStage, implementationAgent: context.itemAgent } : {};
   const domain = (await runtime.listTools(input)).filter(value => DOMAIN.includes(value.name));
   if (domain.length !== DOMAIN.length || new Set(domain.map(value => value.name)).size !== DOMAIN.length) throw new Error("Main-loop domain inventory incomplete");
@@ -61,13 +68,21 @@ export async function createMainLoopTools(context, operations = {}) {
       { project: { type: "string", description: "Optional project slug; it must match this session's project." }, key: keySchema, to: { type: "string", enum: ["on_hold"] }, result: { type: "string", minLength: 1, maxLength: 150 } }, ["key", "to", "result"])
     : value), ...LOCAL, ...(context.managedVerify ? [reviewDecisionTool] : []), ...commandBroker.tools];
   const request = async (name, args = {}) => {
+    if (name === "pipeline_next" || PIPELINE_WRITES.includes(name)) residentAcceptance = null;
     await guard({ remote: true });
     const value = await runtime.callTool(input, name, args, signal);
     await guard();
     if (name === "pipeline_next" && value.runbook?.stale) throw new Error("Resident runbook is stale");
+    if (residentAcceptanceReads && name === "board_get") observeRequiredAcceptanceFile(args.key, value);
     observeFileReadItem(name, args, value);
     return value;
   };
+  function observeRequiredAcceptanceFile(key, value) {
+    if (!validKey(key) || value?.backlogItem?.key !== key) return;
+    const target = acceptanceReportPath(key), root = input.binding.root;
+    if (isRequiredFileInput(root, target, undefined, value.planPath) || (Array.isArray(value.reports) &&
+      value.reports.some(report => isRequiredFileInput(root, target, undefined, report?.path)))) requiredAcceptanceKeys.add(key);
+  }
   function observeFileReadItem(name, args, value) {
     try {
       if (name === "pipeline_next" && !context.parentAttempt) {
@@ -78,7 +93,7 @@ export async function createMainLoopTools(context, operations = {}) {
           implementationAgent: knownDeveloper(agent, input.config.workspaces) ? agent : currentAgent };
       } else if (name === "board_get" && validKey(fileReadItem.key) && value?.backlogItem?.key === fileReadItem.key && args.key === fileReadItem.key) {
         fileReadItem.implementationAgent = value.agent;
-      } else if (!context.parentAttempt && ["validation_record", "report_submit", "acceptance_fail", "board_transition", "plan_submit"].includes(name)) {
+      } else if (!context.parentAttempt && PIPELINE_WRITES.includes(name)) {
         fileReadItem = {};
       }
     } catch { }
@@ -88,6 +103,27 @@ export async function createMainLoopTools(context, operations = {}) {
     const value = await request("pipeline_next", key === undefined ? {} : { key });
     return key === undefined ? value.head : value;
   };
+  function observeResidentAcceptance(value, key) {
+    const next = observedAdvice(value, key);
+    if (!currentAcceptance(next) || (key === undefined && (value.head?.action !== "none" || !Array.isArray(value.items) ||
+      !value.items.every(item => ["dispatch", "wait", "accept", "done"].includes(item?.action)) ||
+      value.items.filter(item => item?.key === next.key).length !== 1))) return;
+    const target = acceptanceReportPath(next.key);
+    if (!isRequiredFileInput(input.binding.root, target, input.config)) residentAcceptance = { key: next.key, version: next.version, execution: next.execution, target };
+  }
+  async function readResidentReport(args) {
+    try {
+      return await commandBroker.call("role_file_read", args, signal);
+    } catch (error) {
+      const observed = residentAcceptance;
+      if (!observed || requiredAcceptanceKeys.has(observed.key) || !isInitialFileAbsence(error) || (args.startLine !== undefined && args.startLine !== 1) || args.maxLines === null ||
+        !isExactFilePath(args.path, observed.target) || fileBroker?.permission(observed.target) !== "write") throw error;
+      const next = await nextFor(observed.key);
+      if (!currentAcceptance(next) || next.key !== observed.key || next.version !== observed.version || !isDeepStrictEqual(next.execution, observed.execution)) throw error;
+      residentAcceptance = observed;
+      return expectedAbsentRead(observed.target);
+    }
+  }
   async function readAcceptanceReport(args) {
     const next = await nextFor(itemKey);
     if (next.action !== "accept" || next.key !== itemKey) return commandBroker.call("role_file_read", args, signal);
@@ -364,7 +400,11 @@ export async function createMainLoopTools(context, operations = {}) {
       clearPlanReview(reviews(), args.key);
       return recorded;
     }
-    if (DOMAIN.includes(name)) return request(name, args);
+    if (DOMAIN.includes(name)) {
+      const value = await request(name, args);
+      if (residentAcceptanceReads && name === "pipeline_next" && args.modelControl === undefined) observeResidentAcceptance(value, args.key);
+      return value;
+    }
     if (!commandBroker.tools.some(value => value.name === name)) throw new Error("Main-loop tool refused");
     if (name === "role_file_write") {
       const relative = path.relative(input.binding.root, args.path ?? "").replaceAll("\\", "/");
@@ -380,7 +420,8 @@ export async function createMainLoopTools(context, operations = {}) {
     }
     const readingOutput = name === "role_file_read" && acceptanceReport !== null && typeof args.path === "string"
       && path.isAbsolute(args.path) && path.relative(acceptanceReport, args.path) === "";
-    const value = readingOutput ? await readAcceptanceReport(args) : await commandBroker.call(name, args, signal);
+    const value = readingOutput ? await readAcceptanceReport(args)
+      : name === "role_file_read" && residentAcceptance !== null ? await readResidentReport(args) : await commandBroker.call(name, args, signal);
     await guard();
     return value;
   } };

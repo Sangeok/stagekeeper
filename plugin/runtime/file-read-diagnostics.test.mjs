@@ -8,7 +8,8 @@ import { createMainLoopBridge } from "./codex-main-loop.mjs";
 import { createMainLoopTools } from "./codex-main-loop-tools.mjs";
 import { roleBridge } from "./codex-thread.mjs";
 import { createStepDiagnostics, writeManagedDiagnostic } from "./managed-diagnostics.mjs";
-import { createRoleFiles } from "./role-files.mjs";
+import { createRoleFiles, expectedAbsentRead, RolePathMissingError } from "./role-files.mjs";
+import { createFileReadDiagnostics } from "./role-tool-diagnostics.mjs";
 
 const ITEM = "PRIVATE_ITEM_CANARY";
 const PROJECT = "PRIVATE_PROJECT_CANARY";
@@ -16,7 +17,9 @@ const PRIVATE_BODY = "PRIVATE_BODY_CANARY";
 const DEV = "private-workspace-canary";
 const DOMAIN = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
 const failure = (role, stage, target, rpcCode = -32004, pathForm = "absolute") => ({ event: "file-read-diagnostic", role, stage, target, pathForm, rpcCode, outcome: "failed" });
-const recovery = (role, stage, target) => ({ ...failure(role, stage, target), rpcCode: null, outcome: "created-after-missing" });
+const missing = (role, stage, target, area, missingReads = 1) => ({ ...failure(role, stage, target), area, missingReads });
+const expectedAbsence = (role, stage, target, area, missingReads = 1) => ({ ...missing(role, stage, target, area, missingReads), rpcCode: null, outcome: "expected-absence" });
+const recovery = (role, stage, target, area, missingReads = 1) => ({ ...missing(role, stage, target, area, missingReads), rpcCode: null, outcome: "created-after-missing" });
 const observations = events => events.filter(event => event.event === "file-read-diagnostic");
 const value = response => JSON.parse(response.result.content[0].text);
 
@@ -85,10 +88,13 @@ it("classifies observed resident paths and connects a scratch creation once with
   assert.equal(policyRefusals, 1);
   assert.deepEqual(remote, ["pipeline_next", "board_get", "board_get"]);
   assert.deepEqual(observations(events), [
-    failure("main-loop", "unknown", "runbook"), failure("main-loop", "unknown", "other", -32602, "relative"),
-    ...["other", "implementation-report", "configuration", "qa-scenarios", "plan", "other", "role-report", "scouting-log", "scratch", "scratch", "scratch"]
-      .map(targetKind => failure("main-loop", "qa", targetKind)),
-    recovery("main-loop", "qa", "scratch"), failure("main-loop", "qa", "other", -32000),
+    missing("main-loop", "unknown", "runbook", "docs-harness"), failure("main-loop", "unknown", "other", -32602, "relative"),
+    missing("main-loop", "qa", "other", "docs-agents"), missing("main-loop", "qa", "implementation-report", "docs-agents", 2),
+    missing("main-loop", "qa", "configuration", "repository"), missing("main-loop", "qa", "qa-scenarios", "docs-qa"),
+    missing("main-loop", "qa", "plan", "docs-plans"), missing("main-loop", "qa", "other", "docs-plans"),
+    missing("main-loop", "qa", "role-report", "qa-report"), missing("main-loop", "qa", "scouting-log", "docs-agents"),
+    missing("main-loop", "qa", "scratch", "scratch"), missing("main-loop", "qa", "scratch", "scratch", 2), missing("main-loop", "qa", "scratch", "scratch"),
+    recovery("main-loop", "qa", "scratch", "scratch", 2), failure("main-loop", "qa", "other", -32000),
   ]);
   const refusing = events.filter(event => event.event === "tool-refused");
   assert.deepEqual(refusing.map(event => [event.name, event.rpcCode]), review);
@@ -122,7 +128,7 @@ it("keeps managed acceptance absence and review observations separate from missi
     ["role_file_read", "returned", false, undefined], ["role_file_write", "returned", undefined, undefined],
     ["role_file_read", "returned", true, undefined], ["role_file_read", "refused", undefined, -32004],
   ]);
-  assert.deepEqual(observations(events), [failure("main-loop", "accept", "other")]);
+  assert.deepEqual(observations(events), [missing("main-loop", "accept", "other", "repository")]);
   assert.deepEqual(remote, ["pipeline_next", "pipeline_next", "pipeline_next"]);
 });
 
@@ -176,8 +182,10 @@ it("records QA role targets and actual same-bridge creation with fixed fields an
   assert.deepEqual(remote, ["agent_next", "board_get", "agent_next", "agent_next"]);
   assert.deepEqual(observations(events), [
     failure("qa-verifier", "unknown", "qa-scenarios", -32000),
-    ...["qa-scenarios", "role-report", "implementation-report", "scratch", "scratch"].map(target => failure("qa-verifier", "verify", target)),
-    recovery("qa-verifier", "verify", "role-report"),
+    missing("qa-verifier", "verify", "qa-scenarios", "docs-qa"), missing("qa-verifier", "verify", "role-report", "qa-report"),
+    missing("qa-verifier", "verify", "implementation-report", "docs-agents"),
+    missing("qa-verifier", "verify", "scratch", "scratch"), missing("qa-verifier", "verify", "scratch", "scratch", 2),
+    recovery("qa-verifier", "verify", "role-report", "qa-report"),
     ...["relative", "control", "non-string"].map(form => failure("qa-verifier", "verify", "other", -32000, form)),
     failure("qa-verifier", "verify", "other", -32602, "missing"),
     failure("qa-verifier", "unknown", "other", -32000), failure("qa-verifier", "unknown", "role-report", -32000),
@@ -189,12 +197,106 @@ it("records QA role targets and actual same-bridge creation with fixed fields an
   assert.doesNotMatch(JSON.stringify(events), /PRIVATE_|private-workspace|[a-f0-9]{64}/);
 });
 
+it("counts only real expected-absence responses and correlates their canonical path within the same bridge", async t => {
+  const f = fixture(t), events = [], refusals = [], signal = new AbortController().signal;
+  const target = f.temp("PRIVATE_REPORT_CANARY.md"), different = f.temp("PRIVATE_DIFFERENT_CANARY.md");
+  const forged = f.temp("PRIVATE_FORGED_CANARY.md"), mismatched = f.temp("PRIVATE_MISMATCH_CANARY.md");
+  const files = createRoleFiles({ ":root": "deny", [f.scratch]: "write" }, "main-loop");
+  t.after(() => files.close());
+  function tools(recordAbsence) {
+    return {
+      tools: files.tools,
+      fileReadScope: () => ({ root: f.root, scratch: f.scratch, agent: "main-loop", stage: "accept" }),
+      call(name, args) {
+        try { return files.call(name, args); }
+        catch (error) {
+          if (!recordAbsence || name !== "role_file_read" || !(error instanceof RolePathMissingError) || args.startLine === 2) throw error;
+          if (args.path === mismatched) return expectedAbsentRead(different);
+          const result = expectedAbsentRead(args.path);
+          return args.path === forged ? { ...result } : result;
+        }
+      },
+    };
+  }
+  const bridge = await createMainLoopBridge(tools(true), signal, event => events.push(event), () => refusals.push("refused"));
+  t.after(() => bridge.close());
+  const other = await createMainLoopBridge(tools(false), signal, event => events.push(event), () => refusals.push("refused"));
+  t.after(() => other.close());
+  const call = invoke(bridge), callOther = invoke(other);
+  const write = (withBridge, file) => withBridge("role_file_write", { path: file, expectedHash: null, content: PRIVATE_BODY });
+  const read = file => call("role_file_read", { path: file });
+
+  assert.equal((await call("role_file_read", { path: target, startLine: 2 })).error.code, -32004);
+  for (const file of [forged, mismatched, target, target, different]) {
+    assert.deepEqual(value(await read(file)), { path: file === mismatched ? different : file, exists: false, hash: null, text: "", startLine: 1, totalLines: 0, nextLine: null });
+    assert.equal(existsSync(file), false);
+  }
+  assert.equal((await write(callOther, different)).error, undefined);
+  assert.equal(value(await read(different)).text, PRIVATE_BODY);
+  assert.equal((await write(call, forged)).error, undefined);
+  assert.equal((await write(call, mismatched)).error, undefined);
+  assert.equal((await write(call, target)).error, undefined);
+  assert.equal(value(await read(target)).text, PRIVATE_BODY);
+  assert.deepEqual(observations(events), [
+    missing("main-loop", "accept", "scratch", "scratch"),
+    expectedAbsence("main-loop", "accept", "scratch", "scratch", 2),
+    expectedAbsence("main-loop", "accept", "scratch", "scratch", 3),
+    expectedAbsence("main-loop", "accept", "scratch", "scratch"),
+    recovery("main-loop", "accept", "scratch", "scratch", 3),
+  ]);
+  assert.deepEqual(events.filter(event => event.event === "tool-refused"), [{ event: "tool-refused", name: "role_file_read", rpcCode: -32004, reason: "path-missing" }]);
+  assert.deepEqual(refusals, []);
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE_|[a-f0-9]{64}/);
+});
+
+it("classifies QA startup inputs and known role reports and bounds the count of unresolved reads", t => {
+  const f = fixture(t), events = [];
+  const reads = createFileReadDiagnostics(() => ({ ...f.input, root: f.root, scratch: f.scratch, agent: "qa-verifier", stage: "start", key: ITEM }),
+    event => events.push(event));
+  for (const [relative, target, area] of [
+    ["docs/architecture/PRIVATE_FILE_CANARY.md", "other", "docs-architecture"],
+    ["docs/proposals/PRIVATE_FILE_CANARY.md", "other", "docs-proposals"],
+    ["docs/plans/PRIVATE_OTHER_ITEM_CANARY.md", "other", "docs-plans"],
+    ["docs/qa/PRIVATE_FILE_CANARY.md", "other", "docs-qa"],
+    ["docs/PRIVATE_AREA_CANARY/PRIVATE_FILE_CANARY.md", "other", "docs"],
+    [`docs/agents/main-loop/${ITEM}.md`, "role-report", "acceptance-report"],
+    [`docs/agents/impl-verifier/${ITEM}.md`, "role-report", "implementation-verification-report"],
+    [`docs/agents/qa-verifier/${ITEM}.md`, "role-report", "qa-report"],
+    ["docs/agents/doc-auditor/audit-log.md", "role-report", "other-role-report"],
+  ]) {
+    reads.failed({ path: f.repo(relative) }, -32004);
+    assert.deepEqual(events.at(-1), missing("qa-verifier", "start", target, area));
+  }
+
+  const target = f.repo("docs/PRIVATE_FILE_CANARY.md");
+  const alias = `${f.repo("docs")}${path.sep}.${path.sep}PRIVATE_FILE_CANARY.md`;
+  reads.failed({ path: alias }, -32004);
+  assert.deepEqual(events.at(-1), failure("qa-verifier", "start", "other"));
+  for (let count = 1; count <= 258; count++) reads.failed({ path: target }, -32004);
+  assert.deepEqual(events.slice(-4).map(event => event.missingReads), [255, 256, 256, 256]);
+  reads.settled("role_file_read", { path: target }, { path: target, hash: "a".repeat(64), text: PRIVATE_BODY });
+  reads.failed({ path: target }, -32004);
+  assert.deepEqual(events.at(-1), missing("qa-verifier", "start", "other", "docs"));
+  reads.clear();
+  reads.failed({ path: target }, -32004);
+  assert.deepEqual(events.at(-1), missing("qa-verifier", "start", "other", "docs"));
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE_|[a-f0-9]{64}/);
+});
+
 it("prints only fixed, validated file-read diagnostic fields in the managed CLI", t => {
   const output = t.mock.method(process.stderr, "write", () => true);
-  const row = failure("main-loop", "verify", "plan");
-  writeManagedDiagnostic({ ...row, rawPath: "PRIVATE_PATH_CANARY" });
-  writeManagedDiagnostic({ ...row, stage: "PRIVATE_STAGE_CANARY" });
-  assert.deepEqual(output.mock.calls.map(call => JSON.parse(call.arguments[0])), [row]);
+  const legacy = failure("main-loop", "verify", "plan");
+  const absent = expectedAbsence("main-loop", "accept", "role-report", "acceptance-report", 256);
+  const created = recovery("main-loop", "accept", "role-report", "acceptance-report", 256);
+  writeManagedDiagnostic({ ...legacy, rawPath: "PRIVATE_PATH_CANARY" });
+  writeManagedDiagnostic({ ...legacy, stage: "PRIVATE_STAGE_CANARY" });
+  writeManagedDiagnostic({ ...absent, path: "PRIVATE_PATH_CANARY", hash: "PRIVATE_HASH_CANARY", requestId: "PRIVATE_REQUEST_CANARY", text: PRIVATE_BODY });
+  writeManagedDiagnostic(created);
+  for (const invalid of [{ area: "PRIVATE_AREA_CANARY" }, { missingReads: 0 }, { missingReads: 257 }, { missingReads: 1.5 },
+    { missingReads: "2" }, { rpcCode: -32004 }, { pathForm: "relative" }, { outcome: "failed", rpcCode: -32000 }]) {
+    writeManagedDiagnostic({ ...absent, ...invalid });
+  }
+  assert.deepEqual(output.mock.calls.map(call => JSON.parse(call.arguments[0])), [legacy, absent, created]);
 });
 
 it("retains missing evidence across non-writing results and does not expose read or write exception text", async t => {
@@ -225,10 +327,10 @@ it("retains missing evidence across non-writing results and does not expose read
     assert.equal(value(await read()).exists, false);
     assert.equal(value(await write()).written, false);
     assert.equal(existsSync(file), false);
-    assert.deepEqual(observations(events).at(-1), failure("main-loop", "scout", "scratch"));
+    assert.deepEqual(observations(events).at(-1), missing("main-loop", "scout", "scratch", "scratch"));
     mode = "regular";
     assert.equal((await write()).error, undefined);
-    assert.deepEqual(observations(events).at(-1), recovery("main-loop", "scout", "scratch"));
+    assert.deepEqual(observations(events).at(-1), recovery("main-loop", "scout", "scratch", "scratch"));
     mode = "throw";
     const denied = await (failedTool === "role_file_read" ? read() : write());
     assert.equal(denied.error.code, -32000);

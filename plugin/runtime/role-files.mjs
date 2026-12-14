@@ -10,6 +10,7 @@ const READ_TOOLS = ["role_file_read", "role_file_list", "role_file_search"];
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const identity = stat => process.platform === "win32" ? String(stat.ino) : `${stat.dev}:${stat.ino}`;
 const canonical = name => process.platform === "win32" ? name.toLowerCase() : name;
+const expectedAbsentReads = new WeakSet();
 
 export class RoleFileInputError extends Error {
   constructor(message = "Invalid read pagination. Use integer maxLines 1..500 and positive safe-integer startLine; follow nextLine for further pages. Correct parameters without changing target permissions.") { super(message); this.name = "RoleFileInputError"; }
@@ -20,7 +21,25 @@ export class RoleFileRevisionError extends Error {
 }
 
 export class RolePathMissingError extends Error {
-  constructor() { super("The permitted path does not exist. This is not a permission denial. When the current step authorizes a new file, role_file_write with expectedHash:null creates it and any missing parent directories. Otherwise report the required input as missing. Existing write permissions still apply."); this.name = "RolePathMissingError"; }
+  constructor(previouslyObserved = false) {
+    super("The permitted path does not exist. This is not a permission denial. When the current step authorizes a new file, role_file_write with expectedHash:null creates it and any missing parent directories. Otherwise report the required input as missing. Existing write permissions still apply.");
+    this.name = "RolePathMissingError";
+    if (previouslyObserved) Object.defineProperty(this, "previouslyObserved", { value: true });
+  }
+}
+
+export function isInitialFileAbsence(error) {
+  return error instanceof RolePathMissingError && error.previouslyObserved !== true;
+}
+
+export function expectedAbsentRead(target) {
+  const result = Object.freeze({ path: target, exists: false, hash: null, text: "", startLine: 1, totalLines: 0, nextLine: null });
+  expectedAbsentReads.add(result);
+  return result;
+}
+
+export function isExpectedAbsentRead(result) {
+  return expectedAbsentReads.has(result);
 }
 
 export function roleFileToolNames(agent) {
@@ -37,6 +56,19 @@ export function readPathForm(value) {
   const ambiguousSegment = value.split("/").some(part => !part || part.trim() !== part || part.endsWith(".")
     || /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?: *\.|$)/i.test(part));
   return ambiguousSegment ? "ambiguous" : "relative";
+}
+
+export function isExactFilePath(value, target) {
+  if (readPathForm(value) !== "absolute" || readPathForm(target) !== "absolute") return false;
+  const windows = process.platform === "win32";
+  const normalized = windows ? value.replaceAll("/", "\\") : value;
+  const expected = windows ? target.replaceAll("/", "\\") : target;
+  if (normalized !== expected || path.resolve(normalized) !== normalized) return false;
+  const { root } = path.parse(normalized);
+  if (normalized === root) return false;
+  if (!windows) return !normalized.includes("\\");
+  return /^[A-Za-z]:\\$/.test(root) && normalized.slice(root.length).split("\\").every(part =>
+    !/[<>:"|?*]|[. ]$/.test(part) && !/^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?: *\.|$)/i.test(part));
 }
 
 const schemas = {
@@ -70,6 +102,7 @@ export function createRoleFiles(filesystem, agent, { correctReadPath = false } =
       return { name: normalized, access, pattern, glob };
     }).sort((a, b) => b.name.length - a.name.length);
   const names = roleFileToolNames(agent);
+  const observedFiles = new Set();
   let closed = false;
 
   function access(target) {
@@ -116,7 +149,7 @@ export function createRoleFiles(filesystem, agent, { correctReadPath = false } =
 
   function existingStat(target) {
     try { return lstatSync(target, { bigint: true }); }
-    catch (error) { if (error.code === "ENOENT") throw new RolePathMissingError(); throw error; }
+    catch (error) { if (error.code === "ENOENT") throw new RolePathMissingError(observedFiles.has(canonical(target))); throw error; }
   }
 
   function read(target) {
@@ -197,7 +230,7 @@ export function createRoleFiles(filesystem, agent, { correctReadPath = false } =
     tools: roleFileTools(agent, { correctReadPath }),
     permission: access,
     resolveRead(name, snapshotIdentity = null) { if (closed) throw new Error("Role file broker closed"); return resolveTarget(name, false, snapshotIdentity); },
-    close() { closed = true; },
+    close() { closed = true; observedFiles.clear(); },
     call(name, args) {
       if (closed || !names.includes(name) || !args || Array.isArray(args) || typeof args !== "object") throw new Error("Role file operation unavailable");
       const schema = schemas[name];
@@ -206,12 +239,17 @@ export function createRoleFiles(filesystem, agent, { correctReadPath = false } =
         throw new RoleFileInputError("Use the permitted absolute file path and retry role_file_read. Use repository-relative paths for resident_commit.");
       }
       const target = resolveTarget(args.path, name === "role_file_write");
-      if (name === "role_file_write") return write(target, args);
+      if (name === "role_file_write") {
+        const result = write(target, args);
+        observedFiles.add(canonical(target));
+        return result;
+      }
       if (name === "role_file_read") {
         const start = args.startLine ?? 1, count = args.maxLines ?? 200;
         if (!Number.isSafeInteger(start) || start < 1 || !Number.isInteger(count) || count < 1 || count > 500) throw new RoleFileInputError();
         const file = read(target), lines = file.text.split(/\r?\n/), selected = lines.slice(start - 1, start - 1 + count).join("\n");
         if (Buffer.byteLength(selected, "utf8") > 65536) throw new Error("Read page too large");
+        observedFiles.add(canonical(target));
         return { path: target, hash: file.hash, text: selected, startLine: start, totalLines: lines.length, nextLine: start - 1 + count < lines.length ? start + count : null };
       }
       const offset = args.offset ?? 0;

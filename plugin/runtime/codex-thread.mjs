@@ -17,7 +17,8 @@ import { ROLE_TOOLS, codexRoleFile, verifierPackage, readCodexRole } from "./cod
 import { callTool, listTools, McpDomainError, McpInputError } from "./mcp-client.mjs";
 import { checkSession, registerChild, settleChild, gitRoot } from "./local-session.mjs";
 import { safeTarget } from "./file-ownership.mjs";
-import { createRoleFiles, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
+import { createRoleFiles, expectedAbsentRead, isExpectedAbsentRead, isInitialFileAbsence, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
+import { roleFileAbsencePolicy } from "./codex-role-file-absence.mjs";
 import { roleCommandTimeGuidance, RoleCommandInputError } from "./role-commands.mjs";
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
 import { createQaBrowser, withQaBrowser } from "./qa-browser.mjs";
@@ -160,7 +161,9 @@ export async function roleBridge(input, files, session, dispatch, operations = {
     : tool);
   const tools = [...presentedDomainTools, ...localTools], names = tools.map(tool => tool.name);
   if (new Set(names).size !== names.length) throw new Error("Role tool names conflict");
+  const absence = roleFileAbsencePolicy(input, dispatch, roleClient, names, operations.roleFilePermission);
   const capability = randomUUID(); let stepResponse = null, done = false, requests = 0, pending = 0, queued = 0;
+  let absenceApproved = false, handedOff = false;
   let implementationAgent = operations.fileReadImplementationAgent ?? dispatch.agent;
   const fileReads = roleClient === "codex" && typeof input.binding.root === "string" && names.includes("role_file_read")
     ? createFileReadDiagnostics(() => ({ root: input.binding.root, scratch: operations.scratch, config: input.config,
@@ -200,13 +203,21 @@ export async function roleBridge(input, files, session, dispatch, operations = {
     if (dispatch.agent === "qa-verifier" && name === "agent_next" && args.outcome === "ok" && stepResponse?.step === "verify" && !fileBroker?.qaVerified()) throw new Error("QA verify requires actual browser, snapshot, console and network observations");
     progress.stage = "call";
     const callInput = modelProof ? { ...input, modelProof } : input;
-    const value = qaNext ? await operations.callTool(callInput, name, args, controller.signal, qaNext)
-      : domainNames.includes(name) ? await operations.callTool(callInput, name, args, controller.signal) : await fileBroker.call(name, args, controller.signal);
+    if (name === "agent_next") absenceApproved = false;
+    let value;
+    try {
+      value = qaNext ? await operations.callTool(callInput, name, args, controller.signal, qaNext)
+        : domainNames.includes(name) ? await operations.callTool(callInput, name, args, controller.signal) : await fileBroker.call(name, args, controller.signal);
+    } catch (error) {
+      if (name !== "role_file_read" || !absenceApproved || !isInitialFileAbsence(error) || !absence.allowsRead(args)) throw error;
+      value = expectedAbsentRead(absence.target);
+    }
     markQaAgentNext(qaNext, "response", "ownership");
     if (controller.signal.aborted) throw new Error("Role response arrived after stop");
     markQaAgentNext(qaNext, "response", "response");
     if (!domainNames.includes(name)) {
       const current = await operations.checkSession(files, session, input.binding);
+      if (controller.signal.aborted && isExpectedAbsentRead(value)) throw new Error("Role response arrived after stop");
       if (current.event !== "owned" || current.lifecycle !== "active" || current.client !== ownerClient) throw new Error("Local role result arrived after ownership ended");
     }
     if (fileReads && name === "board_get" && dispatch.key && value?.backlogItem?.key === dispatch.key && args.key === dispatch.key) implementationAgent = value.agent;
@@ -221,6 +232,8 @@ export async function roleBridge(input, files, session, dispatch, operations = {
         || (!value.done && dispatch.agentRunId && value.receipt.runId !== dispatch.agentRunId)
         || (!value.done && dispatch.entry && value.agentRunId !== value.receipt.runId)) throw new Error("Role response binding mismatch");
       stepResponse = value; done = value.done === true;
+      handedOff ||= args.outcome === "handoff";
+      absenceApproved = !handedOff && absence?.allowsStep(value) === true;
     }
     return value?.mcpResult ?? { content: [{ type: "text", text: JSON.stringify(value) }], isError: false };
   }
@@ -303,6 +316,7 @@ export async function roleBridge(input, files, session, dispatch, operations = {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   return { url: `http://127.0.0.1:${server.address().port}/mcp/${capability}`, result: () => ({ done, receipt: stepResponse }),
+    absenceInstructions: absence?.instructions ?? "",
     abort: () => controller.abort(),
     close: async () => {
       controller.abort(); server.closeAllConnections();
@@ -456,7 +470,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     const tools = [...(ROLE_TOOLS[dispatch.agent] ?? ROLE_TOOLS.dev), ...(fileBroker?.tools.map(tool => tool.name) ?? [])];
     bridge = await runtime.roleBridge(input, files, session, { ...dispatch, project: input.config.project.slug },
       { listTools: runtime.listTools, callTool: runtime.callTool, checkSession: runtime.checkSession, record: runtime.record, authorizeTool: operations.modelAttempt?.authorize, qaReportRecovery: qaRecovery,
-        scratch, fileReadImplementationAgent: operations.fileReadImplementationAgent }, fileBroker);
+        scratch, roleFilePermission: nativeFileBroker?.permission, fileReadImplementationAgent: operations.fileReadImplementationAgent }, fileBroker);
     runtime.signal?.throwIfAborted();
     const config = [
       'approval_policy="never"', 'agents.enabled=false', 'features.multi_agent=false', 'features.apps=false', 'features.hooks=false', 'features.memories=false', 'features.goals=false', 'features.view_image=false', 'features.request_permissions_tool=false', 'features.code_mode.enabled=false', `web_search=${JSON.stringify(["feature-scout", "work-discoverer"].includes(dispatch.agent) ? "live" : "disabled")}`, 'project_doc_max_bytes=0',
@@ -474,6 +488,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
       : "Use the relative commitHandoff.path and its exact commit for plan_submit or report_submit.";
     const handoffInstructions = dispatch.commitHandoff ? "\nThe briefing contains commitHandoff verified by the helper. This is a resume after the owner already committed that artifact, not a request to prepare it again. " + (qaRecovery ? qaAgentNextRead : "First call agent_next without outcome on the bound existing run.") + " Read commitHandoff.absolutePath and continue at the current step's submission after commit. " + submission + " commitPermission:false forbids creating a commit; it does not forbid submitting this already committed artifact. Do not rewrite it or request the same handoff again. If a real defect requires an edit, report the changed evidence and stop for a new owner commit; never submit changed bytes with the old commit."
       + (reportOnly ? " This is report recording only, including failed/blocked reports. The helper has verified these artifact bytes against the supplied commit. The report is read-only; no command, browser or verification copy is supplied. Do not repeat baseline, mutation or browser checks. Record the prepared verdict unchanged with report_submit and finish the current report step." : "") : "\nNo helper-confirmed commitHandoff was supplied. Perform the current server step. Existing planPath and planCommit describe prior context, not an artifact authorized for unchanged resubmission. When the current step is plan, execute the full planning procedure using current backlog evidence and owner feedback, prepare the required plan, and request its commit handoff. Do not treat commitHandoffPermission as confirmation of a handoff.";
+    const absenceInstructions = bridge.absenceInstructions ?? "";
     const implementationInstructions = implementationCopy ? "\nThis Codex adapter supplies implementation.copy as the detached verification copy and implementation.targetCommit as its resolved commit. The owner's repository is read-only except your report. Translate every git -C <copy> operation to implementation_git: identity for rev-parse and ancestry, changes for plan-to-target file lists, show for committed file contents, history for a file's commits, restore with ref plan or target for copy-only mutations, and status for differences from target. No raw Git command is needed. role_command_exec runs a fresh snapshot of this verification copy, not the owner's repository; run the configured verify commands using relative cwd. Make persistent mutation changes only in implementation.copy through implementation_git or guarded file tools. Build outputs are discarded after each command. Run and inspect baseline, required mutation assertion failures and restored baseline as the server instructions require. implementation.omitted lists protected files excluded before copying, including client metadata; implementation_git status compares permitted target files and reports those omissions separately. Missing protected metadata alone is not a restoration defect. If a planned product file or a required test dependency is omitted, report blocked. Keep the original verification/report procedure and never treat a blocked check as a pass." : "";
     const entryInstructions = "\nThe installed harness-codex fresh-thread helper has already created this role and checked its session, installation, effective permissions and execution backend. You are inside that helper now. Do not locate or invoke harness-codex, harness-session, prepare, or another client entry point; those are the caller's responsibility. Use the supplied briefing and MCP bridge. "
       + (qaRecovery ? `Use mcp__harness__agent_next with {} for the first call. ${qaAgentNextClose}` : "Your first MCP call must be mcp__harness__agent_next for the bound current run, without an outcome.")
@@ -487,7 +502,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
       handle.onPhase?.("role-backend");
       if (nativeFileBroker && !reportOnly) await runtime.verifyRoleExecution(null, scratch, dispatch.agent, process.platform, nativeFileBroker);
       const outcome = await runIsolatedModelTurn({ ...handle, cwd: scratch, url: bridge.url, tools,
-        instructions: roleConfig.developer_instructions + nativeInstructions + implementationInstructions + handoffInstructions +
+        instructions: roleConfig.developer_instructions + nativeInstructions + absenceInstructions + implementationInstructions + handoffInstructions +
           "\nExecute the assigned role through the supplied Stagekeeper MCP tools. Read files with role_file_read/list/search and run allowed checks with role_command_exec. Always call agent_next first and send each outcome before returning. For a commit handoff the note must contain only the exact artifact path and no other words. After the handoff receipt stop immediately so the main loop can commit it.",
         prompt: JSON.stringify(briefing), signal: runtime.signal, timeoutMs: (reportOnly ? 2 : 15) * 60000,
         onTurn: handle.started, onTerminal: handle.settled,
@@ -511,7 +526,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     const skills = (inventory.data ?? []).flatMap(value => value.skills ?? []);
     const isRoleVerifier = skill => roleVerifier !== null && skill.name === "reconciling-proposals-with-codebase" && realpathSync(skill.path) === realpathSync(roleVerifier.path);
     if (roleVerifier && skills.filter(isRoleVerifier).length !== 1) throw new Error("Actual staged verifier loader path differs");
-    const thread = await server.request("thread/start", { cwd: scratch, ephemeral: true, baseInstructions: "You are a Stagekeeper role in a new independent context. Use only the supplied role and current server instructions. No parent conversation is provided.", developerInstructions: roleConfig.developer_instructions + nativeInstructions + implementationInstructions + handoffInstructions + entryInstructions, config: { "skills.config": skills.map(skill => ({ path: skill.path, enabled: isRoleVerifier(skill) })) } });
+    const thread = await server.request("thread/start", { cwd: scratch, ephemeral: true, baseInstructions: "You are a Stagekeeper role in a new independent context. Use only the supplied role and current server instructions. No parent conversation is provided.", developerInstructions: roleConfig.developer_instructions + nativeInstructions + absenceInstructions + implementationInstructions + handoffInstructions + entryInstructions, config: { "skills.config": skills.map(skill => ({ path: skill.path, enabled: isRoleVerifier(skill) })) } });
     threadId = thread.thread?.id;
     if (!threadId) throw new Error("Fresh thread identity missing");
     const completion = new Promise((resolve, reject) => { complete = message => {
