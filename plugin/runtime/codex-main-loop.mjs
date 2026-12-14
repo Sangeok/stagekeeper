@@ -7,7 +7,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { AppServer, assertRolePolicy, childEnvironment, codexExecutable, dispatchFreshRole, inspectHostPolicy, stageVerifierPackage, verifyRoleExecution } from "./codex-thread.mjs";
 import { verifierPackage } from "./codex-agent.mjs";
-import { atomicWrite, lifecycleOf, matchesBinding, readState, recordedChildren, registerChild, sessionView, settleChild, withGuard } from "./local-session.mjs";
+import { atomicWrite, lifecycleOf, matchesBinding, readState, recordedChildren, registerChild, sessionView, settleChild, settleMacosCommandChild, withGuard } from "./local-session.mjs";
 import { codexDirectoryLookupInstructions, createRoleFiles, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
 import { RoleCommandInputError, roleCommandInputReason, roleCommandLengthGuidance } from "./role-commands.mjs";
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
@@ -19,6 +19,7 @@ import { callTool, McpInputError } from "./mcp-client.mjs";
 import { RUN_LIMIT_MS } from "./background.mjs";
 import { createQaHandoffRecovery } from "./qa-handoff-recovery.mjs";
 import { createFileReadDiagnostics, FILE_READ_DIAGNOSTIC, fileReadDiagnosticRow, fileToolFailureReason, mainLoopDirectoryFields, recordFileDiagnostic as recordSafeToolDiagnostic } from "./role-tool-diagnostics.mjs";
+import { macosCommandSettlementDiagnosticRow } from "./state-diagnostics.mjs";
 
 const commandRefusalReasons = new Map([[-32602, "invalid-input"], [-32004, "path-missing"], [-32005, "file-revision"]]);
 const missingDirectoryGuidance = "The permitted directory does not exist. Retry from a confirmed permitted absolute directory, use listed child directory paths unchanged, and follow any numeric nextOffset. Report any required input you cannot confirm.";
@@ -207,6 +208,11 @@ export function createCodexExecution(context, operations = {}) {
         return owned;
       };
       const recordCycle = event => {
+        if (event.event === "macos-command-settlement") {
+          const diagnostic = macosCommandSettlementDiagnosticRow(event);
+          if (diagnostic) return record({ ...diagnostic, generation });
+          return;
+        }
         if (event.event !== FILE_READ_DIAGNOSTIC) return record({ ...event, generation });
         const diagnostic = fileReadDiagnosticRow(event);
         if (diagnostic) return record(diagnostic);
@@ -257,6 +263,8 @@ export function createCodexExecution(context, operations = {}) {
             [path.join(root, ".codex")]: "deny", [path.join(root, ".claude")]: "deny", [path.join(homedir(), ".codex")]: "deny" };
           const fileBroker = runtime.createRoleFiles(filesystem, "main-loop", { correctReadPath: true }); backend = fileBroker;
           const lifecycle = { onSpawn: value => registerChild(files, session, input.binding, value), onSettled: value => settleChild(files, session, value),
+            onMacosCommandSettled: (child, onWriteFailure) => settleMacosCommandChild(files, session, input.binding, child, onWriteFailure),
+            onMacosCommandDiagnostic: recordCycle,
             beforeActivate: async () => { await guard({ allowPaused: true }); } };
           const native = runtime.installedRoleRuntime();
           await runtime.verifyRoleRuntime(native, lifecycle);

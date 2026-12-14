@@ -164,6 +164,101 @@ for (const mode of ["stopped", "runner-live", "stop-failure", "start-cleanup-fai
   });
 }
 
+const ownHeldRunner = { event: "status", session: "fixture-session", client: "codex",
+  running: false, held: true, newer: false, otherSession: null, lifecycle: "stopping" };
+const ownActiveRunner = { ...ownHeldRunner, running: true, held: false };
+const releasedRunner = { ...ownHeldRunner, session: null, held: false, lifecycle: null, state: "stopped" };
+const missingStatusField = field => Object.fromEntries(Object.entries(ownHeldRunner).filter(([key]) => key !== field));
+
+const pipelineCleanupCases = [
+  { name: "stops only the HTTP server when the same runner is already held", observations: [ownHeldRunner], stopServer: true },
+  { name: "stops only the HTTP server when the same runner becomes held during polling",
+    observations: [ownActiveRunner, ownHeldRunner], stopRunner: true, stopServer: true },
+  { name: "rechecks the same runner after it becomes held during the stop request",
+    observations: [ownActiveRunner, ownHeldRunner], stopRunner: true, stopRunnerError: true, stopServer: true },
+  { name: "preserves the server when the runner is still active after the stop request fails",
+    observations: [ownActiveRunner, ownActiveRunner], stopRunner: true, stopRunnerError: true },
+  { name: "preserves the server when the runner was replaced during the stop request",
+    observations: [ownActiveRunner, { ...ownHeldRunner, session: "foreign-session" }], stopRunner: true, stopRunnerError: true },
+  { name: "preserves the server when status rechecking fails after stop fails",
+    observations: [ownActiveRunner, new Error("private-status-error")], stopRunner: true, stopRunnerError: true },
+  { name: "preserves the original failure when the owned HTTP server rejects shutdown",
+    observations: [ownHeldRunner], stopServer: true, serverError: true },
+  { name: "cleans the fixture after the same active runner stops and releases its session",
+    observations: [ownActiveRunner, releasedRunner], stopRunner: true, stopServer: true, released: true },
+  { name: "keeps a runner that remains active out of the held-server exception", observations: [ownActiveRunner], stopRunner: true },
+  { name: "keeps a different held session untouched", observations: [{ ...ownHeldRunner, session: "foreign-session" }] },
+  { name: "keeps a different session with inactive flags untouched",
+    observations: [{ ...releasedRunner, session: "foreign-session" }] },
+  { name: "keeps an inactive response with an unresolved lifecycle from being treated as released",
+    observations: [{ ...releasedRunner, lifecycle: "stopping" }] },
+  { name: "keeps inactive flags without a stopped result from being treated as released",
+    observations: [{ ...releasedRunner, state: "working" }] },
+  { name: "treats absent flags in an apparent release as unknown", observations: [{ event: "status", session: null }] },
+  { name: "retains the HTTP server when the started session identifier is empty",
+    observations: [{ ...ownHeldRunner, session: "" }], runnerSession: "" },
+  { name: "keeps a replacement observed during polling untouched",
+    observations: [ownActiveRunner, { ...ownHeldRunner, session: "foreign-session" }], stopRunner: true },
+  { name: "retains the HTTP server when status polling fails", observations: [ownActiveRunner, new Error("private-status-error")], stopRunner: true },
+  { name: "retains the HTTP server when the initial status lookup fails", observations: [new Error("private-status-error")] },
+  { name: "requires an actual status event", observations: [{ ...ownHeldRunner, event: "error" }] },
+  { name: "requires a Codex session", observations: [{ ...ownHeldRunner, client: "claude" }] },
+  { name: "keeps a newer runner lock untouched", observations: [{ ...ownHeldRunner, newer: true }] },
+  { name: "keeps a different session mode untouched", observations: [{ ...ownHeldRunner, otherSession: "watch" }] },
+  ...["session", "running", "held", "newer", "otherSession"].map(field => ({
+    name: `requires an explicit ${field} field for held-server cleanup`, observations: [missingStatusField(field)],
+  })),
+];
+
+for (const { name, observations, stopRunner, stopRunnerError, stopServer, released, serverError, runnerSession = ownHeldRunner.session } of pipelineCleanupCases) {
+  it(name, async () => {
+    const events = [], snapshots = [], consoleLines = [];
+    const summary = { result: "fail", stage: "verify", error: "original-failure" };
+    const processFixture = new EventEmitter();
+    let statusReads = 0;
+    const context = {
+      Date, summary, process: processFixture, interrupt: () => {}, runnerSession,
+      qaHandoff: false, stopped: false, browser: undefined, qaServer: undefined, userId: "fixture", projectId: undefined,
+      serverCleanupFailed: false, interrupted: false, databaseUrl: "fixture", work: "fixture",
+      helper(task, args) {
+        assert.equal(task, "background");
+        if (args[0] === "--stop") {
+          events.push("stop-runner");
+          if (stopRunnerError) throw new Error("private-stop-error");
+          return;
+        }
+        assert.equal(args[0], "--status");
+        const status = observations[Math.min(statusReads++, observations.length - 1)];
+        if (status instanceof Error) throw status;
+        return status;
+      },
+      delay: async () => {},
+      server: { stop: async () => { events.push("stop-server"); if (serverError) throw new Error("private-server-error"); } },
+      deleteFixtureUser: async () => { events.push("delete-fixture"); },
+      save: () => snapshots.push(structuredClone(summary)),
+      console: { log: line => consoleLines.push(JSON.parse(line)) },
+    };
+
+    await runInNewContext(macosFinalizer(), context);
+
+    assert.deepEqual(events, [
+      ...(stopRunner ? ["stop-runner"] : []),
+      ...(stopServer ? ["stop-server"] : []),
+      ...(released ? ["delete-fixture"] : []),
+    ]);
+    assert.equal(snapshots.length, 1);
+    assert.equal(summary.runnerStopped, Boolean(released));
+    assert.equal(summary.result, "fail");
+    assert.equal(summary.error, "original-failure");
+    assert.equal(summary.cleanupError, serverError ? "server-cleanup" : undefined);
+    assert.equal(processFixture.exitCode, released ? undefined : 1);
+    assert.equal(consoleLines.length, 1);
+    assert.equal(consoleLines[0].runnerStopped, Boolean(released));
+    assert.equal(consoleLines[0].result, "fail");
+    assert.doesNotMatch(JSON.stringify([snapshots, consoleLines]), /private-(status|stop|server)-error/);
+  });
+}
+
 for (const [failure, reason] of [[null, undefined], ["runner", "qa-runner-cleanup"], ["server", "server-cleanup"], ["user", "fixture-cleanup"], ["project", "fixture-cleanup"], ["query", "fixture-cleanup"]]) {
   it(`requires confirmed QA fixture and runner cleanup with ${failure ?? "no failure"}`, async () => {
     const events = [], summary = { result: "pass", fixtureCleaned: false }, snapshots = [], consoleLines = [];

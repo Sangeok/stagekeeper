@@ -9,11 +9,18 @@ import { createServer } from "node:net";
 import { ROLE_COMMAND_DEFAULT_TIMEOUT_MS, ROLE_COMMAND_MAX_TIMEOUT_MS, ROLE_COMMAND_MIN_TIMEOUT_MS, RoleCommandInputError, roleCommandFieldsReason, roleCommandLengthGuidance, roleCommandTool, snapshotRepository, validRoleCommandTimeout } from "./role-commands.mjs";
 import { installedMacosRuntime, macosDigest } from "./macos-runtime.mjs";
 import { endSandbox } from "./macos/sandbox.mjs";
+import { macosCommandSettlementRecovered, WatchFailure } from "./local-session.mjs";
+import { readStateDiagnostic, stateDiagnostic } from "./state-diagnostics.mjs";
 
 export const macosCommandTool = { ...roleCommandTool,
   description: `Execute a POSIX /bin/sh -c command in fresh disposable snapshots of permitted repository and role scratch files. Node/npm are bundled. Use repository-relative paths. ${roleCommandLengthGuidance} All command writes are discarded. Original checkout, Git metadata, owner credentials, .env files, foreign workspaces and network are unavailable. Every result identifies its snapshot. Timeout, stopped, truncated or unconfirmed descendant termination never mean success.` };
 
-export async function runMacosCommand(request, { signal, onSpawn = async () => {}, onStarted = async () => {}, beforeActivate = async () => {}, onSettled = async () => {} } = {}) {
+export function runMacosCommand(request, lifecycle) {
+  return superviseMacosCommand(request, lifecycle);
+}
+
+async function superviseMacosCommand(request, { signal, onSpawn = async () => {}, onStarted = async () => {}, beforeActivate = async () => {}, onSettled = async () => {},
+  onMacosCommandSettled, onMacosCommandDiagnostic } = {}, onRecovered) {
   if (process.platform !== "darwin") throw new Error("macOS native backend required");
   signal?.throwIfAborted();
   const nonce = randomUUID(), allowed = path.join(request.root, `allow-${nonce}`), denied = path.join(request.root, `deny-${nonce}`);
@@ -23,50 +30,99 @@ export async function runMacosCommand(request, { signal, onSpawn = async () => {
   const child = spawn(path.join(request.runtime, "bin/node"), [fileURLToPath(new URL("./macos/role-process.mjs", import.meta.url)), requestFile],
     { cwd: request.root, env: { PATH: "/usr/bin:/bin", HOME: path.join(request.root, "scratch"), TMPDIR: path.dirname(request.root) }, stdio: ["pipe", "pipe", "pipe"] });
   const identity = { pid: child.pid, nonce, sandbox: { kind: "macos-seatbelt-v1", root: request.root } };
-  let stdout = "", stderr = "", registered = false, settled = false, activated = false, started = null, terminalError = null;
+  let stdout = "", stderr = "", activated = false, quiescent = false, started = null, result;
+  let phase = "registration", outcome = "not-confirmed", failure = null;
+  const failed = (phase, error) => {
+    if (failure) return;
+    let systemCode = null;
+    try { systemCode = (error instanceof WatchFailure ? readStateDiagnostic(error) : stateDiagnostic("operation", undefined, error)).systemCode; } catch { }
+    failure = { phase, error, systemCode };
+  };
   let timer, monitor, pending = null;
   const stop = () => { if (!child.stdin.destroyed) child.stdin.end("stop\n"); };
   child.stdout.setEncoding("utf8"); child.stdout.on("data", chunk => {
     stdout += chunk;
-    if (!started && stdout.startsWith("__stagekeeper_native_started__\r\n")) { started = Promise.resolve().then(() => onStarted(identity)); void started.catch(stop); }
-    if (Buffer.byteLength(stdout) > 512 * 1024) { terminalError = new Error("macOS helper output exceeded its limit"); stop(); }
+    if (!started && stdout.startsWith("__stagekeeper_native_started__\r\n")) {
+      started = Promise.resolve().then(() => onStarted(identity));
+      void started.catch(error => { failed("activation", error); stop(); });
+    }
+    if (Buffer.byteLength(stdout) > 512 * 1024) { failed("supervisor", new Error("macOS helper output exceeded its limit")); stop(); }
   });
   child.stderr.on("data", chunk => { if (stderr.length < 8192) stderr += chunk.toString("utf8"); else stop(); });
   child.stdin.on("error", () => {});
   const ended = new Promise(resolve => {
-    child.once("error", error => { terminalError = error; resolve(-1); });
+    child.once("error", error => { failed("supervisor", error); resolve(-1); });
     child.once("close", resolve);
   });
   signal?.addEventListener("abort", stop, { once: true });
   try {
-    if (!child.pid) throw new Error("macOS command supervisor did not start");
-    await onSpawn(identity); registered = true;
+    if (!child.pid) { phase = "supervisor"; throw new Error("macOS command supervisor did not start"); }
+    await onSpawn(identity); outcome = "retained";
+    phase = "activation";
     await beforeActivate(); signal?.throwIfAborted();
     child.stdin.write("start\n"); activated = true;
+    phase = "supervisor";
     monitor = setInterval(() => {
       if (pending) return;
-      pending = Promise.resolve().then(beforeActivate).catch(error => { terminalError = error; stop(); }).finally(() => { pending = null; });
+      pending = Promise.resolve().then(beforeActivate).catch(error => {
+        clearInterval(monitor);
+        failed("monitor", error);
+        stop();
+      }).finally(() => { pending = null; });
     }, 200);
-    timer = setTimeout(() => { terminalError = new Error("macOS supervisor acknowledgement timed out"); child.kill("SIGKILL"); }, request.timeoutMs + 35000);
+    timer = setTimeout(() => { failed("supervisor", new Error("macOS supervisor acknowledgement timed out")); child.kill("SIGKILL"); }, request.timeoutMs + 35000);
     const code = await ended;
     await started;
-    if (terminalError) throw terminalError;
+    if (failure) throw failure.error;
     if (code !== 0) throw new Error(`macOS command supervisor failed: ${stderr.slice(0, 500)}`);
-    const result = JSON.parse(stdout.replace(/^__stagekeeper_native_started__\r\n/, "").trim());
+    result = JSON.parse(stdout.replace(/^__stagekeeper_native_started__\r\n/, "").trim());
     if (result.nonce !== nonce || result.quiescent !== true || !["exited", "timeout", "stopped", "output-limit"].includes(result.status)
       || !Number.isInteger(result.exitCode) || typeof result.stdout !== "string" || typeof result.stderr !== "string" || typeof result.outputTruncated !== "boolean") throw new Error("macOS command acknowledgement differs");
-    endSandbox(request.root, nonce, path.join(request.runtime, "sandbox-identity"));
-    await onSettled(identity); settled = true;
-    return result;
+    phase = "quiescence";
+    endSandbox(request.root, nonce, path.join(request.runtime, "sandbox-identity")); quiescent = true;
+    if (!onMacosCommandSettled) {
+      phase = "settlement";
+      await onSettled(identity); outcome = "settled";
+    }
+  } catch (error) {
+    failed(phase, error);
   } finally {
     clearTimeout(timer); clearInterval(monitor); await pending;
     signal?.removeEventListener("abort", stop); stop();
-    if (!settled) {
-      child.kill("SIGKILL"); await ended;
-      if (activated) endSandbox(request.root, nonce, path.join(request.runtime, "sandbox-identity"));
-      if (registered) await onSettled(identity);
-    }
   }
+  try {
+    if (!quiescent || (outcome === "retained" && !onMacosCommandSettled)) {
+      phase = "supervisor";
+      child.kill("SIGKILL"); await ended;
+      if (activated) {
+        phase = "quiescence";
+        endSandbox(request.root, nonce, path.join(request.runtime, "sandbox-identity")); quiescent = true;
+      }
+    }
+    if (outcome === "retained") {
+      phase = "settlement";
+      if (quiescent && onMacosCommandSettled) {
+        const saved = await onMacosCommandSettled(identity, error => failed("settlement", error));
+        if (saved?.event !== "settled") {
+          if (saved?.event === "replaced") outcome = "replaced";
+          throw new Error("macOS command registration changed");
+        }
+        const monitorError = failure?.phase === "monitor" ? failure.error : undefined;
+        if (onRecovered && macosCommandSettlementRecovered(saved, identity, monitorError)) onRecovered();
+      } else await onSettled(identity);
+      outcome = "settled";
+    }
+  } catch (error) {
+    if (!onMacosCommandSettled) failure = null;
+    failed(phase, error);
+  }
+  if (failure) {
+    try {
+      void Promise.resolve(onMacosCommandDiagnostic?.({ event: "macos-command-settlement", phase: failure.phase, systemCode: failure.systemCode, outcome })).catch(() => {});
+    } catch { }
+    throw failure.error;
+  }
+  return result;
 }
 
 export async function verifyMacosRuntime(runtime = installedMacosRuntime(), lifecycle = {}) {
@@ -112,16 +168,26 @@ export async function createMacosCommands({ root, scratch, agent, fileBroker, ru
     const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     combined.throwIfAborted();
     const directory = await mkdtemp(path.join(realpathSync(tmpdir()), "harness-command-"));
-    let complete = false;
+    let complete = false, recovered = false;
+    const directoryIdentity = lstatSync(directory, { bigint: true });
     try {
       const snapshot = await snapshotRepository(root, path.join(directory, "repo"), fileBroker, combined, { internalLinks: true });
       if (cwd && !lstatSync(fileBroker.resolveRead(path.resolve(root, cwd))).isDirectory()) throw new RoleCommandInputError("cwd must name a permitted directory", "cwd-not-directory");
       const scratchSnapshot = scratch ? await snapshotRepository(scratch, path.join(directory, "scratch"), fileBroker, combined, { internalLinks: true }) : null;
       if (!scratch) await mkdir(path.join(directory, "scratch"));
-      const result = await runMacosCommand({ root: directory, runtime: runtime.directory, command: args.command, cwd, timeoutMs }, { ...lifecycle, signal: combined });
+      const result = await superviseMacosCommand({ root: directory, runtime: runtime.directory, command: args.command, cwd, timeoutMs },
+        { ...lifecycle, signal: combined }, () => { recovered = true; });
       complete = true;
       return { ...result, nonce: undefined, ...snapshot, repositorySnapshotHash: snapshot.snapshotHash, scratchSnapshot,
         snapshotHash: macosDigest(JSON.stringify([snapshot.snapshotHash, scratchSnapshot?.snapshotHash ?? null])), snapshotWrites: "discarded", originalRepositoryWrites: false };
+    } catch (error) {
+      if (recovered) {
+        try {
+          const current = lstatSync(directory, { bigint: true });
+          if (current.isDirectory() && current.dev === directoryIdentity.dev && current.ino === directoryIdentity.ino && realpathSync(directory) === directory) await rm(directory, { recursive: true });
+        } catch { }
+      }
+      throw error;
     } finally { if (complete) await rm(directory, { recursive: true }); }
   }
   return { tools: [...fileBroker.tools, macosCommandTool], call(name, args, signal) {

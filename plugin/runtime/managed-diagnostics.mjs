@@ -2,6 +2,7 @@ import { isModelId } from "../lib/execution/model-selection.mjs";
 import { RoleBriefingInputError } from "./verifier-dispatch.mjs";
 import { fileReadDiagnosticRow, roleCommandDiagnosticRow, roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
 import { startReviewTool } from "./plan-review-activity.mjs";
+import { macosCommandSettlementDiagnosticRow } from "./state-diagnostics.mjs";
 
 const event = "managed-step-diagnostic";
 export const diagnosticIdentifier = value => typeof value === "string" && /^[\w.#:/-]{1,160}$/.test(value) && !/(?:h[suoa]_|sk-|gh[pousr]_|github_pat_)/i.test(value) ? value : null;
@@ -12,7 +13,7 @@ function fields(target, actor, selection) {
 }
 
 export function writeManagedDiagnostic(row) {
-  const output = row.event === event ? row : fileReadDiagnosticRow(row) ?? roleCommandDiagnosticRow(row);
+  const output = row.event === event ? row : fileReadDiagnosticRow(row) ?? roleCommandDiagnosticRow(row) ?? macosCommandSettlementDiagnosticRow(row);
   if (output) process.stderr.write(JSON.stringify(output) + "\n");
 }
 
