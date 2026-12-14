@@ -1,0 +1,23 @@
+{
+  "route": "/projects",
+  "steps": [
+    {
+      "click": {
+        "role": "button",
+        "name": "More actions for Demo shop"
+      }
+    },
+    {
+      "click": {
+        "role": "menuitem",
+        "name": "Disconnect repository…"
+      }
+    },
+    {
+      "wait": {
+        "role": "region",
+        "name": "Disconnect repository"
+      }
+    }
+  ]
+}
