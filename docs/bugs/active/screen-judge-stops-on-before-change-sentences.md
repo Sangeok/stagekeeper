@@ -82,7 +82,7 @@ PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 �
 - Affected files: `.github/actions/screen-judge/statements-prompt.md`, `.github/actions/screen-judge/screen-prompt.md`,
   `.github/actions/screen-judge/model.mjs`, `.github/actions/screen-judge/comment.mjs`와 각 시험,
   `docs/handbook/ci/screen-capture/index.html`, `docs/proposals/active/ci-screen-judge.md`
-- Out of scope: #694 자체. 그 PR은 다른 작업이고, 수정이 병합된 뒤 그 head를 다시 판정하면 풀린다. 모델이 화면 문장을 아예
+- Out of scope: #694 자체. 그 PR은 다른 작업이고, 이 수정 전에 다른 세션이 병합했다(dev `ab0d8b16`). 모델이 화면 문장을 아예
   뽑지 않는 경우는 이 결함 전부터 있던 일이라 이 수정이 바꾸지 않는다.
 - Design change: 없음. proposal 5절이 정한 문장 뽑기에 "바뀌기 전" 표시를 더하고 5절에 적었다.
 
@@ -91,7 +91,7 @@ PR Summary가 이유로 바뀌기 전 화면을 설명하면, 판정자는 그 �
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
 | "바뀌기 전" 표시가 화면별 호출과 댓글까지 전해진다 | `model.test.mjs`, `comment.test.mjs`의 새 시험 | Pass | 고치기 전 코드에서 세 시험이 단언으로 실패하고 고친 뒤 통과 |
-| #694의 이유 문장이 판정을 멈추지 않는다 | 병합 뒤 #694의 head를 dev에서 다시 판정한다 | Not verified yet | |
+| #694의 이유 문장이 판정을 멈추지 않는다 | #694는 병합돼 dev에서 다시 판정할 수 없다. #694의 Summary와 촬영 사진(실행 49221742244)으로 판정의 모델 단계를 새 지시문으로 돌린다 | Not verified yet | |
 | 바뀐 뒤 문장은 그대로 검사된다 | 같은 판정에서 문장 3~7이 "바뀌기 전" 표시 없이 head와 맞춰 held인지 본다 | Not verified yet | |
 
 - Regression test: `.github/actions/screen-judge/model.test.mjs`와 `comment.test.mjs`가 표시가 전해지는 길을 고정한다. 모델이
