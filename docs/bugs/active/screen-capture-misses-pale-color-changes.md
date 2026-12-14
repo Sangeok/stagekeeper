@@ -14,7 +14,8 @@ related:
 primary-area: "ci/screen-capture"
 observed-environments:
   - "로컬 | macOS | Node 26, playwright-core Chromium | 촬영 도구 비교 단계"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/697"
 conclusion-summary: null
 follow-up: []
 ---
@@ -25,7 +26,7 @@ follow-up: []
 
 화면 촬영의 비교 단계는 배경이나 칸의 색이 옅은 디자인 색끼리 바뀐 화면을 "같음"으로 분류한다. 같음인 화면은 댓글 목록과
 artifact에 들어가지 않고 화면 판정도 묻지 않으므로, PR 작성자와 판정 모두 그 변화를 보지 못한다. 원인은 다른 픽셀을 세는
-`pixelmatch`의 threshold 0.1이 디자인 색 쌍의 4분의 1가량보다 크다는 것이다. threshold를 0.01로 낮추는 수정 PR을 열었다.
+`pixelmatch`의 threshold 0.1이 디자인 색 쌍의 4분의 1가량보다 크다는 것이다. threshold를 0.01로 낮추는 수정 PR #697을 열었다.
 
 ## Symptom
 
