@@ -154,9 +154,9 @@ Evidence Registry.
   about a changed screen that no screen answered (no scene), on a basis that changed after a stop, and when the judge
   fails. In the Summary, say what each changed screen shows; when it says what a screen shows after a click, add a scene.
   Why: `docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md`.
-- When `SCREEN_JUDGE.enforced` in `scripts/pr/screen-judge-status.mjs` is on, `npm run pr -- complete` merges such a
-  pull request only after the latest judge run of its head succeeded (`screen-judge-missing`, `screen-judge-running`,
-  `screen-judge-stopped`). It is off until step 7 of `docs/proposals/active/ci-screen-judge.md`. Once it is on:
+- `npm run pr -- complete` merges such a pull request only after the latest judge run of its head succeeded
+  (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`). `SCREEN_JUDGE.enforced` in
+  `scripts/pr/screen-judge-status.mjs` turns this check off.
   - While the head has no judgment, hold the user's merge approval for that head and wait.
   - After a stop, fix the screen and push, or add a scene for a no-scene statement. Merging a push made after a stop
     needs a new merge approval; without a stop, one approval per pull request still holds.

@@ -13,7 +13,7 @@
         <a href="../../index.html">Stagekeeper 핸드북</a>
       </nav>
       <h1>PR 화면 촬영</h1>
-      <p class="lead">화면 파일을 바꾼 PR이면 CI가 <strong>PR 전(base)과 후(head)</strong>의 앱을 띄워 모든 화면을 찍고 비교합니다. 바뀐 화면의 사진은 실행의 artifact에, 바뀐 화면 목록은 PR 댓글 하나에 남습니다. 에이전트는 그 사진을 받아 PR 본문의 Screens 칸에 붙입니다. 촬영이 끝나면 <strong>화면 판정자</strong>가 바뀐 화면마다 PR 설명대로인지 모델에 묻고 결과를 댓글로 남깁니다. 촬영 실행은 병합을 막지 않습니다.</p>
+      <p class="lead">화면 파일을 바꾼 PR이면 CI가 <strong>PR 전(base)과 후(head)</strong>의 앱을 띄워 모든 화면을 찍고 비교합니다. 바뀐 화면의 사진은 실행의 artifact에, 바뀐 화면 목록은 PR 댓글 하나에 남습니다. 에이전트는 그 사진을 받아 PR 본문의 Screens 칸에 붙입니다. 촬영이 끝나면 <strong>화면 판정자</strong>가 바뀐 화면마다 PR 설명대로인지 모델에 묻고 결과를 댓글로 남깁니다. 촬영 실행은 병합을 막지 않지만, 판정이 멈추면 <code>npm run pr -- complete</code>가 병합을 멈춥니다.</p>
     </header>
 
     <section class="chapter">
@@ -81,7 +81,7 @@
         </table>
       </div>
       <p>멈춘 뒤 Summary나 연결 문서만 고쳐 통과하면 &ldquo;기준 글 바뀜&rdquo;으로 다시 멈춥니다. 화면 대신 설명을 바꿔 통과시키는 일을 막기 위해서입니다. 판정 자체가 실패해도(모델 한도, 촬영 결과 없음) 멈춥니다. 결과는 <code>screen-judge-&lt;PR 번호&gt;-&lt;head SHA&gt;</code> artifact의 <code>judge.json</code>에 30일 남습니다.</p>
-      <p class="note">지금은 판정 결과가 병합을 막지 않습니다. <code>scripts/pr/screen-judge-status.mjs</code>의 <code>SCREEN_JUDGE.enforced</code>를 켜면 <code>npm run pr -- complete</code>가 그 head의 최신 판정이 성공했는지 확인합니다. 멈춘 PR은 사용자가 말한 이유(<code>judge-wrong</code>, <code>screen-wrong</code>, <code>intent-changed</code>, <code>not-capturable</code>)로만 넘깁니다.</p>
+      <p class="note"><code>npm run pr -- complete</code>는 그 head의 최신 판정이 성공했는지 확인하고, 아니면 병합하지 않습니다. 멈춘 PR은 사용자가 말한 이유(<code>judge-wrong</code>, <code>screen-wrong</code>, <code>intent-changed</code>, <code>not-capturable</code>)로만 넘깁니다. <code>scripts/pr/screen-judge-status.mjs</code>의 <code>SCREEN_JUDGE.enforced</code>를 끄면 확인하지 않습니다.</p>
     </section>
 
     <section class="chapter">

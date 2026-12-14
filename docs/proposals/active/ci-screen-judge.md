@@ -491,9 +491,13 @@ npm run verify:skills
 
 ## Verification Results
 
-| 명령 | 결과 | 비고 |
+| 확인 | 결과 | 비고 |
 | --- | --- | --- |
-| `npm run docs:check` | Not run yet | 이 PR에서 실행한다 |
+| 장면 연습 PR #682 | Pass | 장면 연습 기준 넷 모두 맞음. 새 장면은 new screen, 지운 장면은 removed screen, 양쪽 장면은 same이고 다시 돌린 촬영의 사진이 바이트 단위로 같았다. K-7을 지우는 장면 뒤의 `/p/demo/backlog`도 same. 촬영 job 약 7분(한쪽 3분 안팎) |
+| 판정 연습 PR #687 | Pass | 판정 연습 기준 여덟 모두 맞음. 홈 문장 변경은 두 폭 🟢(375px·1280px 모두 세 조각), 클릭 뒤 확인 창 문장은 장면 없이 🟠이었다가 장면을 더하자 🟢, 한 단어 바꿈과 지운 문장은 네 화면 🔴, 멈춘 뒤 Summary만 고친 판정은 화면이 모두 맞아도 `basis-changed`로 멈춤. 직접 시작한 판정 두 번 정상. `screenJudgeStatus`는 `screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`, 통과, `screen-judge-bug-missing`과 넘기기 이유 넷을 실제 실행에서 냈다(`screen-judge-unverified`는 응답을 읽지 못할 때만 나와 시험으로만 확인). 판정 한 번은 실행 약 1분 30초, 모델 호출 3~5번, $0.06~$0.10 |
+| 실행 이름 결함 | Fixed | #687의 첫 판정에서 실행 이름이 `screen judge`로만 붙어 `complete`와 이전 판정 찾기가 실행을 찾지 못했다. #688로 고치고 같은 연습 PR에서 확인했다([결함 기록](../../bugs/completed/2026-12-14-screen-judge-run-name-drops-pr-and-head.md)) |
+| 추가 연습 PR #689 | Pass | 실험과 #687은 영어 Summary와 연결 문서 없이 돌았으므로 따로 확인했다. 한국어 Summary 세 문장과 연결한 한국어 bug 기록의 `- Expected:` 두 문장이 원문 그대로 뽑혔고 빠진 문장이 없었다. 연결한 proposal에서는 화면 문장이 나오지 않았다. 네 화면 🟢 뒤 한 단어 바꿈은 Summary 문장과 bug 기록 문장 모두 not_held로 🔴. 홈 1280px의 `seen`만 두 번 한국어로 나와, 7단계 PR에서 지시문에 영어로 쓰라고 더했다 |
+| 강제 켜기(7단계 PR) | Pass | `SCREEN_JUDGE.enforced`를 켰다. `complete`가 화면 PR을 판정 없음과 멈춤에서 병합하지 않고 사용자가 말한 이유로만 넘기는 시험을 더했다. 검증 명령은 그 PR 본문에 적는다 |
 
 ## Risks and Rollback
 
