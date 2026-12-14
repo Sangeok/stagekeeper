@@ -1,6 +1,8 @@
 ## Summary
 
 <!--
+Write the title and this body in English. Put Korean you must quote in backticks. The
+pr-language check reads both.
 Say why first, then what changed. When the change can affect more than the files it
 touches, name that reach in one line.
 When a screen changes, say what each changed screen shows: the screen judge checks the
@@ -35,7 +37,7 @@ each of those screens shows what the Summary says.
 When neither changes, you may delete this section. Keep Verification in every pull request.
 -->
 
-## 테스트 변경
+## Test changes
 
 <!--
 When this pull request removes or renames an existing test, deletes a test file, newly
@@ -43,7 +45,7 @@ skips an existing test, removes some assertions of a test, or makes a check acce
 wait longer, write one line per test file:
 - path/to/file.test.mjs: why the test had to change
 The test-changes check lists those files and sets the commit status test-changes; while a
-listed file has no line here, npm run pr -- complete does not merge. Write "없음" otherwise.
+listed file has no line here, npm run pr -- complete does not merge. Write "None" otherwise.
 -->
 
 ## Verification

@@ -79,6 +79,31 @@ architecture error without documenting and approving the exception in
   metadata only when required by the code or an existing repository contract.
 - Keep removal of existing comments within the user's requested task scope.
 
+## Language of pull requests and issues
+
+Write pull request and issue titles and bodies, comments on both, and commit messages in
+English, whatever language the user speaks with you. Documents under `docs/` keep their own
+language, and you keep talking with the user in the user's language.
+
+- Quote Korean only when the exact words matter, such as a document heading. Put it in
+  backticks or a code block and say in English what it means.
+- Before opening or editing a pull request or an issue, or posting a comment, run
+  `node scripts/checks/verify-written-language.mjs --title="<title>" --body <body file>`.
+  Leave out the option you do not need. It prints the lines that hold Korean outside code.
+- The `pr-language` workflow runs the same check on the title and body of a pull request and
+  sets the commit status `language`; while that status is not successful,
+  `npm run pr -- complete` does not merge. Editing the title or body runs the check again.
+- The `issue-language` workflow checks issues and the comments on issues and pull requests that
+  the repository owner's account wrote. It adds the label `language:needs-english` while one of
+  them holds Korean and removes it after the text is fixed. Nothing stops on that label, so
+  look for it after you write there, and fix your own text when it appears. The job summary of
+  the run names the place. GitHub runs this workflow from `main`.
+- Both checks skip text written before `ENGLISH_SINCE` in that script. Do not translate older
+  pull requests, issues or comments unless the user asks.
+- When you ask the user to allow a merge, say in the user's language what changed, what it can
+  affect and what you did not verify. Do not only point to the English pull request.
+- Why: `docs/ADR/0020-write-pull-requests-and-issues-in-english.md`.
+
 ## Checking screen changes
 
 To see a screen change working in the real app, follow the `verify-stagekeeper` skill in
@@ -155,7 +180,7 @@ lists what `check` blocks and what is only listed.
 
 - A pull request that removes or renames an existing test, deletes a test file, newly skips
   an existing test or removes some of its assertions needs one line per such test file in
-  the `## 테스트 변경` section of its body: `- <path>: <reason>`. The `test-changes`
+  the `## Test changes` section of its body: `- <path>: <reason>`. The `test-changes`
   workflow lists those files and sets the commit status `test-changes`; while a listed file
   has no line, `npm run pr -- complete` does not merge. Editing the body runs the check
   again. To check a body before opening the pull request, run
@@ -225,6 +250,10 @@ commits that were already green on `dev`.
   checks run by themselves; a person reads the pull request and merges or closes it.
   Do not merge or close one unless the user asks. A pull request labeled
   `auto-fix:product-code` changes a file other than a test.
+- At the start of each independent task, also list the open issues and pull requests labeled
+  `language:needs-english` (`gh issue list --label language:needs-english` and
+  `gh pr list --label language:needs-english`) and tell the user about each one. Do not
+  rewrite another task's text unless the user asks.
 - Do not close a `[post-merge]` issue whose status block says an automatic fix try is
   running: the same failure then opens a new issue and a second try starts beside the
   first. An issue that stopped as `unfinished` starts again only after the comment with
