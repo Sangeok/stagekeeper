@@ -1,22 +1,23 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-14"
-completed-at: null
+completed-at: "2026-12-14"
 found-in: "dev `eccb51ba`"
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/ci-screen-judge.md"
+  - "docs/proposals/completed/2026-12-14-ci-screen-judge.md"
   - "docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md"
   - "https://github.com/Sangeok/stagekeeper/pull/687"
+  - "https://github.com/Sangeok/stagekeeper/pull/702"
 primary-area: "ci/screen-judge"
 observed-environments:
   - "로컬 | macOS | Claude Code CLI, claude-sonnet-5-5 | 화면 판정의 화면 호출"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/698"
-conclusion-summary: null
+conclusion-summary: "#698이 장면의 주소와 단계를 촬영 결과와 판정 메시지에 넣었고, 로컬 모델 시험 30/30과 연습 PR #702의 CI 판정에서 상태를 말하지 않는 이름의 장면이 맞게 판정됐다."
 follow-up: []
 ---
 
@@ -26,12 +27,12 @@ follow-up: []
 
 화면 판정은 장면을 찍은 사진을 물을 때 `scene:<이름>`과 사진 이름만 모델에게 준다. 장면이 어느 주소를 열고 무엇을 눌렀는지는 주지 않아,
 모델이 장면 이름으로 상태를 짐작한다. 이름이 상태와 어긋나면 클릭 뒤의 상태를 말한 문장에 잘못 맞음이나 이 화면과 무관으로 답한다.
-원인은 촬영 결과가 장면의 단계를 남기지 않고 판정 메시지가 그것을 싣지 않는 것이다. 수정 PR #698을 열었다.
+원인은 촬영 결과가 장면의 단계를 남기지 않고 판정 메시지가 그것을 싣지 않는 것이다. #698이 장면의 주소와 단계를 판정 메시지에 넣었고, 연습 PR #702의 CI 판정에서 확인했다.
 
 ## Symptom
 
 - Expected: 판정은 장면 사진이 Summary의 "클릭한 뒤의 상태" 문장대로인지 답한다. AGENTS.md는 클릭한 뒤 보이는 것을 Summary에 쓰면
-  장면을 더하라고 하고, [proposal](../../proposals/active/ci-screen-judge.md) 6절은 장면을 페이지처럼 판정한다.
+  장면을 더하라고 하고, [proposal](../../proposals/completed/2026-12-14-ci-screen-judge.md) 6절은 장면을 페이지처럼 판정한다.
 - Actual: 다른 세션이 dev `eccb51ba`의 `judgeScreen`과 `screen-prompt.md`로 실험했다. 문장은 "⋯ 메뉴의 Disconnect repository…를
   고르면 확인 창이 열린다"와 "Cancel을 고르면 닫힌다" 두 개, `claude-sonnet-5-5`, 1280px, 상황마다 세 번 반복이다.
   - 장면이 Cancel 단계를 빠뜨렸는데 이름이 `project-disconnect-cancel`이면 두 번째 문장을 held로 답했다(3/3). 잘못된 통과다.
@@ -72,7 +73,7 @@ follow-up: []
 - Affected files: `scripts/verify/scenes.mjs`, `scripts/verify/screens.mjs`, `.github/actions/screen-judge/model.mjs`,
   `.github/actions/screen-judge/screen-prompt.md`, 각 시험 파일, `docs/architecture/verification.md`, `docs/handbook/ci/screen-capture/index.html`
 - Out of scope: 준비 SQL을 알리는 일. 장면 이름과 사진으로 틀린 사례를 아직 보지 못했다.
-- Design change: [proposal](../../proposals/active/ci-screen-judge.md) 6절에 모델에 주는 것을 더했다.
+- Design change: [proposal](../../proposals/completed/2026-12-14-ci-screen-judge.md) 6절에 모델에 주는 것을 더했다.
 
 ## Verification
 
@@ -83,14 +84,14 @@ follow-up: []
 | 판정 메시지가 주소와 단계를 적는다 | `model.test.mjs`의 장면 메시지 시험 | Pass | 고치기 전에는 단언에서 실패했다 |
 | 바뀐 메시지와 지시문으로 위 실험의 판정이 맞는다 | 로컬 모델 시험: 위 다섯 상황 × 장면 이름 둘(`projects-1`, 상태를 말하는 이름) × 세 번, 이 PR의 `judgeScreen`이 만든 메시지 그대로 | Pass | 30/30. 단계를 빠뜨린 장면은 두 문장 모두 absent, Cancel 뒤에도 창이 남는 고장은 not_held, `projects-1`의 정상 장면은 held. $0.45 |
 | 바뀐 지시문에서 `[before the change]` 문장의 판정이 그대로다 | #695의 화면 시험 다시 돌리기(#694의 `/settings/devices` 두 폭, 1·2번 문장 표시) | Pass | 바른 사진 10/10 멈춤 없음, base와 head를 바꾼 사진 6/6 멈춤. #695 때와 같다. $0.49 |
-| CI에서 장면을 바꾼 PR의 판정 메시지에 단계가 실린다 | 병합 뒤 장면 PR의 판정 실행 | Not verified yet | |
+| CI에서 장면을 바꾼 PR의 판정 메시지에 단계가 실린다 | 병합 뒤 연습 PR #702의 촬영과 판정(실행 49304740413, 49306512973) | Pass | 촬영 artifact의 report에 새 장면 `backlog-practice-1`은 head 쪽, 바뀐 장면 `backlog-remove-confirm`은 두 쪽 모두 주소와 단계가 실렸다. dev `c1c062a7`에서 돈 판정은 상태를 말하지 않는 이름의 새 장면을 두 폭 모두 held로 봤다. 판정 artifact는 모델에 보낸 메시지를 남기지 않아 메시지 원문은 보지 못했고, report에서 메시지를 만드는 길은 `model.test.mjs`가 고정한다 |
 
 - Regression test: 위 세 시험.
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. 판정이 장면의 주소와 단계를 받아, 장면 이름이 아니라 거친 단계로 상태를 안다.
+- Fix: #698(dev `c1c062a7`)
+- Remaining risk: 장면의 준비 SQL은 알리지 않는다(Fix의 Out of scope). 준비로만 만든 상태는 Summary와 사진으로 판정한다.
 
-- Outcome: 아직 정하지 않음
-- Fix: 수정 PR 병합 전
-- Remaining risk: 아직 확인하지 못함
+
