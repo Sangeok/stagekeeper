@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: "2026-12-14"
 applies-to: ["AGENTS.md", ".github/pull_request_template.md", ".github/workflows/pr-language.yml", ".github/workflows/issue-language.yml", "scripts/checks/verify-written-language.mjs", ".github/actions/test-weakening/changes.mjs"]
 decision-makers: ["repository maintainer"]
@@ -70,7 +70,7 @@ Chosen option: "규칙을 두고, PR은 커밋 상태로, 이슈와 댓글은 �
 
 ### Acceptance
 
-maintainer가 2026-12-14 대화에서 이 방식으로 진행하도록 승인했다. 이 ADR을 추가하는 PR의 병합을 승인하면 `accepted`로 바꾼다.
+이 ADR을 추가하는 PR(#692)에 같은 내용을 적었고, maintainer가 2026-12-14 병합을 승인해 `accepted`로 바꿨다.
 
 ### Consequences
 
