@@ -86,6 +86,23 @@ export function parseScene(value) {
   };
 }
 
+function describeTarget(target) {
+  const named = target.role ? `${target.role} ${JSON.stringify(target.name)}`
+    : target.label ? `the field labeled ${JSON.stringify(target.label)}`
+      : `the text ${JSON.stringify(target.text)}`;
+  return target.nth === undefined ? named : `${named} (match ${target.nth + 1})`;
+}
+
+function describeStep(step) {
+  if (step.press !== undefined) return `press ${JSON.stringify(step.press)}${step.on ? ` on ${describeTarget(step.on)}` : ""}`;
+  if (step.fill) return `type ${JSON.stringify(step.value)} into ${describeTarget(step.fill)}`;
+  if (step.hover) return `hover over ${describeTarget(step.hover)}`;
+  if (step.wait) return `wait for ${describeTarget(step.wait)}`;
+  return `click ${describeTarget(step.click)}`;
+}
+
+export const describeScene = ({ name, signedIn, route, steps }) => ({ name, signedIn, route, steps: steps.map(describeStep) });
+
 export function readScenes(repository) {
   const dir = join(repository, SCENES_DIR);
   const scenes = [];

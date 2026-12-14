@@ -20,7 +20,7 @@ const picture = (width, height, rgba) => {
 const WHITE = [255, 255, 255, 255];
 const BLACK = [0, 0, 0, 255];
 
-function side(dir, shots) {
+function side(dir, shots, scenes = []) {
   mkdirSync(join(dir, "1"), { recursive: true });
   mkdirSync(join(dir, "2"), { recursive: true });
   const manifest = [];
@@ -32,7 +32,7 @@ function side(dir, shots) {
     });
     manifest.push({ name, route, width, files, errors, stable: errors.length === 0 && files.length === 2 && pictures[0].equals(pictures[1]) });
   }
-  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ routes: [], skipped: [], repeat: 2, shots: manifest }));
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ routes: [], scenes, skipped: [], repeat: 2, shots: manifest }));
 }
 
 test("page files map to routes with the demo samples, and only (app) pages are signed in", () => {
@@ -110,6 +110,41 @@ test("captures are sorted into same, changed, resized, new, removed, unstable an
   assert.equal(byName["gone.375"].result, "removed");
   assert.deepEqual([byName["flaky.375"].result, byName["flaky.375"].side], ["unstable", "base"]);
   assert.deepEqual([byName["broken.375"].result, byName["broken.375"].side, byName["broken.375"].reason], ["failed", "head", "page.goto: Timeout 60000ms exceeded."]);
+});
+
+test("a scene's result carries the address and steps of each side that has the scene, and a page's result carries none", async t => {
+  const root = mkdtempSync(join(tmpdir(), "screens-scenes-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const white = picture(4, 4, WHITE);
+  const black = picture(4, 4, BLACK);
+  const open = 'click button "Remove K-7"';
+  side(join(root, "base"), [
+    { name: "page.375", route: "/page", pictures: [white, white] },
+    { name: "scene-remove.375", route: "scene:remove", pictures: [white, white] },
+    { name: "scene-gone.375", route: "scene:gone", pictures: [white, white] },
+  ], [
+    { name: "remove", signedIn: true, route: "/p/demo/backlog", steps: [open] },
+    { name: "gone", signedIn: true, route: "/settings", steps: [] },
+  ]);
+  side(join(root, "head"), [
+    { name: "page.375", route: "/page", pictures: [black, black] },
+    { name: "scene-remove.375", route: "scene:remove", pictures: [black, black] },
+    { name: "scene-fresh.375", route: "scene:fresh", pictures: [white, white] },
+  ], [
+    { name: "remove", signedIn: true, route: "/p/demo/backlog", steps: [open, 'click button "Cancel"'] },
+    { name: "fresh", signedIn: false, route: "/pricing", steps: [] },
+  ]);
+
+  const { results } = await compareCaptures(join(root, "base"), join(root, "head"));
+  const byName = Object.fromEntries(results.map(entry => [entry.name, entry]));
+
+  assert.deepEqual(byName["scene-remove.375"].scene, {
+    base: { route: "/p/demo/backlog", steps: [open] },
+    head: { route: "/p/demo/backlog", steps: [open, 'click button "Cancel"'] },
+  });
+  assert.deepEqual(byName["scene-gone.375"].scene, { base: { route: "/settings", steps: [] } });
+  assert.deepEqual(byName["scene-fresh.375"].scene, { head: { route: "/pricing", steps: [] } });
+  assert.equal("scene" in byName["page.375"], false);
 });
 
 test("two captures are the same picture when no pixel differs beyond the threshold, even if their bytes differ", async () => {

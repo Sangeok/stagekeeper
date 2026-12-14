@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { screenFiles } from "../checks/verify-pr-screens.mjs";
 import { DEMO } from "./demo.mjs";
 import { pointerFile, readJson, runFiles } from "./run-files.mjs";
-import { captureScene, readScenes, sceneDatabase, sceneRoute, sceneShotName } from "./scenes.mjs";
+import { captureScene, describeScene, readScenes, sceneDatabase, sceneRoute, sceneShotName } from "./scenes.mjs";
 
 export const WIDTHS = Object.freeze([375, 1280]);
 export const SAMPLES = Object.freeze({ slug: DEMO.slug, key: DEMO.itemKey });
@@ -145,7 +145,7 @@ export async function capture({ repository, out, repeat = 2 }) {
       && await allSame(first, shot.files.slice(1).map(file => readFileSync(join(out, file))));
     return { ...shot, stable };
   }));
-  writeFileSync(join(out, "manifest.json"), `${JSON.stringify({ routes, scenes: scenes.map(({ name, signedIn }) => ({ name, signedIn })), invalidScenes: invalid, skipped, repeat, shots: list }, null, 2)}\n`);
+  writeFileSync(join(out, "manifest.json"), `${JSON.stringify({ routes, scenes: scenes.map(describeScene), invalidScenes: invalid, skipped, repeat, shots: list }, null, 2)}\n`);
   return { shots: list.length, unstable: list.filter(shot => !shot.stable).length };
 }
 
@@ -222,6 +222,15 @@ function notCaptured(dir, side) {
   return record.log && record.exit !== "0" ? { side, reason, output: record.log.slice(-LAUNCH_OUTPUT_LIMIT) } : { side, reason };
 }
 
+function sceneSides(base, head, route) {
+  const side = manifest => {
+    const scene = (manifest?.scenes ?? []).find(entry => sceneRoute(entry.name) === route);
+    return scene ? { route: scene.route, steps: scene.steps ?? [] } : null;
+  };
+  const sides = Object.entries({ base: side(base), head: side(head) }).filter(([, scene]) => scene);
+  return sides.length ? { scene: Object.fromEntries(sides) } : {};
+}
+
 export async function compareCaptures(baseDir, headDir) {
   const base = readJson(join(baseDir, "manifest.json"));
   const head = readJson(join(headDir, "manifest.json"));
@@ -235,7 +244,7 @@ export async function compareCaptures(baseDir, headDir) {
   for (const shot of head.shots) {
     const old = before.get(shot.name);
     before.delete(shot.name);
-    const entry = { name: shot.name, route: shot.route, width: shot.width };
+    const entry = { name: shot.name, route: shot.route, width: shot.width, ...sceneSides(base, head, shot.route) };
     if (!old) {
       const problem = failure(shot, "head");
       results.push(problem ? { ...entry, result: "failed", ...problem } : { ...entry, result: "added", head: shot.files[0] });
@@ -262,7 +271,7 @@ export async function compareCaptures(baseDir, headDir) {
     else results.push({ ...entry, result: "changed", pixels, ...(sizes ? { sizes } : {}), base: old.files[0], head: shot.files[0], diff });
   }
   for (const old of before.values()) {
-    results.push({ name: old.name, route: old.route, width: old.width, result: "removed", base: old.files?.[0] });
+    results.push({ name: old.name, route: old.route, width: old.width, ...sceneSides(base, null, old.route), result: "removed", base: old.files?.[0] });
   }
   return { results: results.sort(byKey("name")), errors, skipped };
 }

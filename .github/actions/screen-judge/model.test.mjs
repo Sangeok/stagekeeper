@@ -42,6 +42,24 @@ test("only a Summary statement can describe the screen before the change, and th
     /\nStatements:\n1\. The Remove button opens a confirm panel\.\n2\. \[before the change\] Nothing else moves\.\n3\. The panel names the item\.$/);
 });
 
+test("the screen call of a scene names the address it opened and the steps taken before each picture, and a page gets neither", () => {
+  const statements = [{ number: 1, text: "Cancel closes the panel." }];
+  const message = (entry, files = [{ name: "base.png" }, { name: "head.png" }]) => screenMessage({ entry: { route: "scene:projects-1", width: 1280, result: "changed", ...entry }, files, statements });
+  const open = ['click button "Project actions for Demo shop"', 'click menuitem "Disconnect repository…"'];
+
+  assert.match(message({ result: "added", scene: { head: { route: "/projects", steps: [...open, 'click button "Cancel"'] } } }, [{ name: "head.png" }]),
+    /^Screen: scene:projects-1\nAddress opened: \/projects\nSteps taken on the page before head\.png, in order: 1\) click button "Project actions for Demo shop"; 2\) click menuitem "Disconnect repository…"; 3\) click button "Cancel"\nWidth: 1280px\n/);
+  assert.match(message({ result: "added", scene: { head: { route: "/projects", steps: [] } } }, [{ name: "head.png" }]),
+    /^Screen: scene:projects-1\nAddress opened: \/projects\nSteps taken on the page before head\.png: none\nWidth/);
+  assert.match(message({ scene: { base: { route: "/projects", steps: open }, head: { route: "/projects", steps: open } } }),
+    /\nAddress opened: \/projects\nSteps taken on the page before base\.png and head\.png, in order: 1\) click button "Project actions for Demo shop"; 2\) click menuitem "Disconnect repository…"\nWidth/);
+  assert.match(message({ scene: { base: { route: "/projects", steps: open }, head: { route: "/projects/new", steps: [] } } }),
+    /\nAddress opened for base\.png: \/projects\nSteps taken on the page before base\.png, in order: 1\) click button "Project actions for Demo shop"; 2\) click menuitem "Disconnect repository…"\nAddress opened for head\.png: \/projects\/new\nSteps taken on the page before head\.png: none\nWidth/);
+  assert.match(message({ result: "removed", scene: { base: { route: "/projects", steps: open } } }, [{ name: "base.png" }]),
+    /\nAddress opened: \/projects\nSteps taken on the page before base\.png, in order: 1\) /);
+  assert.doesNotMatch(message({ route: "/projects", scene: undefined }), /Address opened|Steps taken/);
+});
+
 test("each statement gets one answer: unknown numbers are ignored, a missing one is absent, and of two answers the stricter stays", () => {
   const statements = [{ number: 1 }, { number: 2 }, { number: 3 }];
   assert.deepEqual(readAnswers(statements, { answers: [
