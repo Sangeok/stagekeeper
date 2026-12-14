@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-14"
@@ -14,7 +14,8 @@ related:
 primary-area: "ci/screen-judge"
 observed-environments:
   - "로컬 | macOS | Claude Code CLI, claude-sonnet-5-5 | 화면 판정의 화면 호출"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/698"
 conclusion-summary: null
 follow-up: []
 ---
@@ -25,7 +26,7 @@ follow-up: []
 
 화면 판정은 장면을 찍은 사진을 물을 때 `scene:<이름>`과 사진 이름만 모델에게 준다. 장면이 어느 주소를 열고 무엇을 눌렀는지는 주지 않아,
 모델이 장면 이름으로 상태를 짐작한다. 이름이 상태와 어긋나면 클릭 뒤의 상태를 말한 문장에 잘못 맞음이나 이 화면과 무관으로 답한다.
-원인은 촬영 결과가 장면의 단계를 남기지 않고 판정 메시지가 그것을 싣지 않는 것이다. 수정 PR을 준비하고 있다.
+원인은 촬영 결과가 장면의 단계를 남기지 않고 판정 메시지가 그것을 싣지 않는 것이다. 수정 PR #698을 열었다.
 
 ## Symptom
 
