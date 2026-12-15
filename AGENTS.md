@@ -214,8 +214,14 @@ lists what `check` blocks and what is only listed.
 - When the status says the daily limit is reached, wait for the next day's run. Do not
   push again or open another pull request to be tested sooner, and do not re-run the
   `hidden-eval-request` job.
-- Do not try to read or reach the other account, its hidden or watch repository, or the
-  `HIDDEN_EVAL_REQUEST_TOKEN` secret.
+- Work that touches the other account (its repositories, the app, the hidden cases,
+  warning decisions, copies into its repositories) happens only in the A environment
+  that the user starts with `scripts/hidden-eval/a-env/start.sh` in a terminal window
+  outside herdr, as [the hidden eval README](scripts/hidden-eval/README.md) describes.
+  Do not start that script yourself, do not log in to the other account with `gh` or
+  git here, and do not try to read or reach the other account, its hidden or watch
+  repository, the A environment's folder or the `HIDDEN_EVAL_REQUEST_TOKEN` secret.
+  Ask the user only for its results and decisions.
 
 ## Branching and pull requests
 
