@@ -14,24 +14,61 @@ export function childEnvironment(environment = process.env) {
 }
 
 export class AppServer {
+  #transportObserver;
+
   constructor(child) {
     this.child = child; this.nextId = 0; this.pending = new Map(); this.listeners = new Set(); this.closed = false;
     this.reader = createInterface({ input: child.stdout });
     this.reader.on("line", line => {
+      let parsed = false;
       try {
         const message = JSON.parse(line);
+        parsed = true;
         if (message.method && message.id !== undefined) {
-          child.stdin.write(JSON.stringify({ id: message.id, error: { code: -32000, message: "Role permission escalation refused" } }) + "\n");
+          this.#write({ id: message.id, error: { code: -32000, message: "Role permission escalation refused" } });
         } else if (message.id !== undefined) {
           const handler = this.pending.get(message.id);
           if (handler) { this.pending.delete(message.id); if (message.error) handler.reject(new Error("Codex App Server request refused")); else handler.resolve(message.result); }
-        } else for (const listener of this.listeners) listener(message);
-      } catch { this.abort(new Error("Malformed App Server response")); }
+        } else {
+          if (message.method === "transport/error") this.#observe("transport-notification");
+          for (const listener of this.listeners) listener(message);
+        }
+      } catch {
+        this.#observe(parsed ? "response-handler" : "response-parse");
+        this.abort(new Error("Malformed App Server response"));
+      }
     });
     child.stderr.resume();
-    child.stdin.on("error", () => this.abort(new Error("Codex input transport failed")));
-    this.exited = new Promise(resolve => child.once("close", () => { this.closed = true; this.abort(new Error("Codex process ended")); resolve(); }));
-    child.once("error", () => this.abort(new Error("Codex process unavailable")));
+    child.stdin.on("error", error => {
+      this.#observe("stdin-error", error);
+      this.abort(new Error("Codex input transport failed"));
+    });
+    this.exited = new Promise(resolve => child.once("close", (exitCode, exitSignal) => {
+      this.closed = true;
+      this.#observe("process-close", child.pid ? { exitCode, exitSignal } : undefined);
+      this.abort(new Error("Codex process ended")); resolve();
+    }));
+    child.once("error", error => {
+      this.#observe("process-error", error);
+      this.abort(new Error("Codex process unavailable"));
+    });
+  }
+  observeTransport(observer) {
+    this.#transportObserver = observer;
+    const exited = (exitCode, exitSignal) => this.#observe("exit", { exitCode, exitSignal });
+    this.child.once("exit", exited);
+    return () => {
+      this.#transportObserver = undefined;
+      this.child.removeListener("exit", exited);
+    };
+  }
+  #observe(cause, details) {
+    try { this.#transportObserver?.(cause, details); } catch { }
+  }
+  #write(message) {
+    const line = JSON.stringify(message) + "\n";
+    try { this.child.stdin.write(line); }
+    catch (error) { this.#observe("stdin-error", error); throw error; }
   }
   abort(error) { for (const request of this.pending.values()) request.reject(error); this.pending.clear(); for (const listener of this.listeners) listener({ method: "transport/error" }); }
   request(method, params, timeout = 20000) {
@@ -40,7 +77,7 @@ export class AppServer {
       const id = ++this.nextId;
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error("App Server request deadline exceeded")); }, timeout);
       this.pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); } });
-      this.child.stdin.write(JSON.stringify({ id, method, params }) + "\n");
+      this.#write({ id, method, params });
     });
   }
   async close() {

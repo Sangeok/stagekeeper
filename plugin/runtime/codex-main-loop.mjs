@@ -20,6 +20,7 @@ import { RUN_LIMIT_MS } from "./background.mjs";
 import { createQaHandoffRecovery } from "./qa-handoff-recovery.mjs";
 import { createFileReadDiagnostics, FILE_READ_DIAGNOSTIC, fileReadDiagnosticRow, fileToolFailureReason, mainLoopDirectoryFields, recordFileDiagnostic as recordSafeToolDiagnostic } from "./role-tool-diagnostics.mjs";
 import { macosCommandSettlementDiagnosticRow } from "./state-diagnostics.mjs";
+import { ROLE_TRANSPORT_DIAGNOSTIC, roleTransportDiagnosticRow } from "./role-transport-diagnostics.mjs";
 
 const commandRefusalReasons = new Map([[-32602, "invalid-input"], [-32004, "path-missing"], [-32005, "file-revision"]]);
 const missingDirectoryGuidance = "The permitted directory does not exist. Retry from a confirmed permitted absolute directory, use listed child directory paths unchanged, and follow any numeric nextOffset. Report any required input you cannot confirm.";
@@ -208,6 +209,13 @@ export function createCodexExecution(context, operations = {}) {
         return owned;
       };
       const recordCycle = event => {
+        if (event.event === ROLE_TRANSPORT_DIAGNOSTIC) {
+          try {
+            const diagnostic = roleTransportDiagnosticRow(event);
+            if (diagnostic) recordSafeToolDiagnostic(record, diagnostic);
+          } catch { }
+          return;
+        }
         if (event.event === "macos-command-settlement") {
           const diagnostic = macosCommandSettlementDiagnosticRow(event);
           if (diagnostic) return record({ ...diagnostic, generation });

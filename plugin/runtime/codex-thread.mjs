@@ -15,7 +15,7 @@ import { createServer } from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import { ROLE_TOOLS, codexRoleFile, verifierPackage, readCodexRole } from "./codex-agent.mjs";
 import { callTool, listTools, McpDomainError, McpInputError } from "./mcp-client.mjs";
-import { checkSession, registerChild, settleChild, settleMacosCommandChild, gitRoot } from "./local-session.mjs";
+import { checkSession, readGuardOwnerWriteDiagnostic, registerChild, settleChild, settleMacosCommandChild, gitRoot, WatchFailure } from "./local-session.mjs";
 import { safeTarget } from "./file-ownership.mjs";
 import { createRoleFiles, expectedAbsentRead, isExpectedAbsentRead, isInitialFileAbsence, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
 import { roleFileAbsencePolicy } from "./codex-role-file-absence.mjs";
@@ -25,7 +25,9 @@ import { createQaBrowser, withQaBrowser } from "./qa-browser.mjs";
 import { createRoleGit, RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
 import { codexExecutable } from "./codex-executable.mjs";
 import { assertCommitHandoff, assertHandoffSubmission, CommitHandoffRequired } from "./commit-handoff.mjs";
-import { createFileReadDiagnostics, markQaAgentNext, qaAgentNextDiagnostic, roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
+import { createFileReadDiagnostics, markQaAgentNext, qaAgentNextDiagnostic, recordFileDiagnostic as recordSafeDiagnostic, roleToolDiagnostic } from "./role-tool-diagnostics.mjs";
+import { ROLE_TRANSPORT_DIAGNOSTIC, roleTransportDiagnosticRow, roleTransportSystemCode } from "./role-transport-diagnostics.mjs";
+import { readStateDiagnostic, stateDiagnostic } from "./state-diagnostics.mjs";
 import { implementationGitTool, prepareImplementationCopy } from "./implementation-copy.mjs";
 import { isQaReportRecovery, qaAgentNextArguments, qaAgentNextClose, qaAgentNextRead, qaAgentNextTool } from "./qa-agent-next.mjs";
 import { qaInputInstructions, qaInputPaths } from "./qa/input-paths.mjs";
@@ -426,6 +428,34 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
   let fileBroker = null, bridge = null, server = null, hostChild, implementationCopy = null;
   let registered = false, threadId, turnId, terminalTurnId, settled = false, turnRequested = false, monitor, ownershipTimer, ownershipPending, complete;
   let monitorStopped = false, interruptRequested = false, interruptPending; const reports = [];
+  let firstFailure, stopObservingTransport, spawnFailed = false, stopRequested = false, monitorTerminationRequested = false, processExited = false;
+  let exitCode = null, exitSignal = null;
+  const matchingTerminal = () => Boolean(settled && turnId && terminalTurnId === turnId);
+  const observeFailure = (cause, error) => {
+    if (firstFailure || stopRequested || runtime.signal?.aborted || matchingTerminal()
+      || (monitorStopped && !(spawnFailed && cause === "process-error"))) return;
+    const firstCause = processExited ? "process-exit" : cause;
+    firstFailure = { firstCause, systemCode: null, ownership: null, priorTerminal: settled ? terminalTurnId : undefined };
+    try {
+      if (!(error instanceof Error)) return;
+      if (firstCause === "ownership-check") {
+        const ownerWrite = readGuardOwnerWriteDiagnostic(error);
+        if (ownerWrite) firstFailure.ownership = ownerWrite;
+        else {
+          const trusted = error instanceof WatchFailure && error.diagnostic;
+          const state = trusted ? readStateDiagnostic(error) : stateDiagnostic("operation", undefined, error);
+          if (trusted || state.systemCode) firstFailure.ownership = state;
+        }
+      } else {
+        firstFailure.systemCode = roleTransportSystemCode(firstCause, error.code);
+      }
+    } catch { }
+  };
+  const observeTransport = (cause, details) => {
+    if (cause === "exit") { processExited = true; ({ exitCode, exitSignal } = details); return; }
+    if (cause === "process-close" && !processExited && details) ({ exitCode, exitSignal } = details);
+    if (cause !== "transport-notification" || complete) observeFailure(cause, details);
+  };
   const interrupt = () => {
     bridge?.abort();
     if (interruptRequested || !threadId || !turnId || settled || server?.closed) return interruptPending;
@@ -434,7 +464,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     void interruptPending.catch(() => {});
     return interruptPending;
   };
-  const abortRole = () => { void interrupt()?.catch(() => {}); };
+  const abortRole = () => { stopRequested = true; void interrupt()?.catch(() => {}); };
   runtime.signal?.addEventListener("abort", abortRole, { once: true });
   try {
     const scratch = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-role-")), filesystem = rolePermissions(input, dispatch.agent, dispatch.key, scratch, Boolean(operations.modelAttempt));
@@ -523,12 +553,17 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
       return { event: result.done ? "done" : "paused", threadId: outcome.id, model: outcome.model, report: outcome.report, ...result };
     }
     const inherited = await runtime.inspectHostPolicy(cli, config, scratch, files, session, input.binding, bridge.url, tools, roleToolTimeout);
-    const child = runtime.spawn(cli.executable, [...cli.prefix, ...[...config, ...inherited].flatMap(value => ["-c", value]), "app-server", "--stdio", "--strict-config"], { cwd: scratch, env: { ...childEnvironment(), HARNESS_ROLE_CAPABILITY: randomUUID() }, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    let child;
+    try {
+      child = runtime.spawn(cli.executable, [...cli.prefix, ...[...config, ...inherited].flatMap(value => ["-c", value]), "app-server", "--stdio", "--strict-config"], { cwd: scratch, env: { ...childEnvironment(), HARNESS_ROLE_CAPABILITY: randomUUID() }, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    } catch (error) { observeFailure("process-error", error); throw error; }
     hostChild = { pid: child.pid, nonce: randomUUID() }; server = runtime.createAppServer(child);
-    if (!child.pid) throw new Error("Codex process did not start");
+    try { stopObservingTransport = server.observeTransport?.(observeTransport); } catch { }
+    if (!child.pid) { spawnFailed = true; throw new Error("Codex process did not start"); }
     await registerChild(files, session, input.binding, hostChild); registered = true;
     await server.request("initialize", { clientInfo: { name: "stagekeeper-role", version: "1" }, capabilities: { experimentalApi: true } });
-    child.stdin.write(JSON.stringify({ method: "initialized", params: {} }) + "\n");
+    try { child.stdin.write(JSON.stringify({ method: "initialized", params: {} }) + "\n"); }
+    catch (error) { observeFailure("stdin-error", error); throw error; }
     const effective = await server.request("config/read", { includeLayers: false, cwd: scratch });
     assertRolePolicy(effective.config, filesystem, bridge.url, dispatch.agent, nativeFiles, nativeRuntime !== null, nativeGit, tools, roleToolTimeout);
     await verifyRoleExecution(server, scratch, dispatch.agent, process.platform, nativeFileBroker);
@@ -562,8 +597,22 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     if (runtime.signal?.aborted) await interrupt();
     const deadline = new Promise((_, reject) => { monitor = setTimeout(() => reject(new Error("Role turn deadline exceeded")), (reportOnly ? 2 : 15) * 60000); });
     const monitorOwnership = async () => {
-      try { const state = await runtime.checkSession(files, session, input.binding); if (runtime.signal?.aborted || state.event !== "owned" || state.lifecycle !== "active") await interrupt(); }
-      catch { bridge.abort(); if (!server.closed) server.child.kill(); }
+      let checking = true;
+      try {
+        const state = await runtime.checkSession(files, session, input.binding);
+        checking = false;
+        if (runtime.signal?.aborted || state.event !== "owned" || state.lifecycle !== "active") {
+          stopRequested = true;
+          await interrupt();
+        }
+      } catch (error) {
+        if (checking) observeFailure("ownership-check", error);
+        bridge.abort();
+        if (!server.closed) {
+          monitorTerminationRequested = true;
+          server.child.kill();
+        }
+      }
       if (!monitorStopped && !settled) ownershipTimer = setTimeout(() => { ownershipPending = monitorOwnership(); }, 1000);
     };
     ownershipTimer = setTimeout(() => { ownershipPending = monitorOwnership(); }, 1000);
@@ -577,21 +626,33 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     runtime.signal?.removeEventListener("abort", abortRole);
     clearTimeout(monitor);
     monitorStopped = true; clearTimeout(ownershipTimer);
-    let processEnded = false;
     try {
-      await ownershipPending;
-      if (threadId && turnId && !settled && !server.closed) {
-        await interrupt()?.catch(() => {});
-        const limit = Date.now() + 20000;
-        while (!settled && !server.closed && Date.now() < limit) await new Promise(resolve => setTimeout(resolve, 25));
+      let processEnded = false;
+      try {
+        await ownershipPending;
+        if (threadId && turnId && !settled && !server.closed) {
+          await interrupt()?.catch(() => {});
+          const limit = Date.now() + 20000;
+          while (!settled && !server.closed && Date.now() < limit) await new Promise(resolve => setTimeout(resolve, 25));
+        }
+      } finally {
+        try { if (server) { await server.close(); processEnded = true; } }
+        finally { try { if (bridge) await bridge.close(); else await fileBroker?.close(); } finally { await implementationCopy?.close(); } }
+      }
+      if (registered && processEnded && server.closed && (!turnRequested || matchingTerminal())) {
+        const result = await settleChild(files, session, hostChild);
+        if (result.event === "settled" && reportOnly && dispatch.agent === "qa-verifier") await runtime.qaReportSettled?.();
       }
     } finally {
-      try { if (server) { await server.close(); processEnded = true; } }
-      finally { try { if (bridge) await bridge.close(); else await fileBroker?.close(); } finally { await implementationCopy?.close(); } }
-    }
-    if (registered && processEnded && server.closed && (!turnRequested || (settled && turnId && terminalTurnId === turnId))) {
-      const result = await settleChild(files, session, hostChild);
-      if (result.event === "settled" && reportOnly && dispatch.agent === "qa-verifier") await runtime.qaReportSettled?.();
+      try { stopObservingTransport?.(); } catch { }
+      if (spawnFailed) observeFailure("process-error");
+      if (firstFailure && (!turnId || firstFailure.priorTerminal !== turnId)) {
+        const { firstCause, systemCode, ownership } = firstFailure;
+        const diagnostic = roleTransportDiagnosticRow({ event: ROLE_TRANSPORT_DIAGNOSTIC, role: dispatch.agent,
+          firstCause, systemCode, ownership, monitorTerminationRequested, exitCode, exitSignal,
+          turnStartRequested: turnRequested, turnStarted: Boolean(turnId), matchingTerminal: matchingTerminal() });
+        if (diagnostic) recordSafeDiagnostic(runtime.record, diagnostic);
+      }
     }
   }
 }

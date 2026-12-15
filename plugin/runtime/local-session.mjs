@@ -25,6 +25,7 @@ const REASONS = {
 
 const GUARD_LIMIT = 5000;
 const exhaustedLockWrites = new WeakMap();
+const guardOwnerWriteDiagnostics = new WeakMap();
 const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const nonempty = value => typeof value === "string" && value.trim().length > 0;
 const fail = (code, reason, diagnostic) => { throw new WatchFailure(code, reason, diagnostic); };
@@ -173,6 +174,10 @@ export function replacedProcesses(records, { platform = process.platform, starts
 }
 export const recordAlive = (record, replaced = new Set()) => record.pid !== process.pid && !replaced.has(recordKey(record)) && isAlive(record.pid);
 
+export function readGuardOwnerWriteDiagnostic(error) {
+  return guardOwnerWriteDiagnostics.get(error) ?? null;
+}
+
 export async function withGuard(files, action, expires = Infinity) {
   const directory = path.dirname(files.lock), common = path.dirname(directory);
   safeTarget(common, path.relative(common, files.guard));
@@ -190,11 +195,25 @@ export async function withGuard(files, action, expires = Infinity) {
     }
   }
   const identity = lstatSync(files.guard, { bigint: true });
+  let ownerWrite;
   try {
-    writeFileSync(ownerPath, JSON.stringify({ pid: process.pid, nonce }), { flag: "wx", mode: 0o600 });
-    return await action();
-  } finally {
-    if (existsSync(ownerPath)) await releaseGuard(files.guard, ownerPath, identity, nonce);
+    try {
+      const record = JSON.stringify({ pid: process.pid, nonce });
+      try { writeFileSync(ownerPath, record, { flag: "wx", mode: 0o600 }); }
+      catch (error) {
+        try {
+          const { phase, target, systemCode } = stateDiagnostic("state-write", ownerPath, error);
+          ownerWrite = Object.freeze({ phase, target, systemCode });
+        } catch { }
+        throw error;
+      }
+      return await action();
+    } finally {
+      if (existsSync(ownerPath)) await releaseGuard(files.guard, ownerPath, identity, nonce);
+    }
+  } catch (error) {
+    try { if (ownerWrite && error instanceof Error) guardOwnerWriteDiagnostics.set(error, ownerWrite); } catch { }
+    throw error;
   }
 }
 async function releaseGuard(guard, ownerPath, identity, nonce) {
