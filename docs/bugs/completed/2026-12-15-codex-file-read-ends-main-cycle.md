@@ -1,21 +1,21 @@
 ---
-status: "active"
-stage: "confirmed"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-14"
-completed-at: null
+completed-at: "2026-12-15"
 found-in: "23a02f89, plugin 0.6.37"
 owners: []
 related:
-  - "docs/proposals/active/codex-file-read-diagnostics.md"
+  - "docs/proposals/completed/2026-12-15-codex-file-read-diagnostics.md"
   - "docs/architecture/macos-runtime.md"
   - "docs/architecture/protocol.md"
 primary-area: "plugin/codex-runtime"
 observed-environments:
   - "전용 CI | 전체 파이프라인 | macOS ARM64, Codex CLI 0.167.1 | main-loop"
-fixed-by: []
-conclusion-summary: null
+fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/685"]
+conclusion-summary: "Codex 메인이 단순 상대 파일명을 받으면 파일을 열지 않고 같은 턴에서 절대 경로로 고칠 기회를 준다."
 follow-up: []
 ---
 
@@ -52,7 +52,7 @@ follow-up: []
 
 ## Fix
 
-[읽기 경로 교정 및 진단 제안](../../proposals/active/codex-file-read-diagnostics.md)에 따라 평범한 상대 파일명에 한해 입력 교정을 허용한다.
+[읽기 경로 교정 및 진단 제안](../../proposals/completed/2026-12-15-codex-file-read-diagnostics.md)에 따라 평범한 상대 파일명에 한해 입력 교정을 허용한다.
 경로와 인자 원문을 저장하지 않고 오류 유형과 대상 종류를 기록한다.
 
 ## Verification
@@ -61,8 +61,16 @@ follow-up: []
 상대 파일명에 `-32000`을 반환하는 것을 확인했다. 변경 후에는 파일 조회 없이 `-32602`가 반환됐고 같은 턴에서
 허용된 절대 경로 읽기가 성공했다. 실제 권한·별칭 거부에 따른 중단도 유지됐다.
 [진단 시험](../../../plugin/runtime/file-read-diagnostics.test.mjs)에서 대상과 신규 생성의 연결, 기존 부재 처리 및 실패 집계 보존을 확인했다.
-버전 0.6.38의 로컬 검사이며 실제 모델의 재호출 여부는 검증하지 않았다.
+
+0.6.38이 반영된 `04e2c788`에서 위 두 시험 파일과 [상주 메인 연결 시험](../../../plugin/runtime/codex-main-loop.test.mjs)의
+관련 사례 10건을 [Windows](https://github.com/Sangeok/stagekeeper/actions/runs/49187814881/job/151315584152),
+[Apple Silicon](https://github.com/Sangeok/stagekeeper/actions/runs/49187814798/job/151315583944),
+[Intel Mac](https://github.com/Sangeok/stagekeeper/actions/runs/49187814798/job/151315584353)에서 각각 실행해 모두 통과했다.
+0.6.42 실제 모델 실행 `49305225462`은 메인 도구 거부 없이 인수와 문서 감사까지 완료했다.
+이 실행에서 잘못된 상대 파일명을 일부러 보낸 적은 없다. 같은 턴의 교정은 브리지 시험에서 확인했다.
 
 ## Resolution
 
-검증과 병합을 확인한 뒤 판정한다.
+[PR #685](https://github.com/Sangeok/stagekeeper/pull/685)가 `dev`에 병합됐다.
+상대 파일명을 교정할 수 없던 동작을 수정했고 권한·별칭 거부 시 중단하는 규칙은 유지했다.
+실행 `49180280067`의 원래 인자 형식은 미확정이다.

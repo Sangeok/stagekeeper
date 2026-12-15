@@ -1,27 +1,31 @@
 ---
-status: "active"
-stage: "verifying"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "high"
 created-at: "2026-12-12"
-completed-at: null
+completed-at: "2026-12-15"
 found-in: "8f6722e0, plugin 0.6.34"
 owners: []
 related:
   - "https://github.com/Sangeok/stagekeeper/pull/668"
   - "https://github.com/Sangeok/stagekeeper/pull/680"
-  - "docs/proposals/active/codex-qa-handoff-binding.md"
-  - "docs/proposals/active/qa-agent-next-contract.md"
+  - "docs/proposals/completed/2026-12-15-codex-qa-handoff-binding.md"
+  - "docs/proposals/completed/2026-12-15-qa-agent-next-contract.md"
   - "docs/proposals/completed/2026-12-13-codex-qa-handoff-recovery.md"
   - "docs/proposals/completed/2026-12-13-codex-qa-report-rehearsal.md"
   - "docs/architecture/pipeline-execution.md"
   - "docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md"
+  - "docs/bugs/completed/2026-12-15-codex-qa-observation-disagrees-with-snapshot.md"
   - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
 primary-area: "plugin/codex-runtime"
 observed-environments:
   - "전용 CI | 실제 파이프라인 | macOS ARM64, Codex CLI 0.167.1 | qa-verifier"
-fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/668"]
-conclusion-summary: null
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/668"
+  - "https://github.com/Sangeok/stagekeeper/pull/676"
+  - "https://github.com/Sangeok/stagekeeper/pull/683"
+conclusion-summary: "확인된 QA 인계에서 보고서 제출과 동일 실행 종료를 검증했고 전체 파이프라인의 인수와 문서 감사 완료를 확인했다."
 follow-up: []
 ---
 
@@ -31,7 +35,7 @@ follow-up: []
 
 전용 macOS CI에서 QA 검증과 보고서 커밋까지 진행했으나 `report_submit`이 실패했다.
 제출 실패의 진단값은 `unclassified`였다. 보드에 QA 보고서가 등록되지 않아 수락과 문서 감사로
-진행하지 못했다. [감사 요청 거부](./doc-auditor-first-agent-next-refused-as-stale.md)와 별도로 추적한다.
+진행하지 못했다. [감사 요청 거부](../active/doc-auditor-first-agent-next-refused-as-stale.md)와 별도로 추적한다.
 
 ## Symptom
 
@@ -84,10 +88,10 @@ follow-up: []
 - [PR #668](https://github.com/Sangeok/stagekeeper/pull/668)에서 확인된 인계라면 역할에 QA 결과만
   요청하도록 바꿨다. 기존 형식이 명시한 값은 인계와 대조하고 불일치하면 전송하지 않는다.
   경로, 커밋, 실행, 파일 내용의 불일치와 실패 단계를 구분한다. 원문이나 실제 식별자는 남기지 않는다.
-- 해결 조건이 밝혀질 때까지 제출 검사를 유지한다. 대기 시간 연장만으로는 거부된 제출이 복구되지 않는다.
-- [QA 제출 인자 고정 제안](../../proposals/active/codex-qa-handoff-binding.md)에서 처리 범위를 정한다.
+- 제출 검사를 유지했다. 대기 시간 연장만으로는 거부된 제출이 복구되지 않는다.
+- [QA 제출 인자 고정 제안](../../proposals/completed/2026-12-15-codex-qa-handoff-binding.md)에서 처리 범위를 정했다.
   감사 실행과 운영 데이터 변경은 범위에서 제외한다.
-- [QA 단계 조회·종료 계약](../../proposals/active/qa-agent-next-contract.md)에 따라 보고 전용 역할은
+- [QA 단계 조회·종료 계약](../../proposals/completed/2026-12-15-qa-agent-next-contract.md)에 따라 보고 전용 역할은
   `agent_next({})`로 기존 보고 단계를 읽고, 보고가 저장된 뒤 같은 receipt와 `outcome: "ok"`로
   종료한다. 선택적 `note`의 기존 길이 한도와 일치하는 이전 형식을 유지한다. 도우미는 현재
   설치와 실행을 확인해 연결하고, 다른 값을 보내면 거부한다. 리허설은 조회·종료의 거부 지점과
@@ -98,9 +102,9 @@ follow-up: []
 | 완료 기준 | 방법 | 결과 |
 | --- | --- | --- |
 | 잘못된 인계의 거부 위치를 구분하고 잘못된 결과를 기록하지 않는다 | 경로·커밋·실행별 대조와 전송 횟수 확인 | 로컬 HTTP 브리지 대조 통과. `plugin/runtime/commit-handoff.test.mjs`에서 잘못된 식별자·파일 변경·이전 단계의 결과 전송 0건 |
-| 현재 보고 단계의 조회와 종료가 같은 QA 실행에 고정된다 | 빈 조회, 일치하는 이전 형식, 불일치 거부 및 전송·응답 오류를 로컬 브리지에서 대조한다 | 변경 전 결함 재현. 수정 후 결과는 [새 제안](../../proposals/active/qa-agent-next-contract.md)에서 추적 |
-| 실제 모델이 준비된 QA 보고를 제출하고 종료한다 | 단독 통과 리허설에서 같은 실행의 보고서 한 건과 승인된 종료 한 건을 확인한다 | `49076344689` 실패. 수정판 재검증 대기 |
-| 실제 전체 파이프라인이 QA 인계 뒤 수락과 문서 감사까지 완료된다 | 전체 실행의 QA 보고서·종료, 수락 및 연결된 감사 완료를 확인한다 | 미확인 |
+| 현재 보고 단계의 조회와 종료가 같은 QA 실행에 고정된다 | 빈 조회, 이전 형식, 입력 불일치 및 전송·응답 오류를 대조한다 | [#683](https://github.com/Sangeok/stagekeeper/pull/683)에서 수정. [복구 시험](../../../plugin/runtime/qa-handoff-recovery.test.mjs)을 포함한 브리지 시험 82건과 리허설 시험 56건 통과 |
+| 실제 모델이 준비된 QA 보고를 제출하고 종료한다 | 단독 리허설에서 동일 배정·실행의 제출과 승인을 대조한다 | `49076344689` 실패 후 0.6.37의 `49178845214`에서 보고서·보고 이벤트·승인된 종료 각각 1건. 추가 실행과 사용량 증가 0, 다음 단계는 인수 |
+| 전체 파이프라인이 인수와 연결된 문서 감사를 완료한다 | 전체 실행의 QA 보고서와 종료, 인수, 연결된 감사를 확인한다 | `49180280067`, `49220413529`, `49305225462`에서 각각 QA 보고 1건, 인수 1건, 연결된 감사 1건을 확인했다 |
 
 ### 격리 통합 대조
 
@@ -120,9 +124,9 @@ follow-up: []
 검증할 수 있다. 앞선 역할은 합성 상태로 준비하고 동일 QA 실행에서 보고 제출과 종료를 대조한다.
 macOS ARM64, Codex CLI 0.167.1, R8의 모델 없는 실행에서 세 판정이 각각 보고서 한 건과 종료 한 건을 남겼다.
 통과 뒤 인수 안내가 나왔고 실패·차단은 QA 대기 상태였다. 실행기, 시험 사용자와 PostgreSQL을 정리했다.
-이 리허설과 별도로 최초 실제 제출 거부의 원인과 실제 모델 인수는 확인이 필요하다.
+이 단계에서는 최초 실제 제출 거부의 원인과 실제 모델 인수를 확인하지 못했다.
 
-## Resolution
+### 수정 전후의 실패 이력
 
 PR #668이 dev에 병합됐다. 전용 CI의 대상 커밋을 `8291dac1`로 갱신했다.
 실행 `48979407009`의 첫 계획 검증이 역할 시간 한도를 넘겼다. 이 시점까지 QA에 도달하지 못했다.
@@ -133,8 +137,8 @@ PR #668이 dev에 병합됐다. 전용 CI의 대상 커밋을 `8291dac1`로 갱�
 인수는 확인되지 않았다. 이 시간 제한 사례는 최초 제출 거부 조건과 별도로 다룬다.
 [상주 QA 인계 복구 제안](../../proposals/completed/2026-12-13-codex-qa-handoff-recovery.md)
 
-이 실행은 [감사 첫 요청 거부 #513](./doc-auditor-first-agent-next-refused-as-stale.md)의 원인을 밝힐
-단계에 도달하지 못했다. 복구 후 실제 모델의 QA 완료·인수·감사는 추가 검증이 필요하다.
+이 실행은 [감사 첫 요청 거부 #513](../active/doc-auditor-first-agent-next-refused-as-stale.md)을
+확인할 단계에 도달하지 못했다.
 
 ### 보고 전용 역할 검증과 입력 경계
 
@@ -156,6 +160,26 @@ QA 보고 턴을 시작한 뒤 `agent_next`에서 `-32000` 한 건을 기록했�
 신뢰한 설치 정보나 조회용 receipt를 명시하면 전송 전에 `-32000`이 반환됐다. 서버 통신을
 시도한 뒤 응답을 검증할 때도 같은 오류가 발생할 수 있었다. 입력 정의의 불일치는 재현했으며
 실제 모델 호출을 막은 최초 조건은 확정하지 못했다.
+
+### 수정 후 실제 모델 대조
+
+[PR #676](https://github.com/Sangeok/stagekeeper/pull/676)의 동일 세션 인계 복구와
+[PR #683](https://github.com/Sangeok/stagekeeper/pull/683)의 입력 계약 보완 후 `23a02f89`의
+단독 검증과 전체 파이프라인을 구분해 확인했다. 단독 실행은 인수 안내까지 진행했다.
+같은 버전 전체 실행은 인수와 감사까지 끝났으나 다른 도구 오류가 남았다.
+0.6.40 전체 실행은 메인 목록 거부 한 건이 남았다. 0.6.41의 `49233736295`는
+계획 검증에서 멈췄으므로 QA 판정에서 제외했다.
+
+0.6.42 `93b5b873`의 전체 실행에서는 QA 보고 단계가 같은 실행에서 종료됐다.
+한국 시각 2026년 12월 14일 23시 28분 10초에 QA가 끝나고 23시 29분 05초에 인수됐으며
+23시 29분 40초에 문서 감사가 종료됐다. 도구 거부와 서버 단계 거부, 추가 역할 시작은 모두 0건이었다.
+
+## Resolution
+
+인계 인자 고정, 시간 부족 시 같은 세션의 보고 재개, 조회와 종료의 입력 계약 보완을
+`dev`에 반영했고 위 네 가지 기준을 충족했다. 최초 제출 거부의 구체적인 인자는 복원되지 않았다.
+별도로 제기됐던 공백 사례는 원본 대조에서 보고와 화면이 일치해 종결했다.
+[관측 불일치 의심 기록과 정정](./2026-12-15-codex-qa-observation-disagrees-with-snapshot.md)
 
 ## Review Checklist
 

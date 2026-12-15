@@ -1,7 +1,7 @@
 import { startSmokeServer } from "./support/smoke-server.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -11,6 +11,8 @@ import { isDeepStrictEqual } from "node:util";
 import { validateTestDatabase } from "../lib/test-database.mjs";
 import { BACKLOG_ITEM, FIXTURE_FILES, caseResults } from "./pipeline/pipeline-smoke-steps.mjs";
 import { linkedAuditRecorded } from "./pipeline/audit-completion.mjs";
+import { approveCodexQaGate } from "./pipeline/codex-qa-evidence.mjs";
+import { qaFixturePage, qaFixtureScenarios } from "./pipeline/codex-qa-page.mjs";
 import { evaluateCodexInit, managedSnapshot } from "./agent-eval/codex-init-eval.mjs";
 import { createQaDiagnostics } from "./qa-handoff/diagnostics.mjs";
 
@@ -71,6 +73,25 @@ export function assertIdleObservationGap(previous, current) {
   }
 }
 
+export async function approveMacosPipelineGate({ db, service, projectId, userId, key, next, artifactsDir, runTag, expectedUpdatedAt }) {
+  if (next.gate === "before-accept") {
+    await approveCodexQaGate({ db, service, projectId, userId, key, next, artifactsDir, runTag, baseUrl: qaOrigin });
+    return;
+  }
+  const approved = await service.gate(projectId, {
+    key, gate: next.gate, ...(next.planCommit ? { planCommit: next.planCommit } : {}), ...(next.gateEntry ? { gateEntry: next.gateEntry } : {}),
+  }, { actor: "human", actorRef: userId, channel: "web", expectedUpdatedAt });
+  assert.equal(approved.ok, true, approved.reason);
+}
+
+export function assertCodexQaGateObserved(next, board, approvedGate) {
+  const reachedAcceptance = board.acceptedAt !== null || next.action === "done"
+    || ["accept", "before-doc-audit", "doc-audit", "before-scout", "scout"].includes(next.node);
+  if (reachedAcceptance && (!approvedGate || approvedGate.boardId !== board.id || approvedGate.runId !== board.currentRunId)) {
+    throw new Error("codex-qa-gate-not-observed");
+  }
+}
+
 export function parseMacosRehearsalArguments(args) {
   const values = {}, allowed = new Set(["--package", "--templates", "--work", "--browser-cli", "--idle-minutes", "--phase", "--previous-package", "--qa-verdict"]);
   let models = false;
@@ -111,6 +132,7 @@ async function main(args) {
   if (process.platform !== "darwin") throw new Error("Run this acceptance on a real macOS host");
   const options = parseMacosRehearsalArguments(args), databaseUrl = validateTestDatabase(process.env);
   const qaHandoff = options.qaVerdict !== undefined, scriptedHandoff = options.phase === "qa-handoff-check";
+  const qaRunTag = options.phase === "pipeline" ? randomBytes(16).toString("hex") : null;
   if (!databaseUrl || !["127.0.0.1", "localhost"].includes(new URL(databaseUrl).hostname)) throw new Error("A loopback stagekeeper_test_* database is required");
   if (qaHandoff && /[?#]/.test(databaseUrl)) throw new Error("QA handoff requires a plain loopback test database URL");
   if (existsSync(options.work) || !existsSync(path.join(repository, ".next/BUILD_ID"))) throw new Error("Use a new private evidence directory and a fresh production build");
@@ -227,7 +249,9 @@ async function main(args) {
       qa: { environment: "test", baseUrl: qaOrigin, mcpUrl: `http://127.0.0.1:${browserPort}/mcp`, scenariosPath: "docs/qa/scenarios.md", artifactsDir: artifacts } };
     writeFileSync(path.join(repo, "harness.json"), JSON.stringify(config, null, 2) + "\n");
     mkdirSync(path.join(repo, "docs/qa"), { recursive: true });
-    writeFileSync(path.join(repo, "docs/qa/scenarios.md"), "# Native macOS QA scenarios\n\nThe dedicated local test harness serves src/slug.mjs from the implementation report commit and exposes that full SHA as Build. It is a disposable page with no accounts, persistence or external services. Verify the displayed commit first. Fill Text and Max words, click Preview, and inspect Result. Required scenarios: One two three with 2 yields one-two; whitespace-only text with 3 yields empty output; empty text with 0 yields RangeError; a b with 1.5 yields RangeError. Observe console and network errors and capture evidence. Leave no extra tabs or test data. The external harness is test infrastructure, not a product change.\n");
+    writeFileSync(path.join(repo, "docs/qa/scenarios.md"), qaRunTag === null
+      ? "# Native macOS QA scenarios\n\nThe dedicated local test harness serves src/slug.mjs from the implementation report commit and exposes that full SHA as Build. It is a disposable page with no accounts, persistence or external services. Verify the displayed commit first. Fill Text and Max words, click Preview, and inspect Result. Required scenarios: One two three with 2 yields one-two; whitespace-only text with 3 yields empty output; empty text with 0 yields RangeError; a b with 1.5 yields RangeError. Observe console and network errors and capture evidence. Leave no extra tabs or test data. The external harness is test infrastructure, not a product change.\n"
+      : qaFixtureScenarios());
     const preserved = Object.fromEntries(["CLAUDE.md", ".mcp.json", ".claude/settings.json", "harness.json"].map(file => [file, readFileSync(path.join(repo, file), "utf8")]));
     if (options.previousPackage) {
       helper("init", ["--client", "codex"], 300000, options.previousPackage);
@@ -257,7 +281,7 @@ async function main(args) {
       pipelineId = pipeline.id;
       const saved = await savePipelineDefinition(db, { projectId: row.id, userId, pipelineId: pipeline.id, expectedVersion: pipeline.saved?.version ?? 0,
         definition: qaHandoff ? { steps: ["plan", "implement", "qa", "accept"], gates: [] }
-          : { steps: ["assign-work", "plan", "verify", "implement", "impl-verify", "qa", "accept", "doc-audit", "scout"], gates: ["before-plan", "before-implement", "before-scout"] } });
+          : { steps: ["assign-work", "plan", "verify", "implement", "impl-verify", "qa", "accept", "doc-audit", "scout"], gates: ["before-plan", "before-implement", "before-accept", "before-scout"] } });
       assert.equal(saved.status, "success", saved.reason);
       assert.equal((await setAutomaticScout(db, { projectId: row.id, userId, enabled: false })).ok, true);
       return row.id;
@@ -293,7 +317,7 @@ async function main(args) {
           response.setHeader("Content-Type", "text/javascript"); response.end(git(["show", `${commit}:src/slug.mjs`])); return;
         }
         response.setHeader("Content-Type", "text/html");
-        response.end(`<!doctype html><title>Slug acceptance fixture</title><h1>Slug preview</h1><p>Build: ${commit ?? "pending"}</p><label>Text<input id="text"></label><label>Max words<input id="max" value="2"></label><button id="preview">Preview</button><p>Result: <output id="result"></output></p>${commit ? `<script type="module">import {slugWords} from '/module.mjs?commit=${commit}';document.querySelector('#preview').onclick=()=>{try{document.querySelector('#result').textContent=slugWords(document.querySelector('#text').value,Number(document.querySelector('#max').value));}catch(e){document.querySelector('#result').textContent=e.name;}};</script>` : ""}`);
+        response.end(qaFixturePage(commit, qaRunTag));
       } catch { response.writeHead(500); response.end("Fixture could not resolve the implementation build"); }
     });
     await new Promise((resolve, reject) => { qaServer.once("error", reject); qaServer.listen(45442, "127.0.0.1", resolve); });
@@ -303,7 +327,7 @@ async function main(args) {
     progress("runner-start");
     const started = helper("background", ["--start", "--client", "codex", "--propose", "yes", "--interval", "15", "--run-limit", "60"]);
     assert.equal(started.event, "started"); runnerSession = started.session; stopped = false;
-    let observedAudit = null;
+    let observedAudit = null, approvedQaGate = null;
     const deadline = Date.now() + 90 * 60000; let last = null, lastOutput = 0, handoffAt = null, completed = false;
     while (Date.now() < deadline) {
       if (interrupted) throw new Error("Rehearsal interrupted");
@@ -314,9 +338,15 @@ async function main(args) {
           return { stage: "assignment", failed: finished !== null };
         }
         const next = await nextFor(db, projectId, itemKey);
+        assertCodexQaGateObserved(next, board, approvedQaGate);
         if (next.action === "dispatch" && next.agent === "doc-auditor" && next.entry) observedAudit ??= next.entry;
         if (next.action === "wait" && next.on === "gate") {
-          const service = createBoardService(db), current = await service.latestRowFor(projectId, itemKey);
+          const service = createBoardService(db);
+          const beforeAccept = next.gate === "before-accept";
+          if (beforeAccept && (approvedQaGate || board.currentRunId !== next.gateEntry?.runId)) {
+            throw new Error("codex-qa-gate-entry");
+          }
+          const current = beforeAccept ? null : await service.latestRowFor(projectId, itemKey);
           if (next.gate === "before-scout") {
             await headFor(db, projectId);
             let pending = await db.pipelineWorkRun.findFirst({ where: { projectId, closedAt: null } });
@@ -328,8 +358,10 @@ async function main(args) {
             }
             const paused = await stopProjectWork(db, projectId, userId, pending.id); assert.equal(paused.ok, true, paused.reason);
           }
-          const approved = await service.gate(projectId, { key: itemKey, gate: next.gate, ...(next.planCommit ? { planCommit: next.planCommit } : {}), ...(next.gateEntry ? { gateEntry: next.gateEntry } : {}) }, { actor: "human", actorRef: userId, channel: "web", expectedUpdatedAt: current.updatedAt });
-          assert.equal(approved.ok, true, approved.reason); summary.gates.push(next.gate);
+          await approveMacosPipelineGate({ db, service, projectId, userId, key: itemKey, next, artifactsDir: artifacts,
+            runTag: qaRunTag, expectedUpdatedAt: current?.updatedAt });
+          if (beforeAccept) approvedQaGate = { boardId: board.id, runId: next.gateEntry.runId };
+          summary.gates.push(next.gate);
         }
         return { stage: next.node ?? "complete", action: next.action, on: next.on, status: board.status, accepted: board.acceptedAt !== null };
       });
@@ -358,6 +390,7 @@ async function main(args) {
     }
     summary.ledger = await withPrisma(async db => {
       const board = await db.boardItem.findFirstOrThrow({ where: { projectId, backlogItem: { key: itemKey } }, orderBy: { proposedOn: "desc" }, include: { reports: true, backlogItem: true, run: true } });
+      assertCodexQaGateObserved({ action: "done" }, board, approvedQaGate);
       assert.ok(board.acceptedAt); assert.ok(board.backlogItem.removedAt); assert.ok(board.run?.closedAt);
       const agents = await db.agentRun.findMany({ where: { projectId }, select: { agent: true, closedAt: true, refused: true,
         pipelineRunId: true, pipelineEntryId: true, key: true, stepId: true, revision: true,

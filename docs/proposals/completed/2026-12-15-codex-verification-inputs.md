@@ -1,20 +1,20 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-14"
 approved-by: "user"
 approved-at: "2026-12-14"
 approval-scope: "명령 입력 거부 분류와 긴 검증 코드 실행 안내, QA 입력 경로 제공과 조회 분류를 함께 구현한다. 로컬 검사와 CI를 통과한 뒤 dev에 병합하고 전용 CI 대상을 갱신해 실제 모델로 한 번 검증한다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-15"
+verification-summary: "PR #690과 양 OS 검사를 완료했다. 0.6.40 실제 실행에서 앞선 명령 거부 두 건과 QA 일반 부재 네 건이 재발하지 않았고, 별도 목록 거부 한 건을 기록했다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/proposals/active/codex-expected-file-absence.md"
-  - "docs/proposals/active/codex-file-read-diagnostics.md"
+  - "docs/proposals/completed/2026-12-15-codex-expected-file-absence.md"
+  - "docs/proposals/completed/2026-12-15-codex-file-read-diagnostics.md"
   - "docs/proposals/active/role-command-time-limit.md"
   - "docs/architecture/macos-runtime.md"
   - "docs/architecture/qa-verifier.md"
@@ -119,7 +119,21 @@ QA 시작 시 일반 저장소와 문서 영역의 경로 부재 네 건이 발�
   명령·경로 원문 미노출과 구분 가능한 조회 유형을 확인했다. 서버의 배정·소유권은 합성 응답을 사용했다.
 - 경계 검사 세 가지, 빌드와 산출물 시험 15건이 통과했다. 아키텍처 시험은 820건 통과와 7건 건너뜀,
   `npm run check`의 스크립트 시험은 937건 통과와 8건 건너뜀이었다.
-  Windows 네이티브 실행은 PR 검사에서, 실제 모델 동작은 병합 뒤 전용 CI에서 확인한다.
+
+[PR #690](https://github.com/Sangeok/stagekeeper/pull/690)의 0.6.40 `00b174b4`가
+[Windows 런타임](https://github.com/Sangeok/stagekeeper/actions/runs/49215257193)과
+[macOS 런타임](https://github.com/Sangeok/stagekeeper/actions/runs/49215257157) 검사를 통과해
+`dev`에 병합됐다. Intel의 첫 실행은 [런타임 준비 단계](https://github.com/Sangeok/stagekeeper/actions/runs/49215257157/job/151404108099)에서
+호스트 이름 조회가 실패해 중단됐고 다음 실행에서 통과했다.
+
+병합판의 전용 실행 `49220413529`은 QA와 인수, 감사를 완료했다. 앞선 0.6.39 실행의 명령 입력
+거부 두 건과 QA 시작 위치의 일반 부재 네 건은 관찰되지 않았다. 인수 중 별도의 목록 거부
+한 건 때문에 검토 표시는 남았으며 [디렉터리 조회 후속 작업](./2026-12-15-codex-directory-lookup.md)에서 다뤘다.
+
+0.6.42 전체 실행 `49305225462`에서 확인된 QA 입력 첫 페이지 기록 다섯 건과 도구·단계 거부
+0건을 확인했다. 첫 페이지 조회는 확인된 입력을 읽었다는 근거다. 공백 사례는 원본 대조에서
+QA 설명과 인용 화면이 일치했다.
+[QA 관측 기록의 정정](../../bugs/completed/2026-12-15-codex-qa-observation-disagrees-with-snapshot.md)
 
 ## Risks and Rollback
 
@@ -129,4 +143,5 @@ QA 시작 시 일반 저장소와 문서 영역의 경로 부재 네 건이 발�
 
 ## Completion or Closure Notes
 
-검증과 병합 근거를 확인할 때까지 진행 상태로 둔다.
+명령 입력 분류와 확인된 QA 경로를 반영하고 양 OS 및 전용 실행에서 검증했다.
+0.6.39에서 거부된 최초 명령의 길이와 QA에서 부재를 반환한 경로의 조회 의도는 미확정이다.

@@ -6,7 +6,7 @@ import { EventEmitter } from "node:events";
 import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
 import path from "node:path";
-import { assertIdleObservationGap, codexBacklogSource, countResidentModelStarts, hasSuccessfulRoleRecord, parseMacosRehearsalArguments, pipelineDiagnostics } from "./rehearse-codex-macos.mjs";
+import { approveMacosPipelineGate, assertCodexQaGateObserved, assertIdleObservationGap, codexBacklogSource, countResidentModelStarts, hasSuccessfulRoleRecord, parseMacosRehearsalArguments, pipelineDiagnostics } from "./rehearse-codex-macos.mjs";
 import { BACKLOG_ITEM } from "./pipeline/pipeline-smoke-steps.mjs";
 
 it("gives the Codex item the Claude scenario source plus only the implementation-verifier import rule", () => {
@@ -18,6 +18,48 @@ it("gives the Codex item the Claude scenario source plus only the implementation
 });
 
 const required = ["--package", path.resolve("package"), "--templates", path.resolve("templates"), "--work", path.resolve("evidence"), "--browser-cli", path.resolve("browser/cli.js")];
+
+it("routes only before-accept through the rehearsal evidence check", async () => {
+  const calls = [];
+  const expectedUpdatedAt = new Date(1);
+  const input = {
+    db: { boardItem: { findFirst: async () => null } },
+    service: { gate: async (...args) => { calls.push(args); return { ok: true }; } },
+    projectId: "fixture", userId: "owner", key: "QA-1", expectedUpdatedAt,
+  };
+  const gateEntry = { runId: "run", entryId: "entry" };
+  await assert.rejects(approveMacosPipelineGate({ ...input,
+    next: { key: "QA-1", action: "wait", on: "gate", gate: "before-accept", gateEntry },
+  }), { message: "codex-qa-gate-entry" });
+  assert.deepEqual(calls, []);
+
+  await approveMacosPipelineGate({ ...input, next: { gate: "before-implement", planCommit: "plan", gateEntry } });
+  assert.deepEqual(calls, [[
+    "fixture", { key: "QA-1", gate: "before-implement", planCommit: "plan", gateEntry },
+    { actor: "human", actorRef: "owner", channel: "web", expectedUpdatedAt },
+  ]]);
+});
+
+it("requires the checked gate before accepting or reporting success", () => {
+  const board = { id: "board", currentRunId: "run", acceptedAt: null };
+  const approvedGate = { boardId: "board", runId: "run" };
+  assert.doesNotThrow(() => assertCodexQaGateObserved({ action: "wait", node: "before-accept" }, board, null));
+  for (const next of [{ action: "accept", node: "accept" }, { action: "dispatch", node: "doc-audit" }, { action: "done", node: null }]) {
+    assert.throws(() => assertCodexQaGateObserved(next, board, null), { message: "codex-qa-gate-not-observed" });
+    assert.doesNotThrow(() => assertCodexQaGateObserved(next, board, approvedGate));
+  }
+  assert.throws(() => assertCodexQaGateObserved({ action: "wait", node: "qa" }, { ...board, acceptedAt: new Date() }, null),
+    { message: "codex-qa-gate-not-observed" });
+});
+
+it("cannot reuse an approved before-accept gate for another board or pipeline run in the final ledger", () => {
+  const board = { id: "board", currentRunId: "run", acceptedAt: new Date() };
+  const next = { action: "done", node: null };
+  for (const approvedGate of [{ boardId: "board", runId: "previous" }, { boardId: "previous", runId: "run" }]) {
+    assert.throws(() => assertCodexQaGateObserved(next, board, approvedGate), { message: "codex-qa-gate-not-observed" });
+  }
+  assert.doesNotThrow(() => assertCodexQaGateObserved(next, board, { boardId: "board", runId: "run" }));
+});
 
 it("retains recovered tool failures and repeated dispatches in successful pipeline diagnostics without exposing messages", () => {
   const events = [{ event: "model-start" }, { event: "role-briefing", agent: "feature-scout", executionMode: "step" }, { event: "role-briefing", agent: "feature-scout", executionMode: "step" }, { event: "role-tool-failed", reason: "private-detail" }, { event: "tool-refused", reason: "private-detail" }];

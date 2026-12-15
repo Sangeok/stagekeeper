@@ -13,9 +13,9 @@ closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/bugs/active/codex-qa-report-handoff-does-not-finish.md"
+  - "docs/bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md"
   - "docs/proposals/completed/2026-12-13-qa-submission-integrity.md"
-  - "docs/proposals/active/codex-qa-handoff-binding.md"
+  - "docs/proposals/completed/2026-12-15-codex-qa-handoff-binding.md"
   - "docs/architecture/qa-verifier.md"
   - "docs/architecture/protocol.md"
 ---
@@ -42,7 +42,7 @@ QA 보고서를 커밋한 직후 상위 실행의 시간이 부족하면 기존 
 전용 실행 `48989346891`에서는 QA 검증과 인계가 수락된 뒤 60분인 상위 실행의 잔여 시간이
 약 107초였다. 120초인 보고 전용 턴의 제한보다 먼저 부모가 중단했고 보고 등록, 종료와 인수는
 확인되지 않았다. 모델 처리 용량 부족의 사후 기록은 재호출 허가로 사용하지 않는다.
-[기존 결함](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)의 최초 거부 입력은 확인되지 않았다.
+[기존 결함](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)의 최초 거부 입력은 확인되지 않았다.
 
 `b1a2e65a`의 상주 실행기는 커밋 직후 바로 같은 역할을 호출한다. 다음 세대에서는 모델 배정 정보가
 없는 일반 인계 대기를 자동 선택하지 않는다. 저장 후에는 안내가 일반 배정으로 바뀌기도 한다.
@@ -143,7 +143,7 @@ QA 보고서를 커밋한 직후 상위 실행의 시간이 부족하면 기존 
 
 ## Completion or Closure Notes
 
-모델 없는 복구 검증의 결과다. [실제 모델의 인계와 인수](../../bugs/active/codex-qa-report-handoff-does-not-finish.md)는
+모델 없는 복구 검증의 결과다. [실제 모델의 인계와 인수](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md)는
 여전히 확인이 필요하다. 이번 작업에서는 운영 환경과 전용 모델 CI를 변경하지 않았다.
 
 ## Review Checklist
