@@ -31,6 +31,8 @@ App 권한은 Commit statuses·Pull requests·Contents·Issues·Actions 쓰기�
 - 감시 저장소: 변수 `HIDDEN_REPO_NAME`
 - stagekeeper: 변수 `HIDDEN_EVAL_REPO`(숨긴 저장소의 `owner/name`), 시크릿 `HIDDEN_EVAL_REQUEST_TOKEN`(숨긴 저장소의 Actions 쓰기만 가진 fine-grained 토큰)
 
+요청 워크플로는 REST API로 숨긴 저장소 `main`의 `run.yml` 실행을 요청한다. `gh workflow run`은 기본 브랜치를 GraphQL로 찾는데, 이 토큰에는 그 권한이 없다. 그래서 숨긴 저장소의 기본 브랜치는 `main`이어야 한다.
+
 ## A 환경
 
 별도 계정을 다루는 일은 모두 A 환경에서 한다. 처음 설정, 사례 손보기, 경고에 대한 결정(`rerun`, `decide`, `approve`), 두 저장소에 이 폴더의 코드를 복사하는 일이다.
