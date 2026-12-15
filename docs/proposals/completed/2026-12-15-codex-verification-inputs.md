@@ -131,9 +131,9 @@ QA 시작 시 일반 저장소와 문서 영역의 경로 부재 네 건이 발�
 한 건 때문에 검토 표시는 남았으며 [디렉터리 조회 후속 작업](./2026-12-15-codex-directory-lookup.md)에서 다뤘다.
 
 0.6.42 전체 실행 `49305225462`에서 확인된 QA 입력 첫 페이지 기록 다섯 건과 도구·단계 거부
-0건을 확인했다. 첫 페이지 조회는 읽기 근거로 남기며 전체 검토나 브라우저 판정의 정확성은
-별도로 확인한다. [QA 관측과 스냅샷이 일치하지 않은 한 건](../../bugs/active/codex-qa-observation-disagrees-with-snapshot.md)은
-보고 인계의 검증 결과와 구분한다.
+0건을 확인했다. 첫 페이지 조회는 확인된 입력을 읽었다는 근거다. 공백 사례는 원본 대조에서
+QA 설명과 인용 화면이 일치했다.
+[QA 관측 기록의 정정](../../bugs/completed/2026-12-15-codex-qa-observation-disagrees-with-snapshot.md)
 
 ## Risks and Rollback
 

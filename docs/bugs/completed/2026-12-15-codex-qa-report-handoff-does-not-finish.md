@@ -16,6 +16,7 @@ related:
   - "docs/proposals/completed/2026-12-13-codex-qa-report-rehearsal.md"
   - "docs/architecture/pipeline-execution.md"
   - "docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md"
+  - "docs/bugs/completed/2026-12-15-codex-qa-observation-disagrees-with-snapshot.md"
   - "docs/test-reports/completed/2026-12-12-background-and-doc-audit-regression.md"
 primary-area: "plugin/codex-runtime"
 observed-environments:
@@ -25,8 +26,7 @@ fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/676"
   - "https://github.com/Sangeok/stagekeeper/pull/683"
 conclusion-summary: "확인된 QA 인계에서 보고서 제출과 동일 실행 종료를 검증했고 전체 파이프라인의 인수와 문서 감사 완료를 확인했다."
-follow-up:
-  - "docs/bugs/active/codex-qa-observation-disagrees-with-snapshot.md"
+follow-up: []
 ---
 
 # Codex가 QA 보고서를 커밋한 뒤 인계를 마치지 못한다
@@ -178,8 +178,8 @@ QA 보고 턴을 시작한 뒤 `agent_next`에서 `-32000` 한 건을 기록했�
 
 인계 인자 고정, 시간 부족 시 같은 세션의 보고 재개, 조회와 종료의 입력 계약 보완을
 `dev`에 반영했고 위 네 가지 기준을 충족했다. 최초 제출 거부의 구체적인 인자는 복원되지 않았다.
-[공백 사례의 관측 설명 불일치](../active/codex-qa-observation-disagrees-with-snapshot.md)는
-보고서 내용의 정확성에 관한 별도 결함으로 추적한다.
+별도로 제기됐던 공백 사례는 원본 대조에서 보고와 화면이 일치해 종결했다.
+[관측 불일치 의심 기록과 정정](./2026-12-15-codex-qa-observation-disagrees-with-snapshot.md)
 
 ## Review Checklist
 

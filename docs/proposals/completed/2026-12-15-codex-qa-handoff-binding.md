@@ -95,8 +95,8 @@ QA 결과가 없는 요청을 보완하거나 판정을 생성하지 않는다. 
 각각 한 건씩 남았고 추가 사용량 없이 다음 안내가 `accept`로 바뀌었다. 전체 실행 `49180280067`은
 QA 인계와 인수, 문서 감사까지 마쳤으나 역할 도구 실패 7건과 메인 거부 2건으로 검토가 필요했다.
 0.6.42의 전체 실행 `49305225462`도 QA 인계, 인수와 문서 감사를 마쳤으며 실제 도구 실패와
-단계 거부가 없었다. [QA 관측 설명과 스냅샷이 일치하지 않은 한 건](../../bugs/active/codex-qa-observation-disagrees-with-snapshot.md)은
-인계 완료와 별도로 추적한다.
+단계 거부가 없었다. 이 실행의 공백 사례는 원본 대조에서 QA 설명과 인용 화면이 일치했다.
+[QA 관측 기록의 정정](../../bugs/completed/2026-12-15-codex-qa-observation-disagrees-with-snapshot.md)
 
 ## Risks and Rollback
 

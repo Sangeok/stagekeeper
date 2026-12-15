@@ -21,10 +21,19 @@ observed-environments:
   - '격리 로컬 | 보고 계약과 완료 판정 | macOS ARM64, Node 22.23.3 | 합성 QA 실행'
 test-summary: 'fail: QA 관측 정확성 감사 — 인용한 화면과 보고서 설명이 한 곳에서 일치하지 않았다.'
 follow-up:
-  - 'docs/bugs/active/codex-qa-observation-disagrees-with-snapshot.md'
+  - 'docs/bugs/completed/2026-12-15-codex-qa-observation-disagrees-with-snapshot.md'
 ---
 
 # Codex QA 보고서의 관측 설명과 화면 기록 대조
+
+> **2026년 12월 15일 정정.** 이 감사의 T1 실패 판정과 F1 결함 판단을 철회한다.
+> 전용 실행 `49305225462`의 원본 QA 보고서는 표와 제출 준비 JSON 모두 공백 입력 뒤 결과가
+> 비었고 이전 `one-two`가 사라졌다고 기록했다. 한국 시각 2026년 12월 14일 23시 27분
+> 03.732초의 일반 입력 화면에는 `one-two`가 있었고, 23시 27분 14.141초의 공백 화면에는
+> 값 없는 결과 노드가 있었다. 화면 7건의 빌드 표시는 구현 보고서와 일치했다. 정정 판정은
+> T1 통과다. 화면은 실제 입력 문자와 개수까지 보여주지 않으며 최종 원장에는 서버에 전송된
+> 요청 본문이 없다. 아래에는 최초 감사의 판정과 별도로 실행한 합성 대조를 당시 기록으로
+> 보존한다. [후속 검증 보고서](./2026-12-15-codex-qa-acceptance-controls.md)
 
 ## Summary and Decision
 
@@ -102,7 +111,7 @@ E3·E4에는 서버 응답과 DB 조회 대역을 사용했다. E5에서는 합�
 
 | ID | 영향 | 관찰 내용 | 후속 확인 |
 | --- | --- | --- | --- |
-| F1 | medium | [QA 설명과 근거 불일치](../../bugs/active/codex-qa-observation-disagrees-with-snapshot.md) | 클릭 전후의 증거를 분리하고, 실제로 결과가 갱신되지 않는 대조군에서 인수가 멈추는지 확인한다. |
+| F1 | medium | [QA 설명과 근거 불일치](../../bugs/completed/2026-12-15-codex-qa-observation-disagrees-with-snapshot.md) | 클릭 전후의 증거를 분리하고, 실제로 결과가 갱신되지 않는 대조군에서 인수가 멈추는지 확인한다. |
 
 ## Test Data and Cleanup
 

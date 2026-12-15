@@ -122,8 +122,9 @@ QA 보고와 승인된 종료가 추가됐다는 증거는 없다. 당시 원래
 
 전체 실행 `49180280067`에서는 QA 인계 뒤 인수와 문서 감사까지 완료했으나 역할 도구 실패
 7건과 메인 거부 2건이 남았다. 0.6.42 전체 실행 `49305225462`은 같은 단계들을 마치고
-실제 도구·단계 거부 0건을 기록했다. [QA 관측 불일치 한 건](../../bugs/active/codex-qa-observation-disagrees-with-snapshot.md)은
-보고 단계 조회, 제출 및 역할 종료의 완료 판정과 구분한다.
+실제 도구·단계 거부 0건을 기록했다. 이 실행의 공백 사례는 원본 대조에서 QA 설명과
+인용 화면이 일치했다.
+[QA 관측 기록의 정정](../../bugs/completed/2026-12-15-codex-qa-observation-disagrees-with-snapshot.md)
 
 ## Risks and Rollback
 

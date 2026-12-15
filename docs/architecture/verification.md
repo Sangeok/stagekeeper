@@ -361,6 +361,14 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   역할별 dispatch 횟수를 남긴다. `reviewRequired`이면 main 승격 전에 private 원문을 검토하고,
   계약·안내 문구가 원인이면 먼저 수정한다. 실행 identity와 단계별 요약만 게시하고 raw 기록·template·인증은
   Mac의 private 경로에 보존한다. 일회용 runner는 작업 후 해제하며 재실행 전에 시작해야 한다.
+- 전용 macOS Codex의 전체 `pipeline` 리허설에서는 QA와 인수 사이에 `before-accept`를 둔다.
+  리허설은 같은 실행에서 종료한 QA의 통과 보고, 구현 커밋과 시험 주소를 확인한다.
+  필수 사례는 `normal`, `whitespace`, `zero`, `fraction`이다. 각각의 클릭 후 화면을 서로 다른
+  `qa.artifactsDir/page-….yml`로 인용한다. 앞부분은 문자 그대로 사용하며 절대 경로를 제출하지 않는다.
+  리허설은 각 화면의 빌드와 현재 실행의 클릭 표식, 결과 노드를 제출한 구조화 값과 대조한다.
+  공백만 입력한 경우의 `empty`는 값이 없는 결과 노드를 뜻한다. 결과 노드 자체가 없으면 거부한다.
+  일치할 때만 시험용 소유자가 해당 게이트를 승인한다. 최종 인수와 기존 독립 함수 검사는 별도로 남는다.
+  이 검사는 합성 페이지에만 적용한다. [일반 QA의 검토 책임](./qa-verifier.md#authority-and-evidence)은 유지한다.
 - 같은 전용 수동 리허설의 QA 보고 인계는 `qa-handoff-check`에서 모델 없이, `qa-handoff --run-models`에서 보고 역할 한 턴으로 검사한다.
   두 경로 모두 `--qa-verdict pass|fail|blocked`로 한 판정을 선택한다. 구현과 QA의 시작 상태는 합성 데이터로 준비한다.
   보고서·보고 이벤트·승인된 종료가 각각 한 건이고 같은 실행·배정·근거인지 검사한다. 통과는 `accept` 안내로,
