@@ -13,7 +13,7 @@ export function client({ token, send = globalThis.fetch, base = "https://api.git
     if (body) headers["content-type"] = "application/json";
     const response = await send(`${base}${route}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
     if (response.status === 404 && method === "GET") return null;
-    if (conflict.includes(response.status)) return { conflict: true };
+    if (conflict.includes(response.status)) return { conflict: true, status: response.status };
     if (!response.ok) throw new GitHubError(method, route, response.status);
     return response.status === 204 ? {} : response.json();
   };
@@ -38,26 +38,42 @@ export async function readText(api, repo, file, ref) {
   return body ? { text: decode(body.content), sha: body.sha } : null;
 }
 
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export const retry = { attempts: 8, wait: attempt => pause(250 * 2 ** Math.min(attempt, 4) * (0.5 + Math.random())) };
+
+async function create(api, route, body) {
+  for (let attempt = 1; ; attempt += 1) {
+    const answer = await api("PUT", route, body, { conflict: [409, 422] });
+    if (!answer.conflict || answer.status !== 409) return answer;
+    if (attempt >= retry.attempts) throw new GitHubError("PUT", route, 409);
+    await retry.wait(attempt);
+  }
+}
+
 export async function update(api, repo, file, change, message) {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  for (let attempt = 1; attempt <= retry.attempts; attempt += 1) {
     const current = await readText(api, repo, file);
     const next = change(current ? JSON.parse(current.text) : null);
     const content = encode(`${JSON.stringify(next, null, 2)}\n`);
     const answer = await api("PUT", `/repos/${repo}/contents/${file}`, { message, content, ...(current ? { sha: current.sha } : {}) }, { conflict: [409, 422] });
     if (!answer.conflict) return next;
+    if (attempt < retry.attempts) await retry.wait(attempt);
   }
   throw new Error(`${file} kept changing while it was updated`);
 }
 
 export async function claim(api, repo, file, value) {
-  const answer = await api("PUT", `/repos/${repo}/contents/${file}`, { message: `claim ${file}`, content: encode(`${JSON.stringify(value)}\n`) }, { conflict: [409, 422] });
+  const answer = await create(api, `/repos/${repo}/contents/${file}`, { message: `claim ${file}`, content: encode(`${JSON.stringify(value)}\n`) });
   return !answer.conflict;
 }
 
 export async function record(api, repo, kind, value, now = new Date()) {
   const stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15);
   const file = `records/events/${stamp}-${kind}-${randomUUID().slice(0, 8)}.json`;
-  await api("PUT", `/repos/${repo}/contents/${file}`, { message: `${kind} event`, content: encode(`${JSON.stringify({ kind, at: now.toISOString(), ...value }, null, 2)}\n`) });
+  const route = `/repos/${repo}/contents/${file}`;
+  const answer = await create(api, route, { message: `${kind} event`, content: encode(`${JSON.stringify({ kind, at: now.toISOString(), ...value }, null, 2)}\n`) });
+  if (answer.conflict) throw new GitHubError("PUT", route, answer.status);
   return file;
 }
 
