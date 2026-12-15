@@ -11,6 +11,7 @@ import { it } from "node:test";
 import path from "node:path";
 import { createMainLoopTools } from "./codex-main-loop-tools.mjs";
 import { createMainLoopBridge } from "./codex-main-loop.mjs";
+import { Ajv } from "@modelcontextprotocol/server/validators/ajv";
 
 const names = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
 
@@ -167,6 +168,122 @@ it("binds resident_git to the plan commit and the item's recorded report commits
   assert.equal(readers[0].planCommit, "a".repeat(40));
   assert.deepEqual(readers[0].reportCommits, [{ commit: report.commit, path: report.path }]);
   assert.ok(f.calls.some(call => call.name === "board_get" && call.args.key === "K-1"));
+});
+
+async function residentBridge(t, tools) {
+  const events = [];
+  let policyRefusals = 0;
+  const bridge = await createMainLoopBridge(tools, new AbortController().signal, event => events.push(event), () => { policyRefusals++; });
+  t.after(() => bridge.close());
+  const rpc = async (method, params) => {
+    const response = await fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+    return response.json();
+  };
+  return { rpc, call: (args, name = "resident_git") => rpc("tools/call", { name, arguments: args }),
+    refusals: () => events.filter(event => event.event === "tool-refused"), policyRefusals: () => policyRefusals };
+}
+
+it("advertises operation-specific resident Git inputs through tools/list", async t => {
+  const f = await fixture();
+  const bridge = await residentBridge(t, f.tools);
+  const { result } = await bridge.rpc("tools/list");
+  const { inputSchema } = result.tools.find(tool => tool.name === "resident_git");
+  assert.equal(inputSchema.type, "object");
+  assert.deepEqual(inputSchema.required, ["key", "operation"]);
+  assert.equal(inputSchema.additionalProperties, false);
+  const validate = new Ajv({ strict: true }).compile(inputSchema);
+  const file = path.resolve("file.txt");
+  const files = Array.from({ length: 51 }, (_, index) => path.resolve(`file-${index}.txt`));
+  const head = { key: "K-1", operation: "head" };
+  const show = { ...head, operation: "show", paths: [file] };
+  const diff = { ...head, operation: "diff", paths: [file] };
+  const status = { ...head, operation: "status", paths: [file] };
+  for (const args of [head, show, { ...show, ref: "HEAD" }, { ...show, ref: "a".repeat(40) }, diff,
+    { ...diff, paths: files.slice(0, 50), ref: "b".repeat(64) }, status, { ...status, paths: files.slice(0, 50) }]) {
+    assert.equal(validate(args), true, JSON.stringify(args));
+  }
+  for (const args of [{ ...head, paths: [file] }, { ...head, ref: "HEAD" }, { ...head, operation: "show" },
+    { ...show, paths: files.slice(0, 2) }, { ...head, operation: "diff" }, { ...head, operation: "status" }, { ...status, ref: "HEAD" },
+    { ...head, paths: [] }, { ...head, paths: null }, { ...show, paths: [] }, { ...diff, paths: files }, { ...status, paths: files },
+    { ...status, paths: [] }, { ...show, paths: file }, { ...show, paths: [1] }, { ...show, ref: null },
+    { operation: "head" }, { key: "K-1" }, { ...head, operation: "log" }, { ...head, extra: true }]) {
+    assert.equal(validate(args), false, JSON.stringify(args));
+  }
+});
+
+const gitParameters = "Invalid scoped Git parameters. head accepts no paths or ref; show requires exactly one absolute file; diff/status require 1 through 50 absolute files; only show/diff accept ref. Correct the parameters within the existing scope.";
+
+it("records the first resident Git input violation with a bounded reason and keeps the cycle usable", async t => {
+  const f = await reviewFixture(t);
+  const bridge = await residentBridge(t, f.tools);
+  const marker = "PRIVATE_GIT_INPUT_CANARY";
+  const head = { key: marker, operation: "head" };
+  const file = path.join(f.root, marker);
+  const files = Array(51).fill(file);
+  const index = readFileSync(path.join(f.root, ".git/index"));
+  const plan = path.join(f.root, f.state.board.planPath);
+  const content = readFileSync(plan);
+  const cases = [
+    [{ operation: marker, paths: marker, ref: marker }, "invalid-operation"],
+    [{ operation: "status", paths: marker, ref: marker }, "paths-type"],
+    [{ paths: [file], ref: marker }, "head-path-count"],
+    [{ ref: null }, "head-ref"],
+    [{ operation: "show", paths: null, ref: marker }, "show-path-count"],
+    [{ operation: "show", paths: [file, file] }, "show-path-count"],
+    [{ operation: "diff" }, "diff-path-count"],
+    [{ operation: "diff", paths: files }, "diff-path-count"],
+    [{ operation: "status", paths: [], ref: marker }, "status-path-count"],
+    [{ operation: "status", paths: files, ref: marker }, "status-path-count"],
+    [{ operation: "status", paths: [file], ref: marker }, "status-ref"],
+  ];
+  for (const [args, gitInputReason] of cases) {
+    assert.deepEqual((await bridge.call({ ...head, ...args })).error, { code: -32602, message: gitParameters });
+    assert.deepEqual(bridge.refusals().at(-1), { event: "tool-refused", name: "resident_git", rpcCode: -32602, reason: gitParameters, gitInputReason });
+  }
+  assert.equal(bridge.refusals().length, cases.length);
+  assert.doesNotMatch(JSON.stringify(bridge.refusals()), new RegExp(marker));
+  assert.equal(bridge.policyRefusals(), 0);
+  for (const args of [head, { ...head, paths: [] }, { ...head, paths: null }]) {
+    const { result } = await bridge.call(args);
+    assert.equal(JSON.parse(result.content[0].text).head, f.state.board.planCommit);
+  }
+  assert.equal(f.git("rev-parse", "HEAD"), f.state.board.planCommit);
+  assert.deepEqual(readFileSync(path.join(f.root, ".git/index")), index);
+  assert.deepEqual(readFileSync(plan), content);
+});
+
+it("adds no resident Git input reason for selection, absence or common argument errors", async t => {
+  const f = await reviewFixture(t, {}, { client: "codex" });
+  const bridge = await residentBridge(t, f.tools);
+  const base = { key: "K-1", operation: "show" };
+  assert.equal((await bridge.call({ ...base, paths: [path.join(f.root, f.state.board.planPath)], ref: "PRIVATE_REF" })).error.code, -32602);
+  assert.equal((await bridge.call({ ...base, paths: [path.join(f.root, "missing.txt")] })).error.code, -32004);
+  assert.equal((await bridge.call({ ...base, PRIVATE_FIELD: "PRIVATE_VALUE" })).error.code, -32000);
+  assert.deepEqual(bridge.refusals().map(({ rpcCode, reason }) => [rpcCode, reason]), [
+    [-32602, "Use HEAD, the approved plan commit, or the recorded report commit with its recorded path."],
+    [-32004, new RoleGitPathMissingError().message],
+    [-32000, "Unexpected main-loop arguments"],
+  ]);
+  assert.equal(bridge.refusals().every(event => !Object.hasOwn(event, "gitInputReason")), true);
+  assert.doesNotMatch(JSON.stringify(bridge.refusals()), /PRIVATE_REF|PRIVATE_FIELD|PRIVATE_VALUE|missing\.txt/);
+  assert.equal(bridge.policyRefusals(), 1);
+  assert.equal((await bridge.call({ key: "K-1", operation: "head" })).error.code, -32000);
+  assert.equal(bridge.refusals().length, 3);
+});
+
+it("trusts Git input reasons only from the runtime and only for resident_git", async t => {
+  const f = await reviewFixture(t);
+  let genuine;
+  await assert.rejects(f.tools.call("resident_git", { key: "K-1", operation: "show" }), error => {
+    genuine = error;
+    return error instanceof RoleGitInputError;
+  });
+  const forged = Object.assign(new RoleGitInputError(genuine.message), { gitInputReason: "show-path-count" });
+  const bridge = await residentBridge(t, { tools: [], call: async name => { throw name === "resident_git" ? forged : genuine; } });
+  for (const name of ["resident_git", "role_git_read"]) {
+    assert.deepEqual((await bridge.call({}, name)).error, { code: -32602, message: gitParameters });
+  }
+  assert.deepEqual(bridge.refusals(), ["resident_git", "role_git_read"].map(name => ({ event: "tool-refused", name, rpcCode: -32602, reason: gitParameters })));
 });
 
 it("reads a managed acceptance report from its recorded commit after HEAD advances", async t => {

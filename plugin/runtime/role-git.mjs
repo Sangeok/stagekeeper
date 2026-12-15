@@ -11,9 +11,28 @@ const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const identity = stat => [process.platform === "win32" ? "" : stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(":");
 const check = signal => signal?.throwIfAborted();
 const canonical = value => process.platform === "win32" ? value.toLowerCase() : value;
+const gitInputErrors = new WeakMap();
+const gitInputRules = new Map([
+  ["head", { min: 0, max: 0, countReason: "head-path-count", refReason: "head-ref" }],
+  ["show", { min: 1, max: 1, countReason: "show-path-count" }],
+  ["diff", { min: 1, max: 50, countReason: "diff-path-count" }],
+  ["status", { min: 1, max: 50, countReason: "status-path-count", refReason: "status-ref" }],
+]);
+
 export class RoleGitInputError extends Error {
   constructor(message = "Invalid scoped Git parameters. head accepts no paths or ref; show requires exactly one absolute file; diff/status require 1 through 50 absolute files; only show/diff accept ref. Correct the parameters within the existing scope.") { super(message); }
 }
+
+function gitInputError(reason) {
+  const error = new RoleGitInputError();
+  gitInputErrors.set(error, reason);
+  return error;
+}
+
+export function roleGitInputReason(error) {
+  return gitInputErrors.get(error) ?? null;
+}
+
 export class RoleGitPathMissingError extends Error {
   constructor() { super("The selected file does not exist at this permitted commit. This is not a permission denial. Record its absence or use scoped diff/status for an added file; do not widen the ref or path scope."); }
 }
@@ -217,11 +236,13 @@ export function createRoleGit({ root, agent, fileBroker, backend = fileBroker, p
   const reportPaths = commit => reportCommits.filter(report => report.commit === commit).map(report => report.path);
   const git = nativeGitExecutable(), controller = new AbortController(); let closed = false, pending = null;
   async function execute(args, outerSignal) {
-    if (!args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).some(key => !["operation", "paths", "ref"].includes(key))
-      || !["head", "show", "diff", "status"].includes(args.operation)) throw new RoleGitInputError();
-    const operation = args.operation, names = args.paths ?? [];
-    if (!Array.isArray(names) || names.length > 50 || (operation === "head" ? names.length !== 0 || args.ref !== undefined : !names.length)
-      || (operation === "show" && names.length !== 1) || (operation === "status" && args.ref !== undefined)) throw new RoleGitInputError();
+    if (!args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).some(key => !["operation", "paths", "ref"].includes(key))) throw new RoleGitInputError();
+    const operation = args.operation, rules = gitInputRules.get(operation);
+    if (!rules) throw gitInputError("invalid-operation");
+    const names = args.paths ?? [];
+    if (!Array.isArray(names)) throw gitInputError("paths-type");
+    if (names.length < rules.min || names.length > rules.max) throw gitInputError(rules.countReason);
+    if (rules.refReason && args.ref !== undefined) throw gitInputError(rules.refReason);
     const boundRef = args.ref === undefined || args.ref === "HEAD" || args.ref === planCommit || args.ref === commitHandoff?.commit;
     const pathsForReport = boundRef ? [] : reportPaths(args.ref);
     const needsHeadMatch = !boundRef && !pathsForReport.length;

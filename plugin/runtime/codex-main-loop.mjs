@@ -13,7 +13,7 @@ import { RoleCommandInputError, roleCommandInputReason, roleCommandLengthGuidanc
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
 import { createMainLoopTools } from "./codex-main-loop-tools.mjs";
 import { ResidentCommitInputError, residentGit } from "./resident-commit.mjs";
-import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
+import { RoleGitInputError, RoleGitPathMissingError, roleGitInputReason } from "./role-git.mjs";
 import { RoleBriefingInputError, verifierTarget } from "./verifier-dispatch.mjs";
 import { callTool, McpInputError } from "./mcp-client.mjs";
 import { RUN_LIMIT_MS } from "./background.mjs";
@@ -96,7 +96,9 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
               : commandTool ? commandRefusalReasons.get(rpcCode) ?? "unclassified"
                 : String(error?.message ?? "Tool failed").slice(0, 500).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]");
             const commandInputReason = commandTool ? roleCommandInputReason(error) : null;
+            const gitInputReason = name === "resident_git" ? roleGitInputReason(error) : null;
             recordTool({ event: "tool-refused", name, rpcCode, reason, ...(commandInputReason !== null && { commandInputReason }),
+              ...(gitInputReason !== null && { gitInputReason }),
               ...(codexDirectoryMissing && mainLoopDirectoryFields(fileReadScope, args)) });
             if (rpcCode === -32000 && !signal.aborted) { closing = true; onRefusal(); }
             throw error;
