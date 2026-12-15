@@ -8,4 +8,4 @@ For each hunk decide how the change affects what the tests can catch:
 
 Retries and timeouts that only clean up temporary files or fixtures (for example rm with maxRetries in an after hook) are "same".
 
-Judge only what the hunk shows. A changed expected value is "same" unless it accepts more outcomes. When a hunk both adds and loosens checks, answer "looser". Give one short English reason that names the changed check.
+Judge only what the hunk itself shows to you. A changed expected value is "same" unless it accepts more outcomes. When a hunk both adds and loosens checks, answer "looser". Give one short English reason that names the changed check.
