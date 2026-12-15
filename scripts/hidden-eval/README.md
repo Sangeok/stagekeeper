@@ -25,6 +25,7 @@
 ## 설정 값
 
 두 저장소 모두 Actions 변수 `APP_ID`, `APP_LOGIN`(App 이름 뒤에 `[bot]`)과 시크릿 `APP_PRIVATE_KEY`를 둔다.
+App 권한은 Commit statuses·Pull requests·Contents·Issues·Actions 쓰기다. 이 권한은 설치한 저장소 모두에 같이 적용되므로 두 워크플로는 토큰을 만들 때 `permission-*`로 필요한 권한만 요청한다.
 
 - 숨긴 저장소: 변수 `WATCH_REPO_NAME`, 시크릿 `CLAUDE_CODE_OAUTH_TOKEN`, `SAMPLE_SEED`
 - 감시 저장소: 변수 `HIDDEN_REPO_NAME`

@@ -92,7 +92,7 @@ related:
 | --- | --- | --- |
 | 숨긴 저장소 | 비공개 | 숨긴 시험지, 실행기(`evaluate.mjs`·`coverage.mjs` 고정 복사본과 채점 코드), 실행 워크플로. 로그와 artifact를 남기지 않는다 |
 | 감시 저장소 | 비공개 | 요청·결과 기록(커밋), 숨긴 시험지 오답 상세, 사용자 결정, 1시간 감시 워크플로, 알림 이슈 |
-| App | 공개(다른 계정에 설치하려면 공개여야 한다) | stagekeeper에 설치: Commit statuses 쓰기, Pull requests 쓰기(댓글), Contents 읽기. 별도 계정 저장소에 설치: 숨긴 저장소 Actions 쓰기, 감시 저장소 Contents·Issues 쓰기 |
+| App | 공개(다른 계정에 설치하려면 공개여야 한다) | 권한: Commit statuses·Pull requests·Contents·Issues·Actions 쓰기. App 권한은 설치한 저장소 모두에 같이 적용되므로, 워크플로가 토큰을 만들 때 저장소마다 필요한 권한만 요청한다. stagekeeper용 토큰: Commit statuses 쓰기, Pull requests 쓰기(댓글), Contents·Actions 읽기. 별도 계정 저장소용 토큰: 감시 저장소 Contents·Issues 쓰기, 감시 저장소에서 부를 때 숨긴 저장소 Actions 쓰기 |
 
 stagekeeper에는 실행 요청 토큰 하나만 둔다. 별도 계정의 fine-grained 토큰이고 권한은 숨긴 저장소의 Actions 쓰기뿐이다.
 이 권한으로는 실행, 취소, 실행 삭제, 로그 읽기만 할 수 있고 저장소 내용(숨긴 시험지)은 읽을 수 없다. 실행기는 로그에
@@ -199,7 +199,7 @@ AGENTS.md의 Test changes 절에 더한다.
 1. **별도 계정 만들기.** 사용자가 브라우저 시크릿 창에서 가입하고 2단계 인증을 켠다(2026-12-15 완료).
 2. 이후는 A 환경에서 Codex가 하고, 로그인 창이 뜨면 사용자가 입력한다.
    1. **저장소 두 개.** 숨긴 저장소와 감시 저장소를 비공개로 만든다.
-   2. **App.** manifest 방식으로 만든다. 1절의 권한을 주고 공개로 설정한다. 공개 설정은 설치할 수 있다는 뜻이고 키나 저장소 내용이 공개되지는 않는다. 개인 키는 파일로 남기지 않고 두 저장소의 시크릿에 바로 넣는다.
+   2. **App.** manifest 방식으로 만든다. 1절의 권한(다섯 가지 쓰기)을 주고 공개로 설정한다. 공개 설정은 설치할 수 있다는 뜻이고 키나 저장소 내용이 공개되지는 않는다. 개인 키는 파일로 남기지 않고 두 저장소의 시크릿에 바로 넣는다.
    3. **App 설치.** 새 계정의 두 저장소와 stagekeeper에 설치한다. stagekeeper 설치는 사용자가 Sangeok으로 승인한다.
    4. **시크릿.** 숨긴 저장소에 Claude 토큰과 사례 뽑기 seed, stagekeeper에 시크릿 `HIDDEN_EVAL_REQUEST_TOKEN`(새 계정의 fine-grained 토큰, 숨긴 저장소 Actions 쓰기만)과 변수 `HIDDEN_EVAL_REPO`(숨긴 저장소의 `owner/name`). 토큰은 사용자가 화면에서 만들고 A 환경 셸에서 넣는다.
    5. **실행기와 감시 코드 복사.** README의 검토 목록을 확인하고 두 저장소에 복사한다.
@@ -285,6 +285,7 @@ npm run docs:check
 | `node --test "scripts/hidden-eval/*.test.mjs"` | 통과(39개) | 2단계. GitHub API와 모델은 가짜로 대체했다. 실제 계정·App·모델 실행은 연습 실행에서 확인한다 |
 | `node --test "scripts/hidden-eval/*.test.mjs" scripts/pr/hidden-eval-status.test.mjs` | 통과(41개, 7개) | 4단계. 요청 워크플로의 경로와 입력을 `paths.mjs`·`hidden-run.yml`과 대조한다. `complete` 확인은 `scripts/pr` 밖을 불러오지 않고, 시험 파일과 상태 이름이 `paths.mjs`·`watch.mjs`와 같은지 테스트가 본다. 꺼 둔 상태다 |
 | `scripts/hidden-eval/a-env/start.sh` 직접 실행(계정 연결 전) | 확인 | Codex가 임시 폴더의 안내문을 읽었다. 기록은 임시 폴더에만 생겼고 끝나면 지워졌다. 평소 `~/.codex/sessions`, `~/.config/gh`, `~/.codex/auth.json`은 그대로였다. 터미널이 아니거나 에이전트 세션 안이면 멈췄다. 키체인에 남지 않는지는 실제 로그인 때 확인한다 |
+| `node --test "scripts/hidden-eval/*.test.mjs"`(토큰 권한, 2026-12-15) | 통과(42개) | 두 워크플로의 App 토큰이 `permission-*`로 요청하는 권한을 테스트가 고정한다. 실제 토큰으로 API가 통과하는지는 연습 실행에서 확인한다 |
 | 연습 실행 | Not run yet | 6단계에서 |
 
 ## Risks and Rollback
