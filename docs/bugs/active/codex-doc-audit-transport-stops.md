@@ -12,6 +12,8 @@ related:
   - "docs/bugs/active/doc-auditor-first-agent-next-refused-as-stale.md"
   - "docs/test-reports/completed/2026-12-15-codex-qa-live-acceptance.md"
   - "docs/test-reports/completed/2026-12-15-codex-doc-audit-transport-controls.md"
+  - "docs/proposals/completed/2026-12-15-codex-role-transport-diagnostics.md"
+  - "docs/test-reports/completed/2026-12-15-codex-role-transport-diagnostics.md"
 primary-area: "plugin/codex-runtime"
 observed-environments:
   - "격리 CI | 신규 설치 전체 리허설 | macOS ARM64, Codex CLI 0.167.1 | doc-auditor"
@@ -92,22 +94,24 @@ Codex 자식이 해당 오류를 받았는지는 알 수 없다. 시간 근접�
 
 ## Fix
 
-수정 전이다. 먼저 역할별 최초 오류의 분류, 소유권 확인 실패와 부모가 보낸 종료 신호,
-턴 종료 알림과 자식 종료 순서를 구분하는 방법을 검토한다. 원문·입력값·경로·인증 정보는 남기지 않는다.
-기록 쓰기 자체가 실패할 수 있으므로 상위 실행기에 최초 원인을 전달하는 방안도 검토한다.
-새 진단 항목이나 복구 동작은 별도 제안서에서 결정한다.
+[승인한 진단과 공간 확인](../../proposals/completed/2026-12-15-codex-role-transport-diagnostics.md)의 범위는
+처음 관측한 오류와 이후의 종료 상태를 구분하고, 전용 시험의 실행 전 가용량을 확인하는 것이다.
+원문·입력값·경로·인증 정보는 추가하지 않는다. 기존 실행의 원인 복원과 새로운 실패의 관측을 구분한다.
+소유권 확인 실패 뒤 작업을 계속하는 동작은 이번에 도입하지 않는다.
 인수 결과를 덮어쓰거나 감사 역할을 자동으로 중복 배정하지 않는다.
 
 ## Verification
 
 | 완료 기준 | 방법 | 현재 결과 |
 | --- | --- | --- |
-| 종료·응답·입력 오류 구분 | 격리 프로세스별로 한 가지 실패를 주입하고 최초 분류를 비교 | 격리 대조에서 주입 원인을 구분했다. 제품에 남는 정보로는 구분 불가 |
+| 종료·응답·입력 오류 구분 | 격리 프로세스별로 한 가지 실패를 주입하고 최초 분류를 비교 | 0.6.43 로컬 후보에서 처음 관측한 원인과 종료 정보를 구분했다. 이전 실행에는 이 행이 없다. |
 | 실패와 정상 종료의 자원 처리 | 동일 소유자의 종료가 불명확하면 잠금과 증거 보존, 종료 확인 시 소유 자원만 정리 | 이번 실행에서 수동 종료만 확인 |
 | 전체 완료 | 동일 실행의 감사 보고·종료, 후속 탐색, 실행기와 DB 정상 종료 확인 | 이번 실행에서 실패 |
 
-[대조 시험](../../test-reports/completed/2026-12-15-codex-doc-audit-transport-controls.md)에서
-기존 동작을 확인했다. 실제 수정과 새 진단 계약이 정해지기 전이므로 제품 회귀 시험은 추가하지 않았다.
+[수정 전 대조](../../test-reports/completed/2026-12-15-codex-doc-audit-transport-controls.md)와
+[로컬 회귀 시험](../../test-reports/completed/2026-12-15-codex-role-transport-diagnostics.md)에서
+진단 이외의 응답과 정산 상태가 같았다. 통신 조건 35개와 상주 실행기 조건 26개를 비교했다.
+잠금 갱신 오류로 사용자 작업을 잃지 않도록 자동 복구·자동 해제는 추가하지 않았다.
 
 ## Resolution
 
