@@ -286,7 +286,7 @@ npm run docs:check
 | `node --test "scripts/hidden-eval/*.test.mjs" scripts/pr/hidden-eval-status.test.mjs` | 통과(41개, 7개) | 4단계. 요청 워크플로의 경로와 입력을 `paths.mjs`·`hidden-run.yml`과 대조한다. `complete` 확인은 `scripts/pr` 밖을 불러오지 않고, 시험 파일과 상태 이름이 `paths.mjs`·`watch.mjs`와 같은지 테스트가 본다. 꺼 둔 상태다 |
 | `scripts/hidden-eval/a-env/start.sh` 직접 실행(계정 연결 전) | 확인 | Codex가 임시 폴더의 안내문을 읽었다. 기록은 임시 폴더에만 생겼고 끝나면 지워졌다. 평소 `~/.codex/sessions`, `~/.config/gh`, `~/.codex/auth.json`은 그대로였다. 터미널이 아니거나 에이전트 세션 안이면 멈췄다. 키체인에 남지 않는지는 실제 로그인 때 확인한다 |
 | `node --test "scripts/hidden-eval/*.test.mjs"`(토큰 권한, 2026-12-15) | 통과(42개) | 두 워크플로의 App 토큰이 `permission-*`로 요청하는 권한을 테스트가 고정한다. 실제 토큰으로 API가 통과하는지는 연습 실행에서 확인한다 |
-| 연습 실행 | Not run yet | 6단계에서 |
+| 연습 실행(2026-12-15, 진행 중) | 고침 | 첫 요청(#710~#712)이 모두 실패했다. `gh workflow run`이 숨긴 저장소의 기본 브랜치를 GraphQL로 찾는데, Actions 쓰기만 가진 요청 토큰으로는 읽을 수 없었다. 요청을 REST 호출(`ref=main`)로 바꿨다 |
 
 ## Risks and Rollback
 

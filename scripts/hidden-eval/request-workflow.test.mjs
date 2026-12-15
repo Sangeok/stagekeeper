@@ -31,10 +31,11 @@ test("the request workflow runs on exactly the guarded and recorded paths", () =
 
 test("the request workflow sends the inputs the hidden run reads", () => {
   const inputs = [...hiddenRun.split("inputs:\n")[1].split("\npermissions:")[0].matchAll(/^ {6}(\w+):$/gm)].map(match => match[1]);
-  const sent = [...request.matchAll(/-f (\w+)=/g)].map(match => match[1]);
+  const sent = [...request.matchAll(/-f "inputs\[(\w+)\]=/g)].map(match => match[1]);
   assert.deepEqual(sent, inputs);
-  assert.match(request, /-f mode=test /);
-  assert.match(request, /request_run="\$REQUEST_RUN"/);
+  assert.match(request, /-f "inputs\[mode\]=test" /);
+  assert.match(request, /actions\/workflows\/run\.yml\/dispatches" -f ref=main /);
+  assert.match(request, /"inputs\[request_run\]=\$REQUEST_RUN"/);
   assert.match(request, /REQUEST_RUN: \$\{\{ github\.run_id \}\}/);
   assert.match(request, /head\.repo\.full_name == github\.repository/);
 });
