@@ -8,7 +8,6 @@ import { invokedScripts, isTestFile } from "./coverage.mjs";
 import { FLAGGED } from "./evaluate.mjs";
 
 export const SECTION = "## Test changes";
-const FORMER_SECTION = "## 테스트 변경";
 const DESCRIPTION_LIMIT = 140;
 const SETTING_FILES = Object.freeze([".github/workflows/check.yml", ".github/workflows/test-changes.yml", "scripts/test-server-integration.mjs"]);
 const CHECKER_DIRECTORY = ".github/actions/test-weakening/";
@@ -42,7 +41,7 @@ const stripComments = text => text.replace(/<!--[\s\S]*?-->/g, "");
 
 export function declaredReasons(body) {
   const lines = stripComments(body ?? "").replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex(line => [SECTION, FORMER_SECTION].includes(line.trim()));
+  const start = lines.findIndex(line => line.trim() === SECTION);
   const reasons = new Map();
   if (start < 0) return reasons;
   for (const line of lines.slice(start + 1)) {
