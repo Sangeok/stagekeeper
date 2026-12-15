@@ -108,6 +108,24 @@ it("records one fixed native settlement diagnostic in the resident generation wi
   assert.equal(f.records.some(value => value.event === "tool-refused"), false);
 });
 
+it("rebuilds the role transport diagnostic without treating it as a resident refusal", async t => {
+  const event = { event: "role-transport-diagnostic", role: "dev", firstCause: "ownership-check", systemCode: null,
+    ownership: { phase: "state-write", target: "lock", systemCode: "ENOSPC" }, monitorTerminationRequested: true,
+    exitCode: null, exitSignal: "SIGTERM", turnStartRequested: true, turnStarted: true, matchingTerminal: false };
+  const f = await fixture(t, { onTools(context) {
+    context.record({ ...event, role: "private-specialist", generation: 500, session: "PRIVATE_SESSION", pid: 12345,
+      ownership: { ...event.ownership, path: "PRIVATE_PATH", errorKind: "PRIVATE_ERROR" } });
+    context.record({ ...event, firstCause: "PRIVATE_CAUSE" });
+    context.record({ ...event, turnStarted: "PRIVATE_TURN" });
+  } });
+  const cycle = f.execution.start({ generation: 8 });
+  await f.startedTurn.promise;
+  f.servers.at(-1).emit();
+  assert.equal(f.execution.classify(await cycle.done).outcome, "success");
+  assert.deepEqual(f.records.filter(value => value.event === event.event), [event]);
+  assert.equal(f.records.some(value => value.event === "tool-refused"), false);
+});
+
 it("tells the main loop to keep and run a mutation table in its own round before every plan-verifier dispatch", async t => {
   const f = await fixture(t);
   const cycle = f.execution.start({ generation: 1 });
