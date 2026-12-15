@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-16"
 approved-by: "user"
 approved-at: "2026-12-16"
 approval-scope: "resident_git 연산별 입력 명세와 민감한 원문을 남기지 않는 최초 위반 규칙 기록, 기존 61개 조건과 저장소·배포본의 로컬 회귀 검증. Git 권한과 거부 정책을 유지한다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-16"
+verification-summary: "61개 조건과 추가 12개 조건의 판정이 유지됐다. 일곱 조합을 명세에서 제외했고 두 Codex CLI가 새 도구 목록을 읽었다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -16,6 +16,7 @@ related:
   - "docs/bugs/active/resident-git-input-refusals.md"
   - "docs/architecture/protocol.md"
   - "docs/architecture/macos-runtime.md"
+  - "docs/test-reports/completed/2026-12-16-resident-git-input.md"
 ---
 
 # 메인 루프의 Git 조회 입력 안내와 거부 사유 구분
@@ -86,7 +87,11 @@ related:
 
 ## Verification Results
 
-변경 전 두 차례 같은 조건을 대조했다. 변경 후 결과는 검증을 마치면 기록한다.
+[격리 검증](../../test-reports/completed/2026-12-16-resident-git-input.md)에서 변경 전후의
+기본 입력 거부 20건을 구분했다. 새 명세는 기존의 정상 조합을 계속 허용했다.
+관련 시험은 102건이 통과했고 Windows 전용 2건은 macOS에서 건너뛰었다.
+아키텍처 시험은 940건 통과, 7건 건너뜀, 제품 시험은 1,033건 통과, 69건 건너뜀이었다.
+프로덕션 빌드와 산출물 검사 15건, 두 플러그인 매니페스트의 버전 검사를 통과했다.
 
 ## Risks and Rollback
 
@@ -95,9 +100,10 @@ related:
 
 ## Completion or Closure Notes
 
-로컬 검증과 실제 모델에서의 효과 판정을 구분한다.
+로컬 구현과 회귀 시험을 완료했다. 실제 모델의 인자 선택은 별도의 전용 Mac 실행에서 확인한다.
+기존 두 요청의 원래 인자는 이 변경으로 복원되지 않는다.
 
 ## Review Checklist
 
-- [ ] 기존 거부 정책과 민감한 값의 비노출을 확인한다.
-- [ ] 61개 대조와 저장소 검증 결과를 남긴다.
+- [x] 기존 거부 정책과 민감한 값의 비노출을 확인했다.
+- [x] 61개 대조와 저장소 검증 결과를 남겼다.

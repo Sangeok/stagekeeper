@@ -9,7 +9,8 @@ found-in: "ce4e0ac0, plugin 0.6.43"
 owners: []
 related:
   - "docs/architecture/protocol.md"
-  - "docs/proposals/active/resident-git-input.md"
+  - "docs/proposals/completed/2026-12-16-resident-git-input.md"
+  - "docs/test-reports/completed/2026-12-16-resident-git-input.md"
 primary-area: "plugin/codex-runtime"
 observed-environments:
   - "전용 CI | 신규 설치 전체 리허설 | macOS arm64, Codex CLI 0.167.1 | 메인 루프"
@@ -62,7 +63,7 @@ follow-up: []
 
 ## Fix
 
-[수정 명세](../../proposals/active/resident-git-input.md)에 따라 메인 도구의 연산별 제약을 명시하고
+[수정 명세](../../proposals/completed/2026-12-16-resident-git-input.md)에 따라 메인 도구의 연산별 제약을 명시하고
 기존 [메인 브리지](../../../plugin/runtime/codex-main-loop.mjs) 거부에 최초 입력 오류만 분류한다.
 권한 확대, 자동 교정, 요청 원문 수집과 검토 표시 제거는 제외한다.
 
@@ -70,8 +71,8 @@ follow-up: []
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| 잘못된 일곱 조합의 사전 차단 | 도구 목록의 JSON Schema 검증 | 확인 예정 | 변경 전 대조와 비교 |
-| 실행 동작과 개인정보 보호 | 61조건에서 코드·후속 호출·기록 비교 | 확인 예정 | 변경 후 패키지 검증 |
+| 잘못된 일곱 조합의 사전 차단 | 도구 목록의 JSON Schema 검증 | 일곱 조합 모두 제외 | [T1](../../test-reports/completed/2026-12-16-resident-git-input.md#test-matrix) |
+| 실행 동작과 개인정보 보호 | 61조건에서 코드·후속 호출·기록 비교 | 기존 판정 유지, 해당 20건만 분류 | [T2–T4](../../test-reports/completed/2026-12-16-resident-git-input.md#test-matrix) |
 | 실제 모델의 호출 결과 | 전용 Mac 전체 리허설 | 미실행 | 다음 승인된 검증 |
 
 ## Resolution
@@ -83,4 +84,4 @@ follow-up: []
 - [x] 기대 동작과 관측 결과를 구분했다.
 - [x] 재현한 명세 차이와 실제 두 요청의 불확실성을 분리했다.
 - [x] 사용자 정보와 비공개 모델 원문을 제외했다.
-- [ ] 변경 후 검증과 후속 조치 결과를 남긴다.
+- [x] 변경 후 로컬 검증과 남은 실제 모델 검증을 구분했다.
