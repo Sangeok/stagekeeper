@@ -1,9 +1,10 @@
 import { MANAGED_PLAN_HANDOFF } from "@harness/shared/execution/managed-plan-review.mjs";
 import type { AgentExecutionContext } from "./contracts";
 import type { TemplateMetadata } from "./template-selection";
-import { dispatcherFor, slotAgent, boundaryOf, isGateId, AUTO_SCOUT_DISABLED_REASON, AUTO_PROPOSE_DISABLED_REASON } from "@harness/app-core/pipeline/pipeline.mjs";
+import { dispatcherFor, slotAgent, boundaryOf, developmentCursorIssue, developmentRunIssue, isGateId, UNSUPPORTED_DEVELOPMENT_STEP, AUTO_SCOUT_DISABLED_REASON, AUTO_PROPOSE_DISABLED_REASON } from "@harness/app-core/pipeline/pipeline.mjs";
 import { canPropose } from "@harness/app-core/pipeline/transitions.mjs";
 import { ON_HOLD_REASON } from "./board-rules";
+import { PipelineRejection } from "./lock-pipeline";
 
 import type { PipelineEntry, GateEntry } from "./run-service";
 import type { UsageLimitFailure } from "@/server/result";
@@ -85,11 +86,22 @@ export const handoffIsLive = (steppedAt: Date, itemUpdatedAt: Date): boolean => 
 
 export const listedInOverview = (next: { action: string; on?: string }): boolean => !(next.action === "wait" && next.on === "hold");
 
+export function assertDevelopmentCursor(node: string, steps: readonly string[] = []): void {
+  const reason = developmentCursorIssue(node, steps);
+  if (reason) throw new PipelineRejection(reason);
+}
+
+export function assertDevelopmentRun(run: Parameters<typeof developmentRunIssue>[0]): void {
+  const reason = developmentRunIssue(run);
+  if (reason) throw new PipelineRejection(reason);
+}
+
 export function decideNext(i: PipelineNextInput): PipelineNext {
   const { key, version } = i;
   if (i.status === "on_hold") return { key, node: i.node, version, action: "wait", on: "hold", reason: ON_HOLD_REASON };
   if (i.node === null) return { key, node: null, version, action: "done" };
   const node = i.node;
+  assertDevelopmentCursor(node);
   if (isGateId(node)) return { key, node, version, action: "wait", on: "gate", gate: node, boundary: boundaryOf(node), planCommit: i.planCommit, format: i.format ?? null, ...(i.entry ? { gateEntry: { runId: i.entry.runId, entryId: i.entry.entryId } } : {}) };
   if (node === "accept") return i.acceptanceFailure
     ? { key, node, version, action: "wait", on: "acceptance", checks: i.acceptanceFailure.checks, note: i.acceptanceFailure.note }
@@ -98,7 +110,7 @@ export function decideNext(i: PipelineNextInput): PipelineNext {
   if (node === "impl-verify" && i.implVerifyFailure) return { key, node, version, action: "wait", on: "impl-verify", ...i.implVerifyFailure, resume: { agent: "impl-verifier", key, format: i.format ?? null, ...(i.entry ? { entry: i.entry } : {}) } };
   if (node === "qa" && i.qaFailure) return { key, node, version, action: "wait", on: "qa", ...i.qaFailure, resume: { agent: "qa-verifier", key, format: i.format ?? null, ...(i.entry ? { entry: i.entry } : {}) } };
   const agent = dispatcherFor(node, i.agent);
-  if (agent === null) return { key, node, version, action: "done" };
+  if (agent === null) throw new PipelineRejection(UNSUPPORTED_DEVELOPMENT_STEP);
   if (i.cap !== null && !i.hasResumableRun) return { key, node, version, action: "wait", on: "cap", reason: i.cap.reason, code: i.cap.code, resetAt: i.cap.resetAt };
   const hint = node === "verify" && i.managedReview ? managedVerifyHint : hintFor(node);
   if (agent === "doc-auditor" && i.entry && i.format === "slots-v1") {

@@ -27,6 +27,7 @@ import { pipelineInputReason } from "./input-validation";
 import { executionKey, readExecutionGraph, type StartPipelineInput } from "./run-request";
 
 import { PipelineRejection, rethrowPipelineConflict } from "./lock-pipeline";
+import { assertDevelopmentRun } from "./run-rules";
 
 export type { ServerResult } from "@/server/result";
 const fail = (reason: string): ServerResult<never> => ({ ok: false, reason });
@@ -773,13 +774,18 @@ async function resetRun(tx: Db, projectId: string, key: string, status: string) 
     const version = node !== null && sequence(graph).includes(node) ? run.version : previous?.version ?? await ensureRunnableVersion(tx, projectId);
     const nextNode = cursorForStatus(version, status);
     if (nextNode === null || !sequence(version).includes(nextNode)) throw new BoardRejection("Choose a pipeline that supports reopening this work.");
+    const entryId = version.format === SLOT_FORMAT ? randomUUID() : null;
+    assertDevelopmentRun({ node: nextNode, entryId, version });
     await closeRun(tx, row.id);
-    const resumed = await tx.pipelineRun.create({ data: { ...selection, ...await pinModels(tx, projectId, version, stored.modelSnapshot), modelWorkRunId: stored.modelWorkRunId, modelOwnerClient: stored.modelOwnerClient, modelOwnerModel: stored.modelOwnerModel, ...(selection && !historicalRestart ? { continuedFromRunId: run.id } : {}), boardItemId: row.id, versionId: version.id, node: nextNode, entryId: version.format === SLOT_FORMAT ? randomUUID() : null } });
+    const resumed = await tx.pipelineRun.create({ data: { ...selection, ...await pinModels(tx, projectId, version, stored.modelSnapshot), modelWorkRunId: stored.modelWorkRunId, modelOwnerClient: stored.modelOwnerClient, modelOwnerModel: stored.modelOwnerModel, ...(selection && !historicalRestart ? { continuedFromRunId: run.id } : {}), boardItemId: row.id, versionId: version.id, node: nextNode, entryId } });
     await tx.boardItem.update({ where: { id: row.id }, data: { currentRunId: resumed.id, updatedAt: row.updatedAt } });
     if (historicalRestart) await tx.transitionEvent.create({ data: { boardItemId: row.id, from: row.status, to: row.status, actor: "pipeline", note: `template-restart:${run.id}:${resumed.id}` } });
     return;
   }
-  await tx.pipelineRun.update({ where: { id: run.id }, data: { node: node ?? run.node, entryId: run.version.format === SLOT_FORMAT ? randomUUID() : null, enteredAt: new Date(), closedAt: null } });
+  const entryId = run.version.format === SLOT_FORMAT ? randomUUID() : null;
+  const nextNode = node ?? run.node;
+  assertDevelopmentRun({ node: nextNode, entryId, version: run.version });
+  await tx.pipelineRun.update({ where: { id: run.id }, data: { node: nextNode, entryId, enteredAt: new Date(), closedAt: null } });
 }
 
 function advancePipeline(projectId: string, key: string) {

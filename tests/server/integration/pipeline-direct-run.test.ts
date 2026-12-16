@@ -100,3 +100,23 @@ it("a pipeline containing Default starts as a root; changed graphs, foreign owne
     assert.deepEqual(await pipelineState(db, f.projectId), before);
   } finally { try { await cleanup(db, f.userId); } finally { await pool.disconnect(); } }
 });
+
+it("keeps incompatible historical runs readable but refuses reopening without changing the board or execution", async () => {
+  const pool = connections(1); const [db] = pool.all;
+  const f = await fixture(db, { status: "done", plan: "pro", planPath: "docs/plans/K-1.md", planCommit: "b".repeat(40) });
+  try {
+    const version = await seedPipelineVersion(db, { projectId: f.projectId, version: 1, nodes: ["plan", "implement", "normalize-copy", "accept"], gates: [], format: "slots-v1", createdBy: f.userId });
+    const run = await db.pipelineRun.create({ data: { boardItemId: f.boardItemId, versionId: version.id, node: "accept", closedAt: new Date(), entryId: "old-entry" } });
+    const row = await db.boardItem.update({ where: { id: f.boardItemId }, data: { currentRunId: run.id } });
+    const view = await loadItemPipelineView(db, f.projectId, f.boardItemId);
+    assert.equal(view.runState, "closed");
+    assert.ok(view.graph?.nodes.includes("normalize-copy"));
+    const before = await pipelineState(db, f.projectId);
+    const reopened = await createBoardService(db).transition(f.projectId, { key: f.key, to: "implementing", result: "Reopen implementation" },
+      { actor: "human", actorRef: f.userId, channel: "web", expectedUpdatedAt: row.updatedAt });
+    assert.ok(!reopened.ok);
+    assert.match(reopened.reason, /Unsupported pipeline step/);
+    assert.deepEqual(await pipelineState(db, f.projectId), before);
+    assert.deepEqual(await db.pipelineRun.findUniqueOrThrow({ where: { id: run.id } }), run);
+  } finally { try { await cleanup(db, f.userId); } finally { await pool.disconnect(); } }
+});

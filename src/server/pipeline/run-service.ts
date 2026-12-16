@@ -10,7 +10,7 @@ import { implVerifyEntryResult } from "./impl-verify-query";
 import { readProjectUsageCapIn } from "@/server/usage/api";
 import { Prisma, type PrismaClient, type PipelineVersion } from "@/generated/prisma/client";
 import { readProjectPlanIn, READ_OPTIONS } from "@/server/projects/api";
-import { decideNext, handoffIsLive, verifierHandoffHint, type PlanVerification, type PipelineNext } from "./run-rules";
+import { assertDevelopmentCursor, assertDevelopmentRun, decideNext, handoffIsLive, verifierHandoffHint, type PlanVerification, type PipelineNext } from "./run-rules";
 
 import { PLAN_VERIFIER } from "./board-rules";
 import { projectWorkNext, type WorkNext } from "./work-run";
@@ -177,6 +177,7 @@ export async function ensureRunIn(tx: Prisma.TransactionClient, projectId: strin
     ? await tx.pipelineRun.findUnique({ where: { id: item.currentRunId, boardItemId }, include: { version: true } })
     : await tx.pipelineRun.findFirst({ where: { boardItemId }, orderBy: { createdAt: "desc" }, include: { version: true } });
   if (found) {
+    if (!found.closedAt) assertDevelopmentRun(found);
     if (context.modelAware === false && managedModelSnapshot(found.modelSnapshot)) throw new ManagedRunnerRequired();
     const pin = (!found.closedAt && context.requireInstallation) || found.templateReleaseId ? await selectTemplateReleaseForRunIn(tx, { projectId, parentRunId: found.id, context }) : null;
     const templateMetadata = pin ? await assertTemplateInstallationIn(tx, projectId, pin, context) : undefined;
@@ -191,6 +192,7 @@ export async function ensureRunIn(tx: Prisma.TransactionClient, projectId: strin
   const version = pipelineId ? await ensureExecutionVersion(tx, projectId, pipelineId) : await ensureRunnableVersion(tx, projectId);
   const graph: Graph = itemGraph(version);
   const node = (fresh ? sequence(graph)[0] : cursorForStatus(graph, status)) ?? sequence(graph)[0];
+  assertDevelopmentCursor(node, graph.nodes);
   const pin = await selectTemplateReleaseForRunIn(tx, { projectId, context });
   const templateMetadata = pin ? await assertTemplateInstallationIn(tx, projectId, pin, context) : undefined;
   const run = await tx.pipelineRun.create({ data: { ...pin, ...await pinModels(tx, projectId, version), boardItemId, versionId: version.id, node, entryId: version.format === SLOT_FORMAT ? randomUUID() : null }, include: { version: true } });
@@ -237,8 +239,7 @@ export function legacyEvidenceIds(run: Pick<PipelineRunRow, "legacyEvidence" | "
 }
 
 export async function readFacts(db: Db, projectId: string, row: RowFacts, run: PipelineRunRow): Promise<PipelineFacts> {
-  if (run.version.format !== null && run.version.format !== SLOT_FORMAT) throw new Error("Unsupported pipeline format; update the compatible bundle.");
-  if (run.version.format === SLOT_FORMAT && !run.entryId) throw new Error("Missing pipeline entry; refresh pipeline_next.");
+  assertDevelopmentRun(run);
   const bound = run.version.format === SLOT_FORMAT;
   const pinnedLegacy = !bound && !!run.templateReleaseId;
   if (run.node === "impl-verify") {

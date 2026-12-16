@@ -11,7 +11,7 @@ import type { ServerResult } from "@/server/result";
 import { PipelineRejection, withPipelineWrite } from "./lock-pipeline";
 import { ensureExecutionVersion, loadPipelinesViewIn, type PipelineEntry } from "./run-service";
 import { executionKey } from "./run-request";
-import { HINT } from "./run-rules";
+import { assertDevelopmentRun, HINT } from "./run-rules";
 
 type Tx = Prisma.TransactionClient;
 export type WorkNext = ({ action: "dispatch"; agent: string; hint: string; entry: PipelineEntry }
@@ -72,6 +72,7 @@ export async function projectWorkNext(db: PrismaClient, projectId: string, conte
       if (inputs.openCount >= 2) return { action: "none", reason: "Two items are open. Waiting for room on the board." };
       run = await tx.pipelineWorkRun.create({ data: { ...selection, ...await pinModels(tx, projectId, version), projectId, versionId: version.id, node: sequence(prefix)[0], entryId: randomUUID(), inputKey: inputs.inputKey }, include: { version: true } });
     }
+    assertDevelopmentRun(run);
     const pin = context.requireInstallation || run.templateReleaseId ? await selectTemplateReleaseForRunIn(tx, { projectId, parentWorkRunId: run.id, context }) : null;
     const templateRelease = pin ? await assertTemplateInstallationIn(tx, projectId, pin, context) : undefined;
     const metadata = templateRelease ? { templateRelease, templateProtocol: "template-release-v1" as const } : {};
@@ -179,6 +180,7 @@ export async function approveWorkGate(db: PrismaClient, projectId: string, userI
     return await withPipelineWrite(db, projectId, userId, async ({ tx }) => {
       const run = await tx.pipelineWorkRun.findFirst({ where: { id: entry.runId, projectId, entryId: entry.entryId, node: entry.slotId, closedAt: null }, include: { version: true } });
       if (!run || !isGateId(run.node)) throw new PipelineRejection("The approval changed. Reopen Run.");
+      assertDevelopmentRun(run);
       const next = nextAfter(workPrefix(run.version), run.node);
       if (!next) throw new PipelineRejection("This gate has no next step.");
       await tx.pipelineWorkRun.update({ where: { id: run.id }, data: { node: next, entryId: randomUUID(), waitReason: null,

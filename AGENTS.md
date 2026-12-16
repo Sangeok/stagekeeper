@@ -70,6 +70,11 @@ test, and build commands before completing a code change. Do not suppress an
 architecture error without documenting and approving the exception in
 `docs/architecture/verification.md`.
 
+## Pipeline step authoring
+
+For new pipeline step contracts or reviewed adaptations of external skills, follow the
+[pipeline step authoring guide](docs/conventions/pipeline-step-authoring.md).
+
 ## Code comments
 
 - Do not add explanatory code comments, prose-only JSDoc, or test narration unless
