@@ -4,14 +4,14 @@ import { nodeLabel } from "@/fsd/entities/pipeline";
 import { Button } from "@/fsd/shared/ui/button";
 import { ConfirmPanel } from "@/fsd/shared/ui/confirm-panel";
 import type { RecipeRef } from "@harness/app-core/pipeline/recipe-contract";
+import { matchSharedRecipes, type CatalogAvailability, type RecipeSummary, type SharedRecipeDiscovery } from "../model/shared-recipe-discovery";
 
-type Recipe = { recipeId: string; revision: number; title: string; purpose: string; tags: string[] };
 type Binding = { pipelineId: string; recipeId: string; revision: number; revokedAt: Date | null; pipeline: { name: string; archivedAt: Date | null } };
 type Choice = { ref: RecipeRef; mode: "copy" | "include" };
 type Upgrade = { pipelineId: string; revision: number };
 type Result<T> = Promise<{ ok: true; item: T } | { ok: false; reason: string }>;
 type Definition = { steps: string[]; gates: string[] };
-type ImportPreview = { title: string; definition: Definition; key: string };
+type ImportPreview = { title: string; definition: Definition; key: string; inputHint: string | null };
 type UpgradePreview = { key: string; fromRevision: number; current: Definition; target: ImportPreview };
 type SharedRecipeActions = {
   preview: (input: Choice) => Result<ImportPreview>;
@@ -29,14 +29,22 @@ function Steps({ steps, gates }: { steps: string[]; gates: string[] }) {
   </li>)}</ol>;
 }
 
-export function SharedRecipeLibrary({ recipes, bindings, editable, actions }: { recipes: Recipe[]; bindings: Binding[]; editable: boolean; actions: SharedRecipeActions }) {
-  const [query, setQuery] = useState(""), [limit, setLimit] = useState(20);
+const availabilityChoices: readonly [CatalogAvailability, string][] = [
+  ["all", "All recipes"], ["available", "Project checks met"], ["setup", "Needs setup or access"],
+];
+
+export function SharedRecipeLibrary({ recipes, bindings, discovery, actions }: {
+  recipes: RecipeSummary[]; bindings: Binding[]; discovery: SharedRecipeDiscovery; actions: SharedRecipeActions;
+}) {
+  const [query, setQuery] = useState(""), [limit, setLimit] = useState(10);
+  const [availability, setAvailability] = useState<CatalogAvailability>("all");
   const [preview, setPreview] = useState<Preview | null>(null), [name, setName] = useState("");
   const [revoking, setRevoking] = useState<Binding | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, startTransition] = useTransition();
-  const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  const matching = recipes.filter(recipe => terms.every(term => [recipe.title, recipe.purpose, ...recipe.tags].join(" ").toLocaleLowerCase().includes(term)));
+  const canPreview = discovery.previewBlock === null;
+  const matching = matchSharedRecipes(recipes, discovery, query, availability);
+  const inputs = discovery.requiredInputs.join(" · ");
   const run = (work: () => Promise<void>) => {
     if (busy) return;
     setMessage(null);
@@ -71,22 +79,35 @@ export function SharedRecipeLibrary({ recipes, bindings, editable, actions }: { 
       setMessage({ text: "Saved to this project. No run was started.", error: false });
     });
   }
-  return <details className="rounded-lg border border-edge p-4 text-sm">
+  return <details open className="rounded-lg border border-edge p-4 text-sm">
     <summary className="cursor-pointer font-medium">Shared recipe library</summary>
     <div className="mt-4 flex flex-col gap-3">
       <p className="text-quiet">A copy is yours to edit. A link uses a specific published revision. Neither starts work or changes Run rules.</p>
-      <input aria-label="Search shared recipes" placeholder="Search by name, purpose, or tag" value={query} onChange={event => { setQuery(event.target.value); setLimit(20); }} className="max-w-md rounded border border-edge p-2" />
+      <label className="flex max-w-md flex-col gap-1">
+        Search shared recipes
+        <input placeholder="Name, purpose, tag, or required input" value={query} onChange={event => { setQuery(event.target.value); setLimit(10); }} className="rounded border border-edge p-2" />
+      </label>
+      <div role="group" aria-label="Project availability" className="flex flex-wrap gap-2">
+        {availabilityChoices.map(([value, title]) => <Button key={value} size="sm" type="button" aria-pressed={availability === value}
+          variant={availability === value ? "mine-outline" : "quiet"}
+          onClick={() => { setAvailability(value); setLimit(10); }}>{title}</Button>)}
+      </div>
+      <p><span className="font-medium">Required inputs:</span> {inputs}</p>
+      {discovery.previewBlock ? <p><span className="font-medium">Project permission:</span> {discovery.previewBlock}</p>
+        : discovery.hasWorkspace ? <p><span className="font-medium">Project permission:</span> Can preview and add a recipe.</p>
+        : <p><span className="font-medium">Workspace setup:</span> Connect a workspace before Run. You can still preview and add a recipe.</p>}
+      <p className="text-quiet">Choose work to verify its inputs and workspace permissions in Run.</p>
       {!matching.length ? <p className="text-quiet">No published recipes match.</p> : <ul className="flex flex-col gap-2">
         {matching.slice(0, limit).map(recipe => <li key={`${recipe.recipeId}@${recipe.revision}`} className="flex flex-wrap justify-between gap-2 border-b border-edge pb-2">
           <div><strong>{recipe.title}</strong> · Revision {recipe.revision}<p className="text-quiet">{recipe.purpose}{recipe.tags.length ? ` · ${recipe.tags.join(", ")}` : ""}</p></div>
-          {editable ? <div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => openImport({ ref: { id: recipe.recipeId, revision: recipe.revision }, mode: "copy" })}>Preview copy</Button>
+          {canPreview ? <div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => openImport({ ref: { id: recipe.recipeId, revision: recipe.revision }, mode: "copy" })}>Preview copy</Button>
             <Button size="sm" disabled={busy} onClick={() => openImport({ ref: { id: recipe.recipeId, revision: recipe.revision }, mode: "include" })}>Preview link</Button></div> : null}
         </li>)}</ul>}
-      {matching.length > limit ? <Button size="sm" className="self-start" onClick={() => setLimit(current => current + 20)}>Show more recipes</Button> : null}
+      {matching.length > limit ? <Button size="sm" className="self-start" onClick={() => setLimit(current => current + 10)}>Show more recipes</Button> : null}
       {bindings.length ? <ul className="flex flex-col gap-2" aria-label="Project recipe links">
         {bindings.map(binding => <li key={binding.pipelineId} className="flex flex-wrap items-center gap-2">
           <span>{binding.pipeline.name} · Revision {binding.revision}{binding.revokedAt ? " · Revoked" : binding.pipeline.archivedAt ? " · Archived" : ""}</span>
-          {editable && !binding.revokedAt ? <>
+          {canPreview && !binding.revokedAt ? <>
             {!binding.pipeline.archivedAt && recipes.filter(recipe => recipe.recipeId === binding.recipeId && recipe.revision > binding.revision).map(recipe =>
               <Button key={recipe.revision} size="sm" disabled={busy} onClick={() => openUpgrade({ pipelineId: binding.pipelineId, revision: recipe.revision })}>Preview revision {recipe.revision}</Button>)}
             <Button size="sm" disabled={busy} onClick={() => setRevoking(binding)}>Revoke link</Button>
@@ -102,7 +123,10 @@ export function SharedRecipeLibrary({ recipes, bindings, editable, actions }: { 
           <div className="flex flex-wrap gap-5"><div>Current<Steps steps={preview.data.current.steps} gates={preview.data.current.gates} /></div><div>New<Steps {...preview.data.target.definition} /></div></div>
           <p>Only future starts use this change. Previously started runs stay on their pinned revision while its permissions remain valid.</p>
         </>}
-        <p>Connection required: this project&apos;s selected development repository. Run checks the chosen work and workspace again.</p>
+        <p><span className="font-medium">Required inputs:</span> {inputs}</p>
+        {(preview.kind === "import" ? preview.data : preview.data.target).inputHint
+          ? <p>{(preview.kind === "import" ? preview.data : preview.data.target).inputHint}</p> : null}
+        <p className="text-quiet">Choose work to verify its inputs and workspace permissions in Run.</p>
         <div className="flex gap-2"><Button size="sm" disabled={busy || (preview.kind === "import" && !name.trim())} onClick={apply}>{preview.kind === "import" ? "Add to project" : "Apply upgrade"}</Button>
           <Button size="sm" disabled={busy} onClick={() => setPreview(null)}>Cancel</Button></div>
       </section> : null}

@@ -1,0 +1,9 @@
+{
+  "route": "/p/demo/pipeline",
+  "setup": "UPDATE \"Subscription\" SET plan = 'free' WHERE \"userId\" = (SELECT id FROM \"User\" WHERE login = 'demo-owner');",
+  "steps": [
+    { "click": { "role": "button", "name": "Needs setup or access" } },
+    { "fill": { "label": "Search shared recipes" }, "value": "review and accept workspace" },
+    { "wait": { "text": "Review and accept implementation" } }
+  ]
+}

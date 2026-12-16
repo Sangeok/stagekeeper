@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
-import { recompose, validateGraph } from "@harness/app-core/pipeline/pipeline.mjs";
+import { allowsPipelineEdit, PIPELINE_EDIT_PLAN_GATE, recompose, validateGraph } from "@harness/app-core/pipeline/pipeline.mjs";
 import { RecipeRejection, isRecipeRef, type RecipeRef } from "@harness/app-core/pipeline/recipe-contract";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { readProjectAccessIn, READ_OPTIONS } from "@/server/projects/api";
+import { pipelineInputReason } from "./input-validation";
 import { PipelineRejection, requirePipelineEdit, withPipelineWrite } from "./lock-pipeline";
 import { listSharedRecipesIn, materializeSharedRecipeIn } from "./shared-recipes";
 import { lockSharedRecipeRevisionsIn, SHARED_UNAVAILABLE } from "./shared-recipe-policy";
@@ -31,7 +32,8 @@ async function recipeResult<T>(run: () => Promise<T>) {
   }
 }
 
-function withRecipeRead<T>(db: PrismaClient, identity: Identity, read: (tx: Tx, plan: string) => Promise<T>, edit = true) {
+type ProjectAccess = Awaited<ReturnType<typeof readProjectAccessIn>>;
+function withRecipeRead<T>(db: PrismaClient, identity: Identity, read: (tx: Tx, access: ProjectAccess) => Promise<T>, edit = true) {
   return db.$transaction(async tx => {
     await tx.$executeRaw`SET TRANSACTION READ ONLY`;
     if (!await tx.project.findFirst({ where: { id: identity.projectId, ownerUserId: identity.userId }, select: { id: true } })) throw new PipelineRejection("Project not found.");
@@ -40,13 +42,20 @@ function withRecipeRead<T>(db: PrismaClient, identity: Identity, read: (tx: Tx, 
       if (!access.available) throw new PipelineRejection(access.reason);
       requirePipelineEdit(access.plan);
     }
-    return read(tx, access.plan);
+    return read(tx, access);
   }, READ_OPTIONS);
 }
 
 export function sharedRecipeCatalog(db: PrismaClient, identity: Identity) {
-  return recipeResult(() => withRecipeRead(db, identity, async tx => ({
+  return recipeResult(() => withRecipeRead(db, identity, async (tx, access) => ({
     recipes: await listSharedRecipesIn(tx),
+    // The only currently registered shared runtime is the development adapter.
+    // Check project facts once, never load recipe bodies or work-item evidence for the catalog.
+    discovery: {
+      requiredInputs: ["Development repository", "Selected work", "Matching workspace"],
+      previewBlock: !access.available ? access.reason : allowsPipelineEdit(access.plan) ? null : PIPELINE_EDIT_PLAN_GATE,
+      hasWorkspace: (await tx.workspace.findFirst({ where: { projectId: identity.projectId }, select: { id: true } })) !== null,
+    },
     bindings: await tx.pipelineRecipeBinding.findMany({
       where: { pipeline: { projectId: identity.projectId } },
       select: { pipelineId: true, recipeId: true, revision: true, revokedAt: true, pipeline: { select: { name: true, archivedAt: true } } },
@@ -59,12 +68,14 @@ async function importPreviewIn(tx: Tx, projectId: string, plan: string, choice: 
   checkChoice(choice);
   const snapshot = await materializeSharedRecipeIn(tx, choice.ref, plan, "include");
   if (!snapshot.pin) throw new PipelineRejection(SHARED_UNAVAILABLE);
-  return { ...snapshot, pin: snapshot.pin, key: keyFor([projectId, plan, choice.mode, snapshot]), mode: choice.mode,
+  const inputHint = pipelineInputReason({ nodes: snapshot.definition.steps, gates: snapshot.definition.gates },
+    { status: "proposed", active: false, hasPlan: false, hasValidation: false, hasImplementation: false });
+  return { ...snapshot, pin: snapshot.pin, key: keyFor([projectId, plan, choice.mode, snapshot]), mode: choice.mode, inputHint,
     capabilities: [...new Set(snapshot.pin.closure.steps.flatMap(step => step.capabilities))] };
 }
 
 export function previewSharedRecipe(db: PrismaClient, identity: Identity, choice: Choice) {
-  return recipeResult(() => withRecipeRead(db, identity, (tx, plan) => importPreviewIn(tx, identity.projectId, plan, choice)));
+  return recipeResult(() => withRecipeRead(db, identity, (tx, access) => importPreviewIn(tx, identity.projectId, access.plan, choice)));
 }
 
 export function importSharedRecipe(db: PrismaClient, identity: Identity, choice: Choice, expectedKey: string, name: string) {
@@ -101,7 +112,7 @@ async function upgradePreviewIn(tx: Tx, projectId: string, plan: string, input: 
 }
 
 export function previewSharedRecipeUpgrade(db: PrismaClient, identity: Identity, input: Upgrade) {
-  return recipeResult(() => withRecipeRead(db, identity, (tx, plan) => upgradePreviewIn(tx, identity.projectId, plan, input)));
+  return recipeResult(() => withRecipeRead(db, identity, (tx, access) => upgradePreviewIn(tx, identity.projectId, access.plan, input)));
 }
 
 export function upgradeSharedRecipe(db: PrismaClient, identity: Identity, input: Upgrade, expectedKey: string) {

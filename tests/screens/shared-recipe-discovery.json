@@ -1,0 +1,10 @@
+{
+  "route": "/p/demo/pipeline",
+  "steps": [
+    { "click": { "role": "button", "name": "Project checks met" } },
+    { "fill": { "label": "Search shared recipes" }, "value": "owner before acceptance workspace" },
+    { "wait": { "text": "Review and accept implementation" } },
+    { "click": { "role": "button", "name": "Preview link" } },
+    { "wait": { "role": "region", "name": "Shared recipe preview" } }
+  ]
+}

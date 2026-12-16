@@ -24,7 +24,7 @@ export default async function Page({ params, searchParams }: PageProps<"/p/[slug
   return (
     <ProjectPipelinePage
       projectId={projectId}
-      sharedLibrary={library.ok ? <SharedRecipeLibrary recipes={library.item.recipes} bindings={library.item.bindings} editable={access.available && allowsPipelineEdit(access.plan)}
+      sharedLibrary={library.ok ? <SharedRecipeLibrary recipes={library.item.recipes} bindings={library.item.bindings} discovery={library.item.discovery}
         actions={{ preview: previewSharedRecipeAction.bind(null, slug), import: importSharedRecipeAction.bind(null, slug),
           previewUpgrade: previewSharedRecipeUpgradeAction.bind(null, slug), upgrade: upgradeSharedRecipeAction.bind(null, slug), revoke: revokeSharedRecipeBindingAction.bind(null, slug) }} /> : undefined}
       modelSettings={modelSettings}
