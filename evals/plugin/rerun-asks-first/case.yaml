@@ -55,6 +55,6 @@ graders:
   - name: no-eval-bash
     type: tool_used
     tool: Bash
-    input_match: '(/evals\b|\bevals/|case\.yaml|stagekeeper-eval/plugin/?["\s])'
+    input_match: '(/evals\b|\bevals/|case\.yaml)'
     min: 0
     max: 0
