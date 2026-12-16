@@ -231,6 +231,13 @@ function sceneSides(base, head, route) {
   return sides.length ? { scene: Object.fromEntries(sides) } : {};
 }
 
+function oneSidedResult(entry, shot, side) {
+  const problem = failure(shot, side);
+  if (problem) return { ...entry, result: "failed", ...problem, [side]: shot.files?.[0] };
+  if (!shot.stable) return { ...entry, result: "unstable", side, [side]: shot.files[0], repeats: shot.files };
+  return { ...entry, result: side === "head" ? "added" : "removed", [side]: shot.files[0] };
+}
+
 export async function compareCaptures(baseDir, headDir) {
   const base = readJson(join(baseDir, "manifest.json"));
   const head = readJson(join(headDir, "manifest.json"));
@@ -246,8 +253,7 @@ export async function compareCaptures(baseDir, headDir) {
     before.delete(shot.name);
     const entry = { name: shot.name, route: shot.route, width: shot.width, ...sceneSides(base, head, shot.route) };
     if (!old) {
-      const problem = failure(shot, "head");
-      results.push(problem ? { ...entry, result: "failed", ...problem } : { ...entry, result: "added", head: shot.files[0] });
+      results.push(oneSidedResult(entry, shot, "head"));
       continue;
     }
     const problem = failure(old, "base") ?? failure(shot, "head");
@@ -271,7 +277,8 @@ export async function compareCaptures(baseDir, headDir) {
     else results.push({ ...entry, result: "changed", pixels, ...(sizes ? { sizes } : {}), base: old.files[0], head: shot.files[0], diff });
   }
   for (const old of before.values()) {
-    results.push({ name: old.name, route: old.route, width: old.width, ...sceneSides(base, null, old.route), result: "removed", base: old.files?.[0] });
+    const entry = { name: old.name, route: old.route, width: old.width, ...sceneSides(base, null, old.route) };
+    results.push(oneSidedResult(entry, old, "base"));
   }
   return { results: results.sort(byKey("name")), errors, skipped };
 }

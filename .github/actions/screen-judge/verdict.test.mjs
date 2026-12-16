@@ -11,6 +11,12 @@ test("a screen with any statement not held is a mismatch, else one held statemen
   assert.equal(screenVerdict([]), "not-checked");
 });
 
+test("omitted answers make the screen incomplete unless an actual mismatch was reported", () => {
+  assert.equal(screenVerdict([answer(1, "missing"), answer(2, "not_held")]), "mismatch");
+  assert.equal(screenVerdict([answer(1, "held"), answer(2, "missing")]), "incomplete");
+  assert.equal(screenVerdict([answer(1, "missing")]), "incomplete");
+});
+
 test("only Summary statements that say the screen changes need a screen that answered them", () => {
   const statements = [
     { number: 1, summary: true, changes: true },
