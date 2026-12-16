@@ -62,6 +62,7 @@ jobs:
           mkdir -p "$(dirname "$EVAL_PLUGIN")" "$HOME/.local/bin"
           cp -R plugin "$EVAL_PLUGIN"
           cp -R evals/plugin "$EVAL_PLUGIN/evals"
+          printf '%s\n' "$GITHUB_WORKSPACE/evals/plugin" > "$EVAL_PLUGIN/evals/.repo-cases"
           cat > "$HOME/.local/bin/stagekeeper-eval-connect-check.cjs" <<'JS'
           const [script, operation] = process.argv.slice(1);
           if (/(^|[\\/])harness-connect\.mjs$/.test(script ?? "") && operation === "--check" && process.env.STAGEKEEPER_EVAL_CONNECTED) {
@@ -134,7 +135,6 @@ jobs:
         shell: bash
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.E2E_CLAUDE_OAUTH_TOKEN }}
-          EVAL_REPO_CASES: ${{ github.workspace }}/evals/plugin
         run: |
           CLAUDE_CODE_SHELL_PREFIX="$HOME/.local/bin/stagekeeper-eval-shell" claude plugin eval "$EVAL_PLUGIN" --case control-real-write --runs 1 --model claude-haiku-5-5 --trust-plugin --scaffold --allow-tools Bash --ablation none --no-publish --keep-temp --json "$RUNNER_TEMP/control.json" > "$RUNNER_TEMP/control-private.log" 2>&1 || true
           for kept in /private/tmp/e-*; do
