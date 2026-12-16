@@ -1,8 +1,8 @@
 # Stagekeeper
 
-**A pipeline for your coding agents.** Your agents build. You set the rules.
+**Your agents build. You set the rules.**
 
-Stagekeeper is a development pipeline service. Your Claude Code runs plan → verify →
+Stagekeeper is a development pipeline for Claude Code. Your Claude Code session runs plan → verify →
 implement → accept in your own repository; Stagekeeper holds the state, the ledger, and the
 gates. You decide where the pipeline waits for you: two gates by default, and Pro and Max
 can move or remove them. Acceptance and its record are part of every runnable pipeline.
@@ -13,7 +13,8 @@ Stagekeeper never runs your agents. Your own Claude Code session connects to it 
 through the `harness` plugin that lives in this repository.
 
 Read the [documentation](https://stagekeeper.dev/docs) or
-[connect your first repository](https://stagekeeper.dev/docs/getting-started).
+[set up Stagekeeper for Claude Code](https://stagekeeper.dev/docs/getting-started). See
+[how acceptance resumes after a failed check](https://stagekeeper.dev/docs/automation#acceptance-retry-example).
 
 ## Status
 

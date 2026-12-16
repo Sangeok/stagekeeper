@@ -155,6 +155,9 @@ export function LandingPage({ signedIn, signInAction }: SignInProps) {
                 </li>
               ))}
             </ol>
+            <Link href={`${docsPath("automation")}#acceptance-retry-example`} className="mt-4 inline-block text-sm font-medium text-quiet hover:text-ink">
+              See an acceptance retry example <span aria-hidden="true">→</span>
+            </Link>
           </div>
           <div>
             <h2 className="mb-2 text-title font-semibold">Keep the session running.</h2>
@@ -163,6 +166,9 @@ export function LandingPage({ signedIn, signInAction }: SignInProps) {
             </p>
             <p className="mt-3 max-w-[48ch] text-sm text-quiet">The session waits at a gate and at a failed check. An item waiting at a gate does not block other ready work.</p>
             <p className="mt-3 max-w-[48ch] text-sm text-quiet">Pro and Max add a background runner.</p>
+            <Link href={docsPath("automation")} className="mt-4 inline-block text-sm font-medium text-quiet hover:text-ink">
+              Automate your Stagekeeper backlog with Claude Code <span aria-hidden="true">→</span>
+            </Link>
           </div>
         </section>
 

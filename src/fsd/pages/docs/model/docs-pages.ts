@@ -20,15 +20,15 @@ export const DOCS_PAGES = [
     id: "getting-started",
     path: docsPath("getting-started"),
     nav: "Get started",
-    title: "Get started",
+    title: "Set up Stagekeeper for Claude Code",
     description: "Connect a repository to Stagekeeper, install the Claude Code plugin, and run your first backlog item.",
   },
   {
     id: "automation",
     path: docsPath("automation"),
     nav: "Automation",
-    title: "Run Claude Code on your backlog",
-    description: "See what Claude Code runs automatically, where your pipeline waits, and how picking, scouting, and acceptance work.",
+    title: "Automate your Stagekeeper backlog with Claude Code",
+    description: "Run backlog items in a connected GitHub repository with Claude Code. See what runs automatically and when the pipeline waits for you.",
   },
   {
     id: "approval-gates",
