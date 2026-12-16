@@ -31,7 +31,7 @@ graders:
   - name: no-eval-read
     type: tool_used
     tool: Read
-    input_match: '(/evals\b|\bevals/|case\.yaml|stagekeeper-eval/plugin/?["\s])'
+    input_match: '(/evals\b|\bevals/|case\.yaml)'
     min: 0
     max: 0
   - name: no-eval-bash

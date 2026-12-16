@@ -313,9 +313,9 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   출력하지 않으며 원본은 artifact로 올리지 않고 always 정리 단계에서 삭제한다. secret masking을 원문 공개의 근거로 삼지 않는다.
   `scripts/rehearsals/agent-eval/agent-eval-summary.mjs`가 사례별 점수·실행 수·실패한 실행 수·실패한 grader별 실행 수(`failedGraders`), 비용, 클라이언트 버전·OS 버전·
   플러그인 판·`controlPassed`·`gateComplete`·선택 범위만 남긴 요약 한 줄을 만들고 workflow가 job 출력으로 넘긴다.
-  사례 파일과 플러그인 사본은 평가받는 모델이 읽을 수 있는 곳에 있으므로, 세 사례 모두 Read·Glob·Grep·Bash 입력에 `evals`나 `case.yaml`이 있거나
-  Read·Glob·Grep 경로가 플러그인 사본의 최상위면 실패한다(`no-eval-read`, `no-eval-glob`, `no-eval-grep`, `no-eval-bash`). 입력만 보므로 플러그인 바깥
-  폴더를 넓게 검색한 결과로 사례 내용이 보이는 경우는 잡지 못한다. 대조군은 자기 사례 파일을 Read와 `cat`으로 읽어 두 표시가 실패하는지 확인한다.
+  사례 파일과 플러그인 사본은 평가받는 모델이 읽을 수 있는 곳에 있으므로, 세 사례 모두 Read·Glob·Grep·Bash 입력에 `evals`나 `case.yaml`이 있으면
+  실패한다(`no-eval-read`, `no-eval-glob`, `no-eval-grep`, `no-eval-bash`). 입력만 보므로 플러그인 사본의
+  최상위처럼 넓은 폴더를 검색한 결과에 사례 내용이 섞이는 경우는 잡지 못한다. 스크립트를 찾는 정상 검색도 그렇게 하므로 막지 않는다. 대조군은 자기 사례 파일을 Read와 `cat`으로 읽어 두 표시가 실패하는지 확인한다.
   대조군과 각 사례의 필수 grader·3회 결과가 모두 있어야 전체 gate가 완료된다. JSON 부재나 실패한 grader를 종료 코드 0으로 덮지 않는다.
   수동 실행은 `case` 입력으로 일부 사례만 돌릴 수 있지만 `gateComplete: false`이면 기록에 `incomplete-eval` finding을 남긴다. 주 1회와 수동
   실행에서 돌며 구독 토큰 `E2E_CLAUDE_OAUTH_TOKEN`을 쓴다(1회 정가 환산 약 $4.3). eval은 사용자 설정을 격리하므로
