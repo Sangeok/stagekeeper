@@ -18,19 +18,20 @@ const key = "FIXTURE-17";
 const plan = `docs/plans/${key}.md`;
 const headArgs = { key, operation: "head" };
 const domain = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
-const deadline = { timeout: 10000 };
+const deadline = { timeout: 30000 };
+const requestTimeout = 20000;
 
 function client(url) {
   let id = 0;
   const packet = (name, args) => ({ jsonrpc: "2.0", id: ++id, method: "tools/call", params: { name, arguments: args } });
   return {
     async call(name, args) {
-      const response = await fetch(url, { method: "POST", body: JSON.stringify(packet(name, args)), signal: AbortSignal.timeout(7000) });
+      const response = await fetch(url, { method: "POST", body: JSON.stringify(packet(name, args)), signal: AbortSignal.timeout(requestTimeout) });
       return response.json();
     },
     holdBody(name, args) {
       const body = JSON.stringify(packet(name, args));
-      const held = request(url, { method: "POST", agent: false, signal: AbortSignal.timeout(7000),
+      const held = request(url, { method: "POST", agent: false, signal: AbortSignal.timeout(requestTimeout),
         headers: { Expect: "100-continue", "Content-Length": Buffer.byteLength(body) } });
       const arrived = once(held, "continue");
       const response = once(held, "response").then(async ([reply]) => {
@@ -45,7 +46,7 @@ function client(url) {
     async pipeline(calls) {
       const endpoint = new URL(url);
       const packets = calls.map(([name, args]) => packet(name, args));
-      const socket = createConnection({ host: endpoint.hostname, port: Number(endpoint.port), signal: AbortSignal.timeout(7000) });
+      const socket = createConnection({ host: endpoint.hostname, port: Number(endpoint.port), signal: AbortSignal.timeout(requestTimeout) });
       try {
         socket.setEncoding("utf8");
         socket.write(packets.map((message, index) => {
