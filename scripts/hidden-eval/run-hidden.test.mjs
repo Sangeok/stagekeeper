@@ -20,7 +20,7 @@ const hiddenCases = [
 ];
 const jsonl = rows => rows.map(row => JSON.stringify(row)).join("\n") + "\n";
 
-function setup({ prompt = "prompt v2", answers = {}, usage, results, files = [PROMPT] } = {}) {
+function setup({ prompt = "prompt v2", answers = {}, usage, results, files = [PROMPT], watchedAt = "2026-12-10T02:30:00Z" } = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), "hidden-eval-run-"));
   const judgeDir = path.join(root, "judge");
   const casesDir = path.join(root, "cases");
@@ -51,6 +51,7 @@ function setup({ prompt = "prompt v2", answers = {}, usage, results, files = [PR
     files: {
       ...(usage ? { [`${W}:records/usage.json`]: JSON.stringify(usage) } : {}),
       ...(results ? { [`${W}:records/results.json`]: JSON.stringify(results) } : {}),
+      ...(watchedAt ? { [`${W}:records/watch.json`]: JSON.stringify({ checkedAt: watchedAt }) } : {}),
     },
   });
   let modelCalls = 0;
@@ -179,5 +180,18 @@ test("a runner change that the copy does not match waits for the user", async ()
     assert.equal(env.models(), 0);
   } finally {
     env.cleanup();
+  }
+});
+
+test("a run alerts once the watch has not run for more than a day", async () => {
+  for (const [watchedAt, alerted] of [["2026-12-09T00:59:00Z", true], [null, true], ["2026-12-09T01:01:00Z", false]]) {
+    const env = setup({ watchedAt });
+    try {
+      await env.run();
+      const titles = env.watch.sent("POST", /\/issues$/).map(call => call.body.title);
+      assert.equal(titles.includes("The hidden-eval watch has not run"), alerted, String(watchedAt));
+    } finally {
+      env.cleanup();
+    }
   }
 });

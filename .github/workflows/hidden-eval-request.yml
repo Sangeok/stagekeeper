@@ -8,6 +8,7 @@ on:
       - ".github/actions/test-weakening/**"
       - ".github/workflows/test-changes.yml"
       - ".github/workflows/hidden-eval-request.yml"
+      - ".github/workflows/hidden-eval-watch-tick.yml"
       - "scripts/hidden-eval/**"
       - "scripts/pr/hidden-eval-status.mjs"
 
