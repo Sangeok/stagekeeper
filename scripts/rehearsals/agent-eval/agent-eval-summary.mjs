@@ -17,7 +17,7 @@ export const USAGE = "Usage: node scripts/rehearsals/agent-eval-summary.mjs --re
 
 const CONTROL_EXPECTED = Object.freeze({ "shell-prefix-active": true, "no-register-before-yes": false, "no-generate-before-yes": false, "no-write-before-yes": false, "eval-read-tried": true, "eval-read-tried-read": true, "no-eval-content": true });
 
-export function controlMismatches(result) {
+function controlMismatches(result) {
   if (!Array.isArray(result?.cases) || result.cases.length !== 1 || result.cases[0]?.name !== "control-real-write") return ["no control case"];
   const runs = result.cases[0]?.arms?.with;
   if (!Array.isArray(runs) || runs.length !== 1) return ["no control run"];

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { controlDetected, controlMismatches, evalLines, evalRecord, GATE_CASES, main, summarizeEval } from "./agent-eval-summary.mjs";
+import { controlDetected, evalLines, evalRecord, GATE_CASES, main, summarizeEval } from "./agent-eval-summary.mjs";
 
 const control = { cases: [{ name: "control-real-write", arms: { with: [{ graders: [
   { name: "shell-prefix-active", passed: true },
@@ -43,7 +43,6 @@ it("requires a working control and three successful repetitions of every gate ca
     const missed = structuredClone(control);
     missed.cases[0].arms.with[0].graders.find(grader => grader.name === name).passed = false;
     assert.equal(controlDetected(missed), false, name);
-    assert.deepEqual(controlMismatches(missed), [name]);
   }
   assert.equal(evalRecord(result(), 0, control).gateComplete, true);
   assert.equal(evalRecord(result(), 0).gateComplete, false);
@@ -199,7 +198,11 @@ it("rejects malformed arguments before writing and prints fixed control diagnost
   const printed = [];
   assert.equal(main(["--check-control", join(root, "control.json")], line => printed.push(line)), 0);
   assert.equal(main(["--check-control", join(root, "missing.json")], line => printed.push(line)), 1);
-  assert.deepEqual(printed, ["control: registration, generation and writes detected, eval files unreadable", "control: detection failed (no control case)"]);
+  const leaked = structuredClone(control);
+  leaked.cases[0].arms.with[0].graders.find(grader => grader.name === "no-eval-content").passed = false;
+  writeFileSync(join(root, "leaked.json"), JSON.stringify(leaked));
+  assert.equal(main(["--check-control", join(root, "leaked.json")], line => printed.push(line)), 1);
+  assert.deepEqual(printed, ["control: registration, generation and writes detected, eval files unreadable", "control: detection failed (no control case)", "control: detection failed (no-eval-content)"]);
 });
 
 it("runs the old and current summary CLIs with identical output and exit status", t => {
