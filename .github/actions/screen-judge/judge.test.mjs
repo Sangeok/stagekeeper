@@ -113,7 +113,8 @@ const held = (...numbers) => numbers.map(number => ({ number, verdict: "held", s
 
 test("the judge numbers the statements of the Summary and the linked bug, judges each changed and new screen with its pictures, and passes", async t => {
   const { port, comments, out } = setup(t);
-  const { run, calls } = model(route => (route === "scene:remove" ? held(1, 3) : held(2)));
+  const absent = number => ({ number, verdict: "absent", seen: "" });
+  const { run, calls } = model(route => (route === "scene:remove" ? [...held(1, 3), absent(2)] : [...held(2), absent(1), absent(3)]));
   const result = await judge({ repo: REPO, inputs, runUrl: "https://judge", out, port, run });
   assert.equal(result.outcome, "pass");
   assert.equal(result.exitCode, 0);
@@ -132,6 +133,21 @@ test("the judge numbers the statements of the Summary and the linked bug, judges
   assert.match(comments[0].text, /\*\*🟣 Pass\*\*: 1 screen was not checked\./);
 });
 
+test("missing answers are not a match or a new stop when another screen covers the Summary change", async t => {
+  const { port, comments, out } = setup(t);
+  const { run, calls } = model(route => route === "/billing" ? held(2, 3) : held(1, 2, 3));
+  const { exitCode, judgment } = await judge({ repo: REPO, inputs, runUrl: "https://judge", out, port, run });
+  assert.equal(exitCode, 0);
+  assert.equal(calls.length, 3);
+  assert.equal(judgment.heldBasis, null);
+  assert.deepEqual(judgment.noScene, []);
+  assert.equal(judgment.screens[0].verdict, "incomplete");
+  assert.equal(judgment.screens[0].answers[0].verdict, "missing");
+  assert.equal(judgment.screens[0].reason, "1 missing answer (1).");
+  assert.ok(comments[0].text.includes("🟣 Pass**: 1 screen was incomplete; 1 screen was not checked"));
+  assert.ok(comments[0].text.includes("🟣 Incomplete | `/billing` | 375 |  | 1 missing answer (1)."));
+});
+
 test("a statement shown otherwise and a Summary change no screen shows both stop the merge and hold the basis", async t => {
   const { port, comments, out } = setup(t);
   const { run } = model(route => (route === "/billing" ? [{ number: 2, verdict: "not_held", seen: "the table is gone" }] : held(3)));
@@ -140,6 +156,8 @@ test("a statement shown otherwise and a Summary change no screen shows both stop
   const judgment = JSON.parse(readFileSync(join(out, "judge.json"), "utf8"));
   assert.deepEqual(judgment.decision, { stop: true, reasons: ["mismatch", "no-scene"] });
   assert.deepEqual(judgment.noScene, [1]);
+  assert.equal(judgment.screens[0].verdict, "mismatch");
+  assert.ok(comments[0].text.includes("2: the table is gone<br>2 missing answers (1, 3)."));
   assert.equal(judgment.heldBasis, judgment.basis.digest);
   assert.match(comments[0].text, /🟠 No scene: 1\. "The Remove button opens a confirm panel under the row\."/);
 });

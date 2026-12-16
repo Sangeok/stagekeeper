@@ -1,4 +1,12 @@
 {
   "route": "/settings/devices",
-  "setup": "DELETE FROM \"Subscription\""
+  "setup": "DELETE FROM \"Subscription\"",
+  "steps": [
+    {
+      "wait": {
+        "role": "heading",
+        "name": "Connected devices"
+      }
+    }
+  ]
 }

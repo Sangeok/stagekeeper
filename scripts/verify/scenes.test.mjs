@@ -144,7 +144,7 @@ function fakes({ failAt } = {}) {
   const fail = at => { if (failAt === at) throw new Error(`${at} failed\nsecond line`); };
   const locator = target => ({
     click: async () => { calls.push(["click", target]); fail("click"); },
-    waitFor: async () => { calls.push(["wait", target]); },
+    waitFor: async () => { calls.push(["wait", target]); fail("wait"); },
     screenshot: async ({ path }) => { calls.push(["shot element", path]); },
   });
   const page = {
@@ -195,4 +195,14 @@ test("a failed step is the scene's reason and still runs undo and restore, while
 
   const restoreFailure = fakes({ failAt: "restore" });
   await assert.rejects(captureScene({ newContext: restoreFailure.newContext, baseUrl: "http://127.0.0.1:4000", scene: SCENE, path: "p.png", database: restoreFailure.database }), /restore failed/);
+});
+
+test("the free devices scene does not capture a page without its heading", async () => {
+  const scene = readScenes(repository).scenes.find(entry => entry.name === "devices-free");
+  const { calls, newContext, database } = fakes({ failAt: "wait" });
+  const problem = await captureScene({ newContext, baseUrl: "http://127.0.0.1:4000", scene, path: "p.png", database });
+  assert.equal(problem, "wait failed");
+  assert.ok(calls.some(([action, target]) => action === "wait" && target === "heading:Connected devices"));
+  assert.ok(!calls.some(([action]) => action === "shot page" || action === "shot element"));
+  assert.deepEqual(calls.at(-1), ["restore"]);
 });

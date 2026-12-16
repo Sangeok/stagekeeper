@@ -1,6 +1,6 @@
 export const MARKER = "<!-- screen-judge -->";
-const LABEL = { mismatch: "🔴 Mismatch", "no-scene": "🟠 No scene", "not-checked": "🟣 Not checked", match: "🟢 Match" };
-const ORDER = { mismatch: 0, "not-checked": 1, match: 2 };
+const LABEL = { mismatch: "🔴 Mismatch", "no-scene": "🟠 No scene", incomplete: "🟣 Incomplete", "not-checked": "🟣 Not checked", match: "🟢 Match" };
+const ORDER = { mismatch: 0, incomplete: 1, "not-checked": 2, match: 3 };
 const REASON = {
   mismatch: count => `${count} ${count === 1 ? "screen does" : "screens do"} not match the description`,
   "no-scene": count => `${count} ${count === 1 ? "statement has" : "statements have"} no scene`,
@@ -26,18 +26,22 @@ function summaryLine(result) {
     return `**🔴 Stop**: ${result.decision.reasons.map(reason => REASON[reason](counts[reason], escapeText(result.failure))).join("; ")}.`;
   }
   const unchecked = result.screens.filter(screen => screen.verdict === "not-checked").length;
-  return unchecked ? `**🟣 Pass**: ${unchecked} ${unchecked === 1 ? "screen was" : "screens were"} not checked.` : "**🟢 Pass**";
+  const incomplete = result.screens.filter(screen => screen.verdict === "incomplete").length;
+  const notes = [];
+  if (incomplete) notes.push(`${incomplete} ${incomplete === 1 ? "screen was" : "screens were"} incomplete`);
+  if (unchecked) notes.push(`${unchecked} ${unchecked === 1 ? "screen was" : "screens were"} not checked`);
+  return notes.length ? `**🟣 Pass**: ${notes.join("; ")}.` : "**🟢 Pass**";
 }
 
 function detailOf(screen, statements) {
-  if (screen.reason) return { cited: "", seen: escapeText(screen.reason) };
+  if (screen.reason && screen.verdict !== "mismatch") return { cited: "", seen: escapeText(screen.reason) };
   const wanted = screen.verdict === "mismatch" ? "not_held" : screen.verdict === "match" ? "held" : null;
   const picked = wanted ? screen.answers.filter(answer => answer.verdict === wanted) : [];
   if (!picked.length) return { cited: "", seen: "No statement is about this screen." };
   const byNumber = new Map(statements.map(statement => [statement.number, statement]));
   return {
     cited: picked.map(answer => quote(byNumber.get(answer.number))).join("<br>"),
-    seen: picked.map(answer => `${answer.number}: ${escapeText(answer.seen)}`).join("<br>"),
+    seen: [...picked.map(answer => `${answer.number}: ${escapeText(answer.seen)}`), escapeText(screen.reason)].filter(Boolean).join("<br>"),
   };
 }
 

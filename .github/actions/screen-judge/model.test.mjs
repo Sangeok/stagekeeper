@@ -60,18 +60,20 @@ test("the screen call of a scene names the address it opened and the steps taken
   assert.doesNotMatch(message({ route: "/projects", scene: undefined }), /Address opened|Steps taken/);
 });
 
-test("each statement gets one answer: unknown numbers are ignored, a missing one is absent, and of two answers the stricter stays", () => {
-  const statements = [{ number: 1 }, { number: 2 }, { number: 3 }];
+test("each statement gets one answer: unknown numbers are ignored, omissions and invalid verdicts are missing, and of two answers the stricter stays", () => {
+  const statements = [{ number: 1 }, { number: 2 }, { number: 3 }, { number: 4 }];
   assert.deepEqual(readAnswers(statements, { answers: [
     { number: 1, verdict: "held", seen: "top right" },
     { number: 1, verdict: "not_held", seen: "says Delete" },
     { number: 1, verdict: "absent", seen: "" },
     { number: 9, verdict: "not_held", seen: "x" },
     { number: 2, verdict: "maybe", seen: "x" },
+    { number: 4, verdict: "absent", seen: "" },
   ] }), [
     { number: 1, verdict: "not_held", seen: "says Delete" },
-    { number: 2, verdict: "absent", seen: "" },
-    { number: 3, verdict: "absent", seen: "" },
+    { number: 2, verdict: "missing", seen: "" },
+    { number: 3, verdict: "missing", seen: "" },
+    { number: 4, verdict: "absent", seen: "" },
   ]);
 });
 

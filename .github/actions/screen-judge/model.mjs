@@ -124,7 +124,7 @@ export function readAnswers(statements, answer) {
     if (earlier && RANK[earlier.verdict] >= RANK[entry.verdict]) continue;
     answers.set(entry.number, { verdict: entry.verdict, seen: String(entry.seen ?? "").slice(0, MAX_SEEN) });
   }
-  return statements.map(statement => ({ number: statement.number, ...(answers.get(statement.number) ?? { verdict: "absent", seen: "" }) }));
+  return statements.map(statement => ({ number: statement.number, ...(answers.get(statement.number) ?? { verdict: "missing", seen: "" }) }));
 }
 
 export function structured(output) {

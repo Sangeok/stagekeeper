@@ -137,7 +137,10 @@ export async function judgeScreens({ report, captureDir, statements, work, run }
     const { answers, cost: spent } = await judgeScreen({ entry, files, statements, cwd, run });
     cost += spent;
     calls += 1;
-    return { ...base, pieces, verdict: screenVerdict(answers), answers };
+    const missing = answers.filter(answer => answer.verdict === "missing").map(answer => answer.number);
+    const screen = { ...base, pieces, verdict: screenVerdict(answers), answers };
+    if (missing.length) screen.reason = `${missing.length} missing ${missing.length === 1 ? "answer" : "answers"} (${missing.join(", ")}).`;
+    return screen;
   });
   return { screens, cost, calls };
 }

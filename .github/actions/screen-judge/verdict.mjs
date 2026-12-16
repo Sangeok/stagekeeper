@@ -5,12 +5,13 @@ export const UNJUDGED = Object.freeze(["unstable", "failed"]);
 
 export function screenVerdict(answers) {
   if (answers.some(answer => answer.verdict === "not_held")) return "mismatch";
+  if (answers.some(answer => answer.verdict === "missing")) return "incomplete";
   if (answers.some(answer => answer.verdict === "held")) return "match";
   return "not-checked";
 }
 
 export function missingScenes(statements, screens) {
-  const answered = new Set(screens.flatMap(screen => (screen.answers ?? []).filter(answer => answer.verdict !== "absent").map(answer => answer.number)));
+  const answered = new Set(screens.flatMap(screen => (screen.answers ?? []).filter(answer => answer.verdict === "held" || answer.verdict === "not_held").map(answer => answer.number)));
   return statements.filter(statement => statement.summary && statement.changes && !answered.has(statement.number));
 }
 

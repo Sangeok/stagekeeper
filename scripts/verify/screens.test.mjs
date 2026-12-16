@@ -112,6 +112,39 @@ test("captures are sorted into same, changed, resized, new, removed, unstable an
   assert.deepEqual([byName["broken.375"].result, byName["broken.375"].side, byName["broken.375"].reason], ["failed", "head", "page.goto: Timeout 60000ms exceeded."]);
 });
 
+for (const present of ["base", "head"]) {
+  test(`screens only in the ${present} must have reliable captures before counting as added or removed`, async t => {
+    const root = mkdtempSync(join(tmpdir(), "screens-one-side-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const baseDir = join(root, "base");
+    const headDir = join(root, "head");
+    const out = join(root, "out");
+    const first = picture(2, 2, WHITE);
+    const second = picture(2, 2, BLACK);
+    const shots = [
+      { name: "empty.375", route: "/empty" },
+      { name: "partial.375", route: "/partial", pictures: [first], errors: ["wait timed out"] },
+      { name: "flaky.375", route: "/flaky", pictures: [first, second] },
+    ];
+    side(baseDir, present === "base" ? shots : []);
+    side(headDir, present === "head" ? shots : []);
+
+    const comparison = await compareCaptures(baseDir, headDir);
+    writeReport({ out, baseDir, headDir, comparison, meta: { runId: "42", artifact: "screens" } });
+    const { results } = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
+    assert.deepEqual(results.map(({ route, result, side: source, reason }) => [route, result, source, reason]), [
+      ["/empty", "failed", present, "no picture was taken"],
+      ["/flaky", "unstable", present, undefined],
+      ["/partial", "failed", present, "wait timed out"],
+    ]);
+    const { pictures } = results.find(entry => entry.route === "/flaky");
+    assert.deepEqual(readFileSync(join(out, pictures[present])), first);
+    assert.deepEqual(readFileSync(join(out, pictures.repeat)), second);
+    assert.equal(pictures[present === "base" ? "head" : "base"], undefined);
+    assert.ok(readFileSync(join(out, "comment.md"), "utf8").includes(`unstable: two captures of the ${present} differ`));
+  });
+}
+
 test("a scene's result carries the address and steps of each side that has the scene, and a page's result carries none", async t => {
   const root = mkdtempSync(join(tmpdir(), "screens-scenes-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
