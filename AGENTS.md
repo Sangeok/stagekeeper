@@ -307,9 +307,16 @@ commits that were already green on `dev`.
   creating a new `harness/<topic>` branch. If either protected remote branch is
   missing or cannot be verified, stop branch maintenance and report it.
 - Branch from the latest `dev`, named `harness/<topic>`. Never reuse a merged task
-  branch for an independent task. Open the pull request against `dev`:
-  `gh pr create --base dev`. The repository default branch is `main`, so without
-  `--base` the pull request targets the wrong branch.
+  branch for an independent task. After pushing, use
+  `npm run pr:preflight -- create --head harness/<topic> --title "<title>" --body-file <file> --publish`
+  to open a pull request against `dev`. Use
+  `npm run pr:preflight -- edit --pr <number> --body-file <file> --publish` for body-only edits.
+  Omit `--publish` to check without writing. If the remote commits are missing locally, fetch
+  those branches with `git fetch origin dev harness/<topic>` before trying again.
+  The preflight checks language, screen evidence and the base's static test changes; it does
+  not run a model or replace the hosted checks. For local image/video uploads only, use the
+  existing `gh --attach` or browser procedure above, then check the final hosted body.
+  A local attachment path is not hosted screen evidence.
 - Before pushing a follow-up commit to a task branch, confirm with a separate command
   that its pull request is still open (`gh pr view <number> --json state`). When it
   is already merged, start a new branch from the latest `dev` instead: the merged

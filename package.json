@@ -18,6 +18,7 @@
     "verify:skills": "node scripts/checks/verify-skills.mjs",
     "find:green-dev": "node scripts/checks/find-green-dev-commit.mjs",
     "pr": "node scripts/pr/index.mjs",
+    "pr:preflight": "node scripts/pr/preflight.mjs",
     "app:verify": "node --import tsx scripts/verify/stagekeeper.ts",
     "github:maintenance": "node --conditions=react-server --import tsx scripts/maintain-github-connections.ts",
     "test:architecture": "node --test \"scripts/**/*.test.mjs\" \".github/actions/gate-record/record.test.mjs\" \".github/actions/post-merge-failure-record/record.test.mjs\" \".github/actions/post-merge-auto-fix/fix.test.mjs\" \".github/actions/test-weakening/weakening.test.mjs\" \".github/actions/test-weakening/changes.test.mjs\" \".github/actions/test-weakening/evaluate.test.mjs\" \".github/actions/screen-judge/*.test.mjs\"",

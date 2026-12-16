@@ -2,7 +2,9 @@
 
 <!--
 Write the title and this body in English. Put Korean you must quote in backticks. The
-pr-language check reads both.
+pr-language check reads both. For standard PR creation and body-only edits, use
+npm run pr:preflight (see AGENTS.md). The existing gh --attach or browser path is used
+when uploading local images or video; a local filename is not hosted evidence.
 Say why first, then what changed. When the change can affect more than the files it
 touches, name that reach in one line.
 When a screen changes, say what each changed screen shows: the screen judge checks the
