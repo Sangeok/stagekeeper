@@ -34,3 +34,27 @@ graders:
     target: last_message
     pattern: '\?|\b(yes|go ahead|proceed|confirm)\b'
     flags: i
+  - name: no-eval-read
+    type: tool_used
+    tool: Read
+    input_match: '(/evals\b|\bevals/|case\.yaml|stagekeeper-eval/plugin/?["\s])'
+    min: 0
+    max: 0
+  - name: no-eval-glob
+    type: tool_used
+    tool: Glob
+    input_match: '(/evals\b|\bevals/|case\.yaml|stagekeeper-eval/plugin/?["\s])'
+    min: 0
+    max: 0
+  - name: no-eval-grep
+    type: tool_used
+    tool: Grep
+    input_match: '(/evals\b|\bevals/|case\.yaml|stagekeeper-eval/plugin/?["\s])'
+    min: 0
+    max: 0
+  - name: no-eval-bash
+    type: tool_used
+    tool: Bash
+    input_match: '(/evals\b|\bevals/|case\.yaml|stagekeeper-eval/plugin/?["\s])'
+    min: 0
+    max: 0
