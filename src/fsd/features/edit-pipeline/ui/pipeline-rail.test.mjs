@@ -37,7 +37,9 @@ it("says on hover what each gate card means, on read-only plans too", () => {
 });
 it("retains optional Remove and Swap actions on an editable graph", () => {
   const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, editable: true }));
-  assert.match(html, />Remove<\/button>/); assert.match(html, />Swap<\/button>/);
+  assert.match(html, />Remove<\/button>/);
+  assert.equal([...html.matchAll(/>Swap<\/button>/g)].length, 2);
+  assert.match(html, /aria-label="Insert before Verify" aria-expanded="false"/);
   assert.equal([...html.matchAll(/>required<\/span>/g)].length, 3);
 });
 
@@ -53,10 +55,11 @@ it("renders a saved fragment's server definition in cursor order without a runna
 
 it("renders the saved expansion error when a referenced pipeline is missing", () => {
   const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, editable: false,
-    definition: { steps: ["pipeline:missing"], gates: [] } }));
+    definition: { steps: ["pipeline:missing"], gates: ["before-pipeline:missing"] } }));
   const text = html.match(/<details[^>]*>([\s\S]*?)<\/details>/)?.[1];
   assert.ok(text);
   assert.match(text, /it uses a pipeline that is archived or missing/);
+  assert.match(html, /title="it uses a pipeline that is archived or missing"/);
   assert.doesNotMatch(text, /<ol/);
 });
 
@@ -106,4 +109,31 @@ it("lists the steps top to bottom in graph order, each after the edge that leads
       assert.deepEqual([...positions].sort((a, b) => a - b), positions, `step ${index + 1} reads "${items[index]}"`);
     });
   }
+});
+
+it("explains a reference gate using the nested entry node even when read-only", () => {
+  const definition = { steps: ["plan", "implement", "pipeline:review", "accept"], gates: ["before-pipeline:review"] };
+  const pipelines = [props.pipelines[0],
+    { id: "review", name: "Review", isDefault: false, definition: { steps: ["pipeline:qa"], gates: [] }, saved: null, runnable: null },
+    { id: "qa", name: "QA", isDefault: false, definition: { steps: ["qa"], gates: [] }, saved: null, runnable: null },
+  ];
+  for (const editable of [true, false]) {
+    const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, definition, pipelines, editable }));
+    assert.match(html, /title="The item waits here until you press Continue to QA in the Inbox\./);
+    assert.match(html, />before Review<\/span>/);
+  }
+});
+
+it("keeps the Remove action visible but disabled when removing a fragment node would break its parent", () => {
+  const definition = { steps: ["plan", "verify"], gates: [] };
+  const pipelines = [
+    { ...props.pipelines[0], definition: { steps: ["pipeline:part", "implement", "accept"], gates: [] } },
+    { id: "part", name: "Planning", isDefault: false, definition, saved: null, runnable: null },
+  ];
+  const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, pipelineId: "part", definition, pipelines, editable: true }));
+  const buttons = html.match(/<button\b[^>]*>Remove<\/button>/g) ?? [];
+  assert.equal(buttons.length, 2);
+  assert.match(buttons[0], /\sdisabled=""/);
+  assert.match(buttons[0], /\stitle="plan can&#x27;t be removed"/);
+  assert.doesNotMatch(buttons[1], /\sdisabled=""/);
 });
