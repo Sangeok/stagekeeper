@@ -15,7 +15,7 @@ owners: []
 related:
   - "docs/architecture/README.md"
   - "docs/architecture/fsd.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/proposals/completed/2026-10-15-fsd-frontend-clean-code-review.md"
 ---
@@ -258,7 +258,7 @@ Billing 전용 `planMatrix`·안내·테스트는 Billing에 유지하고, `Plan
 109·140행은 VM mock에 `../model/review-gate-input` 경로까지 고정한다.
 Action 공개 계약이 같아도 내부 schema 파일을 분리·이동하면 외부 시험을 함께 고쳐야 한다.
 
-**규칙:** [Public API](../../architecture/fsd.md#public-api)와 [테스트 의존성 경계](../../architecture/test-organization.md#의존성-경계)는
+**규칙:** [Public API](../../architecture/fsd.md#public-api)와 [테스트 의존성 경계](../../architecture/testing/organization.md#의존성-경계)는
 외부 import가 public API를 사용하도록 하고, 테스트 편의를 위한 공개 symbol 추가를 금지한다.
 
 **제안:** 타입은 기존 `review-gate/index.server.ts`의 공개 Action에서 가져온다.

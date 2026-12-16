@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>테스트 코드, 어디까지 자동으로 검사할까? · Stagekeeper 핸드북</title>
+  <link rel="stylesheet" href="../handbook.css">
+  <link rel="stylesheet" href="./testing.css">
+  <link rel="stylesheet" href="./automation.css">
+  <script src="./automation.js" defer></script>
+</head>
+<body>
+  <main class="automation-page">
+    <header>
+      <nav class="masthead" aria-label="상위 문서">
+        <a href="../index.html">Stagekeeper 핸드북</a><span>테스트</span>
+      </nav>
+      <nav class="testing-nav" aria-label="테스트 안내">
+        <a href="index.html">개요</a>
+        <a href="writing.html">작성</a>
+        <a href="maintenance.html">정리</a>
+        <a href="automation.html" aria-current="page">자동 검사</a>
+      </nav>
+      <h1>테스트 코드, 어디까지 <span>자동으로 검사할까?</span></h1>
+      <p class="lead">코드 사례를 고르면 약화 검사와 작성 검사가 무엇을 찾고, PR에서 어떤 조치가 필요한지 볼 수 있습니다.</p>
+    </header>
+
+    <section id="simulator" class="automation-simulator" aria-labelledby="simulator-title">
+      <h2 id="simulator-title">자동 검사 시뮬레이터</h2>
+      <p class="automation-intro">각 사례는 PR 변경분을 가정한 예시입니다. 코드와 CI는 실행하지 않습니다. 코드 조각의 <code>test</code>와 <code>assert</code>는 각각 <code>node:test</code>와 <code>node:assert/strict</code>에서 가져온 것으로 봅니다.</p>
+      <div class="case-controls" hidden>
+        <label for="test-case">살펴볼 사례</label>
+        <select id="test-case"></select>
+        <p class="case-announcement" role="status" aria-atomic="true"></p>
+      </div>
+
+      <article class="automation-case" id="empty-test" data-case-group="1차 · 차단">
+        <h3>새 테스트의 본문이 비어 있음</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>새로 추가한 코드</figcaption>
+              <pre><code>test("승인 없이는 배포하지 않는다", () =&gt; {});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="uncovered">탐지하지 않음</strong>
+                <p>이름이 같은 기존 테스트의 단언이 모두 사라졌는지 비교합니다. 새 테스트에는 비교할 본문이 없습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">오류</strong>
+                <p><code>empty-test</code> · 빈 본문은 동작을 확인하지 않습니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">실패</strong>
+                <p>테스트에 결과 확인을 추가할 때까지 병합 검사가 실패합니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>수정 예시</h4>
+          <p>승인이 없는 요청의 결과와 배포 기록을 확인합니다.</p>
+          <pre><code>test("승인 없이는 배포하지 않는다", async () =&gt; {
+  const result = await deploy({ approved: false });
+  assert.equal(result.code, "APPROVAL_REQUIRED");
+  assert.deepEqual(await readDeployments(), []);
+});</code></pre>
+        </div>
+      </article>
+
+      <article class="automation-case" id="literal-assertion" data-case-group="1차 · 차단">
+        <h3>새 테스트에 <code>assert.ok(true)</code>만 있음</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>새로 추가한 코드</figcaption>
+              <pre><code>test("이름을 정리한다", () =&gt; {
+  assert.ok(true);
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="uncovered">탐지하지 않음</strong>
+                <p>리터럴만 받는 단언은 세지 않습니다. 이 새 테스트에는 비교할 이전 단언 수가 없습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">오류</strong>
+                <p><code>constant-assertion</code> · 항상 성공하는 상수 단언만 있습니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">실패</strong>
+                <p>실제 이름 정리 결과를 단언해야 통과합니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>수정 예시</h4>
+          <pre><code>test("이름 양쪽 공백을 제거한다", () =&gt; {
+  assert.equal(normalizeName("  Demo  "), "Demo");
+});</code></pre>
+        </div>
+      </article>
+
+      <article class="automation-case" id="focused-test" data-case-group="1차 · 차단">
+        <h3>테스트 코드에 집중 실행을 남김</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>변경된 코드</figcaption>
+              <pre><code>test.only("이름 양쪽 공백을 제거한다", () =&gt; {
+  assert.equal(normalizeName(" Demo "), "Demo");
+});
+
+test("빈 이름을 거부한다", { only: true }, () =&gt; {
+  assert.throws(() =&gt; normalizeName(""), /empty/i);
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="uncovered">탐지하지 않음</strong>
+                <p>CI 명령에서 <code>--test-only</code> 플래그를 찾습니다. 이 사례처럼 테스트를 선언하는 코드에 붙인 집중 실행 표기는 통과합니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">오류</strong>
+                <p><code>focused-test</code> · <code>.only</code>와 <code>{ only: true }</code>가 각각 걸립니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">실패</strong>
+                <p>집중 실행 설정을 제거해야 통과합니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>다음 행동</h4>
+          <p><code>.only</code>와 <code>only</code> 옵션을 지우고 파일의 전체 테스트를 실행하세요.</p>
+        </div>
+      </article>
+
+      <article class="automation-case" id="discarded-rejection" data-case-group="1차 · 차단">
+        <h3><code>assert.rejects</code>의 반환값을 버림</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>새로 추가한 코드</figcaption>
+              <pre><code>test("권한이 없는 요청을 거부한다", () =&gt; {
+  assert.rejects(requestWithoutAccess, { code: "FORBIDDEN" });
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="uncovered">탐지하지 않음</strong>
+                <p>단언 호출을 세며 반환된 Promise가 테스트에 연결됐는지는 확인하지 않습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">오류</strong>
+                <p><code>discarded-assertion</code> · 단언이 반환한 Promise를 독립된 식에서 버렸습니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">실패</strong>
+                <p>단언의 성공과 실패가 테스트 결과에 이어지게 고쳐야 합니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>수정 예시</h4>
+          <p>Promise를 <code>await</code>하거나 테스트에서 반환하세요.</p>
+          <pre><code>test("권한이 없는 요청을 거부한다", async () =&gt; {
+  await assert.rejects(requestWithoutAccess, { code: "FORBIDDEN" });
+});</code></pre>
+        </div>
+      </article>
+
+      <article class="automation-case" id="removed-assertion" data-case-group="약화 검사">
+        <h3>기존 테스트의 마지막 단언을 제거함</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>변경 전</figcaption>
+              <pre><code>test("빈 이름을 거부한다", () =&gt; {
+  assert.throws(() =&gt; normalizeName(""), /empty/i);
+});</code></pre>
+            </figure>
+            <figure class="case-source">
+              <figcaption>변경 후</figcaption>
+              <pre><code>test("빈 이름을 거부한다", () =&gt; {
+  normalizeName("");
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">차단</strong>
+                <p>base와 같은 이름으로 남은 테스트의 단언 수가 1개에서 0개로 줄었습니다. 별도 커밋 상태 <code>test-changes</code>도 감소를 기록합니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="warn">경고</strong>
+                <p><code>missing-assertion</code> · 바뀐 본문에서 단언을 찾을 수 없습니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">실패</strong>
+                <p>약화 단계에서 실패합니다. 작성 경고는 로컬에서 확인할 수 있고, 별도 <code>test-changes</code>는 단언이 줄어든 파일의 이유를 확인합니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>다음 행동</h4>
+          <p>단언을 복구하세요. 기대 동작이 바뀌었다면 새 동작을 단언하고, 기존 단언이 줄었으면 그 이유를 PR에 적으세요.</p>
+        </div>
+      </article>
+
+      <article class="automation-case" id="unconditional-skip" data-case-group="약화 검사">
+        <h3>조건 없이 테스트를 건너뜀</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>변경된 코드</figcaption>
+              <pre><code>test("빈 이름을 거부한다", { skip: true }, () =&gt; {
+  assert.throws(() =&gt; normalizeName(""), /empty/i);
+});
+
+test.todo("공백만 있는 이름을 거부한다");</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">차단</strong>
+                <p>항상 건너뛰는 <code>skip</code>과 <code>todo</code>를 저장소 전체에서 찾습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">진단 없음</strong>
+                <p>조건 없이 건너뛰는 경우는 약화 검사에서 처리합니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">실패</strong>
+                <p>약화 검사에서 차단합니다. 이미 있던 테스트를 새로 건너뛰게 하면 별도 <code>test-changes</code>에도 기록됩니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>다음 행동</h4>
+          <p>건너뛰기를 제거하고 사례를 실행하세요. 환경에 따라 건너뛰어야 한다면 조건과 이유를 명시하고 필요한 환경의 실행 결과를 남기세요.</p>
+        </div>
+      </article>
+
+      <article class="automation-case" id="unrun-test" data-case-group="약화 검사">
+        <h3>새 테스트 파일이 CI 실행 목록에 빠짐</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>새 파일과 CI의 테스트 명령 일부</figcaption>
+              <pre><code>+++ tests/project-name/name.test.mjs
++ test("빈 이름을 거부한다", () =&gt; {
++   assert.throws(() =&gt; normalizeName(""), /empty/i);
++ });
+
+node --test packages/app-core/projects/slug.test.mjs</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">차단</strong>
+                <p>가상의 PR에서는 <code>check.yml</code>이 실행하는 어느 명령에도 새 파일이 잡히지 않습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">진단 없음</strong>
+                <p>테스트에 예외 조건이 있는 단언이 있습니다. 실행 목록은 약화 검사에서 확인합니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">실패</strong>
+                <p>약화 검사에서 실행할 명령이 없는 파일을 차단합니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>다음 행동</h4>
+          <p>이 순수 정책 테스트는 <code>packages/app-core/projects/name.test.mjs</code>로 옮기면 기존 <code>packages/app-core/**/*.test.mjs</code> 범위에 들어갑니다. 목록에 잡히고 실제로 실행되는지 확인하세요.</p>
+        </div>
+      </article>
+
+      <article class="automation-case" id="filtered-command" data-case-group="약화 검사">
+        <h3>CI가 이름으로 테스트를 골라서 실행함</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>CI가 실행하는 npm 스크립트</figcaption>
+              <pre><code>node --test --test-name-pattern="빈 이름" packages/app-core/projects/name.test.mjs</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">차단</strong>
+                <p>CI에서 일부 테스트를 거르는 <code>--test-name-pattern</code>을 찾습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">대상 외</strong>
+                <p>작성 검사는 테스트 파일의 소스를 읽습니다. npm 스크립트의 옵션은 약화 검사에서 확인합니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="block">실패</strong>
+                <p>약화 검사에서 테스트를 거르는 CI 옵션을 차단합니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>수정 예시</h4>
+          <pre><code>node --test packages/app-core/projects/name.test.mjs</code></pre>
+        </div>
+      </article>
+
+      <article class="automation-case" id="duplicate-title" data-case-group="2차 · 경고">
+        <h3>같은 범위에서 두 테스트의 제목이 같음</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>새로 추가한 코드</figcaption>
+              <pre><code>test("빈 값을 거부한다", () =&gt; {
+  assert.throws(() =&gt; parseName(""), /empty/i);
+});
+
+test("빈 값을 거부한다", () =&gt; {
+  assert.throws(() =&gt; parseSlug(""), /empty/i);
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="uncovered">탐지하지 않음</strong>
+                <p>제목의 중복을 검사하지 않습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="warn">경고</strong>
+                <p><code>duplicate-title</code> · 한 파일의 같은 그룹에 고정된 제목이 겹칩니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">차단 없음</strong>
+                <p>작성 경고는 결과에 표시되고 이 사례로 병합 검사가 실패하지는 않습니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>다음 행동</h4>
+          <p>서로 다른 함수를 검사하므로 제목을 “빈 이름을 거부한다”, “빈 슬러그를 거부한다”로 구분하세요. 제목이 같다는 사실만으로 테스트를 지우지 않습니다.</p>
+        </div>
+      </article>
+
+      <article class="automation-case" id="missing-error-condition" data-case-group="2차 · 경고">
+        <h3>어떤 예외를 기대하는지 지정하지 않음</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>새로 추가한 코드</figcaption>
+              <pre><code>test("권한이 없는 요청을 거부한다", async () =&gt; {
+  await assert.rejects(requestWithoutAccess);
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="uncovered">탐지하지 않음</strong>
+                <p>이 호출을 단언으로 셉니다. 예상 오류까지 확인하는지는 보지 않습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="warn">경고</strong>
+                <p><code>missing-error-condition</code> · 예상과 다른 오류가 나도 이 단언은 성공할 수 있습니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">차단 없음</strong>
+                <p>예외 조건을 검토할 수 있도록 경고를 남깁니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>수정 예시</h4>
+          <p>계약이 지정하는 오류 코드나 타입을 단언하세요.</p>
+          <pre><code>await assert.rejects(requestWithoutAccess, { code: "FORBIDDEN" });</code></pre>
+        </div>
+      </article>
+
+      <article class="automation-case" id="unknown-helper" data-case-group="2차 · 경고">
+        <h3>보조 함수가 실제로 단언하는지 알 수 없음</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>새로 추가한 코드</figcaption>
+              <pre><code>import { expectApprovalDenied } from "./fixtures/approval";
+
+test("승인 권한이 없으면 거부한다", async () =&gt; {
+  await expectApprovalDenied();
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="uncovered">탐지하지 않음</strong>
+                <p>새 테스트이며, 이 파일 밖에서 가져온 보조 함수가 수행하는 단언은 세지 않습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="warn">경고</strong>
+                <p><code>missing-assertion</code> · 알려진 단언이나 확인된 보조 함수를 찾지 못했습니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">차단 없음</strong>
+                <p>보조 함수의 동작을 사람이 확인할 수 있도록 경고를 남깁니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>다음 행동</h4>
+          <p>보조 함수 안에서 어떤 값 때문에 테스트가 실패하는지 확인하세요. 이 테스트에서 직접 오류 코드나 저장 상태를 단언하면 보호하는 동작을 바로 읽을 수 있습니다.</p>
+        </div>
+      </article>
+
+      <article class="automation-case" id="dynamic-title" data-case-group="2차 · 경고">
+        <h3>동적 제목을 쓴 테스트의 단언에 예외 조건이 없음</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>새로 추가한 코드</figcaption>
+              <pre><code>for (const input of invalidSlugs) {
+  test(`"${input}"을 슬러그로 거부한다`, () =&gt; {
+    assert.throws(() =&gt; parseSlug(input));
+  });
+}</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="uncovered">탐지하지 않음</strong>
+                <p>이 사례의 동적 제목은 전후 단언 수 비교에 쓰이지 않습니다. 예외 조건도 검사하지 않습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="warn">경고</strong>
+                <p><code>missing-error-condition</code> · 동적 제목이어도 본문에서 예외 조건이 빠진 단언을 찾습니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">차단 없음</strong>
+                <p>제목을 실행 전에 확정할 수 없어도 작성 검사 경고를 확인할 수 있습니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>수정 예시</h4>
+          <p>사례마다 예상 오류가 다르면 입력과 오류 코드를 묶어 주세요.</p>
+          <pre><code>for (const { input, code } of invalidSlugs) {
+  test(`"${input}"을 슬러그로 거부한다`, () =&gt; {
+    assert.throws(() =&gt; parseSlug(input), { code });
+  });
+}</code></pre>
+        </div>
+      </article>
+
+      <article class="automation-case" id="known-helper" data-case-group="허용">
+        <h3>확인된 <code>assertActions</code>를 사용함</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption><code>tests/build-output/</code>의 새 테스트</figcaption>
+              <pre><code>import { assertActions } from "./fixtures/action-manifest";
+
+test("새 빌드에 프로젝트 생성 Action이 등록된다", () =&gt; {
+  assertActions("src/fsd/features/create-project/api/create-project.server.ts", ["createProject"]);
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">차단 사유 없음</strong>
+                <p>다른 파일의 <code>assertActions</code> 안까지 단언 수를 따라가지는 않습니다. 새 테스트라 이전 단언 수도 없습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">진단 없음</strong>
+                <p>확인된 import 경로와 내보낸 함수 이름이 일치해 단언을 인식합니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">차단 없음</strong>
+                <p>지정된 보조 함수로 검증하는 빌드 테스트는 이 두 검사로 차단되지 않습니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>검토할 점</h4>
+          <p>이 보조 함수는 필요한 Action의 등록을 확인합니다. 예상 밖의 Action이 없어야 하는 계약이라면 전체 목록을 비교합니다. <a href="../../../tests/build-output/github-action-manifest.test.ts#L10">저장소의 Action 등록 테스트</a></p>
+        </div>
+      </article>
+
+      <article class="automation-case" id="awaited-variable" data-case-group="허용">
+        <h3>Promise를 변수에 담아 기다림</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>새로 추가한 코드</figcaption>
+              <pre><code>test("취소하면 대기 중인 작업을 거부한다", async () =&gt; {
+  const race = ordered();
+  const waiting = race.winner();
+  const rejected = assert.rejects(waiting, /ordered barrier cancelled/);
+  race.cancel();
+  await rejected;
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">차단 사유 없음</strong>
+                <p>단언 호출을 셉니다. 그 반환값을 어디서 기다리는지는 검사하지 않습니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">진단 없음</strong>
+                <p>Promise를 변수에 담아 기다리고, 취소할 때 예상한 오류 메시지도 확인합니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">차단 없음</strong>
+                <p>단언을 기다리는 테스트에는 이 두 검사에서 차단할 항목이 없습니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>검토할 점</h4>
+          <p><code>await rejected</code>를 <code>race.cancel()</code> 앞으로 옮기면 취소가 일어나기 전부터 취소 결과를 기다립니다. <a href="../../../tests/server/async-control.test.ts#L23-L31">저장소의 취소 테스트</a></p>
+        </div>
+      </article>
+
+      <article class="automation-case" id="similar-tests" data-case-group="사람 판단">
+        <h3>같은 요청으로 서로 다른 결과를 확인함</h3>
+        <div class="case-grid">
+          <div class="case-samples">
+            <figure class="case-source">
+              <figcaption>검토할 코드</figcaption>
+              <pre><code>test("권한 없는 배포 요청을 거부한다", async () =&gt; {
+  const result = await deployAsGuest();
+  assert.equal(result.code, "FORBIDDEN");
+});
+
+test("권한 없는 배포 요청은 기록을 남기지 않는다", async () =&gt; {
+  await deployAsGuest();
+  assert.deepEqual(await readDeployments(), []);
+});</code></pre>
+            </figure>
+          </div>
+          <dl class="case-comparison">
+            <div>
+              <dt>약화 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="uncovered">탐지하지 않음</strong>
+                <p>두 테스트가 같은 결함을 잡는지 비교하지 않습니다. 기존 테스트를 지우거나 이름을 바꾸면 별도 <code>test-changes</code>에 기록됩니다.</p>
+              </dd>
+            </div>
+            <div>
+              <dt>작성 검사</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">진단 없음</strong>
+                <p>두 테스트는 각각 다른 제목과 단언을 갖습니다. 검증 내용이 겹치는지는 사람이 판단합니다.</p>
+              </dd>
+            </div>
+            <div class="case-effect">
+              <dt>PR 검사 결과</dt>
+              <dd>
+                <strong class="case-verdict" data-outcome="allow">사람이 검토</strong>
+                <p>정리 여부는 거부 응답과 저장 상태가 각각 보호하는 동작을 기준으로 판단합니다.</p>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="case-action">
+          <h4>다음 행동</h4>
+          <p>합친다면 거부 코드가 달라지는 결함과 거부하면서 배포 기록을 만드는 결함을 따로 재현해 보세요. 마지막에 남는 테스트가 둘 다 잡아야 합니다.</p>
+          <p><a href="maintenance.html">기존 테스트 정리 절차</a></p>
+        </div>
+      </article>
+    </section>
+
+    <section class="automation-section" aria-labelledby="scope-title">
+      <h2 id="scope-title">PR 결과 확인하기</h2>
+      <p><code>check/weakening</code>의 약화 검사는 기존 단언이 0개가 된 경우, 조건 없는 <code>skip</code>·<code>todo</code>, CI 테스트 명령에 빠진 파일과 거르기 옵션을 찾아냅니다. 약화 검사 통과 뒤 작성 검사를 실행합니다. 작성 검사는 새 오류가 생기면 실패하고 경고만 있으면 통과합니다. 결과는 <code>check (required)</code>에 반영됩니다. <a href="../ci/check-required/weakening.html">CI의 실행 순서와 결과 읽기</a></p>
+      <p>별도 커밋 상태 <code>test-changes</code>는 기존 테스트의 삭제·이름 변경·새 건너뛰기·단언 수 감소와 모델이 찾은 단언 완화·기한 증가를 기록합니다. 그 목록에 오른 파일은 PR 본문 <code>## Test changes</code>에 이유를 적습니다. <a href="../ci/check-required/weakening.html#test-changes">테스트 변경 사유 확인</a></p>
+    </section>
+
+    <section class="automation-section" aria-labelledby="run-title">
+      <h2 id="run-title">작성 검사 직접 실행하기</h2>
+      <p>오류와 경고에는 파일의 줄·열, 규칙 ID, 판정 이유와 수정 방법이 나옵니다. 코드를 고친 뒤 다시 검사하고, 보호하는 동작은 해당 테스트를 실행해 확인하세요.</p>
+      <ul class="automation-stages">
+        <li><strong>커밋 전 변경분.</strong> <code>npm run verify:test-writing</code>은 <code>HEAD</code>와 작업 파일을 비교합니다. 스테이징한 뒤 바꾼 내용과 무시되지 않는 미추적 파일도 읽습니다. 로컬의 <code>npm run check</code>에도 들어 있습니다.</li>
+        <li><strong>커밋한 변경분.</strong> <code>npm run verify:test-writing -- --base &lt;ref&gt;</code>에 비교할 기준 커밋을 넘깁니다. 비교 모드는 기준에 이미 있던 진단을 빼고 새 진단을 보여 줍니다. PR에서는 merge 커밋의 첫 부모와 비교합니다.</li>
+        <li><strong>전체 현황.</strong> <code>npm run verify:test-writing -- --all</code>은 현재 후보 파일을 모두 읽고 기존 오류와 경고도 보여 줍니다.</li>
+      </ul>
+    </section>
+
+    <section class="automation-section" aria-labelledby="rules-title">
+      <h2 id="rules-title">작성 검사에서 찾는 것</h2>
+      <ol class="automation-stages">
+        <li><strong>1차 오류.</strong> 빈 본문, 항상 성공하는 상수 단언만 있는 본문, 집중 실행, 반환값을 버린 비동기 단언을 찾습니다.</li>
+        <li><strong>2차 경고.</strong> 같은 그룹에서 고정된 제목이 겹친 경우, 예외 조건 없는 단언, 확인할 수 있는 단언이 없는 본문을 찾습니다.</li>
+        <li><strong>3차 검토 보류.</strong> 본문 유사성, 구현 의존, 고정 대기와 실행 비용은 테스트를 실행하거나 코드를 읽어 확인합니다. 검증이 겹치는지도 각각 잡는 결함을 보고 판단합니다.</li>
+      </ol>
+    </section>
+
+    <section class="automation-section" aria-labelledby="evidence-title">
+      <h2 id="evidence-title">어디까지 자동화할지 정한 근거</h2>
+      <div class="automation-evidence">
+        <div>
+          <h3>Stagekeeper의 테스트 코드</h3>
+          <p>2026-12-15 조사에서 <code>origin/dev</code>의 <code>c92c3bdd</code>에 있는 테스트 파일 453개를 구문 트리로 읽었습니다. 아래 수치는 조사 당시 기록입니다.</p>
+          <ul>
+            <li><code>t.test</code>를 빼고 동적 제목 144개가 나왔습니다. 현재 작성 검사는 제목을 비교할 수 없어도 본문을 읽습니다.</li>
+            <li>같은 그룹에서 고정된 제목이 겹친 경우는 한 쌍이었습니다. 현재 작성 검사는 제목 중복을 경고로 보여 줍니다.</li>
+            <li><code>throws</code>·<code>rejects</code> 929개 중 인수가 1개인 호출이 241개였습니다. 예외 조건은 경고로 먼저 살핍니다.</li>
+            <li><code>assert.rejects</code>의 반환값을 변수에 담아 <code>await</code>한 사례도 7개였습니다. 현재 작성 검사는 이 형태의 비동기 단언을 허용합니다.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>다른 저장소의 검사 방식</h3>
+          <ul>
+            <li><strong>예외와 비동기 단언.</strong> Node.js는 규칙으로 단언 호출을 확인합니다. Stagekeeper는 독립된 식에서 버린 Promise를 오류로, 빠진 예외 조건을 경고로 처리합니다. <a href="https://github.com/nodejs/node/blob/4ad989044d4c9a7289aae3d1adbe713ccc097f03/test/eslint.config_partial.mjs#L52-L106">Node.js 설정</a></li>
+            <li><strong>집중 실행.</strong> Playwright는 별도 스크립트로 <code>forbid-only</code>를 실행합니다. Stagekeeper는 테스트 선언의 집중 실행 설정을 오류로 처리합니다. <a href="https://github.com/microsoft/playwright/blob/126d29c8ea93cd0771269d326f54238ba9858e87/utils/lint_tests.js#L21-L37">Playwright 스크립트</a></li>
+            <li><strong>보조 함수.</strong> React는 자체 검증 함수 때문에 단언 유무 검사를 끕니다. Grafana는 일부 범위에서 자체 함수를 인정합니다. Stagekeeper는 확인한 외부 보조 함수의 import 경로와 내보낸 이름을 함께 확인합니다. <a href="https://github.com/react/react/blob/29a6842177629e8873da8d45a304a55a122c0fb0/.eslintrc.js#L380-L416">React 설정</a> · <a href="https://github.com/grafana/grafana/blob/0c76478ffca85c9b7ca49c2e1b30776b819b8f03/eslint.config.js#L464-L493">Grafana 설정</a></li>
+            <li><strong>제목 중복과 비활성 테스트.</strong> Jest는 제목 중복을 오류로 다룹니다. Vue는 집중 실행과 비활성 테스트를 검사합니다. Stagekeeper는 약화 검사에서 조건 없는 건너뛰기를 막고 작성 검사에서 제목 중복을 경고합니다. <a href="https://github.com/jestjs/jest/blob/a47fa649a8f20e79f7740d59941e2388cfe89a51/eslint.config.mjs#L434-L457">Jest 설정</a> · <a href="https://github.com/vuejs/core/blob/c38f697f17840716c2ce6cdaba26ed7853b1c1e3/eslint.config.js#L81-L100">Vue 설정</a></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <nav aria-label="근거 문서">
+        <a href="../../investigations/completed/2026-12-15-test-writing-automation-investigation.md">작성 자동화 조사 기록</a>
+        <a href="../../architecture/testing/writing.md#작성-자동-검사">테스트 작성 규칙</a>
+        <a href="../../architecture/verification.md#테스트-작성-검사의-실행">저장소 검증</a>
+        <a href="../../ADR/0022-check-test-writing-in-ci.md">작성 검사 결정</a>
+      </nav>
+    </footer>
+  </main>
+</body>
+</html>

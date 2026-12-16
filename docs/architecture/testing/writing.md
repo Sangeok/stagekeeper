@@ -5,8 +5,9 @@
 
 적용 범위는 `src`, `packages/shared`, `packages/app-core`, `plugin`, `scripts`, `tests`의 새로 작성하거나
 수정하는 테스트와 인수 사례다. 작성 기준은 이 문서, 파일의 위치·이름·소유권과
-의존성은 [테스트 배치 규칙](./test-organization.md), 실행 명령·CI 연결·DB 안전
-절차는 [검증 문서](./verification.md)를 따른다.
+의존성은 [테스트 배치 규칙](./organization.md), 실행 명령·CI 연결·DB 안전
+절차는 [검증 문서](../verification.md)를 따른다. 테스트 작성과 리뷰에는
+[공통 기준](./README.md)을 함께 적용한다.
 
 ## 필수 규칙
 
@@ -40,6 +41,12 @@
 - 커버리지는 누락을 찾는 보조 지표로 사용한다. 테스트 개수나 커버리지 수치만으로
   검증의 충분성을 판정하지 않는다.
 
+프로젝트 [slug 검사](../../../packages/app-core/projects/slug.test.mjs)는
+[ISTQB CTFL §4.2](https://istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf#page=39)의
+경계값 분석을 보여 준다. 문자 규칙을 만족하는 1·2·40·41자 입력으로 2~40자 길이
+계약의 최소·최대 경계 양쪽에서 허용과 거부를 확인한다. 경계 안에서 길이만 다른
+사례를 더 넣을지는 별개의 결함을 잡을 수 있는지로 판단한다.
+
 ### 3. 증명할 성질에 맞는 환경을 선택한다
 
 필요한 계약을 관찰할 수 있는 가장 작은 검증 범위에서 시작한다. 여러 모듈을
@@ -52,7 +59,7 @@ OS 동작에 의존하는 성질은 해당 환경에서 확인한다.
 | 서버 서비스의 분기·오류 처리·협력 계약 | 안정된 의존성을 주입해 반환값과 관찰 가능한 부수효과를 검사한다 |
 | transaction·잠금·제약조건·rollback·migration | 안전 검사를 통과한 격리 PostgreSQL에서 실제 저장 결과를 검사한다 |
 | 정적 UI·문구·링크·초기 disabled 상태 | 정적 렌더 결과를 검사한다 |
-| 클릭·포커스·pending·늦은 응답 | 실제 DOM의 이벤트와 후속 상태를 검사한다. 시험 명령과 CI에는 DOM 환경이 없으며, 현재 수단은 브라우저에서 수동 실행하는 [UI fixture 리허설](./verification.md#fsd-클린코드-후속-인수)이다. 실행하지 않았으면 미실행으로 보고한다. 실제 키보드 입력·클립보드 권한 등 브라우저 동작은 브라우저에서 확인한다 |
+| 클릭·포커스·pending·늦은 응답 | 실제 DOM의 이벤트와 후속 상태를 검사한다. 시험 명령과 CI에는 DOM 환경이 없으며, 현재 수단은 브라우저에서 수동 실행하는 [UI fixture 리허설](../verification.md#fsd-클린코드-후속-인수)이다. 실행하지 않았으면 미실행으로 보고한다. 실제 키보드 입력·클립보드 권한 등 브라우저 동작은 브라우저에서 확인한다 |
 | 인증·Server Action·async Server Component·RSC 갱신의 연결 | fresh production build로 실행한 Next에서 실제 요청과 응답·화면·저장 결과를 검사한다 |
 | 플러그인의 파일·프로세스·OS 권한 | 격리된 실제 파일·프로세스와 해당 OS에서 검사한다 |
 
@@ -102,9 +109,9 @@ fixture에서 주입한 Action과 router의 결과는 실제 Next transport와 R
 - 결과에는 검증 대상, 실제 실행 명령, 통과·실패·skip·미실행, double 사용 범위와
   남은 확인 사항을 기록한다. fresh build가 필요한 검사는 해당 build 뒤에 실행한다.
   개별 명령의 통과를 전체 workflow나 운영·배포·다른 OS의 통과로 확대하지 않는다.
-- 저장소에 별도 인수·회귀 보고서를 남길 때는 [검증 보고서 규칙](../test-reports/README.md)을
+- 저장소에 별도 인수·회귀 보고서를 남길 때는 [검증 보고서 규칙](../../test-reports/README.md)을
   따른다. 모든 작은 변경에 새 보고서 파일을 만들 필요는 없다. PR의 실행 근거는 PR 본문의
-  `## Verification` 절에 남긴다([PR 템플릿](../../.github/pull_request_template.md)).
+  `## Verification` 절에 남긴다([PR 템플릿](../../../.github/pull_request_template.md)).
 
 ### 7. 테스트를 약하게 만들지 않는다
 
@@ -126,16 +133,55 @@ fixture에서 주입한 Action과 router의 결과는 실제 Next transport와 R
 | 기존 테스트의 삭제·이름 변경, 테스트 파일 삭제, 기존 테스트에 새로 붙은 skip·todo, 단언 수 감소 | 목록에 오른 파일마다 PR 본문 `## Test changes` 절에 `- <경로>: <이유>`가 없으면 커밋 상태 `test-changes`가 실패한다. 에이전트는 병합 허락 전에 목록과 이유를 사용자에게 보여 준다 | 봇이 연 PR이라 `test-changes`가 돌지 않는다. 원래 테스트로 판정하고, 측정한 파일의 테스트 누락과 단언 0개를 막는다 | `changes.mjs` | 이유가 사실인지는 보지 않는다. 사람이 GitHub 화면에서 병합하면 막히지 않는다 |
 | 같은 줄의 단언 완화(`equal`→`ok`, 정확한 비교→포함·범위, 좁은 정규식→넓은 정규식 등)와 제한 시간·대기·재시도 증가 | 모델(`claude-sonnet-5-5`)이 바뀐 hunk마다 판정하고, 느슨해짐이나 기한 늘어남인 파일이 같은 절에 없으면 `test-changes`가 실패한다. 평가하지 못한 hunk는 요약에만 적고, 모델 호출이 실패하면 error가 된다 | 봇이 연 PR이라 돌지 않는다 | `evaluate.mjs`, `evaluator-prompt.md` | 판정은 흔들릴 수 있다. 지시문이나 모델을 바꾸면 `npm run evals -- test-weakening`으로 평가지를 다시 돌린다 |
 
-`test-changes`의 결정은 [ADR 0014](../ADR/0014-list-weakened-tests-with-a-commit-status.md)와
-[ADR 0016](../ADR/0016-judge-loosened-test-lines-with-a-model.md)에 있다.
+`test-changes`의 결정은 [ADR 0014](../../ADR/0014-list-weakened-tests-with-a-commit-status.md)와
+[ADR 0016](../../ADR/0016-judge-loosened-test-lines-with-a-model.md)에 있다.
 자동 수정 에이전트의 지시문은 `.github/actions/post-merge-auto-fix/prompt.md`에 있다.
+
+## 작성 자동 검사
+
+테스트를 추가하거나 수정하면 `npm run verify:test-writing`을 실행한다. 기본값은 `HEAD`를 기준으로
+현재 작업 파일을 비교한다. 스테이징한 내용만이 아니라 작업 트리의 최종 내용을 읽으며 Git이 무시하지
+않는 미추적 파일도 검사한다. 이미 커밋한 변경까지 검사하려면 `npm run verify:test-writing -- --base <ref>`로
+비교할 커밋을 지정한다. 전체 현황을 살피려면 `npm run verify:test-writing -- --all`을 실행한다.
+
+| 규칙 ID | 판정 | 찾아내는 형태 | 고치는 방법 |
+| --- | --- | --- | --- |
+| `empty-test` | 1차 오류 | 비었거나 주석만 있는 테스트 본문 | 테스트가 보호할 동작과 관찰할 결과를 코드로 확인한다 |
+| `constant-assertion` | 1차 오류 | `assert.ok(true)`, `assert.equal(1, 1)`처럼 항상 성공하는 상수 단언만 있는 본문 | 실제 동작 결과를 계약에서 정한 기대값과 비교한다 |
+| `focused-test` | 1차 오류 | `.only`와 `{ only: true }` | 집중 실행 설정을 제거하고 파일의 전체 테스트를 실행한다 |
+| `discarded-assertion` | 1차 오류 | `assert.rejects`나 `assert.doesNotReject`를 독립된 식으로 호출해 Promise를 버림 | Promise를 기다리거나 반환해 테스트의 종료와 연결한다 |
+| `duplicate-title` | 2차 경고 | 같은 파일에서 바로 위 테스트 그룹이 같고 고정된 제목이 겹침 | 각 테스트의 조건이나 기대 결과가 드러나게 제목을 구분한다 |
+| `missing-error-condition` | 2차 경고 | `assert.throws`나 `assert.rejects`에 예외 조건이 없거나 설명 문자열만 있음 | 계약에 맞는 오류 코드, 오류 클래스, 메시지 패턴 등으로 예외를 확인한다 |
+| `missing-assertion` | 2차 경고 | 테스트 본문에서 알려진 단언이나 보조 함수를 찾을 수 없음 | 실제로 확인할 결과를 단언한다. 보조 함수로 검사한다면 어떤 값에서 실패하는지 확인한다 |
+
+변경분 검사는 기준 커밋에 이미 있던 진단의 개수를 빼고 새로 생긴 것만 표시한다.
+줄 번호나 공백만 달라진 기존 진단은 다시 나오지 않는다. 위반마다 규칙 ID, 파일과 줄·열,
+판정 이유와 수정 방법이 나온다. 오류가 있으면 실패하고 경고만 있으면 통과한다.
+파일을 읽거나 분석할 수 없어도 실패한다. 검토에 도움이 되면 남은 경고와 판단 근거를 인계에 덧붙인다.
+PR 본문에 사유를 적어야 하는 조건은 [7절](#7-테스트를-약하게-만들지-않는다)을 따른다.
+CI가 비교하는 기준과 단계는 [저장소 검증](../verification.md#테스트-작성-검사의-실행)을 따른다.
+
+검사기는 TypeScript 구문 트리에서 `node:test`와 `node:assert` 계열의 바인딩을 확인한다.
+동적 제목은 본문을 검사하며, 고정된 제목만 제목 중복 비교에 넣는다. 비동기 단언의 반환값을
+변수에 저장하거나 Promise 조합에 넘긴 경우에는 모든 실행 경로에서 기다리는지 확인하지 않는다.
+같은 파일의 검증 보조 함수와 경로·내보낸 이름으로 확인한 공용 보조 함수는 인식할 수 있다.
+공용 함수 목록은 [바인딩 판정 코드](../../../scripts/checks/test-writing/bindings.mjs)에 있다.
+외부 보조 함수의 실행 내용과 타입 전용 검증은 별도로 확인한다. 빈 본문과 상수 단언만 있는
+본문에는 단언 누락 경고를 더하지 않는다.
+
+제목이 겹치면 실패 결과를 식별할 이름을 고른다. 검증이 겹치는지는 보호하는 계약과
+깨뜨려 볼 결함을 기준으로 판단한다. 단언이 실행되는지, 잘못된 결과에서 실패하는지,
+환경과 비용이 적절한지는 테스트 실행과 리뷰로 확인한다.
+본문 유사성, 구현 세부사항 의존, 고정 대기와 실행 비용을 다룰 3차 자동 검사는 보류한다.
+[작성 검사 결정](../../ADR/0022-check-test-writing-in-ci.md) ·
+[규칙별 사례와 대응](../../handbook/testing/automation.html#simulator)
 
 ## 권장 작성 관례
 
 - 테스트 이름은 조건·행동·기대 결과가 드러나게 쓴다.
   예: `이전 버전으로 저장하면 stale을 반환하고 파이프라인을 변경하지 않는다`.
 - AAA 흐름을 코드 순서와 빈 줄로 표현한다. 설명용 주석이나 시험 나레이션은
-  [코드 주석 규칙](../../AGENTS.md#code-comments)을 따른다.
+  [코드 주석 규칙](../../../AGENTS.md#code-comments)을 따른다.
 - 한 테스트는 하나의 동작이나 응집된 계약에 집중한다. 그 계약을 증명하는 데 필요한
   assertion은 여러 개여도 된다. 같은 계약의 조건별 사례는 읽기 쉬운 표로 묶을 수 있다.
 - 작은 fixture와 명시적인 입력을 사용한다. 공유 factory를 쓰더라도 결과를 결정하는
@@ -152,8 +198,13 @@ fixture에서 주입한 Action과 router의 결과는 실제 Next transport와 R
   그 비교가 필요한 이유와 범위가 분명한가?
 - 관련 거부·경합·복구에서 반환 결과와 허용되거나 금지된 부수효과를 확인했는가?
 - 독립 실행·정리·검색·타입 검사·CI 환경과 실제 실행 근거를 확인했는가?
+- 작성 검사에서 오류를 고치고 경고가 가리키는 테스트를 검토했는가?
 
 기존 `node:test`·서버 bootstrap·격리 PostgreSQL·리허설을 활용해 새로 작성하거나
 수정하는 사례부터 적용한다. 새 runner·CI·커버리지 게이트는 검증 누락, 반복 비용,
 실행 시간과 불안정성을 근거로 별도 판단한다. 기존 사례의 이동·통합·삭제는 배치와
-실행 계약을 함께 검토하며, 작성 규칙만으로 일괄 개편하지 않는다.
+실행 계약을 함께 검토하며, 작성 규칙만으로 일괄 개편하지 않는다. 기존 사례의
+처리와 근거 기록은 [테스트 정리 규칙](./maintenance.md)을 따른다.
+
+작성 기준의 자료와 대안은
+[테스트 유지보수 조사](../../investigations/completed/2026-12-15-test-maintenance-investigation.md)에 기록했다.

@@ -17,7 +17,7 @@ related:
   - "docs/architecture/verification.md"
   - "docs/architecture/server.md"
   - "docs/architecture/core.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/test-reports/README.md"
   - "docs/test-reports/template.md"
   - "docs/proposals/README.md"
@@ -51,7 +51,7 @@ related:
 
 규범은 [AGENTS.md](../../../AGENTS.md), [검증 계약](../../architecture/verification.md#저장소-스크립트),
 [서버 내부 참조 규칙](../../architecture/server.md#내부-참조-시험-목록),
-[테스트 배치](../../architecture/test-organization.md), [core 경계](../../architecture/core.md),
+[테스트 배치](../../architecture/testing/organization.md), [core 경계](../../architecture/core.md),
 [ADR-0004](../../ADR/0004-organize-repository-scripts.md),
 [보고서 규칙](../../test-reports/README.md)·[템플릿](../../test-reports/template.md),
 [proposal 규칙](../README.md)이다. 이 문서는 이 계약들을 완화하거나 대체하지 않는다.

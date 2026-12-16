@@ -19,7 +19,7 @@ related:
   - "docs/architecture/fsd.md"
   - "docs/architecture/server.md"
   - "docs/architecture/protocol.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/conventions/product-copy.md"
   - "docs/proposals/completed/2026-10-22-public-docs-pages.md"

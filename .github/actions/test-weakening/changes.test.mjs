@@ -112,6 +112,14 @@ describe("checker settings", () => {
     assert.deepEqual(imported, ["tests/setup.mjs"]);
     assert.deepEqual(settingChanges(["src/a.ts", "tests/setup.mjs", ".github/actions/test-weakening/coverage.mjs", ".github/workflows/check.yml", "tests/unused.mjs", "package.json"], imported), [".github/actions/test-weakening/coverage.mjs", ".github/workflows/check.yml", "tests/setup.mjs"]);
   });
+
+  it("reports test writing checker changes in the review settings only", () => {
+    const settings = settingChanges(["scripts/checks/test-writing/rules.mjs", "scripts/checks/test-writing-other.mjs", "scripts/checks/verify-docs.mjs"], []);
+    const verdict = judge({ changes: [], settings, body: "" });
+    assert.deepEqual(settings, ["scripts/checks/test-writing/rules.mjs"]);
+    assert.deepEqual([verdict.state, verdict.missing], ["success", []]);
+    assert.match(summary({ changes: [], settings, verdict }), /scripts\/checks\/test-writing\/rules\.mjs/);
+  });
 });
 
 describe("collectChanges", () => {

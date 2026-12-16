@@ -18,8 +18,8 @@ related:
   - "docs/architecture/fsd.md"
   - "docs/architecture/server.md"
   - "docs/architecture/pipeline-execution.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/conventions/product-copy.md"
 ---
@@ -712,8 +712,8 @@ CC-007 뒤 유지할 Action은 `edit-pipeline.server.ts`의 `savePipeline`,
 
 ## Verification Plan
 
-코드 구현 시 [테스트 작성](../../architecture/test-writing.md),
-[배치](../../architecture/test-organization.md), [실행 규칙](../../architecture/verification.md)을
+코드 구현 시 [테스트 작성](../../architecture/testing/writing.md),
+[배치](../../architecture/testing/organization.md), [실행 규칙](../../architecture/verification.md)을
 따른다. 제품 시험은 소유 slice/서버 모듈 근처, framework·서버 조합 시험은 책임별 루트
 `tests/`에 둔다. 기존 시험을 재사용하고 이름 추출·상수 import 등 구현만 복제하는 시험은
 추가하지 않는다.

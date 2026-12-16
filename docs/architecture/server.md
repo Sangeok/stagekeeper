@@ -129,7 +129,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 자기 모듈 옆 시험은 내부를 상대 경로로 검사한다. 다른 모듈의 비공개 구현을 읽는 시험은
 파일과 모듈 단위로 아래에 등록한다. VM mock 키·소스 파일 읽기도 소비 관계다.
 목록은 경계 검사의 입력이며 실제로 쓰이지 않는 항목도 실패한다. 디렉터리 면제는 없다.
-배치와 실행 환경 규칙은 [test-organization.md](./test-organization.md)를 따른다.
+테스트의 배치와 실행 환경은 [테스트 배치 규칙](./testing/organization.md)을 따른다.
 
 <!-- server-internal-tests:start -->
 | 시험 파일 | 내부 모듈 | 이유 |

@@ -14,7 +14,7 @@ closed-reason: null
 owners: []
 related:
   - "../../architecture/verification.md"
-  - "../../architecture/test-organization.md"
+  - "../../architecture/testing/organization.md"
   - "../../architecture/server.md"
   - "../../ADR/0004-organize-repository-scripts.md"
 ---
@@ -63,7 +63,7 @@ PR 병합·운영 실행은 이번 승인에 포함하지 않는다.
 | 이번 정합화 기준 | 원격 main/dev 존재 확인과 fetch 후 `59585553e0d6340f81e9fa4bef63be15e824e911` (PR #212 core 배치 반영) |
 | 격리 branch | 최초 작성 `harness/scripts-validation-proposal-20261023`; 이번 검토 `harness/scripts-validation-reconcile-20261023`, 각각 기록한 dev 기준에서 생성 |
 | 사용자 작업 보존 | 최초 checkout의 미추적 `optional-private-repository-picker.md`, `2026-10-23-fsd-frontend-clean-code-review.md`는 변경하지 않음 |
-| 현재 구조의 근거 | [architecture README](../../architecture/README.md), [검증 규칙](../../architecture/verification.md), [테스트 배치](../../architecture/test-organization.md), [서버 경계](../../architecture/server.md), [ADR-0004](../../ADR/0004-organize-repository-scripts.md) |
+| 현재 구조의 근거 | [architecture README](../../architecture/README.md), [검증 규칙](../../architecture/verification.md), [테스트 배치](../../architecture/testing/organization.md), [서버 경계](../../architecture/server.md), [ADR-0004](../../ADR/0004-organize-repository-scripts.md) |
 | 실행 연결의 근거 | [package.json](../../../package.json), [check workflow](../../../.github/workflows/check.yml), [Windows workflow](../../../.github/workflows/windows-role-runtime.yml) |
 
 Observed는 소스·명령 출력에서 확인한 사실, Contracted는 저장소 규칙,

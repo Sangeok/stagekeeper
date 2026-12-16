@@ -16,7 +16,7 @@ related:
   - "docs/architecture/protocol.md"
   - "docs/architecture/macos-runtime.md"
   - "docs/architecture/verification.md"
-  - "docs/architecture/test-writing.md"
+  - "docs/architecture/testing/writing.md"
   - "docs/proposals/completed/2026-11-12-codex-dual-client-runtime-follow-ups.md"
   - "docs/proposals/completed/2026-11-12-claude-verifier-skill-namespace.md"
 ---
@@ -354,7 +354,8 @@ if (result.problems.length || whitespace.length) process.exitCode = 1;
 Windows/macOS 인수를 증명하지 않는다. 문서만 보완하는 현재 단계에서는 실제 runner를
 시작하거나 전체 모델 인수를 새로 실행하지 않는다.
 
-후속 코드·시험 변경이 확정되면 `test-writing.md`, `test-organization.md`, `verification.md`를
+후속 코드·시험 변경이 확정되면 [테스트 작성 규칙](../../architecture/testing/writing.md),
+[테스트 배치 규칙](../../architecture/testing/organization.md), [검증 문서](../../architecture/verification.md)를
 다시 읽고 해당 파일의 기존 회귀를 사용한다. `npm run verify:fsd`, `npm run verify:server`,
 `npm run test:architecture`, 관련 lint·type·test·build를 실행한다. `npm run check`의 타입 검사는
 `next typegen`과 `tsc --noEmit`을 포함한다. OS 의존 검사는 실제 대상 OS의 실행·skip을 구분한다.

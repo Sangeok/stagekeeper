@@ -457,7 +457,7 @@ product itself speaks English; see the product copy.
 | [Invariants](./docs/architecture/invariants.md) | The eight invariants and three board rules |
 | [Verification](./docs/architecture/verification.md) | Automated checks and repository scripts |
 | [Handbook](./docs/handbook/index.html) | Open locally to explore PR checks, simulate outcomes, and locate failed jobs |
-| [Test organization](./docs/architecture/test-organization.md) | Where tests live |
+| [Testing](./docs/architecture/testing/README.md) | Common criteria and guides for writing, placement, and maintenance |
 | [Rationale](./docs/architecture/rationale.md) | Why the rules exist |
 | [Domain glossary](./CONTEXT.md) | Project, workspace, backlog item, board item, gate, and more |
 | [Product copy](./docs/conventions/product-copy.md) | Every string users and agents see |

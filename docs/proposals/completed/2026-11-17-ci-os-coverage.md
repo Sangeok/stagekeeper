@@ -15,7 +15,7 @@ owners: []
 related:
   - "AGENTS.md"
   - "docs/architecture/verification.md"
-  - "docs/architecture/test-writing.md"
+  - "docs/architecture/testing/writing.md"
   - "docs/proposals/completed/2026-11-12-gate-run-records.md"
 ---
 
@@ -50,7 +50,7 @@ CI 검사가 어느 OS에서 도는지가 검사마다 다르고, 그 차이가 
 
 이미 있는 규칙:
 
-- [test-writing.md](../../architecture/test-writing.md)는 플러그인의 파일·프로세스·OS 권한을 해당 OS에서 검사하라고 정하고, 다른 OS에서의 통과를 그 환경의 통과로 보고하지 말라고 한다.
+- [테스트 작성 규칙](../../architecture/testing/writing.md)은 플러그인의 파일·프로세스·OS 권한을 해당 OS에서 검사하라고 정하고, 다른 OS에서의 통과를 그 환경의 통과로 보고하지 말라고 한다.
 - [verification.md](../../architecture/verification.md)는 OS별로 검사 부분 집합이 다르면 같은 테스트를 명시적인 명령으로 선택하고 차이를 기록하라고 한다.
 - 이 두 규칙을 지켰는지 확인하는 장치는 없다.
 
