@@ -74,6 +74,7 @@ architecture error without documenting and approving the exception in
 
 For new pipeline step contracts or reviewed adaptations of external skills, follow the
 [pipeline step authoring guide](docs/conventions/pipeline-step-authoring.md).
+- For composing, copying, and upgrading project or shared pipelines, use [pipeline recipe authoring](docs/conventions/pipeline-recipe-authoring.md).
 
 ## Code comments
 

@@ -205,6 +205,8 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `src/server/agents/next.test.ts` | usage | 이동한 실행 사용량 창의 실제 순수 정책으로 agent 사용량 제한을 검증 |
 | `tests/server/integration/template-release-support.ts` | templates | release 저장 통합 시험의 격리 fixture에서 release 준비 정책을 사용 |
 | `tests/server/integration/account-deletion.test.ts` | account | 실제 PostgreSQL에서 계정 삭제의 cascade·삭제 기록·보관 기한 정리 검증 |
+| `tests/server/integration/pipeline-shared-recipes.test.ts` | `pipeline` | 읽기 전용 카탈로그, 게시 리비전 불변과 하위 조각 철회를 실제 DB에서 검증 |
+| `tests/server/integration/pipeline-shared-recipe-binding.test.ts` | `pipeline` | 로컬 큐레이션과 실제 프로젝트 권한·시작·리비전 고정을 연결해 증명 |
 <!-- server-internal-tests:end -->
 
 ## 검증

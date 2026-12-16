@@ -1,15 +1,11 @@
-import { PipelineList, type PipelineSnapshot, type PipelineSettingsActions, type SavePipelineAction, type PipelineRunActions, type ProjectModelSettings, type SaveModels } from "@/fsd/features/edit-pipeline";
+import type { ComponentProps, ReactNode } from "react";
+import { PipelineList } from "@/fsd/features/edit-pipeline";
 
-type Props = {
-  projectId: string; pipelines: PipelineSnapshot[]; rules: Record<string, string>;
-  now: Date; plan: string; roster: string[]; editable: boolean; unavailableReason?: string;
-  modelSettings?: ProjectModelSettings; saveModels?: SaveModels;
-  save: SavePipelineAction; actions: PipelineSettingsActions;
-  runActions?: PipelineRunActions; canRun?: boolean; targetKey?: string;
-};
-export function ProjectPipelinePage(props: Props) {
+type Props = ComponentProps<typeof PipelineList> & { sharedLibrary?: ReactNode };
+export function ProjectPipelinePage({ sharedLibrary, ...props }: Props) {
   return <>
     <h1 className="text-heading">Pipeline</h1>
+    {sharedLibrary}
     <PipelineList key={props.projectId} {...props} />
   </>;
 }

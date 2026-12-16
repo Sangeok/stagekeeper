@@ -8,6 +8,7 @@ export { headFor } from "./run-service";
 export { loadItemPipelineView } from "./run-service";
 export { loadExecutionFacts } from "./current-execution-query";
 export { loadPipelineChanges } from "./run-service";
+export { loadPipelineCatalog } from "./pipeline-catalog";
 export { loadPipelinesView } from "./run-service";
 export { planHandoffFor } from "./plan-handoff-query";
 export { qaSubmissionFor } from "./qa-submission-query";
@@ -32,3 +33,6 @@ export { selectTemplateReleaseForRunIn, assertTemplateInstallationIn, templatePi
 export { readProjectModelSettings, saveProjectModels, modelRoutingEnabled, ManagedRunnerRequired } from "./model-routing";
 export { ModelExecutionRejection, modelCommand, modelControlSchema, modelProofSchema, readModelAdvice, readModelReplayIn, recordModelResultIn, requireModelToolIn, withModelTool, allowModelRetry } from "./model-execution";
 export { modelHistory } from "./model-history";
+
+export { sharedRecipeRunIssueIn } from "./shared-recipe-policy";
+export { sharedRecipeCatalog, previewSharedRecipe, importSharedRecipe, previewSharedRecipeUpgrade, upgradeSharedRecipe, revokeSharedRecipeBinding } from "./shared-recipe-project";

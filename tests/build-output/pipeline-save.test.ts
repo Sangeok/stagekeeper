@@ -4,7 +4,8 @@ import { assertActions, manifestEntries } from "./fixtures/action-manifest";
 
 it("fresh build exposes the live pipeline Actions without legacy automation or private draft exports", () => {
   const actions = {
-    "edit-pipeline.server.ts": ["savePipeline"],
+    "edit-pipeline.server.ts": ["savePipeline", "loadPipelineEditorAction"],
+    "shared-recipes.server.ts": ["previewSharedRecipeAction", "importSharedRecipeAction", "previewSharedRecipeUpgradeAction", "upgradeSharedRecipeAction", "revokeSharedRecipeBindingAction"],
     "pipeline-settings.server.ts": ["archivePipelineAction", "renamePipelineAction", "setDefaultPipelineAction", "setPipelineRuleAction", "saveProjectModelsAction"],
     "run-pipeline.server.ts": ["prepareRunAction", "startRunAction", "startProjectRunAction", "stopProjectRunAction", "approveProjectGateAction"],
   };

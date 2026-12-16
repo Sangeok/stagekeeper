@@ -62,3 +62,23 @@ it("nested users recompose transitively, legacy graphs get slots versions, uncha
     assert.equal(duplicate.status, "error"); assert.deepEqual(await pipelineState(db, f.projectId), before);
   } finally { try { await cleanup(db, f.userId); } finally { await pool.disconnect(); } }
 });
+
+it("does not resolve a private pipeline from another project even when both have the same owner", async () => {
+  const pool = connections(1); const [db] = pool.all; const f = await fixture(db, { plan: "pro" });
+  try {
+    const other = await db.project.create({ data: { ownerUserId: f.userId, slug: f.id + "-other", name: "Another project",
+      repoOwner: f.id, repo: "another-project", branch: "main" } });
+    const privateBlock = await savePipelineDefinition(db, { projectId: other.id, userId: f.userId, pipelineId: null,
+      name: "Unpublished project fragment", expectedVersion: 0, definition: { steps: ["qa"], gates: [] } });
+    assert.ok(privateBlock.status === "success");
+    const parentBefore = await pipelineState(db, f.projectId);
+    const otherBefore = await pipelineState(db, other.id);
+    const attempt = await savePipelineDefinition(db, { projectId: f.projectId, userId: f.userId, pipelineId: null, name: "Delivery",
+      expectedVersion: 0, definition: { steps: ["plan", "implement", refStep(privateBlock.pipelineId), "accept"], gates: [] } });
+    assert.ok(attempt.status === "error");
+    assert.match(attempt.reason, /archived or missing/);
+    assert.doesNotMatch(attempt.reason, /Unpublished project fragment/);
+    assert.deepEqual(await pipelineState(db, f.projectId), parentBefore);
+    assert.deepEqual(await pipelineState(db, other.id), otherBefore);
+  } finally { try { await cleanup(db, f.userId); } finally { await pool.disconnect(); } }
+});

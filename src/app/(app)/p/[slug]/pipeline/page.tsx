@@ -1,30 +1,37 @@
 import { allowsPipelineEdit } from "@harness/app-core/pipeline/pipeline.mjs";
-import { saveProjectModelsAction, savePipeline, archivePipelineAction, renamePipelineAction, setDefaultPipelineAction, setPipelineRuleAction, prepareRunAction, startRunAction, startProjectRunAction, stopProjectRunAction, approveProjectGateAction } from "@/fsd/features/edit-pipeline/index.server";
+import { loadPipelineEditorAction, importSharedRecipeAction, previewSharedRecipeAction, previewSharedRecipeUpgradeAction, revokeSharedRecipeBindingAction, upgradeSharedRecipeAction, saveProjectModelsAction, savePipeline, archivePipelineAction, renamePipelineAction, setDefaultPipelineAction, setPipelineRuleAction, prepareRunAction, startRunAction, startProjectRunAction, stopProjectRunAction, approveProjectGateAction } from "@/fsd/features/edit-pipeline/index.server";
+import { SharedRecipeLibrary } from "@/fsd/features/edit-pipeline";
 import { ProjectPipelinePage } from "@/fsd/pages/project-pipeline";
 import { requireProjectOwner } from "@/server/auth/guard";
 import { prisma } from "@/server/db";
 import { projectAccess } from "@/server/projects/api.server";
 import { loadProjectRoster } from "@/server/projects/api";
-import { loadPipelinesView, modelRoutingEnabled, readProjectModelSettings } from "@/server/pipeline/api";
+import { loadPipelineCatalog, sharedRecipeCatalog, modelRoutingEnabled, readProjectModelSettings } from "@/server/pipeline/api";
 
 export default async function Page({ params, searchParams }: PageProps<"/p/[slug]/pipeline">) {
   const { slug } = await params;
   const { work } = await searchParams;
   const { projectId, userId } = await requireProjectOwner(slug);
 
-  const [view, access, roster, modelSettings] = await Promise.all([
-    loadPipelinesView(prisma, projectId),
+  const [view, access, roster, modelSettings, library] = await Promise.all([
+    loadPipelineCatalog(prisma, projectId),
     projectAccess(projectId),
     loadProjectRoster(prisma, projectId),
     modelRoutingEnabled() ? readProjectModelSettings(prisma, projectId, userId) : undefined,
+    sharedRecipeCatalog(prisma, { projectId, userId }),
   ]);
 
   return (
     <ProjectPipelinePage
       projectId={projectId}
+      sharedLibrary={library.ok ? <SharedRecipeLibrary recipes={library.item.recipes} bindings={library.item.bindings} editable={access.available && allowsPipelineEdit(access.plan)}
+        actions={{ preview: previewSharedRecipeAction.bind(null, slug), import: importSharedRecipeAction.bind(null, slug),
+          previewUpgrade: previewSharedRecipeUpgradeAction.bind(null, slug), upgrade: upgradeSharedRecipeAction.bind(null, slug), revoke: revokeSharedRecipeBindingAction.bind(null, slug) }} /> : undefined}
       modelSettings={modelSettings}
       saveModels={saveProjectModelsAction.bind(null, slug)}
-      pipelines={view.pipelines}
+      catalog={view.pipelines}
+      loadEditor={loadPipelineEditorAction.bind(null, slug)}
+      linkedPipelineIds={library.ok ? library.item.bindings.map(binding => binding.pipelineId) : []}
       rules={view.rules}
       actions={{ archive: archivePipelineAction.bind(null, slug), rename: renamePipelineAction.bind(null, slug), setDefault: setDefaultPipelineAction.bind(null, slug), setRule: setPipelineRuleAction.bind(null, slug) }}
       now={new Date()}

@@ -5,7 +5,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { DEFAULT_SELECTION_POLICY, recompose, usersOf, SLOT_FORMAT, validateDefinition } from "@harness/app-core/pipeline/pipeline.mjs";
 import type { Definition, GraphInput } from "@harness/app-core/pipeline/pipeline.mjs";
 import { PipelineRejection, requirePipelineEdit, withPipelineWrite } from "./lock-pipeline";
-import { ensureDefaultPipeline, ensureRunnableVersion, loadPipelinesViewIn, nextPipelineVersion, PIPELINE_NOT_FOUND } from "./run-service";
+import { ensureDefaultPipeline, ensureExecutionVersion, ensureRunnableVersion, loadPipelineDefinitionIn, loadPipelinesViewIn, nextPipelineVersion, PIPELINE_NOT_FOUND } from "./run-service";
 
 export type SaveInput = {
   projectId: string; userId: string; pipelineId: string | null; name?: string;
@@ -42,6 +42,9 @@ export async function savePipelineDefinition(client: PrismaClient, input: SaveIn
       const view = await loadPipelinesViewIn(tx, input.projectId);
       const current = view.pipelines.find(pipeline => pipeline.id === input.pipelineId);
       if (input.pipelineId !== null && !current) throw new PipelineRejection(PIPELINE_NOT_FOUND);
+      if (input.pipelineId && await tx.pipelineRecipeBinding.findFirst({ where: { pipelineId: input.pipelineId, pipeline: { projectId: input.projectId } }, select: { pipelineId: true } })) {
+        throw new PipelineRejection("A linked shared recipe is read-only. Copy it to edit.");
+      }
       if ((current?.saved?.version ?? 0) !== input.expectedVersion) throw new StaleDefinition();
       const name = input.name?.trim() ?? "";
       if (input.pipelineId === null) {
@@ -90,12 +93,24 @@ export async function savePipelineDefinition(client: PrismaClient, input: SaveIn
       if (policy) await storeSlotIdentities(tx, pipelineId, policy);
       const definitionVersion = input.expectedVersion + 1;
       await tx.pipelineDefinition.create({ data: { pipelineId, version: definitionVersion, ...input.definition, createdBy: input.userId } });
+      const linked = new Set<string>();
+      const hasShared = await tx.pipelineRecipeBinding.findFirst({ where: { pipeline: { projectId: input.projectId, archivedAt: null } }, select: { pipelineId: true } });
+      for (const [id, graph] of hasShared ? Object.entries(composed.runnable) : []) {
+        const target = id === changedId ? pipelineId : id;
+        const closure = await loadPipelineDefinitionIn(tx, input.projectId, target, plan);
+        if (!closure.pins.length) continue;
+        if (mustRun.includes(id)) throw new PipelineRejection("A linked shared recipe must be started explicitly in Run.");
+        if (graph) linked.add(target);
+      }
       for (const write of writes) {
+        const target = write.id === changedId ? pipelineId : write.id;
+        if (linked.has(target)) continue;
         await tx.pipelineVersion.create({ data: {
-          projectId: input.projectId, pipelineId: write.id === changedId ? pipelineId : write.id,
+          projectId: input.projectId, pipelineId: target,
           version: version++, nodes: write.graph.nodes, gates: write.graph.gates, selectionPolicy: write.graph.selectionPolicy, modelRouting: write.graph.modelRouting, format: SLOT_FORMAT, createdBy: input.userId,
         } });
       }
+      for (const target of linked) await ensureExecutionVersion(tx, input.projectId, target);
       const affectedIds = [...new Set([pipelineId, ...Object.keys(composed.runnable)])];
       const active = await tx.pipelineWorkRun.findMany({ where: { projectId: input.projectId, closedAt: null, assignedBoardItemId: null, version: { pipelineId: { in: affectedIds } } }, select: { id: true } });
       const workRunIds = active.map(run => run.id);

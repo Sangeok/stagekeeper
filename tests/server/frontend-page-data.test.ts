@@ -3,6 +3,7 @@ import { it } from "node:test";
 import { isValidElement } from "react";
 import type * as Detail from "@/fsd/pages/board-item/index.server";
 import type * as Backlog from "@/fsd/pages/project-backlog/index.server";
+import type { loadPipelineCatalog } from "@/server/pipeline/api";
 import { readBacklogQuery } from "@/fsd/shared/routes/project";
 import { turnItemOf } from "@/fsd/widgets/turn-banner/model/turn";
 import { loadModule } from "./fixtures/load-module";
@@ -23,12 +24,14 @@ const row = {
 
 const graph = { nodes: ["assign-work", "plan", "implement", "accept"], gates: ["before-plan"] };
 const created = { id: "created", at, actor: "human", channel: "web", from: null, to: "proposed", note: null };
+type PipelineCatalog = Awaited<ReturnType<typeof loadPipelineCatalog>>;
 
 function detailFixture({ missing = false, plan = "free", failure, emptyEvidence = false, owner = false }: { missing?: boolean; plan?: string; failure?: Error; emptyEvidence?: boolean; owner?: boolean } = {}) {
   const calls: string[] = [];
   const cutoff: (Date | null)[] = [];
+  const db = {};
   const current = loadModule<typeof Detail>(detailPath, {
-    "@/server/db": { prisma: {} },
+    "@/server/db": { prisma: db },
     "@/server/projects/api.server": {
       projectAccess: async (id: string) => { assert.equal(id, "trusted"); calls.push("access"); if (failure) throw failure; return { available: false }; },
       planForProject: async () => { calls.push("plan"); return plan; },
@@ -50,9 +53,14 @@ function detailFixture({ missing = false, plan = "free", failure, emptyEvidence 
         assert.equal(id, "trusted"); assert.deepEqual(json(items), [{ id: "board", key: "K-1", agent: "dev", updatedAt: at.toISOString() }]); calls.push("execution");
         return [{ boardItemId: "board", cursorNode: "accept", activityDispatched: false, turnDispatched: false, activeAt: null, handoff: null }];
       },
-      loadPipelinesView: async () => { calls.push("choices"); return { pipelines: [
-        { id: "current", name: "Current", runnable: {} }, { id: "fragment", name: "Fragment", runnable: null }, { id: "next", name: "Next", runnable: {} },
-      ] }; },
+      loadPipelineCatalog: async (client: unknown, id: string): Promise<PipelineCatalog> => {
+        assert.equal(client, db); assert.equal(id, "trusted"); calls.push("choices");
+        return { rules: {}, pipelines: [
+          { id: "current", name: "Current", isDefault: true, nodes: graph.nodes, runnable: true },
+          { id: "fragment", name: "Fragment", isDefault: false, nodes: ["plan"], runnable: false },
+          { id: "next", name: "Next", isDefault: false, nodes: graph.nodes, runnable: true },
+        ] };
+      },
       loadPipelineChanges: async (_db: unknown, id: string, notes: unknown) => {
         assert.equal(id, "trusted"); assert.deepEqual(json(notes), emptyEvidence ? [] : owner ? [null, "pipeline-changed:a:b"] : ["pipeline-changed:a:b"]); calls.push("changes");
         return { "pipeline-changed:a:b": { fromName: "Before", toName: "After" } };
@@ -119,15 +127,23 @@ it("keeps backlog row order, removed/edit values, assignees and type-based defau
     { key: "K-2", title: "Second", area: "web", source: "Source 2", status: "done", removedAt: at, type: "fix", addedBy: "work-discoverer", removedReason: "done" },
     { key: "K-1", title: "First", area: "api", source: "Source 1", status: null, removedAt: null, type: null, addedBy: "owner", removedReason: null },
   ];
+  const db = {};
   const backlogModule = loadModule<typeof Backlog>(backlogPath, {
-    "@/server/db": { prisma: {} },
+    "@/server/db": { prisma: db },
     "@/server/pipeline/api.server": { backlogWithStatus: async (id: string, removed: boolean) => {
       assert.equal(id, "trusted"); assert.equal(removed, true); calls.push("items"); return items;
     } },
     "@/server/projects/api": { loadProjectRoster: async () => { calls.push("roster"); return ["z-dev", "a-dev"]; } },
-    "@/server/pipeline/api": { loadPipelinesView: async () => { calls.push("view"); return { rules: { fix: "fix-pipeline" }, pipelines: [
-      { id: "default", name: "Default", isDefault: true, runnable: {} }, { id: "fragment", name: "Fragment", isDefault: false, runnable: null }, { id: "fix-pipeline", name: "Fix", isDefault: false, runnable: {} },
-    ] }; } },
+    "@/server/pipeline/api": {
+      loadPipelineCatalog: async (client: unknown, id: string): Promise<PipelineCatalog> => {
+        assert.equal(client, db); assert.equal(id, "trusted"); calls.push("view");
+        return { rules: { fix: "fix-pipeline" }, pipelines: [
+          { id: "default", name: "Default", isDefault: true, nodes: graph.nodes, runnable: true },
+          { id: "fragment", name: "Fragment", isDefault: false, nodes: ["plan"], runnable: false },
+          { id: "fix-pipeline", name: "Fix", isDefault: false, nodes: graph.nodes, runnable: true },
+        ] };
+      },
+    },
     "@/server/projects/api.server": { projectAccess: async () => { calls.push("access"); return { available: false }; } },
   });
   const data = await backlogModule.loadProjectBacklogPage("trusted", { includeRemoved: true, editKey: "K-2" });

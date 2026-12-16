@@ -3,7 +3,7 @@ import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
 import type { Definition, GraphInput } from "@harness/app-core/pipeline/pipeline.mjs";
 import { selectTemplateReleaseForRunIn, assertTemplateInstallationIn, type TemplateMetadata, type TemplateRunContext } from "./template-selection";
 import { randomUUID } from "node:crypto";
-import { BOUNDARY, SLOT_FORMAT, PROJECT_AGENTS, slotAgent, dispatcherFor, isItemNode, cursorForStatus, defaultGraph, isGateId, sequence, expand, validateGraph, itemGraph, DEFAULT_SELECTION_POLICY } from "@harness/app-core/pipeline/pipeline.mjs";
+import { BOUNDARY, SLOT_FORMAT, PROJECT_AGENTS, slotAgent, dispatcherFor, isItemNode, cursorForStatus, defaultGraph, isGateId, sequence, expand, validateGraph, itemGraph, DEFAULT_SELECTION_POLICY, refId } from "@harness/app-core/pipeline/pipeline.mjs";
 import { validateExecutionGraph } from "./input-validation";
 import { qaEntryResult } from "./qa-query";
 import { implVerifyEntryResult } from "./impl-verify-query";
@@ -16,12 +16,14 @@ import { PLAN_VERIFIER } from "./board-rules";
 import { projectWorkNext, type WorkNext } from "./work-run";
 
 import { PipelineRejection, withPipelineWrite } from "./lock-pipeline";
+import { hasSharedProjectWork } from "./shared-recipes";
+import { assertSharedRecipeRunIn, lockSharedRecipeRevisionsIn, sharedRecipePinsIn, SHARED_UNAVAILABLE } from "./shared-recipe-policy";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 export type Graph = { nodes: string[]; gates: string[] };
 export type PipelineEntry = { runId: string; entryId: string; slotId: string };
 export type GateEntry = { runId: string; entryId: string };
-export type PipelineRunRow = { modelSnapshot?: Prisma.JsonValue; templateReleaseId?: string | null; templateLanguage?: string | null; templatePinnedAt?: Date | null; templatePinOrigin?: string | null; legacyEvidence?: Prisma.JsonValue | null; templateMetadata?: TemplateMetadata; id: string; node: string; entryId: string | null; enteredAt: Date; closedAt: Date | null; version: { id: string; version: number; format: string | null; nodes: string[]; gates: string[]; modelRouting?: Prisma.JsonValue } };
+export type PipelineRunRow = { modelSnapshot?: Prisma.JsonValue; templateReleaseId?: string | null; templateLanguage?: string | null; templatePinnedAt?: Date | null; templatePinOrigin?: string | null; legacyEvidence?: Prisma.JsonValue | null; templateMetadata?: TemplateMetadata; id: string; node: string; entryId: string | null; enteredAt: Date; closedAt: Date | null; version: { recipePins?: Prisma.JsonValue; id: string; version: number; format: string | null; nodes: string[]; gates: string[]; modelRouting?: Prisma.JsonValue } };
 export type PipelineFacts = { status: string; validation: string | null; accepted: boolean; approvedGates: string[]; closedAgents: string[]; format: string | null; slotComplete: boolean; implementationComplete: boolean; qaComplete?: boolean; implVerifyComplete?: boolean };
 
 export const DEFAULT_PIPELINE_NAME = "Default";
@@ -88,6 +90,68 @@ export async function ensureRunnableVersion(tx: Prisma.TransactionClient, projec
     ON CONFLICT ("projectId", "version") DO NOTHING RETURNING "id"`;
   if (definitions.length !== 1 || versions.length !== 1) throw new Error("Default pipeline materialization conflicted.");
   return tx.pipelineVersion.findUniqueOrThrow({ where: { id: versionId } });
+}
+
+// Read only the selected private definition and its referenced definitions. Every
+// lookup repeats the project/active filter, even when the parent was authorized.
+export async function loadPipelineDefinitionIn(tx: Prisma.TransactionClient, projectId: string, pipelineId: string | undefined, plan: string) {
+  const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { defaultPipelineId: true, autoProposeEnabled: true, autoScoutEnabled: true } });
+  const defaultId = project.defaultPipelineId ?? defaultPipelineIdOf(projectId);
+  const id = pipelineId ?? defaultId;
+  const definitions: Record<string, Definition> = Object.create(null);
+  const linked = new Set<string>();
+  let name = DEFAULT_PIPELINE_NAME, virtual = false;
+  const visited = new Set<string>();
+  let pending = [id];
+  while (pending.length) {
+    const rows = await tx.pipeline.findMany({
+      where: { projectId, archivedAt: null, id: { in: pending } },
+      select: { id: true, name: true, recipeBinding: { select: { pipelineId: true } },
+        versions: { where: { projectId }, take: 1, orderBy: { version: "desc" }, select: { format: true } }, definitions: { orderBy: { version: "desc" }, take: 1,
+        select: { steps: true, gates: true, modelPolicy: true, selectionPolicy: true } } },
+    });
+    const byId = new Map(rows.map(row => [row.id, row]));
+    const next = new Set<string>();
+    for (const entry of pending) {
+      visited.add(entry);
+      const row = byId.get(entry);
+      const version = row?.versions?.[0];
+      if (version && version.format !== null && version.format !== SLOT_FORMAT) throw new PipelineRejection("Unsupported pipeline format; update the compatible bundle.");
+      const definition = row?.definitions[0];
+      if (row?.recipeBinding) linked.add(entry);
+      if (!definition) {
+        if (entry !== defaultId || (!row && project.defaultPipelineId !== null)) {
+          throw new PipelineRejection(entry === id && !row ? PIPELINE_NOT_FOUND : "it uses a pipeline that is archived or missing");
+        }
+        const graph = initialGraph(plan, project);
+        definitions[entry] = { steps: graph.nodes, gates: graph.gates };
+        if (entry === id) virtual = true;
+      } else {
+        definitions[entry] = { steps: definition.steps, gates: definition.gates, ...storedPolicy(definition.modelPolicy, definition.steps, entry),
+          ...(definition.selectionPolicy ? { selectionPolicy: definition.selectionPolicy } : {}) };
+      }
+      if (entry === id && row) name = row.name;
+      for (const step of definitions[entry].steps) {
+        const target = refId(step);
+        if (target !== null && !visited.has(target)) next.add(target);
+      }
+    }
+    pending = [...next].filter(target => !visited.has(target));
+  }
+  const result = expand(id, definitions);
+  if (!result.ok) throw new PipelineRejection(result.reason);
+  const pins = await sharedRecipePinsIn(tx, projectId, [...linked], plan);
+  if (pins.length && hasSharedProjectWork(result.graph.nodes)) throw new PipelineRejection("A linked shared recipe cannot include project discovery or assignment.");
+  for (const pin of pins) {
+    const local = definitions[pin.pipelineId];
+    if (local.modelPolicy || local.selectionPolicy
+      || routingIdentity(local.steps) !== routingIdentity(pin.closure.steps.map(step => step.slot))
+      || routingIdentity([...local.gates].sort()) !== routingIdentity(pin.closure.steps.filter(step => step.approvalBefore).map(step => `before-${step.slot}`).sort())) {
+      throw new PipelineRejection(SHARED_UNAVAILABLE);
+    }
+  }
+  return { id, name, virtual, graph: result.graph, definitions, pins };
+
 }
 
 export async function loadPipelinesViewIn(tx: Prisma.TransactionClient, projectId: string): Promise<PipelinesView> {
@@ -171,13 +235,16 @@ export async function loadPipelineChanges(client: PrismaClient, projectId: strin
 }
 
 export async function ensureRunIn(tx: Prisma.TransactionClient, projectId: string, boardItemId: string, status: string, fresh: boolean, pipelineId?: string, context: TemplateRunContext = {}): Promise<PipelineRunRow> {
-  const item = await tx.boardItem.findFirst({ where: { id: boardItemId, projectId }, select: { id: true, currentRunId: true, updatedAt: true } });
+  const item = await tx.boardItem.findFirst({ where: { id: boardItemId, projectId }, select: { id: true, currentRunId: true, updatedAt: true, agent: true } });
   if (!item) throw new PipelineRejection("Board item not found.");
   const found = item.currentRunId
     ? await tx.pipelineRun.findUnique({ where: { id: item.currentRunId, boardItemId }, include: { version: true } })
     : await tx.pipelineRun.findFirst({ where: { boardItemId }, orderBy: { createdAt: "desc" }, include: { version: true } });
   if (found) {
-    if (!found.closedAt) assertDevelopmentRun(found);
+    if (!found.closedAt) {
+      assertDevelopmentRun(found);
+      if (found.version.recipePins) await assertSharedRecipeRunIn(tx, projectId, found.version.recipePins, await readProjectPlanIn(tx, projectId), { workspaceAgent: item.agent });
+    }
     if (context.modelAware === false && managedModelSnapshot(found.modelSnapshot)) throw new ManagedRunnerRequired();
     const pin = (!found.closedAt && context.requireInstallation) || found.templateReleaseId ? await selectTemplateReleaseForRunIn(tx, { projectId, parentRunId: found.id, context }) : null;
     const templateMetadata = pin ? await assertTemplateInstallationIn(tx, projectId, pin, context) : undefined;
@@ -185,9 +252,8 @@ export async function ensureRunIn(tx: Prisma.TransactionClient, projectId: strin
     return templateMetadata ? { ...found, templateMetadata } : found;
   }
   if (context.modelAware === false) {
-    const view = await loadPipelinesViewIn(tx, projectId);
-    const chosen = view.pipelines.find(pipeline => pipelineId ? pipeline.id === pipelineId : pipeline.isDefault);
-    if (chosen && await needsModelRunner(tx, projectId, storedRouting(chosen.runnable?.modelRouting as Prisma.JsonValue | undefined).modelRouting)) throw new ManagedRunnerRequired();
+    const chosen = await loadPipelineDefinitionIn(tx, projectId, pipelineId, await readProjectPlanIn(tx, projectId));
+    if (await needsModelRunner(tx, projectId, chosen.graph.modelRouting)) throw new ManagedRunnerRequired();
   }
   const version = pipelineId ? await ensureExecutionVersion(tx, projectId, pipelineId) : await ensureRunnableVersion(tx, projectId);
   const graph: Graph = itemGraph(version);
@@ -201,21 +267,21 @@ export async function ensureRunIn(tx: Prisma.TransactionClient, projectId: strin
 }
 
 export async function ensureExecutionVersion(tx: Prisma.TransactionClient, projectId: string, pipelineId: string): Promise<PipelineVersion> {
-  const view = await loadPipelinesViewIn(tx, projectId);
-  const pipeline = view.pipelines.find(candidate => candidate.id === pipelineId);
-  if (!pipeline) throw new PipelineRejection(PIPELINE_NOT_FOUND);
-  const composed = expand(pipelineId, Object.fromEntries(view.pipelines.map(candidate => [candidate.id, candidate.definition])));
-  if (!composed.ok) throw new PipelineRejection(composed.reason);
-  const valid = validateExecutionGraph(composed.graph, await readProjectPlanIn(tx, projectId));
+  const plan = await readProjectPlanIn(tx, projectId);
+  const composed = await loadPipelineDefinitionIn(tx, projectId, pipelineId, plan);
+  const valid = validateExecutionGraph(composed.graph, plan);
   if (!valid.ok) throw new PipelineRejection(valid.reason);
-  if (!pipeline.saved && pipeline.isDefault) return ensureRunnableVersion(tx, projectId, pipelineId);
+  if (composed.virtual) return ensureRunnableVersion(tx, projectId, pipelineId);
+  if (composed.pins.length) await lockSharedRecipeRevisionsIn(tx, composed.pins.flatMap(pin => [...pin.closure.revisions]));
   const latest = await tx.pipelineVersion.findFirst({ where: { projectId, pipelineId }, orderBy: { version: "desc" } });
+  if (latest && latest.format !== null && latest.format !== SLOT_FORMAT) throw new PipelineRejection("Unsupported pipeline format; update the compatible bundle.");
   if (latest?.format === SLOT_FORMAT && JSON.stringify(latest.nodes) === JSON.stringify(composed.graph.nodes)
     && JSON.stringify([...latest.gates].sort()) === JSON.stringify([...composed.graph.gates].sort())
     && (latest.selectionPolicy ?? DEFAULT_SELECTION_POLICY) === (composed.graph.selectionPolicy ?? DEFAULT_SELECTION_POLICY)
-    && routingIdentity(latest.modelRouting) === routingIdentity(composed.graph.modelRouting)) return latest;
+    && routingIdentity(latest.modelRouting) === routingIdentity(composed.graph.modelRouting)
+    && routingIdentity(latest.recipePins) === routingIdentity(composed.pins.length ? composed.pins : null)) return latest;
   return tx.pipelineVersion.create({ data: { projectId, pipelineId, version: await nextPipelineVersion(tx, projectId),
-    ...composed.graph, format: SLOT_FORMAT, createdBy: "pipeline" } });
+    ...composed.graph, ...(composed.pins.length ? { recipePins: composed.pins as unknown as Prisma.InputJsonValue } : {}), format: SLOT_FORMAT, createdBy: "pipeline" } });
 }
 
 export async function ensureRun(client: PrismaClient, projectId: string, boardItemId: string, status: string, fresh: boolean, pipelineId?: string, context: TemplateRunContext = {}): Promise<PipelineRunRow> {
@@ -373,7 +439,7 @@ export async function headFor(db: PrismaClient, projectId: string, context: Temp
   return projectWorkNext(db, projectId, context);
 }
 
-function initialGraph(plan: string, flags: { autoScoutEnabled: boolean; autoProposeEnabled: boolean }): Graph {
+export function initialGraph(plan: string, flags: { autoScoutEnabled: boolean; autoProposeEnabled: boolean }): Graph {
   const graph = defaultGraph(plan);
   const nodes = graph.nodes.filter(node => node !== "assign-work" || flags.autoProposeEnabled).filter(node => node !== "discover-work" || flags.autoScoutEnabled);
   return { nodes, gates: graph.gates };
