@@ -650,7 +650,7 @@ complete는 same-repo/dev/branch/정확한 HEAD, 최신 check.yml run·attempt�
 PR 연관 정보, required checks, MERGEABLE+CLEAN 및 승인 또는 명시적 no-decision을 확인한다.
 `scripts/pr/hidden-eval-status.mjs`의 `HIDDEN_EVAL.enforced`가 켜져 있으면, 판정 기준 글이나 그 실행 코드
 (`evaluate.mjs`, `coverage.mjs`)를 바꾼 PR은 head에 App(`HIDDEN_EVAL.appLogin`)이 만든 가장 최근 `hidden-eval` 상태가
-성공이어야 병합한다(`hidden-eval-missing`). 지금은 꺼져 있다([숨긴 시험 제안](../proposals/active/hidden-weakening-eval.md) 7단계에서 켠다).
+성공이어야 병합한다(`hidden-eval-missing`). [숨긴 시험 제안](../proposals/active/hidden-weakening-eval.md) 7단계에서 켰다.
 화면 파일(`screenFiles()`와 같은 기준)을 바꾼 PR은 `dev`에서 돈 `screen-judge` 실행 가운데 이름이
 `screen judge #<번호> <head SHA>`인 최신 실행이 성공해야 병합한다
 (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`, 응답을 읽지 못하면 `screen-judge-unverified`).

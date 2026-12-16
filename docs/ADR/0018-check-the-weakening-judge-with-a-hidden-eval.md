@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: "2026-12-10"
 applies-to: [".github/actions/test-weakening/evaluator-prompt.md", ".github/actions/test-weakening/evaluate.mjs", ".github/actions/test-weakening/coverage.mjs", "evals/test-weakening/", "scripts/pr/", "AGENTS.md"]
 decision-makers: ["repository maintainer"]
@@ -63,7 +63,7 @@ Chosen option: "별도 계정에 숨기고 stagekeeper가 실행을 요청하며
 
 ### Acceptance
 
-2026-12-10 저장소 maintainer가 대화에서 설계를 확정했다. 구현과 연습 실행 뒤 accepted로 바꾼다.
+2026-12-10 저장소 maintainer가 대화에서 설계를 확정했다. 2026-12-16 연습 실행을 마치고 `complete` 확인을 켜면서 accepted로 바꿨다.
 
 ### Consequences
 
