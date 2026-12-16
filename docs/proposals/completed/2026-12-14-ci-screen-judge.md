@@ -136,7 +136,7 @@ Haiku는 세 번 틀렸다.
 - 장면은 데이터 파일이다. `tests/screens/<name>.json`에 둔다.
   - `scripts/verify/` 밖에 두는 이유가 있다. 그 폴더가 바뀌면 판정 댓글이 "촬영 도구가 바뀜"을 표시하는데(4절),
     장면을 더하는 PR마다 그 표시가 뜨지 않게 하려는 것이다.
-  - [테스트 배치 규칙](../../architecture/test-organization.md)의 표에 `tests/screens/` 행을 더한다.
+  - [테스트 배치 규칙](../../architecture/testing/organization.md)의 표에 `tests/screens/` 행을 더한다.
 - 장면 하나에 담는 것:
 
   | 항목 | 내용 | 필요한 예 |

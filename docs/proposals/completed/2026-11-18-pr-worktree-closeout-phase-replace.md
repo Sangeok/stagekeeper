@@ -17,8 +17,8 @@ related:
   - "docs/proposals/active/pr-worktree-closeout-phase-qualify.md"
   - "docs/test-reports/active/pr-worktree-qualify.md"
   - "docs/architecture/verification.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/ADR/0004-organize-repository-scripts.md"
 ---
 

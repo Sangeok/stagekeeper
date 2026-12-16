@@ -19,8 +19,8 @@ related:
   - "docs/architecture/server.md"
   - "docs/architecture/protocol.md"
   - "docs/architecture/pipeline-execution.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/proposals/completed/2026-11-12-codex-dual-client-runtime-follow-ups.md"
 ---

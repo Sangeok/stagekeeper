@@ -17,7 +17,7 @@ related:
   - "docs/architecture/README.md"
   - "docs/architecture/fsd.md"
   - "docs/architecture/server.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/conventions/product-copy.md"
   - "docs/proposals/completed/2026-10-15-fsd-frontend-clean-code-follow-up.md"

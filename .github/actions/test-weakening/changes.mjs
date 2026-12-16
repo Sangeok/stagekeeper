@@ -10,7 +10,7 @@ import { FLAGGED } from "./evaluate.mjs";
 export const SECTION = "## Test changes";
 const DESCRIPTION_LIMIT = 140;
 const SETTING_FILES = Object.freeze([".github/workflows/check.yml", ".github/workflows/test-changes.yml", "scripts/test-server-integration.mjs"]);
-const CHECKER_DIRECTORY = ".github/actions/test-weakening/";
+const CHECKER_DIRECTORIES = [".github/actions/test-weakening/", "scripts/checks/test-writing/"];
 
 export function compareTests({ file, before, after, ts }) {
   const was = before === null ? {} : assertionCounts(before, file, ts);
@@ -34,7 +34,7 @@ export function importedFiles(scripts, workflow) {
 
 export function settingChanges(paths, imported) {
   const watched = new Set([...SETTING_FILES, ...imported]);
-  return paths.filter(file => watched.has(file) || file.startsWith(CHECKER_DIRECTORY)).sort();
+  return paths.filter(file => watched.has(file) || CHECKER_DIRECTORIES.some(directory => file.startsWith(directory))).sort();
 }
 
 const stripComments = text => text.replace(/<!--[\s\S]*?-->/g, "");
@@ -106,7 +106,7 @@ export function summary({ changes, settings, verdict, evaluation = null, evals =
   if (evals.length) lines.push("", "Run these evals before merging (report only):", ...evals.map(entry => `- \`npm run evals -- ${entry.name}\`: ${entry.changed.join(", ")}`));
   const unparsed = changes.filter(change => change.unparsed).map(change => change.file);
   if (unparsed.length) lines.push("", `Not parsed: ${unparsed.join(", ")}`);
-  lines.push("", "Rules: docs/architecture/test-writing.md section 7.");
+  lines.push("", "Rules: docs/architecture/testing/writing.md section 7.");
   return lines.join("\n");
 }
 

@@ -14,9 +14,10 @@ npm run verify:fsd
 npm run verify:server
 npm run verify:shared
 npm run verify:design
+npm run verify:test-writing
 npm run test:architecture
 npm run lint
-npm run check      # 경계 검사 + 복사본 동기화 검사 + 타입 검사 — CI와 같은 게이트
+npm run check      # 작성·경계 검사 + 복사본 동기화 검사 + 타입 검사
 ```
 
 `npm run lint`는 ESLint 뒤에 FSD·서버·공유 경계 검사와 디자인 토큰 검사를 실행하므로 일반적인 품질
@@ -138,9 +139,43 @@ Polar 쪽 설정:
 운영은 2026-12-13에 실제 카드로 한 번 사고 철회와 환불까지 확인했다. 결제 시험에 손으로 붙인 요금제 계정을 쓰지 않는다.
 그 행의 요금제만 SQL로 낮춰 사용 중인 프로젝트가 한도를 넘으면 `changeUserPlan`이 `ProjectIntegrityError`를 내고 웹훅이 500을 받는다.
 
+## 테스트 작성 검사의 실행
+
+저장소 루트에서 Git과 설치된 TypeScript를 사용한다. 정적 분석으로 파일 내용을 읽으며
+테스트 코드를 실행하지 않는다. 판정 기준과 조치 예시는
+[작성 자동 검사](./testing/writing.md#작성-자동-검사)에 있다.
+
+| 실행 명령 | 비교 기준과 범위 |
+| --- | --- |
+| `npm run verify:test-writing` | `HEAD`와 현재 작업 파일을 비교한다. 스테이징 여부와 관계없이 변경분을 읽고, 무시되지 않는 미추적 파일도 포함한다 |
+| `npm run verify:test-writing -- --base <ref>` | 지정한 커밋과 현재 작업 파일을 비교한다 |
+| `npm run verify:test-writing -- --all` | 현재 있는 후보 파일 전체의 기존 진단까지 표시한다 |
+| `npm run check` | 로컬에서 `verify:test-writing`의 기본 비교를 다른 저장소 검사와 함께 실행한다 |
+
+후보 파일은 기존 약화 검사와 같은 `.test.` 이름을 쓰며 확장자는 `mjs`·`cjs`·`js`·`ts`·`tsx`·`mts`·`cts`다.
+삭제된 파일과 이름만 바뀐 파일은 현재 변경분의 진단 대상으로 삼지 않는다. Git이 이름 변경으로
+식별한 파일의 본문도 바뀌었다면 이전 경로의 코드에 있던 같은 진단을 차감한다.
+오류가 없으면 0, 위반 오류가 있으면 1, 입력·Git·파싱 같은 검사 실패가 있으면 2로 끝난다.
+경고만 있는 결과는 종료 코드가 0이다.
+
+[check.yml](../../.github/workflows/check.yml)의 `weakening`에서는 기존 약화 검사 뒤에
+checkout의 첫 부모(`HEAD^1`)에서 작성 판정기와 Actions 어댑터를 꺼내 실행한다.
+PR에서는 GitHub가 만든 merge 커밋의 첫 부모가 기준이며, `dev`·`main` push에서는
+checkout한 커밋의 첫 부모와 비교한다. Actions 어댑터는 작업 요약에 전체 건수와 세부 진단을
+오류부터 최대 100개까지 기록한다. 파일 위치 표시는 오류부터 최대 10개다. 모든 진단을
+보려면 같은 기준 커밋을 `npm run verify:test-writing -- --base <ref>`에 지정한다.
+작성 오류는 `weakening`을 실패시켜 PR의 `check (required)` 성공을 막는다.
+기준 커밋에 `scripts/checks/test-writing/cli.mjs`가 없는 것을 Git 조회로 확인한 경우
+`common`의 `Check test writing when the base checker is absent` 단계에서 현재 코드로 같은
+변경분을 검사한다. 이후 PR의 작성 검사에는 기준 커밋의 판정기와 어댑터를 사용한다.
+별도 커밋 상태 `test-changes`는 검사 설정 변경 목록에 작성 검사 경로를 포함한다.
+판정 결과와 수정 방법을 가상 사례로 확인하려면 [핸드북 시뮬레이터](../handbook/testing/automation.html#simulator)를 연다.
+시뮬레이터는 미리 기록한 예시를 보여 주며 실제 검증은 위 명령과 CI에서 실행한다.
+[CI 연결 결정](../ADR/0022-check-test-writing-in-ci.md)
+
 ## 테스트 배치 규칙의 검증
 
-규칙 본문은 [test-organization.md](./test-organization.md)가 소유한다.
+테스트 배치는 [테스트 배치 규칙](./testing/organization.md)을 따른다.
 이 절은 현재 자동화 상태와 변경 작성자·PR 리뷰어가 확인할 항목을 구분한다.
 
 | 확인 사항 | 현재 자동화 | 수동 확인 |
@@ -515,7 +550,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | --- | --- | --- | --- | --- | --- | --- |
 | 정적 검사, 타입, 문서, 도구 시험 | 공통 | | | `check/common` | | |
 | 기본 검사의 집계 | 공통 | | | `check/required` | | |
-| 테스트 약화 검사 | 공통 | | | `check/weakening` | | |
+| 테스트 약화와 작성 검사 | 공통 | | | `check/weakening`, `check/common` | | `weakening`은 기준 커밋의 검사기를 사용한다. `common`에서 현재 코드로 작성 규칙을 적용하는 경우는 기준 커밋에 도구가 없는 도입 시점이다 |
 | PR 테스트 변경 기록 | 공통 | | | `test-changes/changes` | | |
 | PR 숨긴 시험 요청 | 공통 | | | `hidden-eval-request/request` | | |
 | 숨긴 시험 감시 깨우기 | 공통 | | | `hidden-eval-watch-tick/tick` | | |
@@ -911,6 +946,7 @@ Node의 strip-only 모드에 의존하거나 시험을 탐색 대상에서 제�
 | --- | --- | --- |
 | [`scripts/rehearsals/rehearse-client-init-smoke.ts`](../../scripts/rehearsals/rehearse-client-init-smoke.ts) | shared-distribution 인수의 `previous-seed` | 이전 판 checkout에서 import한다. 위 리허설 경계 단락이 설명하고 `rehearsal-boundaries.test.mjs`가 검사한다. 이전 판 고정 commit을 올리면 그 판에도 이 import가 있어야 한다 |
 | [`scripts/macos/package-plugin.mjs`](../../scripts/macos/package-plugin.mjs), [`scripts/windows/package-windows-plugin.mjs`](../../scripts/windows/package-windows-plugin.mjs) | shared-distribution 인수, private CI | 이전 판과 후보 checkout에서 각각 실행한다. private CI는 macOS 판만 쓴다 |
+| [`scripts/checks/test-writing/`](../../scripts/checks/test-writing/)과 [작성 검사 어댑터](../../.github/actions/test-weakening/test-writing.mjs) | `check` workflow의 `weakening` | 기준 커밋에서 작성 판정기와 Actions 어댑터를 꺼내 현재 checkout의 변경 테스트를 읽는다 |
 | [`.github/actions/post-merge-auto-fix/fix.mjs`](../../.github/actions/post-merge-auto-fix/fix.mjs) | post-merge-auto-fix workflow | 도구 commit의 이 파일이 실패한 commit의 checkout에서 시험 파일을 `node --test`로 되풀이한다. 동작은 아래 책임별 표의 `fix.mjs` 행에 있다 |
 | [`.github/workflows/windows-role-runtime.yml`](../../.github/workflows/windows-role-runtime.yml), [`.github/workflows/macos-runtime-contracts.yml`](../../.github/workflows/macos-runtime-contracts.yml) | post-merge-auto-fix의 `full-windows`, `full-macos` job | 실행한 commit의 workflow 정의로 fix branch를 checkout해 돌린다. fix branch는 실패한 commit에서 갈라지므로, 두 workflow가 부르는 경로는 그 이전 commit에도 있어야 한다 |
 | [`scripts/macos/build-runtime.mjs`](../../scripts/macos/build-runtime.mjs) | private CI | 실행한다 |
@@ -985,6 +1021,7 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `checks/verify-docs.mjs`, `checks/verify-docs.test.mjs` | `npm run docs:check`, `npm run check`; `test:scripts` | CI마다 | `docs/test-reports`의 front matter 규칙([보고서 README](../test-reports/README.md)의 Validation 절), `docs/bugs`의 front matter 규칙([버그 README](../bugs/README.md)의 Validation 절)과 추적 중인 모든 Markdown 본문의 상대 링크가 추적 파일·디렉터리를 가리키는지 검사한다. 대소문자를 구분하며 외부 URL·anchor는 검사하지 않는다 |
 | `checks/verify-media.mjs`, `checks/verify-media.test.mjs` | `npm run verify:media`, `npm run check`; `test:scripts`, `test:architecture` | CI마다 | 추적 중인 파일과 무시되지 않은 미추적 파일에서 이미지·영상(png, jpg, jpeg, gif, webp, avif, mp4, webm, mov)을 찾으면 경로와 함께 실패한다. `public/`과 `src/app/`의 Next.js 메타데이터 이미지(icon, apple-icon, opengraph-image, twitter-image)는 예외다. 화면 사진과 영상은 PR에 첨부한다([ADR-0011](../ADR/0011-attach-screen-media-to-pull-requests.md)). 파일 목록만 읽는다 |
 | `checks/verify-pr-screens.mjs`, `checks/verify-pr-screens.test.mjs` | `node scripts/checks/verify-pr-screens.mjs --body <본문 파일> --files <바뀐 경로 목록 파일>`; `pr-screens/screens`; `test:scripts`, `test:architecture` | PR을 열거나 커밋을 올리거나 본문을 고치거나 draft를 풀 때, 요청 시 | 바뀐 경로에 `src/app`(`src/app/api` 제외)이나 `src/fsd`의 시험이 아닌 파일(`*.test.*`, `*.fixture.*`, `src/fsd/shared/lib/testing/` 제외), 또는 `tests/screens/`의 장면 파일(`*.json`)이 있으면, HTML 주석을 뺀 본문에 첨부(`github.com/user-attachments/assets/` 주소나 이미지·영상 파일 주소)나 `No screen change: <이유>`·`Not captured: <이유>` 줄이 있어야 성공이다. 결과를 JSON 한 줄로 출력하고, 증거가 없으면 1, 입력 오류면 2로 끝난다. workflow는 실행할 때의 본문과 파일 목록(바꾸기 전 이름 포함)을 API로 읽어 넘기고, 결과를 PR 커밋의 `screens` 커밋 상태로 쓴다. 같은 커밋에서 실패한 job은 나중에 성공해도 PR 상태에 남지만 커밋 상태는 같은 이름의 최신 값만 반영되므로 job은 실패하지 않는다([ADR-0013](../ADR/0013-check-screen-evidence-with-a-commit-status.md)). 늘 성공하는 job이 판정으로 읽히지 않도록 job 표시 이름은 `write screens status`다. draft, 봇, fork의 PR은 건너뛴다 |
+| `checks/test-writing/`의 검사기와 `*.test.mjs` | `npm run verify:test-writing`, `npm run check`; `test:scripts`, `test:architecture`; CI 어댑터는 `check/weakening` | 로컬과 CI | 테스트 소스를 실행하지 않고 검사한다. 로컬 명령은 현재 작업 트리를 기준 커밋과 비교한다. Actions 어댑터는 PR의 검사 요약과 위치 진단을 남긴다 |
 | `checks/verify-ci-coverage.mjs`, `checks/verify-ci-coverage.test.mjs` | `npm run verify:ci-coverage`, `npm run check`; `test:scripts` | CI마다 | `.github/workflows/`의 job과 위 [CI 검사의 OS 범위](#ci-검사의-os-범위) 표를 대조한다. 표에 없는 job, 지원 OS의 job이나 확인 문자열이 없는 "OS별" 검사, 이유 없는 "단일 OS" 검사, 낡은 "미충족" 칸, gate job의 출력과 다른 `record` job의 `legs`에서 실패한다. 읽지 못하는 모양의 workflow도 실패로 처리한다. 파일을 읽기만 한다 |
 | `checks/verify-skills.mjs`, `checks/verify-skills.test.mjs` | `npm run verify:skills`, `npm run check`; `test:scripts` | CI마다 | 추적 중이거나 무시되지 않은 파일에서 저장소 루트가 아닌 곳의 `.claude/skills/`·`.agents/skills/`와 루트의 `.claude/skills/verify/`를 찾으면 실패한다. 화면 확인 절차가 [`verify-stagekeeper`](../../.claude/skills/verify-stagekeeper/SKILL.md) 한 벌로 남게 한다. 파일을 읽기만 한다 |
 | `checks/verify-written-language.mjs`, `checks/verify-written-language.test.mjs` | `node scripts/checks/verify-written-language.mjs [--title="<제목>"] [--body <본문 파일>]`; `pr-language/language`, `issue-language/language`; `test:scripts`, `test:architecture` | PR을 열거나 커밋을 올리거나 제목·본문을 고치거나 draft를 풀 때, 저장소 소유자 계정이 이슈나 댓글을 쓰거나 고치거나 지울 때, 요청 시 | HTML 주석, 코드 블록, 코드 구간, 링크 주소를 뺀 글에 한글이 있으면 1로 끝나고 위치를 JSON 한 줄로 출력한다. 입력 오류면 2다. `ENGLISH_SINCE`보다 먼저 쓴 글은 보지 않는다. 이슈 workflow는 `--texts <NDJSON 파일> --author <계정>`으로 그 계정이 쓴 글만 넘긴다([ADR-0020](../ADR/0020-write-pull-requests-and-issues-in-english.md)) |
@@ -1406,7 +1443,7 @@ stale 응답 뒤 A의 초안이 보존되는지 확인한다. B의 저장은 ver
 이 시험은 원본 소스나 빌드 chunk를 계측하지 않는다.
 
 시험 후 Finish(`/finish`)로 보류 응답·root·listener·Next 자식·fixture DB와 connection을 정리한다.
-manifest 시험은 `tests/build-output/pipeline-save.test.ts`가 소유한다. graph save 1개·settings 4개·Run 5개 등록과
+manifest 시험은 `tests/build-output/pipeline-save.test.ts`가 소유한다. graph save 1개·settings 5개(`saveProjectModelsAction` 포함)·Run 5개 등록과
 폐기된 `saveAutomaticScout`·`setAutomaticPickAction`, 내부 draft 모델의 비등록을 node/edge에서 검사한다.
 `npm run test:build-output`은 반드시 해당 fresh build 뒤에 실행한다.
 
@@ -1465,7 +1502,7 @@ Board의 `activityDispatched`와 배너의 `turnDispatched`는 서로 다른 기
 sitemap·robots의 반환 구조, 랜딩 라우트의 JSON-LD와 auth·GitHub action 연결, proxy의 sitemap 제외를 검사하던
 `src/app/page.test.ts`·`robots.test.ts`·`sitemap.test.ts`와 `src/proxy.test.ts`는 배치 금지 위치에 있어 `ed73b529`에서
 지웠고 다른 곳으로 옮기지 않았다. 지금 이 성질들은 아래 실행 서버 인수에서만 확인한다. 자동 시험을 다시 두려면
-[테스트 배치 규칙](./test-organization.md)대로 루트 `tests/` 아래 책임별 디렉터리에 둔다.
+[테스트 배치 규칙](./testing/organization.md)대로 루트 `tests/` 아래 책임별 디렉터리에 둔다.
 
 실행 서버 인수는 `HARNESS_PUBLIC_URL=https://stagekeeper.dev`로 fresh build와 start를 모두 실행한 뒤 수행한다.
 다섯 페이지의 본문·h1·탐색·명령, 실제 head의 title/description/canonical/robots·공유 카드·아이콘,
@@ -1477,6 +1514,7 @@ CSS·로컬 폰트·이미지의 실제 응답과 렌더를 확인하며, 미실
 
 - [ ] [README.md](./README.md)와 [fsd.md](./fsd.md)를 읽었다.
 - [ ] Next.js 파일을 바꾸면 설치된 버전의 관련 문서를 읽었다.
+- [ ] 테스트를 추가·수정·이동할 때 [작성 기준](./testing/writing.md)과 [배치 규칙](./testing/organization.md)을 읽었다.
 - [ ] 새 코드의 owner layer와 slice를 한 문장으로 설명할 수 있다.
 - [ ] 새 slice가 필요하지 않다면 실제 사용처에 코로케이션했다.
 - [ ] DB/인증/MCP/보안 경계를 `src/fsd`에 넣지 않았다.
@@ -1492,9 +1530,10 @@ CSS·로컬 폰트·이미지의 실제 응답과 렌더를 확인하며, 미실
 - [ ] public API가 필요한 symbol만 명시적으로 export한다.
 - [ ] server/client public API가 섞이지 않았다.
 - [ ] 상태, schema, 테스트, loading/error UI가 변경 책임 근처에 있다.
-- [ ] 테스트의 위치·보조 코드·운영 코드 의존성을 [테스트 배치 규칙](./test-organization.md)과 대조했다.
+- [ ] 테스트의 위치·보조 코드·운영 코드 의존성을 [테스트 배치 규칙](./testing/organization.md)과 대조했다.
 - [ ] 추가·이동한 테스트가 실제 실행 명령의 검색 패턴에 포함되고 실행됐다.
-- [ ] 추가·수정한 테스트를 [테스트 작성 규칙의 리뷰 확인](./test-writing.md#리뷰-확인) 질문과 대조했다.
+- [ ] 추가·수정한 테스트를 [테스트 작성 규칙의 리뷰 확인](./testing/writing.md#리뷰-확인) 질문과 대조했다.
+- [ ] 기존 테스트를 평가·통합·삭제한 경우 [유지보수 기준](./testing/maintenance.md)에 따라 보호하던 계약과 판단 근거를 검토했다.
 - [ ] 전역 store, 공통 hook, slice·shared 추출의 책임·변경 이유·실제 소비처를
   [FSD 배치 기준](./fsd.md#코드-배치와-추출-판단)과 대조했다.
 - [ ] `src/app` route가 composition 이상을 떠안지 않는다.

@@ -16,7 +16,7 @@ related:
   - "docs/architecture/README.md"
   - "docs/architecture/fsd.md"
   - "docs/architecture/server.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/proposals/completed/2026-10-07-test-only-code-cleanup-candidates.md"
 ---
@@ -67,7 +67,7 @@ DB·권한·런타임 상태 전이는 바꾸지 않으며, 하나의 정리 범
 
 현재 경계의 source of truth는 [아키텍처 개요](../../architecture/README.md),
 [FSD](../../architecture/fsd.md), [서버 경계](../../architecture/server.md),
-[테스트 배치](../../architecture/test-organization.md),
+[테스트 배치](../../architecture/testing/organization.md),
 [검증 규칙](../../architecture/verification.md)와 루트 `AGENTS.md`다.
 과거 정리 제안서는 유지 결정의 배경으로만 사용하고 현재 아키텍처를 덮어쓰지 않는다.
 아래 `REQ`·`CON`·`TASK`·`VFY`의 canonical 정의는 이 문서에만 둔다.

@@ -7,13 +7,13 @@
 필요한 테스트는 그 책임을 소유한 테스트 디렉터리에 둔다.
 
 동작 계약·위험·검증 환경·재현성과 실행 근거는
-[테스트 작성 규칙](./test-writing.md)을 따른다. 실행 명령과 CI 연결은
-[검증 문서](./verification.md)를 기준으로 한다.
+[테스트 작성 규칙](./writing.md)을 따른다. 실행 명령과 CI 연결은
+[검증 문서](../verification.md)를 기준으로 한다. 배치와 리뷰에는
+[공통 기준](./README.md)을 함께 적용한다.
 
 적용 범위는 `src`, `packages/shared`, `packages/app-core`, `plugin`, `scripts`, `tests`다.
 FSD layer·slice 규칙은 `src/fsd`에만 적용한다. 생성물과 배포 복사본은 직접 수정하지
-않고 원본에서 테스트한다. 선택 배경과 대안 비교는
-[ADR-0002](../ADR/0002-test-code-organization.md)에 보존한다.
+않고 원본에서 테스트한다.
 
 ## 배치 판단
 
@@ -42,6 +42,18 @@ FSD layer·slice 규칙은 `src/fsd`에만 적용한다. 생성물과 배포 복
 먼저 검증할 동작의 소유자를 찾고, 다음으로 필요한 실행 환경을 확인한다.
 테스트가 여러 함수를 호출한다는 이유만으로 별도 통합 테스트 폴더로 옮기지 않는다.
 
+Stagekeeper는 [ADR 0002](../../ADR/0002-test-code-organization.md)에 따라 코드와
+테스트를 함께 찾기 쉽도록 대상 옆 배치를 기본으로 삼고, 실제 저장 환경이 필요한
+시험에 별도 실행 경계를 둔다. 환경을 정할 때는
+[Google SMURF](https://testing.googleblog.com/2024/10/smurf-beyond-test-pyramid.html)가
+다루는 빠른 피드백, 유지 비용, 실제 환경을 재현할 필요를 함께 본다.
+
+보드 승인 거부가 트랜잭션 밖에서 서비스 응답으로 변환되는지는 서비스 옆
+[서비스 시험](../../../src/server/pipeline/board-service.test.ts)에서 DB 대역으로 확인한다.
+감사 이벤트 저장 실패 뒤 보드 항목이 실제로 되돌아가는지는
+[통합 시험](../../../tests/server/integration/board.test.ts)에서 격리 PostgreSQL의 저장 결과를
+다시 읽어 확인한다.
+
 | 검증 범위 또는 실행 조건 | 위치 | 판단 기준 |
 | --- | --- | --- |
 | 모델·schema·순수 함수의 단위 테스트 | 대상 파일과 같은 디렉터리 | 구현과 동작 계약을 함께 탐색한다 |
@@ -53,7 +65,7 @@ FSD layer·slice 규칙은 `src/fsd`에만 적용한다. 생성물과 배포 복
 | `npm run build`가 만든 `.next`를 읽는 빌드 산출물 검사 | `tests/build-output/` | 빌드 뒤에만 실행하며 `test:build-output`이 실행한다 |
 | private 템플릿·HTTP·실제 init CLI의 조합 | `tests/templates/` | 명시한 private source를 trusted 계약 시험으로 검사하며 `test:template-release`가 실행한다 |
 | 플러그인 설치 시험의 공유 데이터 | `tests/plugin/` | 제품 코드에서 import하지 않는 생성물·CLI fixture |
-| PR 화면 촬영이 찍는 장면 | `tests/screens/` | 페이지를 열고 단계를 거쳐 찍을 상태를 적은 JSON. 코드를 담지 않으며 `screen-capture`가 읽는다([형식](./verification.md#화면-촬영의-장면)) |
+| PR 화면 촬영이 찍는 장면 | `tests/screens/` | 페이지를 열고 단계를 거쳐 찍을 상태를 적은 JSON. 코드를 담지 않으며 `screen-capture`가 읽는다([형식](../verification.md#화면-촬영의-장면)) |
 | 브라우저로 전체 사용자 흐름을 검증하는 E2E | `tests/e2e/` | 소스 파일 구조보다 사용자 시나리오를 기준으로 구성한다 |
 
 브라우저에서 실행해도 한 컴포넌트의 동작만 검증하면 컴포넌트 테스트다.
@@ -62,7 +74,7 @@ E2E 여부는 브라우저 사용 자체가 아니라 검증 범위로 판단한
 `tests/e2e/`는 신규 E2E suite를 도입할 때 사용할 위치 규칙이다. 현재 전용 E2E
 runner나 CI job이 있다는 뜻은 아니다. 기존 `scripts/`의 `rehearse-*`와 서버 fixture를
 이 규칙만으로 일괄 이동하지 않는다. 스크립트 내부의 책임별 위치는
-[저장소 스크립트 배치](./verification.md#저장소-스크립트)를 따른다. 새 실행 환경이나 테스트 종류를 도입할 때
+[저장소 스크립트 배치](../verification.md#저장소-스크립트)를 따른다. 새 실행 환경이나 테스트 종류를 도입할 때
 실행 명령과 CI 연결을 함께 마련하며, 빈 디렉터리를 미리 만들지 않는다.
 
 ## 기본 형태와 이름
@@ -97,8 +109,8 @@ src/fsd/features/manage-project-connection/
 문서가 허용하는 파일명과 현재 runner가 탐색하는 파일명은 별개다. 새 확장자나
 하위 경로를 도입할 때 같은 변경에서 실행 패턴과 필요한 환경을 보완하고 해당
 테스트가 실행됐음을 확인한다.
-실행 명령의 기준은 [package.json](../../package.json), 검사 범위의 설명은
-[verification.md](./verification.md#테스트-배치-규칙의-검증)를 따른다.
+실행 명령의 기준은 [package.json](../../../package.json), 검사 범위의 설명은
+[verification.md](../verification.md#테스트-배치-규칙의-검증)를 따른다.
 
 ## Fixture·mock·helper
 
@@ -119,7 +131,7 @@ src/fsd/features/manage-project-connection/
   8.3 짧은 이름도 native 실경로로 확장해 Git의 긴 이름과 비교한다. 경로 별칭을
   다루는 시험은 실제 OS에서 확인하며, 볼륨이 8.3 이름을 제공하지 않으면 그 이유를 보고한다.
 
-GitHub 기록 Action의 시험은 `.github/actions/gate-record/record.test.mjs`에 두고 `npm run test:scripts`와 `npm run test:architecture`에서 직접 실행한다. 테스트 약화 판정의 시험은 `.github/actions/test-weakening/weakening.test.mjs`, `changes.test.mjs`, `evaluate.test.mjs`에 두고 같은 두 명령에서 직접 실행한다. 화면 판정자의 시험은 `.github/actions/screen-judge/`의 모듈 옆 `*.test.mjs`에 두고 같은 두 명령에서 실행한다. 모델의 판단을 재는 평가지는 테스트가 아니라 루트 `evals/`에 두고 `npm run evals`로 따로 돌린다([ADR 0015](../ADR/0015-keep-evals-in-a-root-evals-folder.md)). 역할 명령·파일·Git 실행 시험은 `plugin/runtime/`에 두며 `npm test`와 Windows native 단계가 실행한다.
+GitHub 기록 Action의 시험은 `.github/actions/gate-record/record.test.mjs`에 두고 `npm run test:scripts`와 `npm run test:architecture`에서 직접 실행한다. 테스트 약화 판정의 시험은 `.github/actions/test-weakening/weakening.test.mjs`, `changes.test.mjs`, `evaluate.test.mjs`에 두고 같은 두 명령에서 직접 실행한다. 화면 판정자의 시험은 `.github/actions/screen-judge/`의 모듈 옆 `*.test.mjs`에 두고 같은 두 명령에서 실행한다. 모델의 판단을 재는 평가지는 테스트가 아니라 루트 `evals/`에 두고 `npm run evals`로 따로 돌린다([ADR 0015](../../ADR/0015-keep-evals-in-a-root-evals-folder.md)). 역할 명령·파일·Git 실행 시험은 `plugin/runtime/`에 두며 `npm test`와 Windows native 단계가 실행한다.
 
 ## 의존성 경계
 
@@ -129,12 +141,12 @@ GitHub 기록 Action의 시험은 `.github/actions/gate-record/record.test.mjs`�
    테스트 편의를 위한 export를 추가하지 않는다.
 3. 같은 slice의 테스트는 상대 경로로 내부 모듈을 검증할 수 있다. 다른 slice나
    FSD 외부에서 FSD 코드를 import할 때는 public API를 사용한다.
-4. 테스트에도 [FSD 의존 방향](./fsd.md#import-규칙)을 적용한다. 테스트라는
+4. 테스트에도 [FSD 의존 방향](../fsd.md#import-규칙)을 적용한다. 테스트라는
    이유로 같은 layer의 다른 slice나 상위 layer에 의존하지 않는다.
 5. 서버 bootstrap·DB fixture가 필요한 테스트를 Client Component의 module graph에
    연결하지 않는다. 테스트 실행 환경의 설정은 테스트 진입점에서 소유한다.
 6. 서버의 같은 모듈 옆 시험은 상대 경로로 내부를 검증한다. 다른 모듈의 비공개
-   구현이 필요한 시험·리허설은 [서버 내부 참조 목록](./server.md#내부-참조-시험-목록)에
+   구현이 필요한 시험·리허설은 [서버 내부 참조 목록](../server.md#내부-참조-시험-목록)에
    정확한 파일·모듈·이유를 기록한다. 공개 symbol은 제품 소비자로 정하며 시험 전용으로
    넓히지 않는다. `verify:server`는 미등록 참조와 사용하지 않는 목록 행을 거부한다.
 
@@ -153,8 +165,12 @@ GitHub 기록 Action의 시험은 `.github/actions/gate-record/record.test.mjs`�
 FSD slice 바로 아래에 `tests` segment를 추가하지 않는다. `model/tests/`처럼
 기존 segment 내부에서 소유권을 유지한다. 현재 FSD 검사기의 kebab-case 규칙상
 `__tests__/`는 허용되지 않는다. 검사에 예외가 필요하면
-[verification.md의 예외 정책](./verification.md#예외-정책)을 따르며 검사기를 우회하지 않는다.
+[verification.md의 예외 정책](../verification.md#예외-정책)을 따르며 검사기를 우회하지 않는다.
 
 새 테스트와 수정하는 테스트에 이 규칙을 적용한다. 기존 파일을 옮기는 작업은
 실행 패턴·import·fixture 참조와 함께 검토한다. 자동 검사와 수동 리뷰의 구분은
-[테스트 배치 규칙의 검증](./verification.md#테스트-배치-규칙의-검증)에 기록한다.
+[테스트 배치 규칙의 검증](../verification.md#테스트-배치-규칙의-검증)에 기록한다.
+기존 사례의 통합이나 삭제를 검토할 때는 [테스트 정리 규칙](./maintenance.md)을 따른다.
+
+배치와 검증 환경에 관한 자료와 대안은
+[테스트 유지보수 조사](../../investigations/completed/2026-12-15-test-maintenance-investigation.md)에 기록했다.

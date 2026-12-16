@@ -57,7 +57,7 @@ DB가 필요한 경우 별도 실행 환경에 배치한다. 복잡해진 보조
 
 이 결정은 ADR-0001의 FSD 채택을 유지하면서 테스트 배치 규칙을 구체화한다.
 현재 적용할 상세 규칙의 단일 기준은
-[test-organization.md](../architecture/test-organization.md)다.
+[테스트 배치 규칙](../architecture/testing/organization.md)이다.
 
 ### Acceptance
 

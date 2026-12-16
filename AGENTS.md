@@ -38,10 +38,11 @@ For frontend code, follow `docs/architecture/fsd.md`:
   state. Until the existing root `app/` is migrated as one operation, do not create a
   parallel `src/app/`.
 
-Before adding, modifying, or moving tests, read and follow
-`docs/architecture/test-writing.md` for writing criteria and
-`docs/architecture/test-organization.md` for placement. Use
-`docs/architecture/verification.md` for execution commands and CI integration.
+Start with the [common testing criteria](docs/architecture/testing/README.md).
+Before adding, modifying, or moving tests, read and follow the
+[writing criteria](docs/architecture/testing/writing.md) and
+[placement rules](docs/architecture/testing/organization.md). Use
+[verification](docs/architecture/verification.md) for execution commands and CI integration.
 
 For test placement:
 
@@ -175,8 +176,18 @@ Evidence Registry.
 
 ## Test changes
 
-Do not weaken a test to make a change pass; `docs/architecture/test-writing.md` section 7
-lists what `check` blocks and what is only listed.
+When evaluating, combining, or removing existing tests, use the
+[maintenance criteria](docs/architecture/testing/maintenance.md) to review the evidence for the decision.
+Run `npm run verify:test-writing` after adding or changing tests. It compares the working
+files, including staged edits and non-ignored untracked files, with `HEAD`. Use
+`npm run verify:test-writing -- --base <ref>` to compare against another commit, or
+`npm run verify:test-writing -- --all` to review every candidate file. Fix the errors
+and review the warnings. A warnings-only result passes. See the
+[automated writing rules](docs/architecture/testing/writing.md#작성-자동-검사).
+
+Do not weaken a test to make a change pass.
+[Section 7 of the writing criteria](docs/architecture/testing/writing.md#7-테스트를-약하게-만들지-않는다)
+lists what `check` blocks and what `test-changes` records in its separate commit status.
 
 - A pull request that removes or renames an existing test, deletes a test file, newly skips
   an existing test or removes some of its assertions needs one line per such test file in

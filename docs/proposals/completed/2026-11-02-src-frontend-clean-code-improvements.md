@@ -18,8 +18,8 @@ related:
   - "docs/architecture/fsd.md"
   - "docs/architecture/server.md"
   - "docs/architecture/pipeline-execution.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/proposals/completed/2026-10-28-src-frontend-clean-code-review.md"
   - "docs/proposals/completed/2026-10-28-src-frontend-clean-code-follow-up.md"
@@ -134,7 +134,7 @@ DB는 저장소 밖 임시 PostgreSQL 18.6 cluster를 loopback에만 띄워 사�
 `docs/proposals/README.md`, `docs/proposals/template.md`와
 [아키텍처 개요](../../architecture/README.md), [FSD](../../architecture/fsd.md),
 [서버 경계](../../architecture/server.md), [파이프라인 실행](../../architecture/pipeline-execution.md),
-[테스트 작성](../../architecture/test-writing.md), [테스트 배치](../../architecture/test-organization.md),
+[테스트 작성](../../architecture/testing/writing.md), [테스트 배치](../../architecture/testing/organization.md),
 [검증](../../architecture/verification.md)을 따른다.
 관련 completed 제안서는 과거 실행·제한 기록이며 구현 단계나 승인을 위임하는 문서가 아니다.
 
