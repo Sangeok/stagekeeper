@@ -409,9 +409,11 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   한다([ADR-0020](../ADR/0020-write-pull-requests-and-issues-in-english.md)).
 - [hidden-eval-request](../../.github/workflows/hidden-eval-request.yml)는 판정 기준 글과 숨긴 시험 관련 파일을 바꾼 같은
   저장소 브랜치의 PR에서, 별도 계정의 숨긴 저장소에 시험을 요청한다([ADR 0018](../ADR/0018-check-the-weakening-judge-with-a-hidden-eval.md)).
-  저장소 변수 `HIDDEN_EVAL_REPO`와 비밀값 `HIDDEN_EVAL_REQUEST_TOKEN`(숨긴 저장소의 Actions 쓰기만 가진 토큰)이 없으면 알림만
+  저장소 변수 `HIDDEN_EVAL_REPO`와 비밀값 `HIDDEN_EVAL_REQUEST_TOKEN`(숨긴 저장소와 감시 저장소의 Actions 쓰기만 가진 토큰)이 없으면 알림만
   남기고 성공한다. 숨긴 저장소는 이 실행의 id를 run API로 확인하므로 같은 실행을 다시 돌리면 반복 요청으로 거부된다. 시험이
-  빠진 PR은 감시 저장소가 1시간마다 다시 요청한다. 결과는 App이 다는 `hidden-eval` 상태로 온다.
+  빠진 PR은 감시 저장소가 다시 요청한다. 결과는 App이 다는 `hidden-eval` 상태로 온다.
+  별도 계정에서는 예약 실행이 돌지 않으므로 [hidden-eval-watch-tick](../../.github/workflows/hidden-eval-watch-tick.yml)이 하루 두 번(KST 00:30, 12:30)
+  감시 저장소의 `watch.yml`을 실행시킨다. 저장소 변수 `HIDDEN_EVAL_WATCH_REPO`가 없으면 알림만 남기고 성공한다. 예약이라 `main`의 파일로 돈다.
 - [screen-capture](../../.github/workflows/screen-capture.yml)는 화면 파일을 바꾼 PR(`pr-screens`와 같은 대상)에서 merge 커밋의
   첫 부모(base)와 merge 커밋(head)을 차례로 `npm run app:verify -- launch`로 띄워, `src/app`의 모든 화면과 `tests/screens/`의 모든 장면을
   375px와 1280px에서 두 번씩 찍고 비교한다([ADR-0017](../ADR/0017-capture-changed-screens-in-ci.md)). 서버는 `scripts/verify/fixed-clock.cjs`로 `Date`를
@@ -516,6 +518,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 테스트 약화 검사 | 공통 | | | `check/weakening` | | |
 | PR 테스트 변경 기록 | 공통 | | | `test-changes/changes` | | |
 | PR 숨긴 시험 요청 | 공통 | | | `hidden-eval-request/request` | | |
+| 숨긴 시험 감시 깨우기 | 공통 | | | `hidden-eval-watch-tick/tick` | | |
 | PR 화면 증거 | 공통 | | | `pr-screens/screens` | | |
 | PR 제목·본문 언어 | 공통 | | | `pr-language/language` | | |
 | 이슈·댓글 언어 표시 | 공통 | | | `issue-language/language` | | |

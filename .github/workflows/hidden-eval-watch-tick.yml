@@ -1,0 +1,26 @@
+name: hidden-eval-watch-tick
+
+on:
+  schedule:
+    - cron: "30 15 * * *"
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  tick:
+    name: wake the hidden-eval watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch the watch
+        env:
+          GH_TOKEN: ${{ secrets.HIDDEN_EVAL_REQUEST_TOKEN }}
+          WATCH_REPO: ${{ vars.HIDDEN_EVAL_WATCH_REPO }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$WATCH_REPO" ]; then
+            echo "::notice::The hidden-eval watch is not set up, so it was not woken"
+            exit 0
+          fi
+          gh api -X POST "repos/$WATCH_REPO/actions/workflows/watch.yml/dispatches" -f ref=main -f "inputs[mode]=watch"

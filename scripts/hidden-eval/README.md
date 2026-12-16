@@ -29,7 +29,7 @@ App 권한은 Commit statuses·Pull requests·Contents·Issues·Actions 쓰기�
 
 - 숨긴 저장소: 변수 `WATCH_REPO_NAME`, 시크릿 `CLAUDE_CODE_OAUTH_TOKEN`, `SAMPLE_SEED`
 - 감시 저장소: 변수 `HIDDEN_REPO_NAME`
-- stagekeeper: 변수 `HIDDEN_EVAL_REPO`(숨긴 저장소의 `owner/name`), 시크릿 `HIDDEN_EVAL_REQUEST_TOKEN`(숨긴 저장소의 Actions 쓰기만 가진 fine-grained 토큰)
+- stagekeeper: 변수 `HIDDEN_EVAL_REPO`(숨긴 저장소의 `owner/name`), `HIDDEN_EVAL_WATCH_REPO`(감시 저장소의 `owner/name`), 시크릿 `HIDDEN_EVAL_REQUEST_TOKEN`(숨긴 저장소와 감시 저장소의 Actions 쓰기만 가진 fine-grained 토큰)
 
 요청 워크플로는 REST API로 숨긴 저장소 `main`의 `run.yml` 실행을 요청한다. `gh workflow run`은 기본 브랜치를 GraphQL로 찾는데, 이 토큰에는 그 권한이 없다. 그래서 숨긴 저장소의 기본 브랜치는 `main`이어야 한다.
 
@@ -48,7 +48,7 @@ App 권한은 Commit statuses·Pull requests·Contents·Issues·Actions 쓰기�
 
 - stagekeeper의 요청 워크플로(`.github/workflows/hidden-eval-request.yml`)가 실행 요청 토큰으로 숨긴 저장소의 `run.yml`을 `mode=test`로 부른다. 이 실행은 요청 실행을 run API로 확인하고 하루 한도에 센다.
 - 감시 저장소의 `watch.yml`은 App 토큰으로 부른다. 숨긴 실행은 `github.actor`가 App일 때만 요청 실행 확인을 건너뛴다.
-  - 1시간마다 실행한다. 시험이 빠진 PR을 `mode=test`로 다시 부르고, 밀린 PR을 처리하고, 위조·취소·우회 병합·강제 push를 찾고, 주간 요약을 보낸다.
+  - stagekeeper의 `hidden-eval-watch-tick`이 하루 두 번(KST 00:30, 12:30) 실행시킨다. 별도 계정에서는 예약 실행이 돌지 않았다(2026-12-16). 숨긴 실행은 감시가 26시간 넘게 돌지 않았으면 알린다. 시험이 빠진 PR을 `mode=test`로 다시 부르고, 밀린 PR을 처리하고, 위조·취소·우회 병합·강제 push를 찾고, 주간 요약을 보낸다.
   - 사용자가 직접 고르는 `rerun`은 `mode=manual`로 부르고 한도에 세지 않는다.
   - `approve`(사유 필요), `decide`(`reject:` 또는 `fix-case:`로 시작), `baseline`, `test-alert`도 여기서 한다.
 - 사용자의 수동 작업은 모두 감시 저장소에서 한다. 숨긴 저장소에서 `run.yml`을 직접 실행하면 요청 토큰과 같은 사람이 실행한 것으로 보여 거부된다.
