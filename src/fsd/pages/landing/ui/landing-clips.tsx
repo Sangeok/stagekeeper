@@ -95,7 +95,8 @@ export function LandingClips() {
         return (
           <li
             key={clip.file}
-            className={cn("flex flex-col gap-4 xl:items-center xl:gap-8", clipOnLeft ? "xl:flex-row-reverse" : "xl:flex-row")}
+            id={clip.anchor}
+            className={cn("flex scroll-mt-6 flex-col gap-4 xl:items-center xl:gap-8", clipOnLeft ? "xl:flex-row-reverse" : "xl:flex-row")}
           >
             <div className="xl:w-82 xl:shrink-0">
               <p aria-hidden="true" className="mb-2 font-mono text-xs text-quiet">{index + 1}</p>

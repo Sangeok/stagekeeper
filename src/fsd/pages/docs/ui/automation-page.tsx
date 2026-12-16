@@ -1,18 +1,26 @@
 import type { ReactElement } from "react";
 
 import { docsPath } from "@/fsd/shared/routes/docs";
-import { Code } from "@/fsd/shared/ui/code";
+import { LANDING_RECORDING_ANCHORS } from "@/fsd/shared/routes/site";
+import { Code, CodeBlock } from "@/fsd/shared/ui/code";
 
 import { ACCEPTANCE_CHECKS, CLAUDE_COMMANDS, PLAN_FACTS } from "../model/docs-facts";
 import { DocsFrame } from "./docs-frame";
 import { DocsHeading } from "./docs-heading";
 import { DocsLink } from "./docs-link";
 
+const fixtureCheck = `import { existsSync } from "node:fs";
+
+const ready = existsSync(".demo-ready");
+console.log(ready ? "Verify command passed." : "Local test fixture is missing.");
+process.exitCode = ready ? 0 : 1;`;
+
 export function DocsAutomationPage(): ReactElement {
   return (
     <DocsFrame id="automation">
       <section>
         <DocsHeading>Keep the session running</DocsHeading>
+        <p>Add work in Stagekeeper&apos;s Backlog tab. Claude Code works in the connected GitHub repository; this workflow does not sync GitHub Issues.</p>
         <p><Code>{CLAUDE_COMMANDS.watch}</Code> runs from the Claude Code conversation you opened. It watches for the next available work and lets the main session continue through steps that do not need you. The server keeps the state; the agents still run on your side.</p>
         <p>The session follows the saved pipeline and its policy. It does not open approval gates or push commits for you. A policy that does not allow commits can leave it waiting for your commit and an explicit continuation.</p>
         <p><DocsLink href={docsPath("getting-started")}>Set up the connection before starting watch</DocsLink>.</p>
@@ -40,6 +48,25 @@ export function DocsAutomationPage(): ReactElement {
         <ol className="list-decimal space-y-3 pl-5">{ACCEPTANCE_CHECKS.map((check) => <li key={check.number} className="font-medium">{check.name}</li>)}</ol>
         <p className="mt-4">Done marks the end of implementation, while the acceptance record confirms the result. A recorded failure pauses acceptance. For an environment problem or missing push, choose <strong>Run acceptance again</strong> on the item page when it can run. For incorrect code, reopen planning or implementation with a note.</p>
         <p>The session waits for that owner action instead of repeatedly running failed acceptance checks.</p>
+      </section>
+      <section>
+        <DocsHeading>Acceptance retry example</DocsHeading>
+        <p>In this example, the approved change adds an install section to <Code>README.md</Code>. The project already has a <Code>node verify.mjs</Code> check that needs a local test fixture which is not committed.</p>
+        <ol className="list-decimal space-y-3 pl-5">
+          <li><strong>Find what failed.</strong> Implementation is Done, but the verify command fails without its fixture. The item records a Verify command failure rather than an acceptance report. Check the item page for the failure reason.</li>
+          <li><strong>Fix the environment, then retry.</strong> Restore the fixture and choose <strong>Run acceptance again</strong> on the item page. This lets the session try again; it does not mark the item Accepted.</li>
+          <li><strong>Read what passed.</strong> After the checks pass and the session records acceptance, open the report from the item. Compare its linked commit with the planned file change and check the verify result. If the code was wrong rather than the fixture missing, reopen work instead of just retrying.</li>
+        </ol>
+        <p className="mt-4">These screen recordings show two separate items. Neither is the README example above.</p>
+        <ul>
+          <li><DocsLink href={`/#${LANDING_RECORDING_ANCHORS.acceptanceRetry}`}>Watch a failed check and retry</DocsLink>. The item shows a Verify command failure, then the owner chooses <strong>Run acceptance again</strong>.</li>
+          <li><DocsLink href={`/#${LANDING_RECORDING_ANCHORS.acceptedRecord}`}>Watch an accepted item and its history</DocsLink>. The item shows its completed steps, linked documents, and history.</li>
+        </ul>
+        <details className="mt-4">
+          <summary className="cursor-pointer font-medium">Try the check locally without Stagekeeper</summary>
+          <p>In an empty directory, save this as <Code>verify.mjs</Code>. Run <Code>node verify.mjs</Code> once, then create an empty <Code>.demo-ready</Code> file and run it again. It exits with code 1 and then code 0. This reproduces the example command, not an agent run or an acceptance record.</p>
+          <CodeBlock>{fixtureCheck}</CodeBlock>
+        </details>
       </section>
       <section>
         <DocsHeading>Run limits</DocsHeading>

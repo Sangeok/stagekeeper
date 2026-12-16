@@ -4,6 +4,11 @@ export const SITE_PATHS = {
   terms: "/terms",
 } as const;
 
+export const LANDING_RECORDING_ANCHORS = {
+  acceptanceRetry: "recording-acceptance-retry",
+  acceptedRecord: "recording-accepted-record",
+} as const;
+
 export type SitePageId = keyof typeof SITE_PATHS;
 
 export function sitePath(id: SitePageId): string {

@@ -1516,7 +1516,7 @@ with the owner on 2026-10-27.
 <!-- /copy-lock -->
 
 - Off the page — browser tab, search result, link preview (added 2026-10-13):
-  - Title: **Stagekeeper — Pipeline and records for Claude Code**.
+  - Title: **Stagekeeper — Claude Code development pipeline**.
   - Description: 검색 설명은 아래 문구를 사용한다. 제품의 사용 가치를 요약하고 플랜에 따라
     달라지는 단계·게이트 구성을 모든 사용자의 기본 기능으로 약속하지 않는다.
   - Share card (1200×630): the headline as on the page (second line `--mine`), the S monogram with
@@ -1524,13 +1524,13 @@ with the owner on 2026-10-27.
   - App icon: a white S on a `--mine` square — the colour the product gives only to your turn.
 
 <!-- copy-lock:landing-meta -->
-> Stagekeeper — Pipeline and records for Claude Code
-> Take Claude Code work from backlog to acceptance through a pipeline, with progress tracking and records linked to your repository.
+> Stagekeeper — Claude Code development pipeline
+> Run Claude Code work from backlog to recorded acceptance. Review plans, control approval gates, and trace decisions to your GitHub repository.
 <!-- /copy-lock -->
 
 <!-- copy-lock:landing-intro -->
 > A pipeline for Claude Code
-> Move work from backlog to acceptance through planning, implementation, and checks. Claude Code works in your repository; Stagekeeper tracks progress and keeps the decision history.
+> Stagekeeper is a development pipeline for Claude Code. Claude Code works in your repository; Stagekeeper tracks each item from backlog to acceptance and links plans, approvals, and reports to the work.
 > View setup guide
 > Connect a GitHub repository and install the Claude Code plugin to start.
 <!-- /copy-lock -->
@@ -1829,10 +1829,10 @@ after the title links to it and shows on hover or keyboard focus.
 <!-- copy-lock:docs-meta -->
 > Stagekeeper docs — Pipeline and records for Claude Code
 > Learn how Stagekeeper connects Claude Code to a development pipeline, approval gates, and records in your own repository.
-> Get started
+> Set up Stagekeeper for Claude Code
 > Connect a repository to Stagekeeper, install the Claude Code plugin, and run your first backlog item.
-> Run Claude Code on your backlog
-> See what Claude Code runs automatically, where your pipeline waits, and how picking, scouting, and acceptance work.
+> Automate your Stagekeeper backlog with Claude Code
+> Run backlog items in a connected GitHub repository with Claude Code. See what runs automatically and when the pipeline waits for you.
 > Approval gates for Claude Code
 > Choose where Claude Code waits for approval, edit pipelines, and open gates in the Inbox or from your own session.
 > Device connections and agent permissions
