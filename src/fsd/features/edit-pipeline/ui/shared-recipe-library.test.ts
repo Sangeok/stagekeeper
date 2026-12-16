@@ -16,6 +16,9 @@ const render = (project: Parameters<typeof matchSharedRecipes>[1]) => renderToSt
 
 it("finds a recipe by purpose, field tag and required input without loading its definition", () => {
   assert.deepEqual(matchSharedRecipes(recipes, discovery, "display EXHIBITION workspace", "available"), [recipes[0]]);
+  assert.deepEqual(matchSharedRecipes(recipes, discovery, "exhibition", "all"), [recipes[0]]);
+  assert.deepEqual(matchSharedRecipes(recipes, discovery, "display", "all"), [recipes[0]]);
+  assert.deepEqual(matchSharedRecipes(recipes, discovery, "matching workspace", "all"), recipes);
   assert.deepEqual(matchSharedRecipes(recipes, discovery, "development repository verify", "all"), [recipes[1]]);
   assert.deepEqual(matchSharedRecipes(recipes, discovery, "display release", "all"), []);
   assert.deepEqual(matchSharedRecipes(recipes, discovery, "exhibit", "setup"), []);
@@ -36,6 +39,7 @@ it("shows curated metadata to a reader and only offers explicit previews to an e
     assert.match(html, /exhibition/);
     assert.match(html, /Required inputs/);
     assert.match(html, /Matching workspace/);
+    assert.match(html, /Search by name, purpose, domain tag, or required input/);
     assert.match(html, /Choose work to verify its inputs and workspace permissions in Run/);
     assert.equal(html.includes("Preview copy"), project.previewBlock === null);
     assert.equal(html.includes("Preview link"), project.previewBlock === null);

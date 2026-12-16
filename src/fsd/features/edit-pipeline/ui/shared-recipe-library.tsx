@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { nodeLabel } from "@/fsd/entities/pipeline";
 import { Button } from "@/fsd/shared/ui/button";
 import { ConfirmPanel } from "@/fsd/shared/ui/confirm-panel";
@@ -36,6 +36,7 @@ const availabilityChoices: readonly [CatalogAvailability, string][] = [
 export function SharedRecipeLibrary({ recipes, bindings, discovery, actions }: {
   recipes: RecipeSummary[]; bindings: Binding[]; discovery: SharedRecipeDiscovery; actions: SharedRecipeActions;
 }) {
+  const searchHintId = useId();
   const [query, setQuery] = useState(""), [limit, setLimit] = useState(10);
   const [availability, setAvailability] = useState<CatalogAvailability>("all");
   const [preview, setPreview] = useState<Preview | null>(null), [name, setName] = useState("");
@@ -85,8 +86,9 @@ export function SharedRecipeLibrary({ recipes, bindings, discovery, actions }: {
       <p className="text-quiet">A copy is yours to edit. A link uses a specific published revision. Neither starts work or changes Run rules.</p>
       <label className="flex max-w-md flex-col gap-1">
         Search shared recipes
-        <input placeholder="Name, purpose, tag, or required input" value={query} onChange={event => { setQuery(event.target.value); setLimit(10); }} className="rounded border border-edge p-2" />
+        <input aria-describedby={searchHintId} placeholder="Search recipes" value={query} onChange={event => { setQuery(event.target.value); setLimit(10); }} className="rounded border border-edge p-2" />
       </label>
+      <p id={searchHintId} className="text-quiet">Search by name, purpose, domain tag, or required input.</p>
       <div role="group" aria-label="Project availability" className="flex flex-wrap gap-2">
         {availabilityChoices.map(([value, title]) => <Button key={value} size="sm" type="button" aria-pressed={availability === value}
           variant={availability === value ? "mine-outline" : "quiet"}
@@ -97,11 +99,15 @@ export function SharedRecipeLibrary({ recipes, bindings, discovery, actions }: {
         : discovery.hasWorkspace ? <p><span className="font-medium">Project permission:</span> Can preview and add a recipe.</p>
         : <p><span className="font-medium">Workspace setup:</span> Connect a workspace before Run. You can still preview and add a recipe.</p>}
       <p className="text-quiet">Choose work to verify its inputs and workspace permissions in Run.</p>
+      <p className="text-quiet" aria-live="polite">Showing {Math.min(limit, matching.length)} of {recipes.length} published recipes.</p>
       {!matching.length ? <p className="text-quiet">No published recipes match.</p> : <ul className="flex flex-col gap-2">
         {matching.slice(0, limit).map(recipe => <li key={`${recipe.recipeId}@${recipe.revision}`} className="flex flex-wrap justify-between gap-2 border-b border-edge pb-2">
           <div><strong>{recipe.title}</strong> · Revision {recipe.revision}<p className="text-quiet">{recipe.purpose}{recipe.tags.length ? ` · ${recipe.tags.join(", ")}` : ""}</p></div>
-          {canPreview ? <div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy} onClick={() => openImport({ ref: { id: recipe.recipeId, revision: recipe.revision }, mode: "copy" })}>Preview copy</Button>
-            <Button size="sm" disabled={busy} onClick={() => openImport({ ref: { id: recipe.recipeId, revision: recipe.revision }, mode: "include" })}>Preview link</Button></div> : null}
+          {canPreview ? <div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy}
+            aria-label={`Preview copy for ${recipe.title}, revision ${recipe.revision}`}
+            onClick={() => openImport({ ref: { id: recipe.recipeId, revision: recipe.revision }, mode: "copy" })}>Preview copy</Button>
+            <Button size="sm" disabled={busy} aria-label={`Preview link for ${recipe.title}, revision ${recipe.revision}`}
+              onClick={() => openImport({ ref: { id: recipe.recipeId, revision: recipe.revision }, mode: "include" })}>Preview link</Button></div> : null}
         </li>)}</ul>}
       {matching.length > limit ? <Button size="sm" className="self-start" onClick={() => setLimit(current => current + 10)}>Show more recipes</Button> : null}
       {bindings.length ? <ul className="flex flex-col gap-2" aria-label="Project recipe links">
@@ -115,6 +121,7 @@ export function SharedRecipeLibrary({ recipes, bindings, discovery, actions }: {
         </li>)}</ul> : null}
       {preview ? <section aria-label="Shared recipe preview" className="flex flex-col gap-2 rounded border border-edge p-3">
         {preview.kind === "import" ? <>
+          <strong>{preview.data.title}</strong>
           <strong>{preview.input.mode === "copy" ? "Independent copy" : "Pinned link"} · Revision {preview.input.ref.revision}</strong>
           <Steps {...preview.data.definition} />
           <label>Project name <input className="rounded border border-edge p-1" value={name} maxLength={40} onChange={event => setName(event.target.value)} /></label>
