@@ -57,8 +57,6 @@ export function commandLine(pid) {
   return result.status === 0 ? result.stdout.trim() : "";
 }
 
-export const ownsProcess = (pid, marker) => Number.isInteger(pid) && isAlive(pid) && Boolean(commandLine(pid)?.includes(marker));
-
 function signalGroup(pid, signal) {
   try {
     process.kill(-pid, signal);
