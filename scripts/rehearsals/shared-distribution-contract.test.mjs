@@ -83,10 +83,11 @@ it("rejects local execution, unsupported hosts and incomplete path arguments bef
   requireAcceptanceCi(env, "win32", "x64");
   assert.throws(() => requireAcceptanceCi({ ...env, GITHUB_ACTIONS: "false" }, "darwin", "arm64"));
   assert.throws(() => requireAcceptanceCi(env, "linux", "x64"));
-  assert.throws(() => distributionArguments(["--runtime", "relative"]));
-  assert.throws(() => distributionArguments([]));
   const args = ["--runtime", "--templates", "--previous", "--evidence"].flatMap(name => [name, path.resolve(name.slice(2))]);
   assert.equal(distributionArguments(args).runtime, path.resolve("runtime"));
+  const relativeRuntime = ["--runtime", "relative", ...args.slice(2)];
+  assert.throws(() => distributionArguments(relativeRuntime), /Absolute acceptance paths are required/);
+  assert.throws(() => distributionArguments([]), /Runtime, templates, previous source and evidence paths are required/);
   const source = path.resolve("foreground-templates"), commit = "a".repeat(40);
   assert.throws(() => distributionArguments([...args, "--foreground-templates", source]));
   assert.throws(() => distributionArguments([...args, "--foreground-commit", commit]));

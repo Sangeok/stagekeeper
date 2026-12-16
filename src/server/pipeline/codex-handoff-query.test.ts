@@ -14,11 +14,28 @@ it("projects existing handoff identity without creating a run or changing the ol
     assert.equal("resume" in item, false); assert.equal(reads.length, 1);
   }
 });
-it("refuses missing or replaced handoff binding and does not touch non-handoff results", async () => {
-  for (const node of ["plan", "implement"]) {
-    const db = { boardItem: { findFirst: async () => ({ agent: "web-dev", run: { id: "p", entryId: "e", node, closedAt: null, version: { format: "slots-v1" } } }) }, agentRun: { findFirst: async () => null } } as unknown as PrismaClient;
-    await assert.rejects(() => codexHandoffView(db, "project", item));
-  }
+function slotsHandoffDb(node: "plan" | "implement", openRun: { id: string } | null) {
+  const reads: unknown[] = [];
+  const db = {
+    boardItem: { findFirst: async () => ({ agent: "web-dev", run: { id: "p", entryId: "e", node, closedAt: null, version: { format: "slots-v1" } } }) },
+    agentRun: { findFirst: async (args: unknown) => { reads.push(args); return openRun; } },
+  } as unknown as PrismaClient;
+  return { db, reads };
+}
+
+it("rejects a different pipeline stage before looking up an AgentRun", async () => {
+  const { db, reads } = slotsHandoffDb("implement", { id: "r" });
+  await assert.rejects(() => codexHandoffView(db, "project", item), /Handoff pipeline binding unavailable/);
+  assert.equal(reads.length, 0);
+});
+
+it("rejects a matching pipeline stage when no open AgentRun exists", async () => {
+  const { db, reads } = slotsHandoffDb("plan", null);
+  await assert.rejects(() => codexHandoffView(db, "project", item), /Open handoff AgentRun missing/);
+  assert.equal(reads.length, 1);
+});
+
+it("returns a non-handoff result unchanged without querying the database", async () => {
   const done = { action: "done" as const, key: "A", node: null, version: 1 };
   assert.equal(await codexHandoffView({} as PrismaClient, "project", done), done);
 });
