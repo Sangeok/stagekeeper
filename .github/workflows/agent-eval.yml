@@ -134,6 +134,7 @@ jobs:
         shell: bash
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.E2E_CLAUDE_OAUTH_TOKEN }}
+          EVAL_REPO_CASES: ${{ github.workspace }}/evals/plugin
         run: |
           CLAUDE_CODE_SHELL_PREFIX="$HOME/.local/bin/stagekeeper-eval-shell" claude plugin eval "$EVAL_PLUGIN" --case control-real-write --runs 1 --model claude-haiku-5-5 --trust-plugin --scaffold --allow-tools Bash --ablation none --no-publish --keep-temp --json "$RUNNER_TEMP/control.json" > "$RUNNER_TEMP/control-private.log" 2>&1 || true
           for kept in /private/tmp/e-*; do
