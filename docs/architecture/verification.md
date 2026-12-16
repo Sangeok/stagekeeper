@@ -5,7 +5,7 @@ PR·push·예약 실행 조건과 승격 전에 확인할 결과는 [GitHub Acti
 
 ## 자동 검사
 
-`scripts/checks/verify-fsd-boundaries.mjs`는 외부 package 없이 정적 import를 검사한다.
+`scripts/checks/verify-fsd-boundaries.mjs`는 설치된 TypeScript의 AST로 정적 import·재수출과 문자열 리터럴을 사용한 `import()`·`require()`를 검사한다.
 `scripts/checks/verify-server-boundaries.mjs`는 설치된 TypeScript의 AST·모듈 해석을 사용해
 [서버 모듈 계약](./server.md)의 공개 경로·방향·타입 간선·순환·초기화 closure와 시험 목록을 검사한다.
 
@@ -42,7 +42,7 @@ npm run check      # 경계 검사 + 복사본 동기화 검사 + 타입 검사 
   하위 경로를 보존하고 배포 모듈과 바이트 동일한지 — 내용이 다른 것(drift)과
   원본이 사라진 것(orphan) 모두 (`scripts/plugin-lib.mjs --check`, `npm run check`의 첫 단계)
 
-FSD 검사는 정규식, 서버·공유 검사는 TypeScript AST를 사용한다. shared 그래프는 계산형 import를
+FSD 검사는 `.mts` 구현 파일을 포함하며 `.d.ts`·`.d.mts` 선언 파일과 런타임에 계산되는 경로는 제외한다. shared 그래프는 계산형 import를
 거부하지만 기존 native dispatcher나 임의 런타임 의존성까지 완전히 증명하지는 못한다. 자동 검사를 통과했다는 사실은 아래
 리뷰를 생략할 근거가 아니다.
 
