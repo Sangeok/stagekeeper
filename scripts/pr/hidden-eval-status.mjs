@@ -1,4 +1,4 @@
-export const HIDDEN_EVAL = Object.freeze({ enforced: false, appLogin: "" });
+export const HIDDEN_EVAL = Object.freeze({ enforced: true, appLogin: "stagekeeper-hidden-eval[bot]" });
 export const TESTED_FILES = Object.freeze([
   ".github/actions/test-weakening/evaluator-prompt.md",
   ".github/actions/test-weakening/evaluate.mjs",
