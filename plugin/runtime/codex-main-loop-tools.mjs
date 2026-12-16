@@ -24,14 +24,34 @@ const PIPELINE_WRITES = ["validation_record", "report_submit", "acceptance_fail"
 const keySchema = { type: "string", pattern: "^[A-Za-z0-9_-]+$" };
 const tool = (name, description, properties, required = []) => ({ name, description,
   inputSchema: { type: "object", properties, required, additionalProperties: false } });
+const residentGitTool = {
+  name: "resident_git",
+  description: "Read scoped Git evidence for the current item without a shell. head returns HEAD. Omit both paths and ref. show reads one committed file and requires exactly one path. diff compares committed paths with current bytes. status reports staged, worktree and untracked changes. diff and status require 1 through 50 paths. Only show and diff accept ref. Supply permitted absolute regular file paths (deleted files allowed). No directory, glob, rename tracking, ignore rules, filters or line-ending conversion. Assume-unchanged and skip-worktree cannot conceal selected file changes. The helper already checked the clean tree and owned branch before this cycle started. Original Git metadata and files are never written. Correct parameter mistakes or a file absent at a permitted commit within the existing scope.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      key: { ...keySchema, description: "Current item key." },
+      operation: roleGitTool.inputSchema.properties.operation,
+      paths: { ...roleGitTool.inputSchema.properties.paths, description: "Permitted absolute regular file paths. Omit for head. Use exactly one for show or 1 through 50 for diff or status." },
+      ref: { type: "string", description: "Omit for head and status. For show and diff, use HEAD (default), the exact approved planCommit, or a commit recorded by board_get for its recorded report path only. A managed main loop can also use the full current HEAD commit ID, subject to the same restriction for recorded report commits." },
+    },
+    required: ["key", "operation"],
+    additionalProperties: false,
+    oneOf: [
+      { properties: { operation: { const: "head" }, paths: false, ref: false } },
+      { properties: { operation: { const: "show" }, paths: { type: "array", maxItems: 1 } }, required: ["paths"] },
+      { properties: { operation: { const: "diff" } }, required: ["paths"] },
+      { properties: { operation: { const: "status" }, ref: false }, required: ["paths"] },
+    ],
+  },
+};
 const LOCAL = [
   tool("resident_dispatch", "Dispatch only the current server-selected role in a fresh independent context. requiredVerificationPaths is exclusively for plan-verifier; omit it or pass null for every other role. Never supply previous reviewer conclusions. After a handoff, first commit the artifact then dispatch again. Implementation verification uses an automatically prepared copy and needs only key. Before QA call resident_qa_environment to observe its configured test page and full implementation commit.",
     { key: keySchema, requiredVerificationPaths: { type: ["array", "null"], description: "Nonempty selected verification paths for plan-verifier only. For impl-verifier, qa-verifier, dev, scout and auditor omit this field or use null.", items: { type: "string" }, minItems: 1, maxItems: 30 } }),
   tool("resident_qa_environment", "Observe only the configured test page before a current QA dispatch. The page must expose the full implementation report commit. Returns actual browser snapshot evidence; it does not approve QA or acceptance. No arbitrary URL or mutation is accepted.", { key: keySchema }, ["key"]),
   tool("resident_commit", "Commit explicit current handoff files or the acceptance report using their observed SHA256 hashes. Every path must be repository-relative with forward slashes, unlike the absolute paths used by file tools. Include the pipeline_next.note handoff artifact, converting an absolute note to its repository-relative path, and all changed implementation files; for acceptance include docs/agents/main-loop/<key>.md. Requires this session's commit permission. No arbitrary Git command, hooks or push.",
     { key: keySchema, files: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", properties: { path: { type: "string", description: "Repository-relative file path with forward slashes, for example docs/plans/K-1.md; never an absolute path." }, hash: { type: "string", pattern: "^[a-f0-9]{64}$" } }, required: ["path", "hash"], additionalProperties: false } } }, ["key", "files"]),
-  tool("resident_git", roleGitTool.description + " Supply the current item key; paths are absolute regular file paths, never a repository directory. The helper already checked the clean tree and owned branch before this cycle started.",
-    { key: keySchema, ...roleGitTool.inputSchema.properties }, ["key", "operation"]),
+  residentGitTool,
   tool("resident_plan_review", "During a current plan review (pipeline_next dispatches plan-verifier for this in_review item), return this review round's finished plan-verifier passes, their reports and the next permitted step. Call it first at the verify node. The reports are for you only: never put them in a plan-verifier briefing.",
     { key: keySchema }, ["key"]),
   tool("resident_plan_submit", "During a current plan review, replace the item's plan with the complete revised text you wrote to a file under the supplied scratch path, commit only that plan file and record the new commit with plan_submit. expectedHash is the current plan file hash from role_file_read. Refused without a write after three finished passes in this review or when the text is unchanged.",
