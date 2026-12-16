@@ -11,6 +11,7 @@ const busyBranch = (fake, busy) => {
   return async (method, route, body, options) => {
     if (method === "PUT" && left > 0) {
       left -= 1;
+      fake.calls.push({ method, route, body });
       return { conflict: true, status: 409 };
     }
     return fake.api(method, route, body, options);
@@ -23,9 +24,18 @@ test("an event is written after the branch was busy", async () => {
   assert.equal(fake.json(`${REPO}:${file}`).pr, "7");
 });
 
+test("an event can be written on the final configured attempt", async () => {
+  const fake = fakeGitHub();
+  const file = await record(busyBranch(fake, retry.attempts - 1), REPO, "result", { pr: "7" });
+  assert.equal(fake.json(`${REPO}:${file}`).pr, "7");
+  assert.equal(fake.sent("PUT", /\/records\/events\//).length, retry.attempts);
+});
+
 test("an event that cannot be written in all attempts stops the run", async () => {
   const fake = fakeGitHub();
   await assert.rejects(record(busyBranch(fake, retry.attempts), REPO, "result", {}), /answered 409/);
+  assert.equal(fake.sent("PUT", /\/records\/events\//).length, retry.attempts);
+  assert.equal(fake.store.size, 0);
 });
 
 test("a claim waits out a busy branch and still sees an earlier claim", async () => {

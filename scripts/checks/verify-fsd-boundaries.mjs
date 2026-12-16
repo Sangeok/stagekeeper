@@ -12,8 +12,9 @@ import {
   resolve,
 } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
-const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
+const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mts", ".mjs", ".cjs"]);
 const SKIP_DIRECTORIES = new Set([".git", ".next", "node_modules", "generated", "out", "build"]);
 const FSD_LAYERS = ["pages", "widgets", "features", "entities", "shared"];
 const LAYER_RANK = new Map(FSD_LAYERS.map((layer, index) => [layer, FSD_LAYERS.length - index]));
@@ -30,7 +31,7 @@ function toPosix(path) {
 }
 
 function isSourceFile(path) {
-  return SOURCE_EXTENSIONS.has(extname(path)) && !path.endsWith(".d.ts");
+  return SOURCE_EXTENSIONS.has(extname(path)) && !/\.d\.m?ts$/.test(path);
 }
 
 function walk(directory) {
@@ -49,27 +50,33 @@ function walk(directory) {
   return files;
 }
 
-function extractImports(source) {
-  const imports = [];
-  const patterns = [
-    /\b(?:import|export)\s+(?:type\s+)?(?:[^"'`;]*?\sfrom\s*)?["']([^"']+)["']/g,
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
-  ];
+function extractImports(importer, source) {
+  const ast = ts.createSourceFile(importer, source, ts.ScriptTarget.Latest);
+  const imports = new Map();
 
-  for (const pattern of patterns) {
-    for (const match of source.matchAll(pattern)) imports.push(match[1]);
+  function add(node) {
+    if (!node || !ts.isStringLiteralLike(node) || imports.has(node.text)) return;
+    imports.set(node.text, ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1);
   }
 
-  return [...new Set(imports)];
-}
+  function visit(node) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      add(node.moduleSpecifier);
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      add(node.argument.literal);
+    } else if (ts.isExternalModuleReference(node)) {
+      add(node.expression);
+    } else if (ts.isCallExpression(node) && (
+      node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(node.expression) && node.expression.text === "require")
+    )) {
+      add(node.arguments[0]);
+    }
+    ts.forEachChild(node, visit);
+  }
 
-function sourceLine(source, specifier) {
-  const doubleQuoted = source.indexOf(`"${specifier}"`);
-  const singleQuoted = source.indexOf(`'${specifier}'`);
-  const positions = [doubleQuoted, singleQuoted].filter((position) => position >= 0);
-  if (positions.length === 0) return 1;
-  return source.slice(0, Math.min(...positions)).split(/\r?\n/).length;
+  visit(ast);
+  return imports;
 }
 
 function resolveImport(projectRoot, importer, specifier) {
@@ -148,11 +155,10 @@ function isPublicFsdImport(target) {
   return rest.length === 2 && ["index", "index.server"].includes(rest[1]);
 }
 
-function validateFsdImport({ projectRoot, importer, source, specifier, targetPath }) {
+function validateFsdImport({ projectRoot, importer, line, specifier, targetPath }) {
   const problems = [];
   const importerFsd = parseFsdPath(projectRoot, importer);
   const targetFsd = parseFsdPath(projectRoot, targetPath);
-  const line = sourceLine(source, specifier);
 
   if (!targetFsd) return problems;
 
@@ -225,9 +231,8 @@ function validateImports(projectRoot, files) {
     const importerFsd = parseFsdPath(projectRoot, importer);
     const importerIsClient = hasClientBoundary(source);
 
-    for (const specifier of extractImports(source)) {
+    for (const [specifier, line] of extractImports(importer, source)) {
       const target = resolveImport(projectRoot, importer, specifier);
-      const line = sourceLine(source, specifier);
 
       if (target.kind !== "file") continue;
 
@@ -269,7 +274,7 @@ function validateImports(projectRoot, files) {
       problems.push(...validateFsdImport({
         projectRoot,
         importer,
-        source,
+        line,
         specifier,
         targetPath: target.path,
       }));
