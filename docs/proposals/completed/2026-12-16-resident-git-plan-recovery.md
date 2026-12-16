@@ -1,13 +1,13 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-16"
 approved-by: "user"
 approved-at: "2026-12-16"
 approval-scope: "두 가지 Git 조회 누락의 제한적 교정, 공통 오류 분류, 대기 요청 차단과 인계 보호를 구현한다. 검증 및 테스트 변경 검토를 거쳐 두 저장소의 dev에 병합하고 기존 구독으로 전용 Mac 전체 리허설을 한 번 실행한다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-16"
+verification-summary: "신규 패키지에서 교정 31개와 기존 61개·보충 12개 대조를 통과했다. 격리 서버의 두 템플릿 채널에서 계획 제출과 역할 종료가 각각 한 번씩 기록됐다."
 closed-at: null
 closed-by: null
 closed-reason: null
@@ -16,6 +16,7 @@ related:
   - "docs/bugs/active/resident-git-plan-handoff-stops.md"
   - "docs/architecture/protocol.md"
   - "docs/architecture/macos-runtime.md"
+  - "docs/test-reports/completed/2026-12-16-resident-git-plan-recovery.md"
 ---
 
 # 계획 인계 중 누락된 Git 조회 필드의 제한적 교정
@@ -98,7 +99,23 @@ Git 커밋과 서버 변경은 하나의 트랜잭션이 아니다. 최종 확�
 - 실제 Git과 격리 PostgreSQL에서 같은 인계만 한 번 제출하고 재배정·동시 제출을 거부하는지 확인한다.
 - 변경 전 61개 조건 및 후속 대조, 테스트 작성 기준, 구조·타입·전체 테스트·빌드와 패키지를 검사한다.
 
+## Verification Results
+
+[검증 보고서](../../test-reports/completed/2026-12-16-resident-git-plan-recovery.md)에 입력 범위와
+대기열, 조건부 제출과 구형 서버의 거부를 기록했다. 모델 동작은 합성하고 Git·MCP 요청·DB는
+실제 구성으로 확인했다. 원래 실패한 요청이 두 교정 유형에 해당했는지는 확인되지 않았다.
+
 ## Risks and Rollback
 
 서버와 플러그인의 혼합 버전 및 동시 변경을 별도로 점검한다. 회귀 시 플러그인의 교정 진입을
 먼저 중지한다. 이미 등록한 계획이나 사용자의 작업 파일은 복구를 위해 그대로 둔다.
+
+## Completion or Closure Notes
+
+0.6.45의 로컬 구현과 검증을 완료했다. 전용 CI에서 병합 결과를 고정한 뒤 실제 실행을 따로 확인한다.
+
+## Review Checklist
+
+- [x] 교정 대상과 기존 권한 경계를 대조했다.
+- [x] 응답 유실, 인계 변경과 미완료 종료를 시험했다.
+- [x] Git과 DB 사이의 한계와 후속 검증을 기록했다.

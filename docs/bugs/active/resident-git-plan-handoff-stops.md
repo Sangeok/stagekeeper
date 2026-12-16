@@ -10,7 +10,8 @@ owners: []
 related:
   - "docs/bugs/active/resident-git-input-refusals.md"
   - "docs/architecture/protocol.md"
-  - "docs/proposals/active/resident-git-plan-recovery.md"
+  - "docs/proposals/completed/2026-12-16-resident-git-plan-recovery.md"
+  - "docs/test-reports/completed/2026-12-16-resident-git-plan-recovery.md"
 primary-area: "plugin/codex-runtime"
 observed-environments:
   - "전용 CI | 신규 설치 전체 파이프라인 | macOS arm64, Codex CLI 0.167.1 | 메인 루프"
@@ -65,7 +66,7 @@ follow-up: []
 
 ## Fix
 
-[교정 명세](../../proposals/active/resident-git-plan-recovery.md)에 따라 확인된 계획 인계에서만
+[교정 명세](../../proposals/completed/2026-12-16-resident-git-plan-recovery.md)에 따라 확인된 계획 인계에서만
 한 번의 명시적 HEAD 재요청을 받는다. 앞선 요청을 재생하지 않고 인계 상태를 다시 검사한다.
 잘못된 요청을 자동으로 완성하거나 모든 공통 오류를 교정 가능하게 바꾸는 방식은 제외한다.
 
@@ -73,8 +74,8 @@ follow-up: []
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| 두 단일 누락의 정상 재개 | 실제 Git 커밋과 같은 역할 실행의 완료를 확인 | 확인 예정 | 로컬 대조 |
-| 정책 위반·대기 요청·인계 변경의 차단 | 지연 요청과 변경된 실행, 동시 제출 대조 | 확인 예정 | 브리지와 서버 시험 |
+| 두 단일 누락의 정상 재개 | 실제 Git 커밋과 같은 역할 실행의 완료를 확인 | 통과 | [입력 대조](../../test-reports/completed/2026-12-16-resident-git-plan-recovery.md#test-matrix) |
+| 정책 위반·대기 요청·인계 변경의 차단 | 지연 요청과 변경된 실행, 동시 제출 대조 | 통과 | [브리지와 서버 시험](../../test-reports/completed/2026-12-16-resident-git-plan-recovery.md#evidence-registry) |
 | 실제 사용 확인 | 전용 Mac 신규 설치 파이프라인 | 미실행 | 별도 인수 |
 
 ## Resolution
@@ -85,4 +86,4 @@ follow-up: []
 
 - [x] 실패 위치와 재현한 입력의 한계를 구분했다.
 - [x] 비공개 원문과 자격 증명을 제외했다.
-- [ ] 실제 실행에서 계획 인계 결과를 확인한다.
+- [x] 로컬 결과와 남은 실제 실행 확인을 분리했다.
