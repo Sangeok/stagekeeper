@@ -438,8 +438,10 @@ merges, and how `dev` is promoted to `main`. In short:
   [`docs/conventions/product-copy.md`](./docs/conventions/product-copy.md); copy-lock tests
   fail when a screen and the document disagree.
 - `dev` is the integration branch and `main` is the release branch. Branch from `dev` as
-  `harness/<topic>` and open pull requests against `dev` (`gh pr create --base dev`; the
-  default branch is `main`). Don't commit directly to `dev` or `main`.
+  `harness/<topic>`. After pushing, open the PR with
+  `npm run pr:preflight -- create --head harness/<topic> --title "<title>" --body-file <file> --publish`.
+  See [the PR workflow](./AGENTS.md) for body edits and local attachments. Don't commit directly
+  to `dev` or `main`.
 - `main` takes only commits already green on `dev`, by fast-forward, after the promotion
   gates in `AGENTS.md`.
 
