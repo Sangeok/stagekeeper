@@ -1,17 +1,10 @@
 import { slotPath, validModelPolicy } from "./model-policy.mjs";
 import { limitsFor } from "../../shared/plans/limits.mjs";
+import { aliasReason, dispatcherFor, isDevelopmentStep, nodeAllowed, orderReason, PROJECT_AGENTS, REQUIRED_NODES, slotAgent } from "./development-steps.mjs";
 
-export const NODE_KINDS = ["propose", "discover-work", "assign-work", "plan", "verify", "implement", "impl-verify", "qa", "accept", "doc-audit", "scout"];
-
-export const REQUIRED_NODES = ["plan", "implement", "accept"];
-
-export const TAIL_NODES = ["doc-audit", "scout"];
-
-export const NODE_AGENT = { propose: "pm", "discover-work": "work-discoverer", "assign-work": "work-assigner", verify: "plan-verifier", "impl-verify": "impl-verifier", qa: "qa-verifier", "doc-audit": "doc-auditor", scout: "feature-scout" };
+export { DEFAULT_GATES, defaultGraph, dispatcherFor, isDevelopmentStep, isItemNode, NODE_AGENT, nodeAllowed, NODE_KINDS, OPT_IN_NODES, PROJECT_AGENTS, REQUIRED_NODES, slotAgent, STEP_KINDS, TAIL_NODES } from "./development-steps.mjs";
 
 export const SLOT_FORMAT = "slots-v1";
-
-export const PROJECT_AGENTS = ["doc-auditor", "feature-scout", "work-discoverer"];
 
 export const DEFAULT_SELECTION_POLICY = "Choose the oldest eligible backlog item with supporting Source evidence and a matching workspace. Break ties by item key. Do not invent urgency, impact, dependencies, or missing evidence. Request clarification when evidence or ownership is unclear.";
 
@@ -30,18 +23,6 @@ export function itemGraph(graph) {
 
 export const AUTO_SCOUT_DISABLED_REASON = "Automatic scouting is off. Add a backlog item, or turn it on in the Pipeline tab.";
 
-export function slotAgent(slot) {
-  if (typeof slot !== "string") return null;
-  if (Object.hasOwn(NODE_AGENT, slot)) return NODE_AGENT[slot];
-  const match = /^(doc-auditor|feature-scout|work-discoverer|discover-work)(?:#([2-9]|[1-9][0-9]+))?$/.exec(slot);
-  return match ? match[1] === "discover-work" ? "work-discoverer" : match[1] : null;
-}
-
-export const dispatcherFor = (node, itemAgent) =>
-  node === "plan" || node === "implement" ? itemAgent : slotAgent(node);
-
-export const isItemNode = (node) => ["plan", "implement", "verify", "impl-verify", "qa"].includes(node);
-
 export const GATE_PREFIX = "before-";
 
 export const gateId = (kind) => `${GATE_PREFIX}${kind}`;
@@ -57,60 +38,21 @@ export const BOUNDARY = {
 
 export const boundaryOf = (id) => BOUNDARY[id] ?? null;
 
-export const DEFAULT_GATES = [gateId("plan"), gateId("implement")];
+export const UNSUPPORTED_DEVELOPMENT_STEP = "Unsupported pipeline step; update the compatible bundle.";
 
-export function nodeAllowed(plan, kind) {
-  const agent = slotAgent(kind);
-  return agent === null || limitsFor(plan).agents.includes(agent);
+export function developmentCursorIssue(node, steps = []) {
+  return !isDevelopmentStep(gateKind(node) ?? node) || steps.some(step => !isDevelopmentStep(step)) ? UNSUPPORTED_DEVELOPMENT_STEP : null;
 }
 
-export const OPT_IN_NODES = ["scout", "impl-verify", "qa"];
-
-export const STEP_KINDS = NODE_KINDS.filter((k) => !["propose", "scout"].includes(k));
-
-export function defaultGraph(plan) {
-  return { nodes: STEP_KINDS.filter((k) => nodeAllowed(plan, k) && !OPT_IN_NODES.includes(k)), gates: [...DEFAULT_GATES] };
+export function developmentRunIssue({ node, entryId, version }) {
+  if (version.format !== null && version.format !== SLOT_FORMAT) return "Unsupported pipeline format; update the compatible bundle.";
+  if (version.format === SLOT_FORMAT && !entryId) return "Missing pipeline entry; refresh pipeline_next.";
+  return developmentCursorIssue(node, version.nodes);
 }
 
 export function allowsPipelineEdit(plan) { return limitsFor(plan).pipelineEdit; }
 
 export const PROPOSE_SETTING_REASON = "Use Assign work instead of the legacy Propose node.";
-
-const ORDER = [
-  ["plan", "implement", "anchors must keep the order plan · implement · accept"],
-  ["implement", "accept", "anchors must keep the order plan · implement · accept"],
-  ["plan", "verify", "verify must be between plan and implement"],
-  ["verify", "implement", "verify must be between plan and implement"],
-  ["implement", "impl-verify", "impl-verify must be between implement and accept"],
-  ["impl-verify", "accept", "impl-verify must be between implement and accept"],
-  ["implement", "qa", "qa must be between implement and accept"],
-  ["qa", "accept", "qa must be between implement and accept"],
-  ["impl-verify", "qa", "impl-verify must come before qa"],
-];
-
-const RANK = ["plan", "verify", "implement", "impl-verify", "qa", "accept"];
-
-function orderReason(nodes) {
-  const assign = nodes.indexOf("assign-work");
-  if (assign >= 0 && nodes.slice(0, assign).some(node => isItemNode(node) || node === "accept")) return "Assign work must come before steps that need an assigned item.";
-  for (const [first, then, reason] of ORDER) {
-    const a = nodes.indexOf(first), b = nodes.indexOf(then);
-    if (a >= 0 && b >= 0 && a > b) return reason;
-  }
-  const ranked = nodes.filter((id) => RANK.includes(id));
-  for (let i = 1; i < ranked.length; i++) {
-    if (RANK.indexOf(ranked[i - 1]) > RANK.indexOf(ranked[i])) return `${ranked[i]} must come before ${ranked[i - 1]}`;
-  }
-  return null;
-}
-
-function aliasReason(nodes) {
-  for (const [alias, agent] of [["doc-audit", "doc-auditor"], ["scout", "feature-scout"]]) {
-    const slots = nodes.filter((id) => slotAgent(id) === agent);
-    if (slots.includes(alias) && slots.length > 1) return `don't mix ${alias} with ${agent} slots`;
-  }
-  return null;
-}
 
 function gateReason(steps, gates) {
   if (new Set(gates).size !== gates.length) return "a gate appears twice";
@@ -128,7 +70,7 @@ export function validateGraph(graph, plan) {
   if (new Set(nodes).size !== nodes.length) return { ok: false, reason: "a node appears twice" };
   for (const k of nodes) {
     if (k === "propose") return { ok: false, reason: PROPOSE_SETTING_REASON };
-    if (!NODE_KINDS.includes(k) && !PROJECT_AGENTS.includes(slotAgent(k))) return { ok: false, reason: `unknown node: ${k}` };
+    if (!isDevelopmentStep(k)) return { ok: false, reason: `unknown node: ${k}` };
   }
   for (const k of REQUIRED_NODES) if (!nodes.includes(k)) return { ok: false, reason: `${k} can't be removed` };
   for (const k of nodes) if (!nodeAllowed(plan, k)) return { ok: false, reason: `${k} is not on the ${plan} plan` };
@@ -225,7 +167,7 @@ export function validateDefinition(definition, plan) {
       continue;
     }
     if (s === "propose") return { ok: false, reason: PROPOSE_SETTING_REASON };
-    if (!NODE_KINDS.includes(s) && !PROJECT_AGENTS.includes(slotAgent(s))) return { ok: false, reason: `unknown node: ${s}` };
+    if (!isDevelopmentStep(s)) return { ok: false, reason: `unknown node: ${s}` };
     if (!nodeAllowed(plan, s)) return { ok: false, reason: `${s} is not on the ${plan} plan` };
   }
   const own = steps.filter((s) => !isRef(s));

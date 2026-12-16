@@ -49,6 +49,15 @@ export function dispatcherFor(node: string | null, itemAgent: string): string | 
 
 export function isItemNode(node: string | null): boolean;
 
+export function isDevelopmentStep(step: unknown): boolean;
+
+export const UNSUPPORTED_DEVELOPMENT_STEP: string;
+
+export function developmentCursorIssue(node: string, steps?: readonly string[]): string | null;
+
+export function developmentRunIssue(run: { readonly node: string; readonly entryId: string | null;
+  readonly version: { readonly format: string | null; readonly nodes: readonly string[] } }): string | null;
+
 export const GATE_PREFIX: "before-";
 
 export function gateId(kind: string): string;

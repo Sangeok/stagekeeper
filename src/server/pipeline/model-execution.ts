@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { dispatcherFor, isGateId } from "@harness/app-core/pipeline/pipeline.mjs";
+import { developmentRunIssue, dispatcherFor, isGateId } from "@harness/app-core/pipeline/pipeline.mjs";
 import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
 import { MODEL_ROUTING_PROTOCOL, resolveModelTarget, isModelId, type ExecutionClient } from "@harness/shared/execution/model-selection.mjs";
 import { checkCatalogChoices, managedModelSnapshot, modelRoutingEnabled } from "./model-routing";
@@ -112,6 +112,13 @@ export async function readModelReplayIn(tx: Tx, projectId: string) {
   const attempt = await authorizedAttempt(tx, projectId, call.tokenId, call.proof);
   const receipt = await tx.modelWriteReceipt.findUnique({ where: { attemptId_callId: { attemptId: attempt.id, callId } } });
   if (receipt && (call.projectId !== projectId || receipt.inputHash !== call.inputHash)) refused("Operation identity was reused for different input.");
+  if (receipt && call.name === "agent_next") {
+    const run = attempt.runKind === "work"
+      ? await tx.pipelineWorkRun.findFirst({ where: { id: attempt.runId, projectId }, include: { version: true } })
+      : await tx.pipelineRun.findFirst({ where: { id: attempt.runId, boardItem: { projectId } }, include: { version: true } });
+    const issue = run ? developmentRunIssue(run) : null;
+    if (issue) refused(issue);
+  }
   return receipt;
 }
 
