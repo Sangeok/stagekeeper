@@ -18,6 +18,7 @@ import { expectedAbsentRead, isExactFilePath, isInitialFileAbsence, RoleFileInpu
 import { PLAN_REVIEW_LIMIT, clearPlanReview, planReviewSummary, readPlanReview, recordPlanReviewPass, reviewRound } from "./plan-review-state.mjs";
 import { checkDecisionPlan, resolveReviewDecision, reviewDecisionInstructions, reviewDecisionTool } from "./managed-review-decision.mjs";
 import { knownDeveloper } from "./role-tool-diagnostics.mjs";
+import { createResidentGitRecovery, hidePlanHandoffInput } from "./resident-git-recovery.mjs";
 
 const DOMAIN = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
 const PIPELINE_WRITES = ["validation_record", "report_submit", "acceptance_fail", "board_transition", "plan_submit"];
@@ -26,7 +27,7 @@ const tool = (name, description, properties, required = []) => ({ name, descript
   inputSchema: { type: "object", properties, required, additionalProperties: false } });
 const residentGitTool = {
   name: "resident_git",
-  description: "Read scoped Git evidence for the current item without a shell. head returns HEAD. Omit both paths and ref. show reads one committed file and requires exactly one path. diff compares committed paths with current bytes. status reports staged, worktree and untracked changes. diff and status require 1 through 50 paths. Only show and diff accept ref. Supply permitted absolute regular file paths (deleted files allowed). No directory, glob, rename tracking, ignore rules, filters or line-ending conversion. Assume-unchanged and skip-worktree cannot conceal selected file changes. The helper already checked the clean tree and owned branch before this cycle started. Original Git metadata and files are never written. Correct parameter mistakes or a file absent at a permitted commit within the existing scope.",
+  description: "Read scoped Git evidence for the current item without a shell. Always supply the current item key and the explicit operation. For head, omit both paths and ref. show reads one committed file and requires exactly one path. diff compares committed paths with current bytes. status reports staged, worktree and untracked changes. diff and status require 1 through 50 paths. Only show and diff accept ref. Supply permitted absolute regular file paths (deleted files allowed). No directory, glob, rename tracking, ignore rules, filters or line-ending conversion. Assume-unchanged and skip-worktree cannot conceal selected file changes. The helper already checked the clean tree and owned branch before this cycle started. Original Git metadata and files are never written. Correct parameter mistakes or a file absent at a permitted commit within the existing scope.",
   inputSchema: {
     type: "object",
     properties: {
@@ -87,17 +88,28 @@ export async function createMainLoopTools(context, operations = {}) {
   const inventory = [...domain.map(value => value.name === "board_transition"
     ? tool("board_transition", "Park the current plan review on hold when the runbook's bounded verification cannot converge. The current server dispatch must be plan-verifier and the item must be in_review. Include a concise reason; owner approval is required to resume planning.",
       { project: { type: "string", description: "Optional project slug; it must match this session's project." }, key: keySchema, to: { type: "string", enum: ["on_hold"] }, result: { type: "string", minLength: 1, maxLength: 150 } }, ["key", "to", "result"])
-    : value), ...LOCAL, ...(context.managedVerify ? [reviewDecisionTool] : []), ...commandBroker.tools];
+    : hidePlanHandoffInput(value)), ...LOCAL, ...(context.managedVerify ? [reviewDecisionTool] : []), ...commandBroker.tools];
   const request = async (name, args = {}) => {
     if (name === "pipeline_next" || PIPELINE_WRITES.includes(name)) residentAcceptance = null;
+    if (PIPELINE_WRITES.includes(name)) recovery.clearObservation();
     await guard({ remote: true });
     const value = await runtime.callTool(input, name, args, signal);
     await guard();
-    if (name === "pipeline_next" && value.runbook?.stale) throw new Error("Resident runbook is stale");
+    if (name === "pipeline_next" && value.runbook?.stale) {
+      recovery.clearObservation();
+      throw new Error("Resident runbook is stale");
+    }
+    if (name === "pipeline_next") recovery.observe(value, args);
     if (residentAcceptanceReads && name === "board_get") observeRequiredAcceptanceFile(args.key, value);
     observeFileReadItem(name, args, value);
     return value;
   };
+  const recovery = createResidentGitRecovery({
+    enabled: context.allowResidentGitShapeCorrection === true && input.client === "codex" && !context.parentAttempt
+      && !context.managedAccept && !context.managedVerify && !input.modelCaller && !input.modelProof && !input.modelWrites,
+    root: input.binding.root, workspaces: input.config?.workspaces ?? [], guard, request,
+    readRepositoryHead: () => residentGit(input.binding.root, ["rev-parse", "HEAD"]),
+  });
   function observeRequiredAcceptanceFile(key, value) {
     if (!validKey(key) || value?.backlogItem?.key !== key) return;
     const target = acceptanceReportPath(key), root = input.binding.root;
@@ -177,6 +189,8 @@ export async function createMainLoopTools(context, operations = {}) {
     dispatchReceipt?.at("role-selection");
     const owned = await guard({ remote: true });
     let next = await nextFor(args.key), handoff;
+    recovery.assertNext(next);
+    recovery.clearObservation();
     if (next.action === "wait" && next.on === "handoff") {
       if (allowReportResume && next.resume?.agent === "qa-verifier" && observedQaHandoffs.has(next.key)
         && isDeepStrictEqual(observedQaHandoffs.get(next.key), next.resume.entry)) throw new Error("Fresh QA handoff requires the original report binding");
@@ -227,17 +241,26 @@ export async function createMainLoopTools(context, operations = {}) {
     await guard({ remote: true });
     if (binding.agent === "plan-verifier") dispatchReceipt?.verifierBriefing(binding.planCommit, binding.requiredVerificationPaths.length);
     dispatchReceipt?.at("role-setup");
+    const settlingPlanHandoff = recovery.pending();
+    if (settlingPlanHandoff) await recovery.beginResume(binding);
     const result = await runtime.dispatchFreshRole(input, files, session, binding, {
-      signal, parentAttempt: context.parentAttempt, dispatchReceipt, record: context.record, checkSession: async () => guard({ allowPaused: true }), qaInputs,
+      signal, parentAttempt: context.parentAttempt, dispatchReceipt, record: context.record, checkSession: async () => guard({ allowPaused: !settlingPlanHandoff }), qaInputs,
+      settlingPlanHandoff,
       fileReadImplementationAgent: board?.backlogItem?.key === binding.key ? board?.agent : undefined,
       callTool: async (target, name, values, roleSignal) => {
+        const combined = roleSignal ? AbortSignal.any([signal, roleSignal]) : signal;
+        const send = async args => {
+          combined.throwIfAborted();
+          const value = await runtime.callTool(target, name, args, combined);
+          await guard({ allowPaused: !settlingPlanHandoff });
+          return value;
+        };
         await guard({ remote: true });
-        const value = await runtime.callTool(target, name, values, roleSignal ? AbortSignal.any([signal, roleSignal]) : signal);
-        await guard({ allowPaused: true });
-        return value;
+        return settlingPlanHandoff ? recovery.roleCall(name, values, send) : send(values);
       },
     });
-    await guard({ allowPaused: true });
+    await guard({ allowPaused: !settlingPlanHandoff });
+    recovery.settle(result);
     if (!context.parentAttempt) fileReadItem = {};
     if (allowReportResume && !result.done && ["impl-verifier", "qa-verifier"].includes(binding.agent)) {
       const current = await guard({ remote: true });
@@ -283,7 +306,7 @@ export async function createMainLoopTools(context, operations = {}) {
 
   const fileReadScope = () => ({ root: input.binding.root, scratch, config: input.config, agent: "main-loop", ...fileReadItem,
     acceptanceReport: acceptanceReport ?? (residentAcceptance && !requiredAcceptanceKeys.has(residentAcceptance.key) ? residentAcceptance.target : null) });
-  return { tools: inventory, fileReadScope, async call(name, original = {}, _message, dispatchReceipt) {
+  return { tools: inventory, fileReadScope, hasUnsettledGitHandoff: recovery.pending, async call(name, original = {}, _message, dispatchReceipt) {
     signal.throwIfAborted();
     if (original === null || typeof original !== "object" || Array.isArray(original)) throw new Error("Object arguments required");
     let args = { ...original };
@@ -302,8 +325,16 @@ export async function createMainLoopTools(context, operations = {}) {
       args = operation.args;
     }
     const local = LOCAL.find(value => value.name === name);
-    if (local && (Object.keys(args).some(key => !Object.hasOwn(local.inputSchema.properties, key))
-      || local.inputSchema.required.some(key => !Object.hasOwn(args, key)))) throw new Error("Unexpected main-loop arguments");
+    if (local) {
+      const extra = Object.keys(args).some(key => !Object.hasOwn(local.inputSchema.properties, key));
+      const missing = local.inputSchema.required.some(key => !Object.hasOwn(args, key));
+      if (extra || missing) {
+        if (name === "resident_git") await recovery.refuseShape(args, missing, extra);
+        throw new Error("Unexpected main-loop arguments");
+      }
+    }
+    if (name === "board_get" && Object.hasOwn(args, "planHandoff")) throw new Error("Unexpected main-loop arguments");
+    recovery.assertTool(name, args);
     if (name === "resident_dispatch") return dispatch(args, dispatchReceipt, true, decisionPlan);
     if (name === "resident_qa_environment") {
       qaObservation = null;
@@ -325,9 +356,15 @@ export async function createMainLoopTools(context, operations = {}) {
     if (name === "resident_commit") {
       const owned = await guard({ remote: true });
       if (!owned.policy.commit) throw new Error("Commit permission required");
-      const next = await nextFor(args.key), board = await request("board_get", { key: args.key });
-      await guard({ remote: true });
-      return runtime.commitResidentArtifacts({ root: input.binding.root, branch, key: args.key, next, board, workspaces: input.config.workspaces, files: args.files });
+      if (recovery.pending()) recovery.assertCommitFiles(args.files);
+      const next = await nextFor(args.key);
+      recovery.assertNext(next);
+      const board = await request("board_get", { key: args.key });
+      if (recovery.pending()) await recovery.beforeCommit();
+      else await guard({ remote: true });
+      const committed = runtime.commitResidentArtifacts({ root: input.binding.root, branch, key: args.key, next, board, workspaces: input.config.workspaces, files: args.files });
+      if (recovery.pending()) recovery.committed(committed);
+      return committed;
     }
     if (name === "resident_plan_review") {
       const node = await reviewNode(args.key);
@@ -371,11 +408,13 @@ export async function createMainLoopTools(context, operations = {}) {
     if (name === "resident_git") {
       const { key, ...query } = args;
       if (!validKey(key)) throw new Error("Safe item key required");
-      const board = await request("board_get", { key });
-      const reader = runtime.createRoleGit({ root: input.binding.root, agent: "main-loop", fileBroker,
-        backend: commandBroker, planCommit: board.planCommit, reportCommits: recordedReportCommits(board.reports),
-        allowHeadCommit: Boolean(context.parentAttempt), acceptance: context.managedAccept === true, commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
-      return reader.call("role_git_read", query, signal);
+      const read = (board = {}) => {
+        const reader = runtime.createRoleGit({ root: input.binding.root, agent: "main-loop", fileBroker,
+          backend: commandBroker, planCommit: board.planCommit, reportCommits: recordedReportCommits(board.reports),
+          allowHeadCommit: Boolean(context.parentAttempt), acceptance: context.managedAccept === true, commonDirectory: path.dirname(path.dirname(files.lock)) }, lifecycle);
+        return reader.call("role_git_read", query, signal);
+      };
+      return recovery.pending() ? recovery.readHead(read) : read(await request("board_get", { key }));
     }
     if (name === "board_transition") {
       if (Object.keys(args).some(key => !["key", "to", "result", "client"].includes(key)) || !validKey(args.key) || args.to !== "on_hold"
@@ -446,6 +485,7 @@ export async function createMainLoopTools(context, operations = {}) {
     const value = readingOutput ? await readAcceptanceReport(args)
       : name === "role_file_read" && residentAcceptance !== null ? await readResidentReport(args) : await commandBroker.call(name, args, signal);
     await guard();
+    if (name === "role_file_read") recovery.observeArtifact(value);
     return value;
   } };
 }

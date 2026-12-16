@@ -31,6 +31,7 @@ import { readStateDiagnostic, stateDiagnostic } from "./state-diagnostics.mjs";
 import { implementationGitTool, prepareImplementationCopy } from "./implementation-copy.mjs";
 import { isQaReportRecovery, qaAgentNextArguments, qaAgentNextClose, qaAgentNextRead, qaAgentNextTool } from "./qa-agent-next.mjs";
 import { qaInputInstructions, qaInputPaths } from "./qa/input-paths.mjs";
+import { hidePlanHandoffInput, isPlanHandoffRoleTool } from "./resident-git-recovery.mjs";
 export { codexExecutable } from "./codex-executable.mjs";
 
 export function rolePermissions(input, agent, key, scratch, managed = false) {
@@ -92,6 +93,8 @@ function auditTool(tool) {
 
 export function boundArguments(name, args, dispatch, stepResponse) {
   if (args.project !== undefined && args.project !== dispatch.project) throw new Error("Role project mismatch");
+  if ((name === "board_get" || name === "plan_submit") && Object.hasOwn(args, "planHandoff")) throw new McpInputError();
+  if (name === "plan_submit" && Object.hasOwn(args, "commit") && typeof args.commit !== "string") throw new McpInputError();
   if (name === "agent_next") {
     if (args.agent !== undefined && args.agent !== dispatch.agent) throw new Error("Role agent mismatch");
     if (args.key != null && args.key !== dispatch.agentKey) throw new Error("Role key mismatch");
@@ -147,21 +150,23 @@ function roleToolErrorCode(error) {
 
 export async function roleBridge(input, files, session, dispatch, operations = { listTools, callTool, checkSession }, fileBroker = null) {
   const ownerClient = dispatch.ownerClient ?? "codex", roleClient = dispatch.roleClient ?? "codex";
-  const logical = ROLE_TOOLS[dispatch.agent] ? dispatch.agent : "dev", domainNames = ROLE_TOOLS[logical];
+  const logical = ROLE_TOOLS[dispatch.agent] ? dispatch.agent : "dev";
+  const domainNames = operations.settlingPlanHandoff ? ROLE_TOOLS[logical].filter(isPlanHandoffRoleTool) : ROLE_TOOLS[logical];
   const domainTools = (await operations.listTools(input)).filter(tool => domainNames.includes(tool.name));
   if (domainTools.length !== domainNames.length || new Set(domainTools.map(tool => tool.name)).size !== domainNames.length) throw new Error("Role MCP allowlist incomplete");
   const noteLimit = domainTools.find(tool => tool.name === "agent_next")?.inputSchema?.properties?.note?.maxLength;
   const boundedNote = Number.isInteger(noteLimit) && noteLimit >= 0 && noteLimit <= 10000;
   const qaRecovery = isQaReportRecovery(input, dispatch, operations);
   const qaNoteLimit = boundedNote ? noteLimit : 500;
-  const localTools = (fileBroker?.tools ?? []).map(tool => ({ ...tool, inputSchema: { type: "object", ...tool.inputSchema,
+  const localTools = (fileBroker?.tools ?? []).filter(tool => !operations.settlingPlanHandoff || isPlanHandoffRoleTool(tool.name))
+    .map(tool => ({ ...tool, inputSchema: { type: "object", ...tool.inputSchema,
     properties: { ...tool.inputSchema?.properties, project: { type: "string", description: "Optional project slug; must match this role's bound project." } } } }));
   const presentedDomainTools = domainTools.map(tool => tool.name === "report_submit" && isQaHandoff(dispatch) ? qaReportTool(tool)
     : tool.name === "agent_next" && qaRecovery ? qaAgentNextTool(tool, qaNoteLimit)
     : tool.name === "agent_next" && isBoundAudit(dispatch) ? auditTool(tool)
     : tool.name === "agent_next" && boundedNote
     ? { ...tool, description: `${tool.description ?? ""} Each note must be at most ${noteLimit} characters; put detailed evidence in the report. Input validation errors may be corrected within the same current receipt and binding.` }
-    : tool);
+    : hidePlanHandoffInput(tool));
   const tools = [...presentedDomainTools, ...localTools], names = tools.map(tool => tool.name);
   if (new Set(names).size !== names.length) throw new Error("Role tool names conflict");
   const absence = roleFileAbsencePolicy(input, dispatch, roleClient, names, operations.roleFilePermission);
@@ -411,6 +416,7 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
   if (owned.event !== "owned" || owned.lifecycle !== "active" || owned.client !== (dispatch.ownerClient ?? "codex")) throw new Error("Active Codex session required");
   assertCommitHandoff(input.binding.root, dispatch);
   const reportOnly = ["qa-verifier", "impl-verifier"].includes(dispatch.agent) && dispatch.commitHandoff?.path === `docs/agents/${dispatch.agent}/${dispatch.key}.md`;
+  const settlingPlanHandoff = operations.settlingPlanHandoff === true;
   const qaRecovery = isQaReportRecovery(input, dispatch, operations);
   if (!/^[a-z][a-z0-9-]*$/.test(dispatch.agent)) throw new Error("Invalid role");
   const isClaude = dispatch.roleClient === "claude";
@@ -469,13 +475,18 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
   try {
     const scratch = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-role-")), filesystem = rolePermissions(input, dispatch.agent, dispatch.key, scratch, Boolean(operations.modelAttempt));
     if (reportOnly) filesystem[safeTarget(input.binding.root, dispatch.commitHandoff.path)] = "read";
+    if (settlingPlanHandoff) {
+      for (const [target, permission] of Object.entries(filesystem)) {
+        if (permission === "write" && target !== scratch) filesystem[target] = "read";
+      }
+    }
     const roleVerifier = dispatch.agent === "plan-verifier" ? stageVerifierPackage(verifier, scratch) : null;
     if (roleVerifier) filesystem[path.dirname(roleVerifier.path)] = "read";
-    const nativeFiles = ["win32", "darwin"].includes(process.platform) || dispatch.agent === "qa-verifier";
+    const nativeFiles = settlingPlanHandoff || ["win32", "darwin"].includes(process.platform) || dispatch.agent === "qa-verifier";
     let nativeFileBroker = nativeFiles ? runtime.createRoleFiles(filesystem, dispatch.agent) : null;
     fileBroker = nativeFileBroker;
     let nativeRuntime = null;
-    if (nativeFiles && !reportOnly && !["pm", "work-assigner", "qa-verifier"].includes(dispatch.agent)) {
+    if (nativeFiles && !reportOnly && !settlingPlanHandoff && !["pm", "work-assigner", "qa-verifier"].includes(dispatch.agent)) {
       try { nativeRuntime = runtime.installedRoleRuntime(); } catch (error) { if (operations.modelAttempt || error.code !== "ENOENT" || process.platform === "darwin") throw error; }
     }
     const commandLifecycle = { onSpawn: identity => registerChild(files, session, input.binding, identity), onSettled: identity => settleChild(files, session, identity),
@@ -502,10 +513,11 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
       close: () => commandBroker.close() };
     fileBroker = localFiles;
     if (dispatch.agent === "qa-verifier" && !reportOnly) fileBroker = withQaBrowser(localFiles, await runtime.createQaBrowser(input.config.qa ?? undefined));
-    const tools = [...(ROLE_TOOLS[dispatch.agent] ?? ROLE_TOOLS.dev), ...(fileBroker?.tools.map(tool => tool.name) ?? [])];
+    const tools = [...(ROLE_TOOLS[dispatch.agent] ?? ROLE_TOOLS.dev), ...(fileBroker?.tools.map(tool => tool.name) ?? [])]
+      .filter(name => !settlingPlanHandoff || isPlanHandoffRoleTool(name));
     const qaPaths = qaInputPaths(input, dispatch, operations.qaInputs, nativeFileBroker);
     bridge = await runtime.roleBridge(input, files, session, { ...dispatch, project: input.config.project.slug },
-      { listTools: runtime.listTools, callTool: runtime.callTool, checkSession: runtime.checkSession, record: runtime.record, authorizeTool: operations.modelAttempt?.authorize, qaReportRecovery: qaRecovery,
+      { listTools: runtime.listTools, callTool: runtime.callTool, checkSession: runtime.checkSession, record: runtime.record, authorizeTool: operations.modelAttempt?.authorize, qaReportRecovery: qaRecovery, settlingPlanHandoff,
         scratch, roleFilePermission: nativeFileBroker?.permission, fileReadImplementationAgent: operations.fileReadImplementationAgent, qaInputPaths: qaPaths }, fileBroker);
     runtime.signal?.throwIfAborted();
     const config = [
@@ -517,7 +529,9 @@ export async function dispatchFreshRole(input, files, session, dispatch, operati
     const roleToolTimeout = nativeRuntime ? 900 : null;
     const commandInstructions = !isClaude && tools.includes("role_command_exec") ? "\n" + roleCommandLengthGuidance : "";
     const qaInstructions = qaPaths ? qaInputInstructions : "";
-    const nativeInstructions = nativeFiles && !["pm", "work-assigner"].includes(dispatch.agent) ? "\nNative file operations use only mcp__harness__role_file_read/list/search/write with absolute paths. role_file_read accepts maxLines 1..500 (default 200); follow nextLine until null to read the full file. Invalid read pagination (-32602) may be corrected within those bounds; permission or ownership refusals must not be bypassed. File writes require the current hash (null only for an absent file). These operations preserve role filesystem permissions. Literal search reports incomplete/truncated/skipped scans; finish reading the affected files before claiming a complete review. "
+    const nativeInstructions = settlingPlanHandoff
+      ? "\nRead the committed plan and use plan_submit with its exact relative path and commit string. Then finish the original role with its current agent_next receipt. Repository changes and commands are unavailable during this handoff."
+      : nativeFiles && !["pm", "work-assigner"].includes(dispatch.agent) ? "\nNative file operations use only mcp__harness__role_file_read/list/search/write with absolute paths. role_file_read accepts maxLines 1..500 (default 200); follow nextLine until null to read the full file. Invalid read pagination (-32602) may be corrected within those bounds; permission or ownership refusals must not be bypassed. File writes require the current hash (null only for an absent file). These operations preserve role filesystem permissions. Literal search reports incomplete/truncated/skipped scans; finish reading the affected files before claiming a complete review. "
       + (nativeRuntime ? "Run build/test commands through mcp__harness__role_command_exec using relative paths in its fresh disposable repository snapshot. For repository-root cwd, omit cwd or use an empty string or exactly .; " + roleCommandTimeGuidance + " Invalid command parameters (-32602) may be corrected within those bounds without changing permissions. STAGEKEEPER_ROLE_SCRATCH points to a fresh copy of the supplied role scratch, including any prepared verification sketches and staged skill files. Original absolute repository/scratch paths cannot be used by commands. It excludes Git metadata, .env files and denied paths; no owner environment or network is available. All snapshot writes and generated outputs are discarded. Edit originals through guarded file tools and run a fresh command afterward. Record the snapshot hash and omissions in verification evidence; a zero exit alone does not cover omitted dependencies or original files changed afterward. Timeout, stop and output-limit are blocked/failed, never passed. " : "Shell commands, builds and tests are unavailable in this backend: report requested command checks as blocked, never passed. ")
       + (nativeGit ? "Git read checks use mcp__harness__role_git_read, never role_command_exec. Translate git diff/status/show/rev-parse checks in the supplied role or skill to its fixed operations. Select concrete permitted absolute file paths through file tools; directories, wildcards and repository-wide claims are unavailable. show/diff accept HEAD, the exact supplied planCommit, or commitHandoff.commit for its one confirmed path; show reads one file. diff compares committed content with current original bytes. status uses a private index copy and explicit files; ignore rules, rename tracking, filters and line-ending conversion are unavailable. Record its head, ref, file hashes and explicit-files scope. Original Git metadata stays private and unchanged; commit remains an owner handoff. " : "")
       + "Do not request WSL, another login, or permission escalation. Load the supplied verifier SKILL.md and its referenced files through role_file_read when required." : "";

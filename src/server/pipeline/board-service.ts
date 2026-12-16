@@ -3,7 +3,7 @@ import { pinModels, projectModels } from "./model-routing";
 import { selectTemplateReleaseForRunIn, TemplateInstallationRequired, type TemplateRunContext } from "./template-selection";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { allowsSessionApprovals, capError } from "@harness/app-core/plans/entitlement.mjs";
+import { allowsSessionApprovals, capError, historyCutoff } from "@harness/app-core/plans/entitlement.mjs";
 import { nextItemKey, SCOUT_ITEMS_PER_RUN, toItemType } from "@harness/app-core/pipeline/backlog.mjs";
 import { readProjectAccessIn, readProjectPlanIn } from "@/server/projects/api";
 import { advance, sequence, itemGraph, routePipeline, cursorForStatus, gateId, SLOT_FORMAT, AUTO_SCOUT_DISABLED_REASON } from "@harness/app-core/pipeline/pipeline.mjs";
@@ -20,6 +20,7 @@ import { afterCursor, eventWhere, mergeHistoryPage, type HistoryCursor, type His
 import { historyItemsQuery, type HistoryItemRecord, type HistoryItemsOptions } from "./history-items";
 import { parseQaReport } from "./qa-report";
 import { implementationReport } from "./qa-query";
+import { readPlanHandoffIn, type PlanHandoff } from "./plan-handoff-query";
 import { IMPL_VERIFIER, IMPL_VERIFY_PENDING, implVerifierReportPath } from "./impl-verify-query";
 import { ensureExecutionVersion, loadPipelinesViewIn } from "./run-service";
 import { pipelineInputReason } from "./input-validation";
@@ -31,6 +32,7 @@ export type { ServerResult } from "@/server/result";
 const fail = (reason: string): ServerResult<never> => ({ ok: false, reason });
 type Db = PrismaClient | Prisma.TransactionClient;
 const BOARD_TRANSACTION_TIMEOUT_MS = 15_000;
+const STALE_PLAN_HANDOFF = "Plan handoff is stale.";
 class BoardRejection extends Error {}
 function reportFailure<Args extends unknown[], Result>(action: (...args: Args) => Promise<Result>) {
   return async (...args: Args): Promise<Result | ServerResult<never>> => {
@@ -55,7 +57,9 @@ export const PIPELINE_CHANGE_UNAVAILABLE = "The pipeline can change only while t
 
 
 export function createBoardQueries(prisma: PrismaClient, context: TemplateRunContext = {}) {
-async function inProjectTransaction<Result>(projectId: string, work: (tx: Prisma.TransactionClient) => Promise<Result>, options?: { isolationLevel: "Serializable" }) {
+async function inProjectTransaction<Result>(projectId: string, work: (tx: Prisma.TransactionClient) => Promise<Result>, {
+  isolationLevel, guardedPlanHandoff,
+}: { isolationLevel?: "Serializable"; guardedPlanHandoff?: PlanHandoff } = {}) {
   return prisma.$transaction(async (tx) => {
     const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerUserId: true } });
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${project.ownerUserId} FOR UPDATE`;
@@ -63,13 +67,18 @@ async function inProjectTransaction<Result>(projectId: string, work: (tx: Prisma
     const access = await readProjectAccessIn(tx, projectId);
     if (!access.available) throw new BoardRejection(access.reason);
     const replay = await readModelReplayIn(tx, projectId);
+    if (replay && guardedPlanHandoff) throw new BoardRejection(STALE_PLAN_HANDOFF);
     if (replay) return replay.result as Result;
     const authorized = await requireModelToolIn(tx, projectId);
+    if (authorized && guardedPlanHandoff && (authorized.attempt.actor !== guardedPlanHandoff.agent
+      || authorized.attempt.runId !== guardedPlanHandoff.entry.runId || authorized.attempt.entryId !== guardedPlanHandoff.entry.entryId)) {
+      throw new BoardRejection(STALE_PLAN_HANDOFF);
+    }
     const result = await work(tx);
     if (isRejection(result)) throw new BoardRejection(result.reason);
     await recordModelResultIn(tx, authorized, result);
     return result;
-  }, { timeout: BOARD_TRANSACTION_TIMEOUT_MS, ...options }).catch(rethrowPipelineConflict);
+  }, { timeout: BOARD_TRANSACTION_TIMEOUT_MS, isolationLevel }).catch(rethrowPipelineConflict);
 }
 async function addBacklog(projectId: string, input: {
   title: string; area: string; source: string; type: string | null;
@@ -564,9 +573,18 @@ async function recordValidation(projectId: string, input: { key: string; text: s
   });
 }
 
-async function submitPlan(projectId: string, input: { key: string; path: string; commit: string; type?: string }, actorRef: string) {
+async function submitPlan(projectId: string, input: {
+  key: string; path: string; commit: string; type?: string; planHandoff?: PlanHandoff & { stamp: string };
+}, actorRef: string) {
   return inProjectTransaction(projectId, async (tx) => {
     const row = await latestRow(tx, projectId, input.key);
+    if (input.planHandoff) {
+      const since = historyCutoff(await readProjectPlanIn(tx, projectId), new Date());
+      const target = await readPlanHandoffIn(tx, projectId, input.key, input.planHandoff, since);
+      if (!target || target.boardItemId !== row?.id || target.path !== input.path || target.stamp !== input.planHandoff.stamp) {
+        throw new BoardRejection(STALE_PLAN_HANDOFF);
+      }
+    }
     if (!row) return fail(`no such board item: ${input.key}`);
     const d = decidePlanSubmit(row.status);
     if (!d.ok) throw new BoardRejection(d.reason);
@@ -591,7 +609,7 @@ async function submitPlan(projectId: string, input: { key: string; path: string;
       return { ok: true as const, item: { ...t.item, ...(typeKept ? { typeKept } : {}) } };
     }
     return { ok: true as const, item: { ...item, ...(typeKept ? { typeKept } : {}) } };
-  });
+  }, { guardedPlanHandoff: input.planHandoff });
 }
 
 async function submitReport(projectId: string, input: { key: string; actor: string; path: string; commit: string; runId?: string; qa?: unknown }, actorRef: string) {
