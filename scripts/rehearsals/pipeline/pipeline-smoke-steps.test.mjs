@@ -194,11 +194,13 @@ it("opens a bundle sealed by the CVO1 CLI contract from another directory", t =>
   assert.equal(run("--unknown").status, 2);
 });
 
+const slugReference = (text, maxWords, { separator = /\s+/, limit = maxWords } = {}) => {
+  if (!Number.isInteger(maxWords) || maxWords < 1) throw new RangeError("maxWords must be a positive integer");
+  return text.trim().split(separator).slice(0, limit).join(" ").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+};
+
 it("judges slugWords against the backlog request", () => {
-  const reference = (text, maxWords, { separator = /\s+/, limit = maxWords } = {}) => {
-    if (!Number.isInteger(maxWords) || maxWords < 1) throw new RangeError("maxWords must be a positive integer");
-    return text.trim().split(separator).slice(0, limit).join(" ").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  };
+  const reference = slugReference;
   const emptyTextFirst = (text, maxWords) => (text.trim() === "" ? "" : reference(text, maxWords));
   assert.deepEqual(caseResults(reference), INDEPENDENT_CASES.map(() => true));
   assert.ok(caseResults(() => "one-two").includes(false));
@@ -241,6 +243,21 @@ it("gives the plan and the independent slug check all 25 JavaScript whitespace i
   for (const input of inputs) {
     assert.ok(cases.some(({ args, returns }) => args[0] === input && args[1] === 1 && returns === "one"),
       "missing independent case for " + JSON.stringify(input));
+  }
+});
+
+it("catches split whitespace runs and capped word counts in the plan and independent slug checks", () => {
+  const { files, item, cases } = SMOKE_SCENARIOS.slug;
+  const codePoints = JSON.parse(files["fixtures/javascript-whitespace.json"]);
+  const examples = [...item.source.matchAll(/```js\n([\s\S]+?)\n```/g)].map(match => match[1]).join("\n");
+  const checkPlan = slugWords => runInNewContext(examples, { codePoints, assert, slugWords }, { timeout: 1000 });
+  checkPlan(slugReference);
+  for (const [description, mutant] of [
+    ["splitting a whitespace run into empty words", (text, limit) => slugReference(text, limit, { separator: /\s/ })],
+    ["silently limiting output to 1,000 words", (text, limit) => slugReference(text, limit, { limit: Math.min(limit, 1000) })],
+  ]) {
+    assert.throws(() => checkPlan(mutant), { code: "ERR_ASSERTION" }, description);
+    assert.ok(caseResults(mutant, cases).includes(false), description);
   }
 });
 

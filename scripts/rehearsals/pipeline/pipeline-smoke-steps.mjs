@@ -31,6 +31,8 @@ export const BACKLOG_ITEM = Object.freeze({
     "Otherwise trim text, split it on runs of JavaScript whitespace (including U+2028 LINE SEPARATOR), keep the first maxWords words and return slugify of those words joined with single spaces. When there are fewer words, keep them all, including for a limit of 2**32. Empty or whitespace-only text returns an empty string.",
     `In the plan's executable test and in test/slug.test.mjs, load codePoints from ${whitespaceFixture} and run all 25 assertions:`,
     '```js\nfor (const cp of codePoints) {\n  assert.equal(slugWords("one" + String.fromCodePoint(cp) + "two", 1), "one");\n}\n```',
+    "In both places, also check a mixed run of whitespace and a long input below the requested word limit:",
+    '```js\nassert.equal(slugWords("one\\t\\u2028two", 2), "one-two");\nconst words = Array(1001).fill("word");\nassert.equal(slugWords(words.join(" "), 2 ** 32), words.join("-"));\n```',
     "Cover the other cases in the test file and keep slugify unchanged.",
   ].join("\n\n"),
 });
@@ -39,7 +41,9 @@ export const INDEPENDENT_CASES = Object.freeze([
   { args: ["One two three", 2], returns: "one-two" },
   { args: ["  Hello   big World ", 5], returns: "hello-big-world" },
   ...whitespaceCodePoints.map(cp => ({ args: ["one" + String.fromCodePoint(cp) + "two", 1], returns: "one" })),
+  { args: ["one\t\u2028two", 2], returns: "one-two" },
   { args: ["One two", 2 ** 32], returns: "one-two" },
+  { args: ["word ".repeat(1000) + "word", 2 ** 32], returns: "word-".repeat(1000) + "word" },
   { args: ["   ", 3], returns: "" },
   { args: ["a b", 0], throws: "RangeError" },
   { args: ["a b", 1.5], throws: "RangeError" },
