@@ -1,0 +1,13 @@
+{
+  "route": "/p/demo/pipeline",
+  "steps": [
+    { "wait": { "text": "Showing 4 of 4 published recipes." } },
+    { "click": { "role": "button", "name": "Project checks met" } },
+    { "fill": { "label": "Search shared recipes" }, "value": "documentation" },
+    { "wait": { "text": "Showing 2 of 4 published recipes." } },
+    { "wait": { "text": "Editorial handoff check" } },
+    { "wait": { "text": "Handbook revision check" } },
+    { "click": { "role": "button", "name": "Preview link for Handbook revision check, revision 2" } },
+    { "wait": { "role": "region", "name": "Shared recipe preview" } }
+  ]
+}

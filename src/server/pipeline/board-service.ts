@@ -27,6 +27,7 @@ import { pipelineInputReason } from "./input-validation";
 import { executionKey, readExecutionGraph, type StartPipelineInput } from "./run-request";
 
 import { PipelineRejection, rethrowPipelineConflict } from "./lock-pipeline";
+import { assertSharedRecipeRunIn } from "./shared-recipe-policy";
 import { assertDevelopmentRun } from "./run-rules";
 
 export type { ServerResult } from "@/server/result";
@@ -431,6 +432,9 @@ async function startPipeline(projectId: string, userId: string, input: StartPipe
     }
     const target = await tx.boardItem.findFirst({ where: { id: input.targetId, projectId, discardedAt: null }, include: { backlogItem: true, run: true } });
     if (!target) throw new BoardRejection("This work is no longer available.");
+    if (graph.recipePins && !await tx.workspace.findFirst({ where: { projectId, agent: target.agent }, select: { id: true } })) {
+      throw new BoardRejection("Connect a workspace for this work in the current project.");
+    }
     const latest = await latestRow(tx, projectId, target.backlogItem.key);
     if (latest?.id !== target.id || target.updatedAt.toISOString() !== input.expectedUpdatedAt) throw new BoardRejection("This work changed. Reopen Run to check its current state.");
     const report = await tx.report.findFirst({ where: { boardItemId: target.id, actor: target.agent,
@@ -453,7 +457,9 @@ async function runnableReason(tx: Prisma.TransactionClient, projectId: string, p
   const view = await loadPipelinesViewIn(tx, projectId);
   const pipeline = view.pipelines.find(candidate => candidate.id === pipelineId);
   if (!pipeline) return PIPELINE_NOT_FOUND;
-  return pipeline.runnable ? null : PIPELINE_CANNOT_RUN_ITEMS;
+  if (!pipeline.runnable) return PIPELINE_CANNOT_RUN_ITEMS;
+  const graph = await readExecutionGraph(tx, projectId, pipelineId, await readProjectPlanIn(tx, projectId));
+  return graph.recipePins ? "A linked shared recipe must be started explicitly on work in Run." : null;
 }
 
 async function transitionIn(
@@ -776,6 +782,7 @@ async function resetRun(tx: Db, projectId: string, key: string, status: string) 
     if (nextNode === null || !sequence(version).includes(nextNode)) throw new BoardRejection("Choose a pipeline that supports reopening this work.");
     const entryId = version.format === SLOT_FORMAT ? randomUUID() : null;
     assertDevelopmentRun({ node: nextNode, entryId, version });
+    if (version.recipePins) await assertSharedRecipeRunIn(tx, projectId, version.recipePins, await readProjectPlanIn(tx, projectId));
     await closeRun(tx, row.id);
     const resumed = await tx.pipelineRun.create({ data: { ...selection, ...await pinModels(tx, projectId, version, stored.modelSnapshot), modelWorkRunId: stored.modelWorkRunId, modelOwnerClient: stored.modelOwnerClient, modelOwnerModel: stored.modelOwnerModel, ...(selection && !historicalRestart ? { continuedFromRunId: run.id } : {}), boardItemId: row.id, versionId: version.id, node: nextNode, entryId } });
     await tx.boardItem.update({ where: { id: row.id }, data: { currentRunId: resumed.id, updatedAt: row.updatedAt } });
@@ -785,6 +792,7 @@ async function resetRun(tx: Db, projectId: string, key: string, status: string) 
   const entryId = run.version.format === SLOT_FORMAT ? randomUUID() : null;
   const nextNode = node ?? run.node;
   assertDevelopmentRun({ node: nextNode, entryId, version: run.version });
+  if (run.version.recipePins) await assertSharedRecipeRunIn(tx, projectId, run.version.recipePins, await readProjectPlanIn(tx, projectId));
   await tx.pipelineRun.update({ where: { id: run.id }, data: { node: nextNode, entryId, enteredAt: new Date(), closedAt: null } });
 }
 

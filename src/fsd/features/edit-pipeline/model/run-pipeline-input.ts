@@ -9,7 +9,7 @@ export const startPipelineInputSchema = z.object({
 });
 export type StartPipelineInput = z.infer<typeof startPipelineInputSchema>;
 export type RunTarget = { id: string; kind: "backlog" | "board"; key: string; title: string; agent: string | null; updatedAt: string | null; reason: string | null };
-export type RunPreparation = { modelPreview?: { step: string; source: string; targets: ModelTarget[] }[]; pipelineId: string; name: string; graphKey: string; nodes: string[]; gates: string[]; agents: string[]; targets: RunTarget[]; canStartWithoutWork?: boolean; projectRun?: { id: string; pipelineName: string; entryId: string; node: string; reason: string | null; closed: boolean } };
+export type RunPreparation = { sharedRevisions?: { id: string; revision: number }[]; modelPreview?: { step: string; source: string; targets: ModelTarget[] }[]; pipelineId: string; name: string; graphKey: string; nodes: string[]; gates: string[]; agents: string[]; targets: RunTarget[]; canStartWithoutWork?: boolean; projectRun?: { id: string; pipelineName: string; entryId: string; node: string; reason: string | null; closed: boolean } };
 export type PipelineRunActions = {
   prepare: (pipelineId: string) => Promise<ActionResult<RunPreparation>>;
   start: (input: StartPipelineInput) => Promise<ActionResult<{ href: string }>>;

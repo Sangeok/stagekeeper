@@ -7,9 +7,10 @@ import type { SelectionContext } from "@harness/app-core/pipeline/work-selection
 import { isOpen } from "@harness/app-core/pipeline/transitions.mjs";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { readProjectUsageCapIn } from "@/server/usage/api";
+import { readProjectPlanIn } from "@/server/projects/api";
 import type { ServerResult } from "@/server/result";
 import { PipelineRejection, withPipelineWrite } from "./lock-pipeline";
-import { ensureExecutionVersion, loadPipelinesViewIn, type PipelineEntry } from "./run-service";
+import { ensureExecutionVersion, loadPipelineDefinitionIn, PIPELINE_NOT_FOUND, type PipelineEntry } from "./run-service";
 import { executionKey } from "./run-request";
 import { assertDevelopmentRun, HINT } from "./run-rules";
 
@@ -59,10 +60,10 @@ export async function projectWorkNext(db: PrismaClient, projectId: string, conte
     let run = await tx.pipelineWorkRun.findFirst({ where: { projectId, closedAt: null }, include: { version: true } });
     if (context.modelAware === false && managedModelSnapshot(run?.modelSnapshot)) return { action: "none", reason: "Use a model-aware runner." };
     if (!run) {
-      const view = await loadPipelinesViewIn(tx, projectId);
-      const pipeline = view.pipelines.find(item => project.workPipelineId ? item.id === project.workPipelineId : item.isDefault);
-      if (!pipeline) return { action: "none", reason: "Choose an available pipeline in Run." };
-      if (context.modelAware === false && await needsModelRunner(tx, projectId, storedRouting(pipeline.runnable?.modelRouting as Prisma.JsonValue | undefined).modelRouting)) return { action: "none", reason: "Use a model-aware runner." };
+      const plan = await readProjectPlanIn(tx, projectId);
+      const pipeline = await loadPipelineDefinitionIn(tx, projectId, project.workPipelineId ?? undefined, plan);
+      if (pipeline.pins.length) throw new PipelineRejection("A linked shared recipe must be started explicitly on work in Run.");
+      if (context.modelAware === false && await needsModelRunner(tx, projectId, pipeline.graph.modelRouting)) return { action: "none", reason: "Use a model-aware runner." };
       const selection = await selectTemplateReleaseForRunIn(tx, { projectId, context });
       const version = await ensureExecutionVersion(tx, projectId, pipeline.id);
       const prefix = workPrefix(version);
@@ -134,7 +135,7 @@ export async function projectWorkNext(db: PrismaClient, projectId: string, conte
     throw new PipelineRejection("The work pipeline could not advance.");
   }); } catch (error) {
     if (error instanceof TemplateInstallationRequired) return { action: "none", reason: error.message, templateRelease: error.templateRelease, templateProtocol: "template-release-v1" };
-    if (error instanceof PipelineRejection) return { action: "none", reason: error.message };
+    if (error instanceof PipelineRejection) return { action: "none", reason: error.message === PIPELINE_NOT_FOUND ? "Choose an available pipeline in Run." : error.message };
     throw error;
   }
 }
@@ -143,6 +144,7 @@ export async function startProjectWork(db: PrismaClient, projectId: string, user
   try {
     return await withPipelineWrite(db, projectId, userId, async ({ tx }) => {
       const version = await ensureExecutionVersion(tx, projectId, pipelineId);
+      if (version.recipePins) throw new PipelineRejection("A linked shared recipe must be started explicitly on work in Run.");
       const actualKey = executionKey({ ...version, modelRouting: storedRouting(version.modelRouting).modelRouting }, (await projectModels(tx, projectId)).defaults);
       if (actualKey !== graphKey) throw new PipelineRejection("The saved pipeline changed. Reopen Run.");
       const prefix = workPrefix(version);

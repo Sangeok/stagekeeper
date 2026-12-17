@@ -10,10 +10,11 @@ import type { NextInput, NextOutput } from "./next";
 import type { ServerResult } from "../result";
 
 function fixture({ casFails = false, auditFails = false, kind = "item", version = { format: "slots-v1", nodes: ["plan", "implement", "accept"] } }: {
-  casFails?: boolean; auditFails?: boolean; kind?: "item" | "work" | "legacy"; version?: { format: string | null; nodes: string[] };
+  casFails?: boolean; auditFails?: boolean; kind?: "item" | "work" | "legacy"; version?: { format: string | null; nodes: string[]; recipePins?: Prisma.JsonValue };
 } = {}) {
   const records: unknown[] = [];
   const locks: string[] = [];
+  const bindings: unknown[] = [];
   let step = "verify";
   let revision = 0;
   const agent = kind === "work" ? "work-assigner" : "dev";
@@ -23,9 +24,14 @@ function fixture({ casFails = false, auditFails = false, kind = "item", version 
   const run = () => ({ id: "agent-run", projectId: "project", agent, key, pipelineRunId: kind === "item" ? "pipeline" : null, pipelineEntryId: kind === "item" ? "entry" : null, workRunId: kind === "work" ? "pipeline" : null, workEntryId: kind === "work" ? "entry" : null, stepId: step, revision, refused: 0, closedAt: null });
   const tx = {
     templateChannel: { findUniqueOrThrow: async () => ({ mode: "legacy" }) },
-    $queryRaw: async (parts: TemplateStringsArray) => { locks.push(parts.join("?")); return []; },
+    $queryRaw: async (parts: TemplateStringsArray) => {
+      const sql = parts.join("?");
+      locks.push(sql);
+      return sql.includes('FROM "Workspace"') ? [{ id: "workspace" }] : [];
+    },
     project: { findUniqueOrThrow: async () => ({ ownerUserId: "owner" }), findUnique: async () => ({ ownerUserId: "owner", repoOwner: "repo", available: true, ownerUser: { subscription: { plan: "max" } } }) },
-    workspace: { findMany: async () => [{ agent: "dev" }] },
+    workspace: { findMany: async () => [{ agent: "dev" }], findFirst: async () => ({ id: "workspace" }) },
+    pipelineRecipeBinding: { findFirst: async (args: unknown) => { bindings.push(args); return null; } },
     pipelineRun: { findUnique: async () => pipeline },
     pipelineWorkRun: { findUnique: async () => kind === "work" ? work : null },
     boardItem: { findFirst: async () => ({ id: "item", ...(kind === "legacy" ? { run: pipeline } : {}) }) },
@@ -39,7 +45,7 @@ function fixture({ casFails = false, auditFails = false, kind = "item", version 
   } } as unknown as PrismaClient;
   const execute = cursorTransaction(client, {} as NextDeps);
   let called = 0;
-  return { records, locks, run, called: () => called, invoke: (input: NextInput, requestedKey: string | null = key) => execute({ projectId: "project", tokenId: "token" }, input, requestedKey, async (deps) => {
+  return { records, locks, bindings, run, called: () => called, invoke: (input: NextInput, requestedKey: string | null = key) => execute({ projectId: "project", tokenId: "token" }, input, requestedKey, async (deps) => {
     called++;
     const committed = await deps.commitOutcome({ scope: { projectId: "project", tokenId: "token" }, agent, key, receipt: input.receipt!, outcome: "ok", note: null, destination: { kind: "step", stepId: "report" } });
     if (committed.kind !== "accepted") return { ok: false, reason: "stale: cursor claim lost" };
@@ -68,6 +74,18 @@ it("refuses unsupported pinned work and item executions before issuing or record
       assert.equal(f.run().revision, 0);
       assert.deepEqual(f.records, []);
     }
+  }
+});
+
+it("checks current project binding before issuing or recording a shared step receipt", async () => {
+  const pin = { pipelineId: "project-link", ref: { id: "shared", revision: 1 } };
+  for (const request of [claim, { agent: claim.agent, entry: claim.entry }]) {
+    const f = fixture({ version: { format: "slots-v1", nodes: ["plan", "implement", "accept"], recipePins: [pin] } });
+    assert.deepEqual(await f.invoke(request), { ok: false, reason: "A shared recipe revision or project binding is no longer available." });
+    assert.deepEqual(f.bindings, [{ where: { pipelineId: "project-link", recipeId: "shared", revokedAt: null, pipeline: { projectId: "project" } }, select: { pipelineId: true } }]);
+    assert.equal(f.called(), 0);
+    assert.equal(f.run().revision, 0);
+    assert.deepEqual(f.records, []);
   }
 });
 
