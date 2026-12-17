@@ -1,0 +1,9 @@
+{
+  "route": "/p/demo/pipeline",
+  "setup": "UPDATE \"Subscription\" SET plan = 'free' WHERE \"userId\" = (SELECT id FROM \"User\" WHERE login = 'demo-owner');",
+  "steps": [
+    { "click": { "role": "button", "name": "Needs setup or access" } },
+    { "wait": { "text": "Showing 4 of 4 published recipes." } },
+    { "wait": { "text": "Project permission: Pipeline editing opens on Pro. The default pipeline stays as is." } }
+  ]
+}

@@ -1,4 +1,4 @@
-import { ModelExecutionRejection, readModelReplayIn, recordModelResultIn, requireModelToolIn } from "@/server/pipeline/api";
+import { sharedRecipeRunIssueIn, ModelExecutionRejection, readModelReplayIn, recordModelResultIn, requireModelToolIn } from "@/server/pipeline/api";
 import { selectTemplateReleaseForRunIn, assertTemplateInstallationIn, templatePinFrom } from "@/server/pipeline/api";
 import type { TemplatePin, TemplateMetadata } from "@/server/pipeline/contracts";
 import { TemplateExecutionRejection } from "@/server/pipeline/api";
@@ -70,7 +70,7 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
         if (workRun && entry) {
           if (workRun.projectId !== projectId || workRun.closedAt || workRun.entryId !== entry.entryId || workRun.node !== entry.slotId
             || dispatcherFor(entry.slotId, "") !== input.agent || key !== null) throw new StaleCursor("work-run-differs");
-          const issue = developmentRunIssue(workRun);
+          const issue = developmentRunIssue(workRun) ?? await sharedRecipeRunIssueIn(tx, projectId, workRun.version.recipePins, access.plan);
           if (issue) return { ok: false, reason: issue };
         } else if (entry) {
           await tx.$queryRaw`SELECT "id" FROM "PipelineRun" WHERE "id" = ${entry.runId} FOR UPDATE`;
@@ -78,7 +78,7 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
           if (!pipeline || pipeline.boardItem.projectId !== projectId || pipeline.boardItem.discardedAt || (legacy ? pipeline.version.format !== null : pipeline.version.format !== SLOT_FORMAT)) throw new StaleCursor("pipeline-run-unusable");
           const latest = await tx.boardItem.findFirst({ where: { projectId, backlogItemId: pipeline.boardItem.backlogItemId, discardedAt: null }, orderBy: { proposedOn: "desc" }, select: { id: true } });
           if (latest?.id !== pipeline.boardItemId) throw new StaleCursor("item-row-replaced");
-          const issue = developmentRunIssue(pipeline);
+          const issue = developmentRunIssue(pipeline) ?? await sharedRecipeRunIssueIn(tx, projectId, pipeline.version.recipePins, access.plan, { workspaceAgent: pipeline.boardItem.agent });
           if (issue) return { ok: false, reason: issue };
           if (pipeline.boardItem.currentRunId && pipeline.boardItem.currentRunId !== pipeline.id) throw new StaleCursor("item-run-replaced");
           if (dispatcherFor(entry.slotId, pipeline.boardItem.agent) !== input.agent) throw new StaleCursor("slot-agent-differs");

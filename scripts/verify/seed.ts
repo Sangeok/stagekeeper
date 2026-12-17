@@ -41,6 +41,15 @@ export async function seedDemo(connectionString: string) {
   return withPrisma(db => db.$transaction(async tx => {
     const user = await tx.user.create({ data: { login: DEMO.login, githubId: -1 } });
     await tx.subscription.create({ data: { userId: user.id, plan: "pro" } });
+    // App verification database only: distinct catalog metadata with the same
+    // approved development contract. This does not seed production or add a runtime.
+    const slots = [{ use: "step", slot: "qa", contract: { type: "development", revision: 1 } }];
+    await tx.sharedPipelineRecipe.createMany({ data: [
+      { recipeId: "demo-editorial-checklist", revision: 1, title: "Editorial handoff check",
+        purpose: "Review terminology before a handoff.", tags: ["documentation", "editorial"], slots },
+      { recipeId: "demo-handbook-revision", revision: 2, title: "Handbook revision check",
+        purpose: "Check citations and accessibility notes.", tags: ["documentation", "quality"], slots },
+    ] });
     const project = await tx.project.create({ data: {
       slug: DEMO.slug, name: DEMO.name, repoOwner: DEMO.repoOwner, repo: DEMO.repo, branch: "main", language: "en", ownerUserId: user.id,
     } });

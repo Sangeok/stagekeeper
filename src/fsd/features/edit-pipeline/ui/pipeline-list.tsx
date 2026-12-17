@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ActionResult } from "@/fsd/shared/api/result";
@@ -8,7 +8,7 @@ import { Button } from "@/fsd/shared/ui/button";
 import { ConfirmPanel } from "@/fsd/shared/ui/confirm-panel";
 import { refStep } from "@harness/app-core/pipeline/pipeline.mjs";
 import { PipelineCatalog } from "./pipeline-catalog";
-import { catalogEntries } from "../model/pipeline-catalog";
+import { catalogEntries, summaryEntries, type PipelineCatalogSummary } from "../model/pipeline-catalog";
 import { usePipelineNavigation } from "../model/use-pipeline-navigation";
 import { PipelineRail, type SavePipelineAction } from "./pipeline-rail";
 import { PipelineRulesPanel } from "./pipeline-rules-panel";
@@ -23,17 +23,25 @@ export type PipelineSettingsActions = {
   setDefault: (id: string) => Promise<ActionResult<null>>;
   setRule: (type: string, id: string | null) => Promise<ActionResult<null>>;
 };
-type Props = {
-  projectId: string; pipelines: PipelineSnapshot[]; rules: Record<string, string>;
+type PipelineSource =
+  | { pipelines: PipelineSnapshot[]; catalog?: never; loadEditor?: never }
+  | { pipelines?: never; catalog: PipelineCatalogSummary[]; loadEditor: () => Promise<PipelineSnapshot[]> };
+type Props = PipelineSource & {
+  projectId: string; linkedPipelineIds?: string[]; rules: Record<string, string>;
   now: Date; plan: string; roster: string[]; editable: boolean; unavailableReason?: string;
   save: SavePipelineAction; actions: PipelineSettingsActions; runActions?: PipelineRunActions; canRun?: boolean;
   targetKey?: string; modelSettings?: ProjectModelSettings; saveModels?: SaveModels;
 };
 type Panel = { kind: "closed" } | { kind: "rules" } | { kind: "run"; pipelineId: string; name: string };
 
-export function PipelineList({ projectId, pipelines, rules, now, plan, roster, editable, unavailableReason, save, actions, runActions, canRun = editable, targetKey, modelSettings, saveModels }: Props) {
+export function PipelineList({ projectId, pipelines: initialPipelines, catalog, loadEditor, linkedPipelineIds, rules, now, plan, roster, editable, unavailableReason, save, actions, runActions, canRun = editable, targetKey, modelSettings, saveModels }: Props) {
   const router = useRouter();
-  const defaultPipeline = pipelines.find(pipeline => pipeline.isDefault)!;
+  const [editor, setEditor] = useState<PipelineSnapshot[] | null>(null);
+  const [editorError, setEditorError] = useState(false);
+  const [editorRequest, reloadEditor] = useState(0);
+  const pipelines = useMemo(() => initialPipelines ?? editor ?? [], [initialPipelines, editor]);
+  const choices = catalog ?? pipelines;
+  const defaultPipeline = choices.find(pipeline => pipeline.isDefault)!;
   const ruleCount = Object.keys(rules).length;
   const [panel, setPanel] = useState<Panel>({ kind: "closed" });
   const [query, setQuery] = useState("");
@@ -58,7 +66,17 @@ export function PipelineList({ projectId, pipelines, rules, now, plan, roster, e
   const { view } = navigation;
   const selected = view.kind === "pipeline" ? view.id : null;
   const current = pipelines.find(pipeline => pipeline.id === selected);
-  const entries = catalogEntries(pipelines);
+  const isEditing = view.kind !== "catalog";
+  useEffect(() => {
+    if (!isEditing || !loadEditor) return;
+    let cancelled = false;
+    void loadEditor().then(rows => {
+      if (!cancelled) { setEditor(rows); setEditorError(false); }
+    }, () => { if (!cancelled) setEditorError(true); });
+    return () => { cancelled = true; };
+  }, [isEditing, loadEditor, editorRequest]);
+  const entries = useMemo(() => catalog ? summaryEntries(catalog) : catalogEntries(pipelines), [catalog, pipelines]);
+  const linked = !!current && linkedPipelineIds?.includes(current.id);
   const users = current ? pipelines.filter(pipeline => pipeline.definition.steps.includes(refStep(current.id))) : [];
   if (waitingFor !== null && pipelines.some(pipeline => pipeline.id === waitingFor)) setWaitingFor(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [view]);
@@ -71,7 +89,7 @@ export function PipelineList({ projectId, pipelines, rules, now, plan, roster, e
         const result = await action();
         if (!alive.current) return;
         if (!result.success) { setError(result.error); return; }
-        after?.(); router.refresh();
+        after?.(); reloadEditor(value => value + 1); router.refresh();
       } catch {
         if (!alive.current) return;
         setUnknown(true); setError("The setting may have changed. Refresh to check before trying again.");
@@ -96,7 +114,7 @@ export function PipelineList({ projectId, pipelines, rules, now, plan, roster, e
         {editable ? <Button size="sm" variant="quiet" disabled={busy || unknown || view.kind === "new"} onClick={() => select(null)}>New pipeline</Button> : null}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 ref={heading} tabIndex={-1} className="min-w-0 break-words text-title font-semibold outline-none">{view.kind === "new" ? "New pipeline" : current?.name ?? "Pipeline unavailable"}</h2>
+        <h2 ref={heading} tabIndex={-1} className="min-w-0 break-words text-title font-semibold outline-none">{view.kind === "new" ? "New pipeline" : current?.name ?? choices.find(pipeline => pipeline.id === selected)?.name ?? "Pipeline unavailable"}</h2>
         {current ? <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="mine" disabled={!canRun || !runActions || dirty || busy || unknown}
           onClick={() => setPanel({ kind: "run", pipelineId: current.id, name: current.name })}>Run</Button>
           {editable ? <>
@@ -119,19 +137,19 @@ export function PipelineList({ projectId, pipelines, rules, now, plan, roster, e
         <input aria-label="Pipeline name" className="min-w-0 rounded border border-edge bg-paper px-2 py-1 text-sm" value={rename.name} maxLength={40} disabled={busy || unknown} onChange={event => setRename({ ...rename, name: event.target.value })} />
         <Button size="sm" variant="mine" disabled={busy || unknown} type="submit">Save name</Button><Button size="sm" disabled={busy} onClick={() => setRename(null)}>Cancel</Button>
       </form> : null}
-      {current || view.kind === "new" ? <>
+      {(current || view.kind === "new") && (!loadEditor || editor) ? <>
         <p className="text-xs text-quiet">{view.kind === "new" ? "Not saved yet" : current?.saved ? `Version ${current.saved.version} · saved ${agoLabel(current.saved.createdAt, now)} · changes apply to future runs.` : "Initial configuration · changes apply to future runs."}</p>
         {users.length ? <p className="text-xs text-quiet">Used in: {users.map((pipeline, index) => <span key={pipeline.id}>{index ? ", " : ""}<button type="button" className="font-medium text-ink disabled:opacity-50" disabled={busy} onClick={() => select(pipeline.id)}>{pipeline.name}</button></span>)}</p> : null}
         <PipelineRail key={`${projectId}:${selected ?? "new"}`} pipelineId={selected} name={draftName}
           definition={current?.definition ?? { steps: [], gates: [] }} expectedVersion={current?.saved?.version ?? 0}
-          pipelines={pipelines} rules={rules} plan={plan} roster={roster} modelSettings={modelSettings} editable={editable && !pending && !unknown}
-          unavailableReason={unavailableReason} save={save} onSelect={select} onDirtyChange={setDirty} onBusyChange={setRailBusy}
-          onSaved={id => { setDirty(false); setDraftName(""); if (view.kind === "new") { setWaitingFor(id); navigation.replace({ kind: "pipeline", id }); } router.refresh(); }} />
-      </> : <p className="text-sm text-quiet">{waitingFor === selected ? "Loading saved pipeline…" : "This pipeline is no longer available. Choose another pipeline or return to the list."}</p>}
+          pipelines={pipelines} rules={rules} plan={plan} roster={roster} modelSettings={modelSettings} editable={editable && !linked && !pending && !unknown}
+          unavailableReason={linked ? "This shared link is read-only. Copy the published recipe to edit its steps." : unavailableReason} save={save} onSelect={select} onDirtyChange={setDirty} onBusyChange={setRailBusy}
+          onSaved={id => { setDirty(false); setDraftName(""); if (view.kind === "new") { setWaitingFor(id); navigation.replace({ kind: "pipeline", id }); } reloadEditor(value => value + 1); router.refresh(); }} />
+      </> : <p className="text-sm text-quiet">{editorError ? "Cannot load the editor. Refresh and try again." : (loadEditor && !editor) || waitingFor === selected ? "Loading saved pipeline…" : "This pipeline is no longer available. Choose another pipeline or return to the list."}</p>}
     </section>}
     {error && !archiving ? <p role="alert" className="text-xs text-risk">{error}</p> : null}
     {unknown ? <Button size="sm" onClick={() => window.location.reload()}>Refresh</Button> : null}
-    {panel.kind === "rules" ? <PipelineRulesPanel pipelines={pipelines} rules={rules} editable={editable && !unknown} busy={busy}
+    {panel.kind === "rules" ? <PipelineRulesPanel pipelines={choices} rules={rules} editable={editable && !unknown} busy={busy}
       error={error} unavailableReason={unavailableReason} actions={actions} change={mutate} onClose={() => setPanel({ kind: "closed" })} /> : null}
     {panel.kind === "run" && runActions ? <PipelineRunPanel key={panel.pipelineId} pipelineId={panel.pipelineId} name={panel.name} actions={runActions} targetKey={targetKey} onClose={() => setPanel({ kind: "closed" })} /> : null}
   </div>;

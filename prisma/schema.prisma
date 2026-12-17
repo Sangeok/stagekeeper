@@ -442,6 +442,7 @@ model PipelineVersion {
   format     String?
   selectionPolicy String?
   modelRouting Json?
+  recipePins Json?
   createdAt  DateTime  @default(now())
   createdBy  String
   project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -525,6 +526,7 @@ model Pipeline {
   project     Project   @relation("ProjectPipelines", fields: [projectId], references: [id], onDelete: Cascade)
   defaultOf   Project[] @relation("ProjectDefaultPipeline")
   definitions PipelineDefinition[]
+  recipeBinding PipelineRecipeBinding?
   versions    PipelineVersion[]
   rules       PipelineRule[]
   modelSlots  PipelineModelSlot[]
@@ -691,4 +693,28 @@ model PipelineModelSlot {
   retiredAt DateTime?
   pipeline Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
   @@index([pipelineId])
+}
+
+model SharedPipelineRecipe {
+  recipeId    String
+  revision    Int
+  title       String
+  purpose     String
+  tags        String[]
+  slots       Json
+  publishedAt DateTime @default(now())
+  hiddenAt    DateTime?
+  revokedAt   DateTime?
+  bindings    PipelineRecipeBinding[]
+
+  @@id([recipeId, revision])
+}
+
+model PipelineRecipeBinding {
+  pipelineId String @id
+  recipeId   String
+  revision   Int
+  revokedAt  DateTime?
+  pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  recipe     SharedPipelineRecipe @relation(fields: [recipeId, revision], references: [recipeId, revision], onDelete: Restrict)
 }
