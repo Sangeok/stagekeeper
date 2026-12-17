@@ -19,10 +19,17 @@ function temporaryDirectory() {
 }
 
 function run(script, args, cwd, { preload } = {}) {
-  return spawnSync(process.execPath, [...(preload ? ["--require", preload] : []), "--import", loader, fileURLToPath(new URL(script, import.meta.url)), ...args], {
+  const started = performance.now();
+  const result = spawnSync(process.execPath, [...(preload ? ["--require", preload] : []), "--import", loader, fileURLToPath(new URL(script, import.meta.url)), ...args], {
     cwd, encoding: "utf8", timeout: 30_000,
     env: { ...process.env, TEST_DATABASE_URL: "", DATABASE_URL: "invalid-fixture-url", TSX_DISABLE_CACHE: "1" },
   });
+  if (result.status === null) {
+    const elapsed = Math.round(performance.now() - started);
+    const mode = ["--consumer-self-test", "--report", "--help"].find(option => args.includes(option)) ?? "argument validation";
+    assert.fail(`${script} ${mode}${preload ? " (with preload)" : ""}: subprocess returned no exit status (status=null, error=${result.error?.code ?? "none"}, signal=${result.signal ?? "none"}, elapsed=${elapsed}ms)`);
+  }
+  return result;
 }
 
 function assertReportArtifact(body, output) {
