@@ -1,12 +1,16 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { describeScene, parseScene, SCENES_DIR, sceneShotName } from "../../../scripts/verify/scenes.mjs";
+import { shotName } from "../../../scripts/verify/screens.mjs";
 import { docBasis, linkedDocs, section } from "./basis.mjs";
 import { MARKER, renderComment } from "./comment.mjs";
 import { findStatements, judgeScreen, runClaude } from "./model.mjs";
 import { preparePictures } from "./pictures.mjs";
+import { matchScreenChecks, matchingCapturePlan, readScreenChecks, REQUIRED_WIDTHS, screenCheckTargets, scopedMissingScenes, ScreenScopeError } from "./scope.mjs";
 import { JUDGED, UNJUDGED, basisDigest, decide, missingScenes, screenVerdict } from "./verdict.mjs";
 
 export const WORKFLOW = "screen-judge.yml";
@@ -17,7 +21,8 @@ const MAX_FILE_PAGES = 30;
 const MAX_RUN_PAGES = 3;
 const MAX_EARLIER = 20;
 const PARALLEL = 3;
-const CAPTURE_TOOLS = path => path === CAPTURE_WORKFLOW || path.startsWith("scripts/verify/");
+const CAPTURE_TOOLS = path => path === CAPTURE_WORKFLOW || path.startsWith("scripts/verify/") ||
+  path === ".github/actions/screen-judge/scope.mjs" || path === ".github/actions/screen-judge/basis.mjs";
 
 export class JudgeFailure extends Error {}
 export class InputError extends Error {}
@@ -106,6 +111,46 @@ export async function readBasis({ port, pull, files }) {
   return { sources, unreadDocs };
 }
 
+async function readScreenScope({ port, head, checks, report }) {
+  if (!matchingCapturePlan(report, checks)) {
+    throw new ScreenScopeError("Screen checks: the capture does not match the current target list. Capture this PR again.");
+  }
+  const subjects = await Promise.all(screenCheckTargets(checks).map(async target => {
+    if (!target.startsWith("scene:")) return { target, scene: null };
+    const name = target.slice("scene:".length);
+    const text = await readDoc(port, SCENES_DIR + "/" + name + ".json", head);
+    if (text === null) throw new ScreenScopeError("Screen checks: scene " + target + " does not exist at this head.");
+    try { return { target, scene: parseScene(JSON.parse(text)) }; }
+    catch { throw new ScreenScopeError("Screen checks: invalid scene definition for " + target + "."); }
+  }));
+  for (const { target, scene } of subjects) {
+    const expected = scene ? describeScene(scene) : null;
+    for (const width of REQUIRED_WIDTHS) {
+      const matches = (report.results ?? []).filter(entry => entry.route === target && entry.width === width);
+      const shot = matches[0];
+      const name = scene ? sceneShotName(target.slice("scene:".length), width) : shotName(target, width);
+      if (matches.length !== 1 || !["changed", "added", "same"].includes(shot?.result) ||
+        shot.name !== name || shot.pictures?.head !== "images/" + name + ".head.png") {
+        throw new ScreenScopeError("Screen checks: need one stable head picture for " + target + " at " + width + "px.");
+      }
+      const state = shot.scene?.head;
+      if (expected ? state?.route !== expected.route || JSON.stringify(state.steps) !== JSON.stringify(expected.steps) : shot.scene != null) {
+        throw new ScreenScopeError("Screen checks: the capture state for " + target + " at " + width + "px does not match the head definition.");
+      }
+    }
+  }
+  return {
+    version: 1,
+    checks: [...checks].sort((a, b) => {
+      const left = JSON.stringify(a), right = JSON.stringify(b);
+      return left < right ? -1 : left > right ? 1 : 0;
+    }),
+    subjects: subjects.map(({ target, scene }) => ({
+      target, sceneDigest: scene ? createHash("sha256").update(JSON.stringify(scene)).digest("hex") : null,
+    })),
+  };
+}
+
 async function pool(items, limit, work) {
   const results = new Array(items.length);
   let next = 0;
@@ -124,17 +169,22 @@ function unjudgedReason(entry) {
 }
 
 export async function judgeScreens({ report, captureDir, statements, work, run }) {
-  const targets = (report.results ?? []).filter(entry => JUDGED.includes(entry.result) || UNJUDGED.includes(entry.result));
+  const scopedTargets = new Set(statements.flatMap(statement => statement.target ? [statement.target] : []));
+  const targets = (report.results ?? []).filter(entry => JUDGED.includes(entry.result) || UNJUDGED.includes(entry.result) ||
+    (entry.result === "same" && scopedTargets.has(entry.route)));
   let cost = 0;
   let calls = 0;
   const screens = await pool(targets, PARALLEL, async (entry, index) => {
     const base = { name: entry.name, route: entry.route, width: entry.width, result: entry.result };
     if (UNJUDGED.includes(entry.result)) return { ...base, verdict: "not-checked", reason: unjudgedReason(entry), answers: [] };
-    if (!statements.length) return { ...base, verdict: "not-checked", reason: "The description has no statement about screens.", answers: [] };
+    const applicable = statements.filter(statement => statement.target ? statement.target === entry.route : entry.result !== "same");
+    if (!applicable.length) return { ...base, verdict: "not-checked", reason: statements.length
+      ? "The description has no statement about this screen." : "The description has no statement about screens.", answers: [] };
     const cwd = path.join(work, "screens", String(index + 1));
-    const { files, pieces } = await preparePictures({ pictures: entry.pictures, from: captureDir, to: cwd });
+    const pictures = applicable.every(statement => statement.target) ? { head: entry.pictures?.head } : entry.pictures;
+    const { files, pieces } = await preparePictures({ pictures, from: captureDir, to: cwd });
     if (!files.length) return { ...base, verdict: "not-checked", reason: "The capture kept no picture of this screen.", answers: [] };
-    const { answers, cost: spent } = await judgeScreen({ entry, files, statements, cwd, run });
+    const { answers, cost: spent } = await judgeScreen({ entry, files, statements: applicable, cwd, run });
     cost += spent;
     calls += 1;
     const missing = answers.filter(answer => answer.verdict === "missing").map(answer => answer.number);
@@ -202,6 +252,8 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
       statements: [], dropped: [], screens: [], noScene: [], sourceNames: {}, failure: null,
     };
     let sources = [];
+    let checks = [];
+    let scope = null;
     let cost = 0;
     let calls = 0;
     try {
@@ -226,8 +278,16 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
       result.unreadDocs = basis.unreadDocs;
       result.basisWrittenHere = sources.filter(source => source.writtenHere).map(source => source.path);
       result.sourceNames = Object.fromEntries(sources.map(source => [source.id, source.name]));
-      const found = await findStatements({ sources, run });
-      result.statements = found.statements;
+      checks = readScreenChecks(pull.body);
+      const { legacy, scoped } = matchScreenChecks(sources, checks);
+      if (!checks.length && report.retainedHeadTargets !== undefined) {
+        throw new ScreenScopeError("Screen checks: the capture has targets no longer declared on this pull request.");
+      }
+      scope = checks.length ? await readScreenScope({ port, head, checks, report }) : null;
+      const found = await findStatements({ sources: legacy, run });
+      result.statements = [...found.statements, ...scoped.map((statement, index) => ({
+        number: found.statements.length + index + 1, ...statement,
+      }))];
       result.dropped = found.dropped;
       cost += found.cost;
       calls += found.calls;
@@ -235,10 +295,13 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
       result.screens = judged.screens;
       cost += judged.cost;
       calls += judged.calls;
-      result.noScene = missingScenes(result.statements, result.screens);
+      result.noScene = [
+        ...missingScenes(found.statements, result.screens),
+        ...scopedMissingScenes(result.statements, result.screens),
+      ];
     } catch (error) {
       result.failure = String(error?.message ?? error).split("\n")[0].slice(0, 300);
-      if (!(error instanceof JudgeFailure)) console.error(error);
+      if (!(error instanceof JudgeFailure || error instanceof ScreenScopeError)) console.error(error);
     }
     let previous = null;
     try {
@@ -248,14 +311,19 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     } catch {
       result.previousUnread = true;
     }
-    const digest = sources.length || !result.failure ? basisDigest(sources) : null;
+    const digest = sources.length || !result.failure ? basisDigest(sources, scope) : null;
     result.decision = decide({ screens: result.screens, noScene: result.noScene, failure: result.failure, digest, previous });
     const latest = await port.get(`/pulls/${pr}`);
     if (latest?.head?.sha !== head) return { outcome: "superseded", exitCode: 0 };
+    if (checks.length && (latest.body !== pull.body || latest.base?.sha !== pull.base?.sha || latest.state !== pull.state)) {
+      result.failure = "Screen checks: the pull request basis changed during judgment. Run the check again.";
+      result.decision = decide({ screens: [], noScene: [], failure: result.failure, digest, previous });
+    }
     const comment = renderComment(result);
     const judgment = {
       schemaVersion: 1, pr, head, captureRun, runId, previousRun: previous?.runId ?? null,
-      basis: { digest, sources }, statements: result.statements, dropped: result.dropped, screens: result.screens,
+      basis: { digest, sources, ...(scope ? { screenChecks: scope } : {}) },
+      statements: result.statements, dropped: result.dropped, screens: result.screens,
       noScene: result.noScene.map(statement => statement.number), toolsChanged: result.toolsChanged, failure: result.failure,
       decision: { stop: result.decision.stop, reasons: result.decision.reasons }, heldBasis: result.decision.heldBasis,
       calls, costUsd: Number(cost.toFixed(4)), durationMs: clock() - started,

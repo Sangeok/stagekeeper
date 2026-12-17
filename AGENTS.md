@@ -159,6 +159,8 @@ Evidence Registry.
   each screen 🔴 Mismatch, 🟠 No scene, 🟣 Not checked or 🟢 Match. The run fails on a mismatch, on a Summary statement
   about a changed screen that no screen answered (no scene), on a basis that changed after a stop, and when the judge
   fails. In the Summary, say what each changed screen shows; when it says what a screen shows after a click, add a scene.
+  For distinct initial and interaction states, bind each assertion to its page or scene with the optional
+  [Screen checks section](docs/architecture/verification.md#화면별-판정-기준-지정) before opening the pull request.
   Why: `docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md`.
 - `npm run pr -- complete` merges such a pull request only after the latest judge run of its head succeeded
   (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`). `SCREEN_JUDGE.enforced` in

@@ -461,7 +461,7 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   같지 않은 화면의 base·head·차이 사진은 `screen-capture-<PR head>` artifact(30일)에, 목록은 PR 댓글 하나에 남긴다. 두 job은 결과와
   관계없이 성공하고 `screens`를 바꾸지 않는다. 한쪽을 찍지 못하면 댓글에 원인 한 줄을 적고, 앱을 띄우지 못했으면 띄우기 출력의
   끝부분을 접어 넣는다. 댓글 job은 PR 코드를 실행하지 않고, 쓰기 전에 PR head가 찍은 커밋인지 확인한다.
-  장면 형식은 아래 [화면 촬영의 장면](#화면-촬영의-장면)에 있다.
+  장면 형식은 아래 [화면 촬영의 장면](#화면-촬영의-장면)에 있다. [화면별 판정 기준](#화면별-판정-기준-지정)을 지정한 대상은 같아도 head 사진을 보관한다.
 - [screen-judge](../../.github/workflows/screen-judge.yml)는 촬영 댓글 job이 같은 head로 `dev`에서 시작한다
   ([ADR-0019](../ADR/0019-judge-captured-screens-against-the-pr-summary.md)). 실행 이름은 `screen judge #<PR 번호> <head SHA>`다.
   PR 본문의 `## Summary`와, `## Related`에 연결된 bug 기록의 `- Expected:` 줄과 proposal의 `## Goal`·`## Verification Plan`에서
@@ -478,6 +478,48 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
 테스트 추가·이동 PR에는 실제 실행 명령과 결과를 남긴다. 설정 변경으로 파일이
 탐색 대상에서 빠지거나 테스트 타입 검사가 사라지지 않았는지 확인한다. 전체
 아키텍처 규칙의 예외가 필요하면 아래 예외 정책을 따른다.
+
+### 화면별 판정 기준 지정
+
+처음 연 화면과 조작 뒤의 화면이 서로 다른 조건을 만족해야 하면 PR을 열 때 본문에 `## Screen checks`를 한 번 넣는다.
+예를 들어 처음에는 K-7의 삭제 버튼이 보이고, 누른 뒤에만 확인 창이 보이는 경우다.
+
+````markdown
+## Summary
+
+- The backlog shows a Remove button for K-7.
+- After clicking Remove for K-7, a confirmation panel shows Remove item and Cancel.
+
+## Screen checks
+
+```json
+{
+  "version": 1,
+  "checks": [
+    {
+      "source": "summary",
+      "statement": "The backlog shows a Remove button for K-7.",
+      "target": "/p/demo/backlog"
+    },
+    {
+      "source": "summary",
+      "statement": "After clicking Remove for K-7, a confirmation panel shows Remove item and Cancel.",
+      "target": "scene:backlog-remove-confirm"
+    }
+  ]
+}
+```
+````
+
+- `source`는 `summary` 또는 `## Related`에 연결한 bug·proposal의 정확한 저장소 경로다. `statement`는 Summary, bug의
+  `Expected:` 값, proposal의 Goal·Verification Plan 중 해당 위치의 원문 한 줄 전체를 글머리표 없이 옮긴다.
+  같은 문장을 여러 상태에 재사용하지 않는다. 원문에 여러 상태가 섞였으면 원문부터 상태별로 나눈다.
+- `target`은 촬영 목록의 정확한 페이지 주소 또는 `scene:<이름>`이다. 새 주소를 열거나 새 장면을 만들지 않는다.
+  한 블록에 1~20개를 적는다. 지정한 문장은 그 대상의 375px와 1280px 사진으로만 판정한다.
+  한 폭이라도 사진이 없거나 불안정하거나 판정에서 답을 얻지 못하면 병합을 멈춘다.
+- 촬영은 지정한 대상의 사진이 base와 같아도 head 사진을 보관한다. PR 본문 수정만으로는 다시 촬영하지 않는다.
+  대상이 달라졌으면 새 커밋에서 다시 촬영해야 한다. 판정이 멈춘 뒤 기준을 바꾸는 기존 제한도 유지된다.
+  지정하지 않은 문장은 기존 방식으로 판정한다. 이 절은 `## Screens`의 첨부나 사유를 대신하지 않는다.
 
 ### 화면 촬영의 장면
 

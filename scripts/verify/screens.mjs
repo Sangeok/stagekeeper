@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpat
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { readScreenChecks, screenCheckTargets, ScreenScopeError } from "../../.github/actions/screen-judge/scope.mjs";
 import { screenFiles } from "../checks/verify-pr-screens.mjs";
 import { DEMO } from "./demo.mjs";
 import { pointerFile, readJson, runFiles } from "./run-files.mjs";
@@ -238,7 +239,19 @@ function oneSidedResult(entry, shot, side) {
   return { ...entry, result: side === "head" ? "added" : "removed", [side]: shot.files[0] };
 }
 
-export async function compareCaptures(baseDir, headDir) {
+function captureTargets(eventFile, headSha) {
+  const pull = eventFile && readJson(eventFile)?.pull_request;
+  if (pull?.head?.sha !== headSha) return [];
+  try {
+    return screenCheckTargets(readScreenChecks(pull.body));
+  } catch (error) {
+    if (!(error instanceof ScreenScopeError)) throw error;
+    console.warn("Invalid screen checks: keeping the ordinary comparison for the judge.");
+    return [];
+  }
+}
+
+export async function compareCaptures(baseDir, headDir, retainedHeadTargets = []) {
   const base = readJson(join(baseDir, "manifest.json"));
   const head = readJson(join(headDir, "manifest.json"));
   const errors = [];
@@ -268,12 +281,8 @@ export async function compareCaptures(baseDir, headDir) {
     }
     const a = readFileSync(join(baseDir, old.files[0]));
     const b = readFileSync(join(headDir, shot.files[0]));
-    if (digestOf(a) === digestOf(b)) {
-      results.push({ ...entry, result: "same" });
-      continue;
-    }
-    const { pixels, sizes, diff } = await diffImages(a, b);
-    if (pixels === 0 && !sizes) results.push({ ...entry, result: "same" });
+    const { pixels, sizes, diff } = digestOf(a) === digestOf(b) ? { pixels: 0 } : await diffImages(a, b);
+    if (pixels === 0 && !sizes) results.push({ ...entry, result: "same", ...(retainedHeadTargets.includes(shot.route) ? { head: shot.files[0] } : {}) });
     else results.push({ ...entry, result: "changed", pixels, ...(sizes ? { sizes } : {}), base: old.files[0], head: shot.files[0], diff });
   }
   for (const old of before.values()) {
@@ -310,7 +319,7 @@ export function renderComment({ baseSha, headSha, runId, runUrl, artifact, resul
     lines.push(`All ${same} captures are the same in both.`);
   }
   for (const entry of skipped) lines.push(`Not captured: \`${entry.file}\` has no sample value for ${entry.missing.map(name => `\`${name}\``).join(", ")}.`);
-  if (listed.length) lines.push("", `Download the pictures: \`gh run download ${runId} --name ${artifact} --dir <folder>\``);
+  if (listed.length || results.some(entry => entry.pictures?.head)) lines.push("", `Download the pictures: \`gh run download ${runId} --name ${artifact} --dir <folder>\``);
   return `${lines.join("\n")}\n`;
 }
 
@@ -325,7 +334,7 @@ export function writeReport({ out, baseDir, headDir, comparison, meta }) {
     return `images/${target}`;
   };
   const results = comparison.results.map(({ diff, base, head, repeats, ...entry }) => {
-    if (entry.result === "same") return entry;
+    if (entry.result === "same" && !head) return entry;
     const pictures = { base: copy(baseDir, base, `${entry.name}.base.png`), head: copy(headDir, head, `${entry.name}.head.png`) };
     if (diff) {
       writeFileSync(join(images, `${entry.name}.diff.png`), diff);
@@ -362,8 +371,10 @@ const COMMANDS = {
     options: Object.fromEntries(["base", "head", "out", "base-sha", "head-sha", "run-id", "run-url", "artifact"].map(name => [name, { type: "string" }])),
     required: ["base", "head", "out", "base-sha", "head-sha", "run-id", "run-url", "artifact"],
     run: async values => {
-      const comparison = await compareCaptures(values.base, values.head);
+      const retainedHeadTargets = captureTargets(process.env.GITHUB_EVENT_PATH, values["head-sha"]);
+      const comparison = await compareCaptures(values.base, values.head, retainedHeadTargets);
       const meta = { baseSha: values["base-sha"], headSha: values["head-sha"], runId: values["run-id"], runUrl: values["run-url"], artifact: values.artifact };
+      if (retainedHeadTargets.length) meta.retainedHeadTargets = retainedHeadTargets;
       const report = writeReport({ out: values.out, baseDir: values.base, headDir: values.head, comparison, meta });
       console.log(JSON.stringify({ errors: report.errors.length, listed: report.results.filter(entry => entry.result !== "same").length, same: report.results.filter(entry => entry.result === "same").length }));
     },

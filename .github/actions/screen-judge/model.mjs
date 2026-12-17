@@ -84,7 +84,7 @@ export function numberStatements(sources, answer) {
 
 export const BEFORE_MARK = "[before the change]";
 
-const RESULT_WORDS = { changed: "changed (the before and after pictures differ)", added: "new screen (no before picture)", removed: "removed screen (no after picture)" };
+const RESULT_WORDS = { same: "stable screen (head picture retained for an explicit check)", changed: "changed (the before and after pictures differ)", added: "new screen (no before picture)", removed: "removed screen (no after picture)" };
 
 const oneLine = text => String(text).replace(/\s+/g, " ");
 

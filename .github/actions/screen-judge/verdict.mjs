@@ -15,9 +15,10 @@ export function missingScenes(statements, screens) {
   return statements.filter(statement => statement.summary && statement.changes && !answered.has(statement.number));
 }
 
-export function basisDigest(sources) {
+export function basisDigest(sources, scope) {
   const hash = createHash("sha256");
   hash.update(JSON.stringify(sources.map(source => [source.id === "summary" ? "summary" : source.path, source.text])));
+  if (scope) hash.update("\n" + JSON.stringify(scope));
   return hash.digest("hex");
 }
 
