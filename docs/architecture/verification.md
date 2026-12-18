@@ -458,7 +458,7 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   첫 부모(base)와 merge 커밋(head)을 차례로 `npm run app:verify -- launch`로 띄워, `src/app`의 모든 화면과 `tests/screens/`의 모든 장면을
   375px와 1280px에서 두 번씩 찍고 비교한다([ADR-0017](../ADR/0017-capture-changed-screens-in-ci.md)). 서버는 `scripts/verify/fixed-clock.cjs`로 `Date`를
   `SCREENS_CLOCK_AT`에 고정하고 loopback 밖 `fetch`를 거절한다. 브라우저는 같은 시각에 시계를 고정하고 loopback 밖 요청을 끊는다.
-  같지 않은 화면의 base·head·차이 사진은 `screen-capture-<PR head>` artifact(30일)에, 목록은 PR 댓글 하나에 남긴다. 두 job은 결과와
+  같지 않은 화면의 base·head·차이 사진은 `screen-capture-<PR head>-attempt-<attempt>` artifact(30일)에, 목록은 PR 댓글 하나에 남긴다. 두 job은 결과와
   관계없이 성공하고 `screens`를 바꾸지 않는다. 한쪽을 찍지 못하면 댓글에 원인 한 줄을 적고, 앱을 띄우지 못했으면 띄우기 출력의
   끝부분을 접어 넣는다. 댓글 job은 PR 코드를 실행하지 않고, 쓰기 전에 PR head가 찍은 커밋인지 확인한다.
   장면 형식은 아래 [화면 촬영의 장면](#화면-촬영의-장면)에 있다. [화면별 판정 기준](#화면별-판정-기준-지정)을 지정한 대상은 같아도 head 사진을 보관한다.
@@ -606,6 +606,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 이슈·댓글 언어 표시 | 공통 | | | `issue-language/language` | | |
 | PR 화면 촬영과 비교 | 공통 | | | `screen-capture/capture`, `screen-capture/comment` | | |
 | PR 화면 판정 | 공통 | | | `screen-judge/judge` | | |
+| 화면 판정 shadow 상태 | 공통 | | | `screen-verdict-shadow/reconcile` | | 관찰 전용, 병합 규칙 변경 없음 |
 | 작업 worktree·브랜치 정리 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | `scripts/pr/lifecycle.test.mjs`, `scripts/pr/merge.test.mjs`, `scripts/pr/cleanup.test.mjs`, `scripts/pr/recovery.test.mjs`, `scripts/pr/migration.test.mjs`, `scripts/pr/preservation.test.mjs`, `scripts/pr/sweep.test.mjs`, `scripts/pr/cli-integration.test.mjs`를 파일별 필수 step으로 실행. Windows는 각 step을 네 matrix 묶음 중 정확히 하나에서 실행. 실제 Git/파일/OS, GitHub 대역. 양 OS에서 실제 사용 확인으로 자동 제거, 사용 중 보존과 해제 뒤 재시도, 링크 해제·이동 뒤 중단된 제거의 재개를 검증한다. Linux는 미지원 보존과 수동 인수를 검증한다 |
 | worktree 사용 확인 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | 양 OS에서 `scripts/pr/process-usage/`의 `process-usage.test.mjs` runtime·자체 점검/`process-usage-probe.test.mjs` 경계 필수. macOS는 `process-usage-qualification.test.mjs`의 `STAGEKEEPER_USAGE_QUALIFICATION: "macos"` native 평가(R01 runtime 자격 포함), Windows는 `process-usage.test.mjs`의 이동 거부 자체 점검을 실제 OS에서 실행한다. Linux는 공통 계약만 검증 |
 | FSD·서버 시험, 빌드와 빌드 산출물 검사, DB 통합 시험 | 공통 | | | `check/common`, `check/server` | | |
@@ -1671,3 +1672,5 @@ STAGEKEEPER_RELEASED_READERS=required는 해당 Git 이력이 없을 때 검사�
 
 운영 profile·유지보수 evidence·snapshot·environment 설정은
 [template-releases.md](./template-releases.md)를 따른다.
+
+Shadow mode only: the new [screen verdict signal](../proposals/active/2026-12-18-shadow-screen-verdict.md) is distinct from required CI and the legacy screen-attachment status.

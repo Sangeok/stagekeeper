@@ -110,7 +110,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           node scripts/verify/screens.mjs compare --base "$RUNNER_TEMP/shots/base" --head "$RUNNER_TEMP/shots/head" --out "$RUNNER_TEMP/screen-capture" \
-            --base-sha "$(git rev-parse HEAD^1)" --head-sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --artifact "screen-capture-$HEAD_SHA"
+            --base-sha "$(git rev-parse HEAD^1)" --head-sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --artifact "screen-capture-$HEAD_SHA-attempt-$GITHUB_RUN_ATTEMPT"
       - name: Write the job summary
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -120,7 +120,7 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         with:
-          name: screen-capture-${{ github.event.pull_request.head.sha }}
+          name: screen-capture-${{ github.event.pull_request.head.sha }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/screen-capture
           retention-days: 30
           if-no-files-found: ignore
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: screen-capture-${{ github.event.pull_request.head.sha }}
+          name: screen-capture-${{ github.event.pull_request.head.sha }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/screen-capture
       - name: Write the comment for the current head
         id: comment
