@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defaultGraph, refStep } from "@harness/app-core/pipeline/pipeline.mjs";
-import { check, hasUngatedRunnable, preview, insertRef, addNode, addSlot, moveSlot, insertGate, removeGate, removeNode, swapTail } from "./rail-state";
+import { check, hasUngatedRunnable, preview, insertRef, referencePickerChoice, addNode, addSlot, moveSlot, insertGate, removeGate, removeNode, swapTail } from "./rail-state";
 
 const definitionOf = (plan: string) => { const graph = defaultGraph(plan); return { steps: graph.nodes, gates: graph.gates }; };
 const pro = () => definitionOf("pro");
@@ -159,4 +159,42 @@ it("starts empty drafts, appends references, reserves nested slots, and warns on
   assert.equal(hasUngatedRunnable(preview(composed.part, "pro", parentContext)), false);
   assert.equal(hasUngatedRunnable(preview({ steps: ["qa"], gates: [] }, "pro", parentContext)), true);
   assert.equal(removeNode({ steps: ["plan", "qa"], gates: [] }, "plan", "pro").ok, true, "fragment anchors can be removed");
+});
+
+describe("shared recipe insertion in the picker", () => {
+  const definition = { steps: ["plan", "implement", "accept"], gates: ["before-implement"] };
+  const pinned = { steps: ["qa"], gates: [] };
+  const definitions = { editor: definition, pinned, nested: { steps: [refStep("pinned")], gates: [] }, copy: pinned };
+  const context = { pipelineId: "editor", definitions, mustRun: ["editor"] };
+  const bindings = new Map([["pinned", false]]);
+  const input = { definition, before: "accept", plan: "pro", context, bindings };
+
+  it("blocks direct and nested links when an affected pipeline is selected automatically", () => {
+    for (const referenceId of ["pinned", "nested"]) {
+      const choice = referencePickerChoice({ ...input, referenceId, automaticTargetName: "Delivery" });
+      assert.equal(choice.ok, false);
+      if (!choice.ok) assert.match(choice.reason, /Delivery automatically.*choose Run/);
+    }
+  });
+
+  it("allows links in a manually run pipeline and an independent copy in an automatic pipeline", () => {
+    assert.deepEqual(referencePickerChoice({ ...input, referenceId: "nested" }), {
+      ok: true, definition: { ...definition, steps: ["plan", "implement", refStep("nested"), "accept"] },
+    });
+    assert.deepEqual(referencePickerChoice({ ...input, referenceId: "copy", automaticTargetName: "Default" }), {
+      ok: true, definition: { ...definition, steps: ["plan", "implement", refStep("copy"), "accept"] },
+    });
+  });
+
+  it("reports a revoked link instead of proposing a manual run", () => {
+    const choice = referencePickerChoice({ ...input, referenceId: "nested", automaticTargetName: "Default", bindings: new Map([["pinned", true]]) });
+    assert.deepEqual(choice, { ok: false, reason: "A shared recipe revision or project binding is no longer available." });
+  });
+
+  it("keeps the structural failure if the choice has another reason not to fit", () => {
+    const invalid = { ...input, before: "plan", referenceId: "nested", automaticTargetName: "Default" };
+    const structural = insertRef(definition, "nested", invalid.before, "pro", context);
+    assert.equal(structural.ok, false);
+    assert.deepEqual(referencePickerChoice(invalid), structural);
+  });
 });
