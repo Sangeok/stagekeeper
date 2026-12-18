@@ -1,0 +1,44 @@
+name: screen-verdict-shadow
+on:
+  pull_request_target:
+    branches: [dev]
+    types: [opened, edited, synchronize, reopened, closed, ready_for_review, converted_to_draft]
+  workflow_run:
+    workflows: [screen-capture, screen-judge]
+    types: [requested, in_progress, completed]
+  issue_comment:
+    types: [created, edited, deleted]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: screen-verdict-shadow
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: >-
+      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/dev') &&
+      (github.event_name != 'issue_comment' || github.event.issue.pull_request != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      issues: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Never load the PR's files, dependencies, commands or merge ref.
+          ref: refs/heads/dev
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Reconcile from trusted run and artifact identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/actions/screen-judge/shadow.mjs
