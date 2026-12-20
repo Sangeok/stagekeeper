@@ -75,7 +75,7 @@ function host(a=sample().a){
     if(url.startsWith("/actions/workflows/screen-judge.yml/"))return list("workflow_runs",js);
     if(/^\/actions\/runs\/10\d\/artifacts/.test(url))return list("artifacts",caps);
     if(/^\/actions\/runs\/20\d\/artifacts/.test(url))return list("artifacts",rs);
-    if(url.startsWith("/commits/"))return {statuses:stored};
+    if(url.startsWith("/commits/"))return stored;
     if(url==="")return {owner:{type:"User",id:42}};if(url.startsWith("/issues/7/comments?"))return a.comments;
     throw new Error("unexpected route");
   },receipt:async()=>a.receipt,unedited:async c=>c.unedited,post:async(sha,v)=>{
