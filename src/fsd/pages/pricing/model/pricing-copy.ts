@@ -8,7 +8,7 @@ export const PRICING_DESCRIPTION =
   "Stagekeeper plans and prices: Free, Pro at $12 per month and Max at $29 per month. Claude usage runs on your own subscription.";
 
 export const PRICING_INTRO =
-  "Agents run in Claude Code on your computer, on your own Claude subscription. A Stagekeeper plan sets how many projects and runs you get, and which parts of the pipeline you can change.";
+  "On your computer, agents run in Claude Code using your own Claude subscription. Your Stagekeeper plan sets the number of projects and runs you get and which parts of the pipeline you can change.";
 
 export const PLAN_SUMMARIES: Readonly<Record<Plan, string>> = {
   free: "One project on the default pipeline.",
