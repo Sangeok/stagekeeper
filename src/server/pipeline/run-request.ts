@@ -3,20 +3,21 @@ import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
 import type { PipelineModelRouting } from "@harness/app-core/pipeline/model-policy.mjs";
 import { resolveModelTarget, type ModelTarget, type ModelDefaults } from "@harness/shared/execution/model-selection.mjs";
 import { createHash } from "node:crypto";
-import { DEFAULT_SELECTION_POLICY, expand, workPrefix } from "@harness/app-core/pipeline/pipeline.mjs";
+import { DEFAULT_SELECTION_POLICY, workPrefix } from "@harness/app-core/pipeline/pipeline.mjs";
 import type { GraphInput } from "@harness/app-core/pipeline/pipeline.mjs";
 import { pipelineInputReason, validateExecutionGraph } from "./input-validation";
 import { readProjectAccessIn, READ_OPTIONS } from "@/server/projects/api";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { ServerResult } from "@/server/result";
-import { loadPipelinesViewIn, PIPELINE_NOT_FOUND } from "./run-service";
+import { loadPipelineDefinitionIn } from "./run-service";
 import { PipelineRejection } from "./lock-pipeline";
+import type { SharedRecipePin } from "./shared-recipe-policy";
 
 export type RunTarget = { id: string; kind: "backlog" | "board"; key: string; title: string; agent: string | null; updatedAt: string | null; reason: string | null };
-export type RunPreparation = { modelPreview?: { step: string; source: string; targets: ModelTarget[] }[]; pipelineId: string; name: string; graphKey: string; nodes: string[]; gates: string[]; agents: string[]; targets: RunTarget[]; projectRun?: { id: string; pipelineName: string; entryId: string; node: string; reason: string | null; closed: boolean }; canStartWithoutWork: boolean };
+export type RunPreparation = { sharedRevisions?: { id: string; revision: number }[]; modelPreview?: { step: string; source: string; targets: ModelTarget[] }[]; pipelineId: string; name: string; graphKey: string; nodes: string[]; gates: string[]; agents: string[]; targets: RunTarget[]; projectRun?: { id: string; pipelineName: string; entryId: string; node: string; reason: string | null; closed: boolean }; canStartWithoutWork: boolean };
 export type StartPipelineInput = { pipelineId: string; graphKey: string; targetId: string; targetKind: "backlog" | "board"; agent: string; expectedUpdatedAt: string | null };
 
-export function executionKey(graph: Omit<GraphInput, "modelRouting"> & { modelRouting?: PipelineModelRouting }, defaults?: ModelDefaults): string {
+export function executionKey(graph: Omit<GraphInput, "modelRouting"> & { modelRouting?: PipelineModelRouting; recipePins?: unknown }, defaults?: ModelDefaults): string {
   const fields: unknown[] = [graph.nodes, [...graph.gates].sort(), graph.nodes.includes("assign-work") ? graph.selectionPolicy ?? DEFAULT_SELECTION_POLICY : null];
   const workflow = graph.modelRouting?.workflow;
   const clients = new Set<keyof ModelDefaults>();
@@ -25,18 +26,15 @@ export function executionKey(graph: Omit<GraphInput, "modelRouting"> & { modelRo
   for (const slot of Object.values(graph.modelRouting?.roles ?? {})) if (slot.target && !slot.target.model) clients.add(slot.target.client);
   const relevant = Object.fromEntries([...clients].filter(client => defaults?.[client]).map(client => [client, defaults?.[client]]));
   if (graph.modelRouting || Object.keys(relevant).length) fields.push(routingIdentity([graph.modelRouting ?? null, relevant]));
+  if (graph.recipePins) fields.push(routingIdentity(graph.recipePins));
   return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
 
-export async function readExecutionGraph(tx: Prisma.TransactionClient, projectId: string, pipelineId: string, plan: string): Promise<{ name: string; nodes: string[]; gates: string[]; selectionPolicy?: string; modelRouting?: PipelineModelRouting }> {
-  const view = await loadPipelinesViewIn(tx, projectId);
-  const pipeline = view.pipelines.find(candidate => candidate.id === pipelineId);
-  if (!pipeline) throw new PipelineRejection(PIPELINE_NOT_FOUND);
-  const expanded = expand(pipelineId, Object.fromEntries(view.pipelines.map(candidate => [candidate.id, candidate.definition])));
-  if (!expanded.ok) throw new PipelineRejection(expanded.reason);
-  const valid = validateExecutionGraph(expanded.graph, plan);
+export async function readExecutionGraph(tx: Prisma.TransactionClient, projectId: string, pipelineId: string, plan: string): Promise<{ name: string; nodes: string[]; gates: string[]; selectionPolicy?: string; modelRouting?: PipelineModelRouting; recipePins?: SharedRecipePin[] }> {
+  const { name, graph, pins } = await loadPipelineDefinitionIn(tx, projectId, pipelineId, plan);
+  const valid = validateExecutionGraph(graph, plan);
   if (!valid.ok) throw new PipelineRejection(valid.reason);
-  return { name: pipeline.name, ...expanded.graph };
+  return { name, ...graph, ...(pins.length ? { recipePins: pins } : {}) };
 }
 
 export async function preparePipelineRun(db: PrismaClient, projectId: string, userId: string, pipelineId: string): Promise<ServerResult<RunPreparation>> {
@@ -53,7 +51,7 @@ export async function preparePipelineRun(db: PrismaClient, projectId: string, us
       const backlog = await tx.backlogItem.findMany({ where: { projectId, removedAt: null }, orderBy: { createdAt: "desc" } });
       const agents = (await tx.workspace.findMany({ where: { projectId }, select: { agent: true } })).map(workspace => workspace.agent);
       const targets: RunTarget[] = board.map(item => ({ id: item.id, kind: "board", key: item.backlogItem.key, title: item.backlogItem.title,
-        agent: item.agent, updatedAt: item.updatedAt.toISOString(), reason: pipelineInputReason(graph, {
+        agent: item.agent, updatedAt: item.updatedAt.toISOString(), reason: graph.recipePins && !agents.includes(item.agent) ? "Connect a workspace for this work in the current project." : pipelineInputReason(graph, {
           status: item.status, active: !!item.run && !item.run.closedAt, hasPlan: !!item.planPath && !!item.planCommit,
           hasValidation: !!item.validation, hasImplementation: item.reports.some(report => report.actor === item.agent),
         }) ?? (graph.nodes.includes("accept") && item.acceptedAt ? "This work is already accepted. Choose a pipeline without Accept to check it again." : null) }));
@@ -72,7 +70,7 @@ export async function preparePipelineRun(db: PrismaClient, projectId: string, us
         const other = resolveModelTarget("codex", defaults, workflow, slot);
         return { step, source: slot ? "Step" : workflow ? "Workflow" : "Starting client", targets: choices.client === other.client ? [choices] : [choices, other] };
       }) : undefined;
-      return { ok: true, item: { ...(modelPreview ? { modelPreview } : {}), canStartWithoutWork: workPrefix(graph).nodes.length > 0, ...(workRun ? { projectRun: { id: workRun.id, pipelineName: workRun.version.pipeline.name, entryId: workRun.entryId, node: workRun.node, reason: workRun.waitReason, closed: workRun.closedAt !== null } } : {}), pipelineId, name: graph.name, graphKey: executionKey(graph, defaults), nodes: graph.nodes, gates: graph.gates, agents, targets } };
+      return { ok: true, item: { ...(modelPreview ? { modelPreview } : {}), canStartWithoutWork: !graph.recipePins && workPrefix(graph).nodes.length > 0, ...(graph.recipePins ? { sharedRevisions: graph.recipePins.flatMap(pin => [...pin.closure.revisions]) } : {}), ...(workRun ? { projectRun: { id: workRun.id, pipelineName: workRun.version.pipeline.name, entryId: workRun.entryId, node: workRun.node, reason: workRun.waitReason, closed: workRun.closedAt !== null } } : {}), pipelineId, name: graph.name, graphKey: executionKey(graph, defaults), nodes: graph.nodes, gates: graph.gates, agents, targets } };
     }, READ_OPTIONS);
   } catch (error) {
     if (error instanceof PipelineRejection) return { ok: false, reason: error.message };

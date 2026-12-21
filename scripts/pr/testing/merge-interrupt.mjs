@@ -17,6 +17,7 @@ const ports = {
       }
       const suffix = route.replace("repos/fixture/stagekeeper", "");
       if (suffix === "") return { status: 200, data: repository };
+      if (suffix.startsWith("/pulls/1/files?")) return { status: 200, data: [{ filename: "change.txt", status: "added" }] };
       if (suffix === "/pulls/1") return { status: 200, data: pr };
       if (suffix.startsWith("/actions/")) return { status: 200, data: { total_count: 1, workflow_runs: [{ id: 1, run_number: 1, run_attempt: 1,
         head_sha: input.expectedHead, head_branch: input.branch, head_repository: repository, event: "pull_request", path: ".github/workflows/check.yml",

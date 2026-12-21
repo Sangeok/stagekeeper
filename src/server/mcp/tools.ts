@@ -1,5 +1,5 @@
 import { modelControlSchema, modelProofSchema, withModelTool } from "@/server/pipeline/api";
-import type { qaSubmissionFor } from "@/server/pipeline/api";
+import type { planHandoffFor, qaSubmissionFor } from "@/server/pipeline/api";
 import type { ModelControl } from "@/server/pipeline/contracts";
 import { templateInstallationSchema } from "@/server/templates/api";
 import type { Installation } from "@harness/shared/templates/release-contract.mjs";
@@ -21,6 +21,17 @@ const qaSubmissionSchema = z.object({
   agentRunId: z.string().min(1),
   entry: z.object({ runId: z.string().min(1), entryId: z.string().min(1), slotId: z.literal("qa") }).strict(),
 }).strict().describe("Read the QA submission and role closure for this exact run and entry. The state does not authorize a retry or establish acceptance.");
+
+const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+const planHandoffSchema = z.object({
+  agent: z.string().min(1),
+  agentRunId: z.string().min(1),
+  entry: z.object({ runId: z.string().min(1), entryId: z.string().min(1), slotId: z.literal("plan") }).strict(),
+  version: z.number().int().positive(),
+  templateReleaseId: z.string().min(1).nullable(),
+  noteSha256: sha256,
+}).strict().describe("Check the exact current plan handoff.");
+const planHandoffSubmissionSchema = planHandoffSchema.extend({ stamp: sha256 });
 
 const executionSchema = z.discriminatedUnion("kind", [z.object({ kind: z.literal("legacy"), runId: z.string().min(1), node: z.string().min(1) }).strict(), z.object({ kind: z.literal("standalone") }).strict()]);
 
@@ -57,10 +68,11 @@ export type ToolDeps = {
   boardList(projectId: string, open: boolean): Promise<BoardRowView[]>;
   boardGet(projectId: string, key: string): Promise<BoardDetailView | null>;
   boardQaSubmission(projectId: string, key: string, query: z.infer<typeof qaSubmissionSchema>): ReturnType<typeof qaSubmissionFor>;
+  boardPlanHandoff(projectId: string, key: string, query: z.infer<typeof planHandoffSchema>): ReturnType<typeof planHandoffFor>;
   assignmentContext?(projectId: string, runId: string): Promise<ServerResult<SelectionContext>>;
   propose(projectId: string, input: { key: string; agent: string; reason: string; assignmentRunId?: string; selectionDecision?: SelectionDecision }, actorRef: string): Promise<ServerResult<BoardItemView>>;
   transition(projectId: string, input: { key: string; to: string; result?: string }, actorRef: string): Promise<ServerResult<unknown>>;
-  submitPlan(projectId: string, input: { key: string; path: string; commit: string; type?: string }, actorRef: string): Promise<ServerResult<unknown>>;
+  submitPlan(projectId: string, input: { key: string; path: string; commit: string; type?: string; planHandoff?: z.infer<typeof planHandoffSubmissionSchema> }, actorRef: string): Promise<ServerResult<unknown>>;
   submitReport(projectId: string, input: { key: string; actor: string; path: string; commit: string; runId?: string; qa?: unknown }, actorRef: string): Promise<ServerResult<unknown>>;
   failAcceptance(projectId: string, input: { key: string; checks: number[]; note: string; path?: string; commit?: string }, actorRef: string): Promise<ServerResult<unknown>>;
   recordValidation(projectId: string, input: { key: string; text: string; verifierRunId?: string }, actorRef: string): Promise<ServerResult<unknown>>;
@@ -99,6 +111,11 @@ async function scope(args: { project?: unknown }, ctx: Ctx, deps: ToolDeps): Pro
 const workspace = z.object({ id: z.string(), path: z.string(), agent: z.string(), verify: z.array(z.string()), knowledge: z.string().nullable(), readOnly: z.array(z.string()) });
 
 const project = { modelProof: modelProofSchema.optional(), project: z.string().optional().describe("Project slug from harness.json project.slug. Required on every call. Keep the same project on resume and outcome calls.") };
+const planSubmitSchema = z.object({
+  ...project, key: z.string(), path: z.string(),
+  commit: z.union([z.string(), z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/), planHandoff: planHandoffSubmissionSchema }).strict()]),
+  type: z.enum(ITEM_TYPES).optional(),
+});
 
 export function registerTools(server: McpServer, deps: ToolDeps) {
   server.registerTool("project_get", { description: "Project, roster, and workspaces.", inputSchema: z.object({ ...project }) }, async (args, ctx: Ctx) => {
@@ -158,13 +175,18 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     if (unavailable) return unavailable;
     return text(await deps.boardList(projectId, args.open === true));
   });
-  server.registerTool("board_get", { description: "Latest board item with its transition history and reports. Include qaSubmission to read only the QA submission state.", inputSchema: z.object({ ...project, key: z.string(), qaSubmission: qaSubmissionSchema.optional() }) }, async (args, ctx: Ctx) => {
+  server.registerTool("board_get", {
+    description: "Latest board item with its transition history and reports. Include qaSubmission to read only the QA submission state.",
+    inputSchema: z.object({ ...project, key: z.string(), qaSubmission: qaSubmissionSchema.optional(), planHandoff: planHandoffSchema.optional() })
+      .refine(args => !args.qaSubmission || !args.planHandoff, "Choose only one board lookup."),
+  }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);
     if (!s.ok) return fail(s.reason);
     const { projectId } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
     if (args.qaSubmission) return unwrap(await deps.boardQaSubmission(projectId, args.key, args.qaSubmission));
+    if (args.planHandoff) return unwrap(await deps.boardPlanHandoff(projectId, args.key, args.planHandoff));
     const row = await deps.boardGet(projectId, args.key);
     return row ? text(row) : fail(`no such board item: ${args.key}`);
   });
@@ -198,13 +220,20 @@ export function registerTools(server: McpServer, deps: ToolDeps) {
     if (unavailable) return unavailable;
     return unwrap(await withModelTool(s, "board_transition", args, () => deps.transition(projectId, args, actorRef)));
   });
-  server.registerTool("plan_submit", { description: "Record where the plan is (path and commit) and move the item to in_review, in one transaction. Only in planning or in_review — re-call after review edits so the approved commit is recorded; a re-call from in_review records the commit and moves nothing. Optional type (feat, fix, refactor, docs) fills an empty type or revises an agent-set type; an owner-set type is preserved (typeKept: owner when it differs).", inputSchema: z.object({ ...project, key: z.string(), path: z.string(), commit: z.string(), type: z.enum(ITEM_TYPES).optional() }) }, async (args, ctx: Ctx) => {
-    const s = await scope(args, ctx, deps);
+  server.registerTool("plan_submit", {
+    description: "Record where the plan is (path and commit) and move the item to in_review, in one transaction. Only in planning or in_review — re-call after review edits so the approved commit is recorded; a re-call from in_review records the commit and moves nothing. Optional type (feat, fix, refactor, docs) fills an empty type or revises an agent-set type; an owner-set type is preserved (typeKept: owner when it differs).",
+    inputSchema: planSubmitSchema.loose().refine(args => !Object.hasOwn(args, "planHandoff"), "Use the commit object for a plan handoff."),
+  }, async (wire, ctx: Ctx) => {
+    const s = await scope(wire, ctx, deps);
     if (!s.ok) return fail(s.reason);
     const { projectId, actorRef } = s;
     const unavailable = await guardUnavailable(deps, projectId);
     if (unavailable) return unavailable;
-    return unwrap(await withModelTool(s, "plan_submit", args, () => deps.submitPlan(projectId, args, actorRef)));
+    const args = planSubmitSchema.parse(wire);
+    const input = typeof args.commit === "string"
+      ? { ...args, commit: args.commit }
+      : { ...args, commit: args.commit.sha, planHandoff: args.commit.planHandoff };
+    return unwrap(await withModelTool(s, "plan_submit", args, () => deps.submitPlan(projectId, input, actorRef)));
   });
   server.registerTool("report_submit", { description: "Record where an actor's report is (docs/agents/<actor>/<KEY>.md, commit). QA additionally requires runId and qa {verdict, targetCommit, baseUrl, scenarios:[{id,status,expected,actual,evidence:[]}]}. impl-verifier additionally requires runId. Only in in_review, implementing, or done. In done, a main-loop report is the acceptance record; once validation_record moves the item on, the board takes no other main-loop report.", inputSchema: z.object({ ...project, key: z.string(), actor: z.string(), path: z.string(), commit: z.string(), runId: z.string().optional(), qa: z.unknown().optional() }) }, async (args, ctx: Ctx) => {
     const s = await scope(args, ctx, deps);

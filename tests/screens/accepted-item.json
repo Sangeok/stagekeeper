@@ -1,0 +1,11 @@
+{
+  "route": "/p/demo/items/K-5",
+  "steps": [
+    {
+      "wait": {
+        "role": "heading",
+        "name": "Show stock levels on product pages"
+      }
+    }
+  ]
+}

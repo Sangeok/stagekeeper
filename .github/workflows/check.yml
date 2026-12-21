@@ -101,6 +101,15 @@ jobs:
       - run: npm ci
       - run: npm run db:generate
         if: matrix.part != 'build'
+      - name: Check test writing when the base checker is absent
+        if: matrix.part == 'static'
+        shell: bash
+        run: |
+          base=$(git rev-parse --verify HEAD^1)
+          entry=$(git ls-tree "$base" -- "scripts/checks/test-writing/cli.mjs")
+          if [[ -z "$entry" ]]; then
+            node .github/actions/test-weakening/test-writing.mjs --repo "$GITHUB_WORKSPACE" --base "$base"
+          fi
       - run: ${{ matrix.command }}
         env:
           STAGEKEEPER_RELEASED_READERS: required
@@ -169,6 +178,19 @@ jobs:
           mkdir -p "$checker"
           git archive "$base" .github/actions/test-weakening | tar -x -C "$checker"
           node "$checker/.github/actions/test-weakening/check.mjs" --repo "$GITHUB_WORKSPACE" --base "$base"
+
+      - name: Check test writing with the checker of the base commit
+        shell: bash
+        run: |
+          base=$(git rev-parse --verify HEAD^1)
+          entry=$(git ls-tree "$base" -- "scripts/checks/test-writing/cli.mjs")
+          if [[ -z "$entry" ]]; then
+            echo "The base commit $base has no test writing checker, so the static checks run the new checker." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          checker=$(mktemp -d "$RUNNER_TEMP/test-writing.XXXXXXXX")
+          git archive "$base" .github/actions/test-weakening/test-writing.mjs scripts/checks/test-writing | tar -x -C "$checker"
+          node "$checker/.github/actions/test-weakening/test-writing.mjs" --repo "$GITHUB_WORKSPACE" --base "$base"
 
   required:
     name: check (required)

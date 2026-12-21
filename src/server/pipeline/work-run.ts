@@ -7,11 +7,12 @@ import type { SelectionContext } from "@harness/app-core/pipeline/work-selection
 import { isOpen } from "@harness/app-core/pipeline/transitions.mjs";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { readProjectUsageCapIn } from "@/server/usage/api";
+import { readProjectPlanIn } from "@/server/projects/api";
 import type { ServerResult } from "@/server/result";
 import { PipelineRejection, withPipelineWrite } from "./lock-pipeline";
-import { ensureExecutionVersion, loadPipelinesViewIn, type PipelineEntry } from "./run-service";
+import { ensureExecutionVersion, loadPipelineDefinitionIn, PIPELINE_NOT_FOUND, type PipelineEntry } from "./run-service";
 import { executionKey } from "./run-request";
-import { HINT } from "./run-rules";
+import { assertDevelopmentRun, HINT } from "./run-rules";
 
 type Tx = Prisma.TransactionClient;
 export type WorkNext = ({ action: "dispatch"; agent: string; hint: string; entry: PipelineEntry }
@@ -59,10 +60,10 @@ export async function projectWorkNext(db: PrismaClient, projectId: string, conte
     let run = await tx.pipelineWorkRun.findFirst({ where: { projectId, closedAt: null }, include: { version: true } });
     if (context.modelAware === false && managedModelSnapshot(run?.modelSnapshot)) return { action: "none", reason: "Use a model-aware runner." };
     if (!run) {
-      const view = await loadPipelinesViewIn(tx, projectId);
-      const pipeline = view.pipelines.find(item => project.workPipelineId ? item.id === project.workPipelineId : item.isDefault);
-      if (!pipeline) return { action: "none", reason: "Choose an available pipeline in Run." };
-      if (context.modelAware === false && await needsModelRunner(tx, projectId, storedRouting(pipeline.runnable?.modelRouting as Prisma.JsonValue | undefined).modelRouting)) return { action: "none", reason: "Use a model-aware runner." };
+      const plan = await readProjectPlanIn(tx, projectId);
+      const pipeline = await loadPipelineDefinitionIn(tx, projectId, project.workPipelineId ?? undefined, plan);
+      if (pipeline.pins.length) throw new PipelineRejection("A linked shared recipe must be started explicitly on work in Run.");
+      if (context.modelAware === false && await needsModelRunner(tx, projectId, pipeline.graph.modelRouting)) return { action: "none", reason: "Use a model-aware runner." };
       const selection = await selectTemplateReleaseForRunIn(tx, { projectId, context });
       const version = await ensureExecutionVersion(tx, projectId, pipeline.id);
       const prefix = workPrefix(version);
@@ -72,6 +73,7 @@ export async function projectWorkNext(db: PrismaClient, projectId: string, conte
       if (inputs.openCount >= 2) return { action: "none", reason: "Two items are open. Waiting for room on the board." };
       run = await tx.pipelineWorkRun.create({ data: { ...selection, ...await pinModels(tx, projectId, version), projectId, versionId: version.id, node: sequence(prefix)[0], entryId: randomUUID(), inputKey: inputs.inputKey }, include: { version: true } });
     }
+    assertDevelopmentRun(run);
     const pin = context.requireInstallation || run.templateReleaseId ? await selectTemplateReleaseForRunIn(tx, { projectId, parentWorkRunId: run.id, context }) : null;
     const templateRelease = pin ? await assertTemplateInstallationIn(tx, projectId, pin, context) : undefined;
     const metadata = templateRelease ? { templateRelease, templateProtocol: "template-release-v1" as const } : {};
@@ -133,7 +135,7 @@ export async function projectWorkNext(db: PrismaClient, projectId: string, conte
     throw new PipelineRejection("The work pipeline could not advance.");
   }); } catch (error) {
     if (error instanceof TemplateInstallationRequired) return { action: "none", reason: error.message, templateRelease: error.templateRelease, templateProtocol: "template-release-v1" };
-    if (error instanceof PipelineRejection) return { action: "none", reason: error.message };
+    if (error instanceof PipelineRejection) return { action: "none", reason: error.message === PIPELINE_NOT_FOUND ? "Choose an available pipeline in Run." : error.message };
     throw error;
   }
 }
@@ -142,6 +144,7 @@ export async function startProjectWork(db: PrismaClient, projectId: string, user
   try {
     return await withPipelineWrite(db, projectId, userId, async ({ tx }) => {
       const version = await ensureExecutionVersion(tx, projectId, pipelineId);
+      if (version.recipePins) throw new PipelineRejection("A linked shared recipe must be started explicitly on work in Run.");
       const actualKey = executionKey({ ...version, modelRouting: storedRouting(version.modelRouting).modelRouting }, (await projectModels(tx, projectId)).defaults);
       if (actualKey !== graphKey) throw new PipelineRejection("The saved pipeline changed. Reopen Run.");
       const prefix = workPrefix(version);
@@ -179,6 +182,7 @@ export async function approveWorkGate(db: PrismaClient, projectId: string, userI
     return await withPipelineWrite(db, projectId, userId, async ({ tx }) => {
       const run = await tx.pipelineWorkRun.findFirst({ where: { id: entry.runId, projectId, entryId: entry.entryId, node: entry.slotId, closedAt: null }, include: { version: true } });
       if (!run || !isGateId(run.node)) throw new PipelineRejection("The approval changed. Reopen Run.");
+      assertDevelopmentRun(run);
       const next = nextAfter(workPrefix(run.version), run.node);
       if (!next) throw new PipelineRejection("This gate has no next step.");
       await tx.pipelineWorkRun.update({ where: { id: run.id }, data: { node: next, entryId: randomUUID(), waitReason: null,

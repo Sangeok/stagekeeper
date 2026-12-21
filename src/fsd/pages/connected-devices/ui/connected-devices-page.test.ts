@@ -44,12 +44,12 @@ it("gives each device a Rename button and a Disconnect button of its own, with n
 it("shows the session approvals switch on Pro and Max and hides it with a plan note on Free", () => {
   const allowed = page("switch");
   assert.equal([...allowed.matchAll(/role="switch"/g)].length, 2);
-  assert.ok(!allowed.includes(SESSION_APPROVALS_PLAN_NOTE));
+  assert.ok(!visibleText(allowed).includes(SESSION_APPROVALS_PLAN_NOTE));
 
   const free = page("hidden");
   assert.doesNotMatch(free, /role="switch"/);
-  assert.ok(free.includes(SESSION_APPROVALS_PLAN_NOTE));
-  assert.equal(SESSION_APPROVALS_PLAN_NOTE, "Session approvals are available on Pro and Max.");
+  assert.ok(visibleText(free).includes(SESSION_APPROVALS_PLAN_NOTE));
+  assert.equal(SESSION_APPROVALS_PLAN_NOTE, "Session approvals are available on Pro and Max. They let you approve a gate by telling Claude Code or Codex. On Free, approve in the project's Inbox.");
 });
 
 it("shows the Claude Code and Codex install commands below the device list, each with a copy button", () => {

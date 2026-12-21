@@ -13,9 +13,10 @@ import { modelCaller } from "./runner-client.mjs";
 import { callIdentity, recoverModelAttempts, withModelAttempt } from "./model-attempt.mjs";
 import { supportsManagedModelHost } from "./codex-platform.mjs";
 import { managedProfileDenials, runIsolatedModelTurn } from "./model-transport.mjs";
-import { checkSession, gitRoot, registerChild, settleChild } from "./local-session.mjs";
-import { createRoleFiles } from "./role-files.mjs";
+import { checkSession, gitRoot, registerChild, settleChild, settleMacosCommandChild } from "./local-session.mjs";
+import { codexDirectoryLookupInstructions, createRoleFiles } from "./role-files.mjs";
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
+import { roleCommandLengthGuidance } from "./role-commands.mjs";
 import { callTool } from "./mcp-client.mjs";
 import { readInstalledTemplate } from "./template-installation.mjs";
 import { residentGit } from "./resident-commit.mjs";
@@ -60,11 +61,13 @@ export function managedImplementationInstructions(client, key) {
 
 export function managedAcceptanceInstructions(client, key) {
   const itemKey = JSON.stringify(key), report = JSON.stringify(`docs/agents/main-loop/${key}.md`);
+  const reportWriteGate = client === "codex" ? " Write the report only with write permission." : "";
   const instructions = [
     `Read pipeline_next({key:${itemKey}}). When its action is accept, you are the final reviewer. Perform the installed runbook's five acceptance checks yourself in this turn.`,
     "From board_get, read the approved plan at its planCommit and the recorded developer report at its path and commit. For resident_git diff, pass the exact planCommit as ref and the absolute paths expected by the plan and applicable role reports. coversCommittedChanges tells whether they cover all committed changes to that HEAD. For more than 50 paths, compare the sum of selectedChangedPaths from disjoint batches at the same head and ref to totalChangedPaths. Inspect the actual diffs, run the configured verification in a snapshot, and check backlog removal and the report records.",
     `For check 4, call backlog_list({includeRemoved:false}) and look for the exact key ${itemKey}. Check removedAt in backlog_get({key:${itemKey}}) or board_get({key:${itemKey}}).backlogItem for that same key. Removed rows remain available by key. Pass when the key is absent from the active list and removedAt is a timestamp. A listed item with null removedAt fails. If the observations disagree, reread both before deciding and report an unresolved discrepancy as check 4.`,
-    `On all five passes, read your output report ${report} with role_file_read using its absolute path. If exists is false, create the new report now with role_file_write and expectedHash:null. If exists is true, append your observations to the existing text using its observed hash. On a revision conflict, reread the file before writing. With commit permission, call resident_commit with the relative report path and the updated hash, then report_submit with this key, actor "main-loop", that relative path and the exact returned commit. With commit permission disabled, tell the owner which report needs a commit.`,
+    ...(client === "codex" ? [codexDirectoryLookupInstructions] : []),
+    `On all five passes, read your output report ${report} with role_file_read using its absolute path.${reportWriteGate} If exists is false, create the new report now with role_file_write and expectedHash:null. If exists is true, append your observations to the existing text using its observed hash. On a revision conflict, reread the file before writing. With commit permission, call resident_commit with the relative report path and the updated hash, then report_submit with this key, actor "main-loop", that relative path and the exact returned commit. With commit permission disabled, tell the owner which report needs a commit.`,
     "If a check fails, use acceptance_fail with its actual check numbers (1–5) and a concrete note of at most 150 characters. An unavailable check needs an explanation. Leave failed acceptance for the owner. A final chat message alone does not record either result.",
   ];
   if (client === "codex") instructions.push("For deferred tools use functions.exec. Inspect the active backlog and the retained row for check 4:",
@@ -129,7 +132,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
         [path.join(root, ".git")]: "deny", [path.dirname(gitRoot(root).directory)]: "deny", [path.join(root, ".codex")]: "deny", [path.join(root, ".claude")]: "deny", [path.join(homedir(), ".codex")]: "deny" };
       if (target.key) permissions[path.join(root, "docs/agents/main-loop", target.key + ".md")] = "write";
       Object.assign(permissions, managedProfileDenials(root));
-      const fileBroker = createRoleFiles(permissions, "main-loop");
+      const fileBroker = createRoleFiles(permissions, "main-loop", { correctReadPath: parent.client === "codex" });
       broker = fileBroker;
       const guard = async () => {
         signal.throwIfAborted();
@@ -138,7 +141,11 @@ async function executeStep(input, files, session, target, signal, record, diagno
           || state.policy.propose !== owner.policy.propose || residentGit(root, ["symbolic-ref", "--short", "HEAD"]) !== branch) throw new Error("Execution ownership changed.");
         return state;
       };
-      const lifecycle = { onSpawn: child => registerChild(files, session, input.binding, child), onSettled: child => settleChild(files, session, child), beforeActivate: guard };
+      const lifecycle = { onSpawn: child => registerChild(files, session, input.binding, child), onSettled: child => settleChild(files, session, child), beforeActivate: guard,
+        ...(parent.client === "codex" ? {
+          onMacosCommandSettled: (child, onWriteFailure) => settleMacosCommandChild(files, session, input.binding, child, onWriteFailure),
+          onMacosCommandDiagnostic: record,
+        } : {}) };
       trace.update("native-runtime");
       const native = installedRoleRuntime(); await verifyRoleRuntime(native, lifecycle);
       broker = await createRoleCommandBackend({ root, scratch, agent: "main-loop", fileBroker, runtime: native }, lifecycle);
@@ -160,12 +167,12 @@ async function executeStep(input, files, session, target, signal, record, diagno
         return callTool({ ...connection, modelWrites: parent.write, modelProof: { ...proof, callId: callIdentity(proof.callId + "/" + name) } }, name, args, innerSignal);
       };
       const operations = await createMainLoopTools({ input: connection, files, session, branch, scratch, fileBroker, commandBroker: broker, guard,
-        lifecycle, signal, record, parentAttempt: parent, itemKey: target.key, managedVerify: target.entry.slotId === "verify", managedAccept: target.entry.slotId === "accept" }, { callTool: scopedCall });
+        lifecycle, signal, record, parentAttempt: parent, itemKey: target.key, itemStage: target.entry.slotId, itemAgent: target.agent, managedVerify: target.entry.slotId === "verify", managedAccept: target.entry.slotId === "accept" }, { callTool: scopedCall });
       const delegateOnly = ["work-assigner","work-discoverer","pm","feature-scout","doc-auditor"].includes(target.agent);
       const exposed = delegateOnly ? operations.tools.filter(tool => tool.name === "resident_dispatch") : operations.tools;
       const reviewScope = { root, scratch, key: target.key, verifier: verifier.path, slot: target.entry.slotId };
       const tools = {
-        tools: exposed, receiveDispatch: trace.receiveDispatch, receivePlanReview: trace.receivePlanReview,
+        tools: exposed, fileReadScope: parent.client === "codex" ? operations.fileReadScope : undefined, receiveDispatch: trace.receiveDispatch, receivePlanReview: trace.receivePlanReview,
         startReviewTool: (name, args) => trace.startReviewTool(name, args, reviewScope),
         async call(name, args = {}, message, dispatchReceipt) {
           dispatchReceipt?.at("authorization");
@@ -198,6 +205,7 @@ async function executeStep(input, files, session, target, signal, record, diagno
       else if (target.entry.slotId === "implement") guidance = managedImplementationInstructions(parent.client, target.key);
       else if (target.entry.slotId === "accept") guidance = managedAcceptanceInstructions(parent.client, target.key);
       else if (target.agent === "plan-verifier") guidance = managedVerifyInstructions(parent.client, target.key);
+      if (parent.client === "codex" && exposed.some(tool => tool.name === "role_command_exec")) guidance += "\n" + roleCommandLengthGuidance;
       const result = await runIsolatedModelTurn({ ...parent, cwd: scratch, url: bridge.url, tools: tools.tools.map(tool => tool.name), timeoutMs: 30 * 60000,
         instructions: (delegateOnly ? delegatedRoleInstructions(parent.client, target.key) : instructions + "\nRead repository files only with absolute paths under the repository or scratch in the briefing. Model and tool configuration files are private. Process only the supplied pipeline entry. For delegated work use resident_dispatch. Only include requiredVerificationPaths for plan-verifier. Use resident_qa_environment before QA. Only use resident_commit when permitted. Stop when the current entry changes or waits, except to handle a permitted commit handoff for this entry. When a role returns a commit handoff, read the exact artifact from pipeline_next.note (a repository-relative file path) with role_file_read. For resident_commit supply its repository-relative path and the hash returned by that read. After a commit dispatch the same role to finish its open AgentRun. Never open a human gate." + "\n" + guidance),
         prompt: JSON.stringify({ project: input.config.project.slug, repository: root, scratch, verifierPath: verifier.path, entry: target.entry, key: target.key, policy: owner.policy }),

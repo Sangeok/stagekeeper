@@ -4,7 +4,7 @@ import { historyCutoff } from "@harness/app-core/plans/entitlement.mjs";
 import { readSelectionDecision } from "@harness/app-core/pipeline/work-selection.mjs";
 import { turnItemOf } from "@/fsd/widgets/turn-banner";
 import { prisma } from "@/server/db";
-import { loadPipelinesView, loadItemPipelineView, loadPipelineChanges, loadExecutionFacts } from "@/server/pipeline/api";
+import { loadPipelineCatalog, loadItemPipelineView, loadPipelineChanges, loadExecutionFacts } from "@/server/pipeline/api";
 import { getWithHistory, hasHistoryBefore } from "@/server/pipeline/api.server";
 import { planForProject, projectAccess, loadProjectRepository } from "@/server/projects/api.server";
 import { readRunnerState } from "@/server/runners/api.server";
@@ -25,7 +25,7 @@ export async function loadBoardItemPage(projectId: string, key: string): Promise
   const [project, row] = await Promise.all([loadProjectRepository(projectId), getWithHistory(projectId, key, cutoff)]);
   if (!row) return null;
   const [pipeline, view, changes, executions, runner] = await Promise.all([
-    loadItemPipelineView(prisma, projectId, row.id), loadPipelinesView(prisma, projectId),
+    loadItemPipelineView(prisma, projectId, row.id), loadPipelineCatalog(prisma, projectId),
     loadPipelineChanges(prisma, projectId, row.events.map(event => event.note)),
     loadExecutionFacts(prisma, projectId, [{ id: row.id, key: row.backlogItem.key, agent: row.agent, updatedAt: row.updatedAt }]),
     readRunnerState(projectId),
@@ -35,7 +35,7 @@ export async function loadBoardItemPage(projectId: string, key: string): Promise
   const selectionDecision = readSelectionDecision(row.selectionDecision);
   return {
     canWrite: access.available,
-    pipelineChoices: view.pipelines.filter(choice => choice.runnable !== null && choice.id !== pipeline.pipelineId).map(({ id, name }) => ({ id, name })),
+    pipelineChoices: view.pipelines.filter(choice => choice.runnable && choice.id !== pipeline.pipelineId).map(({ id, name }) => ({ id, name })),
     item: {
       id: row.id,
       pipeline,

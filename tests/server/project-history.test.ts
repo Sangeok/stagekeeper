@@ -14,7 +14,7 @@ type PageInput = { params: Promise<{ slug: string }>; searchParams: Promise<Reco
 type PageOutput = ReactElement<{
   mode: string;
   view: string; hasBefore: boolean; historyTruncated: boolean; nextCursor: string | null;
-  events: unknown[]; reports: unknown[]; currentRounds: ReadonlyMap<string, string>;
+  events: unknown[]; reports: unknown[]; currentRounds: ReadonlyMap<string, string>; items?: { key: string; accepted: boolean }[];
 }>;
 
 function isolatedHistoryRoute(dependencies: Record<string, unknown>): (input: PageInput) => Promise<PageOutput> {
@@ -174,6 +174,7 @@ it("defaults to item summaries, ignores malformed cursors and fetches only an ex
   let plan: "free" | "pro" = "free";
   const at = new Date("2026-09-30T00:00:00.000Z");
   const summary = { id: "item1", key: "K-1", title: "Practice history", status: "done", discardedAt: null, at };
+  const rounds: unknown[] = [];
   const itemOptions: itemCursorModule.HistoryItemsOptions[] = [];
   const detailOptions: { key: string; view: string; since: Date | null; before: cursorModule.HistoryCursor | null }[] = [];
   const route = isolatedHistoryRoute({
@@ -184,6 +185,9 @@ it("defaults to item summaries, ignores malformed cursors and fetches only an ex
     } },
     "@/server/projects/api.server": { ...({ planForProject: async () => { calls.push("plan"); return plan; } }), ...({ loadProjectRepository: async () => { calls.push("repo"); return { owner: "o", repo: "r", branch: "main" }; } }) },
     "@/server/pipeline/api": { ...cursorModule, ...itemCursorModule, loadPipelineChanges: async () => [] },
+    "@/server/db": { prisma: { boardItem: { findMany: async (args: unknown) => {
+      calls.push("accepted"); rounds.push(args); return [{ backlogItemId: "item1", acceptedAt: at }];
+    } } } },
     "@/server/pipeline/api.server": {
       projectHistoryItems: async (id: string, options: itemCursorModule.HistoryItemsOptions) => {
         assert.equal(id, "owned"); calls.push("items"); itemOptions.push(options); return { rows: [summary], next: { at, id: "item1" } };
@@ -207,12 +211,15 @@ it("defaults to item summaries, ignores malformed cursors and fetches only an ex
     calls.length = 0;
     const result = await invoke(query);
     assert.equal(result.props.mode, "items");
+    assert.deepEqual(result.props.items?.map(item => [item.key, item.accepted]), [["K-1", true]]);
     assert.equal(result.props.hasBefore, false);
     assert.equal(result.props.nextCursor, "2026-09-30T00:00:00.000Z.i.item1");
     assert.equal(itemOptions.at(-1)?.before, null);
     assert.ok(itemOptions.at(-1)?.since instanceof Date);
-    assert.deepEqual(calls, ["guard", "plan", "items", "truncation", "repo"]);
+    assert.deepEqual(calls, ["guard", "plan", "items", "truncation", "repo", "accepted"]);
   }
+  assert.deepEqual(JSON.parse(JSON.stringify(rounds.at(-1))), { where: { projectId: "owned", backlogItemId: { in: ["item1"] } },
+    orderBy: [{ proposedOn: "desc" }, { id: "desc" }], distinct: ["backlogItemId"], select: { backlogItemId: true, acceptedAt: true } });
   calls.length = 0;
   const listBefore = "2026-09-30T00:00:00.000Z.i.item9";
   const itemBefore = "2026-09-29T00:00:00.000Z.e.e1";
@@ -223,7 +230,7 @@ it("defaults to item summaries, ignores malformed cursors and fetches only an ex
   assert.equal(detailOptions.at(-1)?.view, "all");
   assert.equal(detailOptions.at(-1)?.before?.id, "e1");
   assert.equal(detailOptions.at(-1)?.since, itemOptions.at(-1)?.since);
-  assert.deepEqual(calls, ["guard", "plan", "items", "truncation", "repo", "detail", "rounds"]);
+  assert.deepEqual(calls, ["guard", "plan", "items", "truncation", "repo", "accepted", "detail", "rounds"]);
   await invoke({ item: "K-1", itemBefore: [itemBefore, itemBefore] });
   assert.equal(detailOptions.at(-1)?.before, null);
   calls.length = 0;

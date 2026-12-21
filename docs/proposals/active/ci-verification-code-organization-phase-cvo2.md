@@ -17,7 +17,7 @@ related:
   - "docs/proposals/active/ci-verification-code-organization.md"
   - "docs/proposals/active/ci-verification-code-organization-phase-cvo1.md"
   - "docs/architecture/verification.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/server.md"
   - "docs/architecture/shared-modules.md"
 ---
@@ -96,7 +96,7 @@ related:
 | `shared-distribution-acceptance` | 서버와 listener는 새 `support/**` PR 필터에 이미 포함된다. previous-seed의 기존 checkout import/cwd 및 CVO1의 PR 대 push 선택 차이를 보존한다. |
 | `agent-eval`, `pipeline-smoke`, 기록 job | 기존 수동·정기 이벤트와 권한·matrix·output/legs·record 조건을 유지한다. `agent-eval.yml`의 두 단계가 새 summary CLI를 호출하는지 아래 기준으로 확인한다. pipeline은 기존 root CLI를 호출하며 그 내부 child URL이 달라진다. |
 | 승격 선택 | AGENTS의 실제 Git pathspec에 새 `scripts/rehearsals/pipeline`·`scripts/rehearsals/agent-eval`을 포함한다. client-init/support·gate-record Action·plugin/runtime와 기존 호환 경로의 선택을 확인한다. 문서 단독 변경은 음성 대조군이다. |
-| 문서·정적 검사 | `docs/architecture/verification.md`의 smoke-server 확인 문자열, 명령 목록·책임 설명을 고친다. `test-organization.md`에 Action 구현 옆 시험과 두 npm 명령을 명시한다. `server.md` 내부 참조 목록에서 `pipeline-smoke-steps.test.mjs`의 pipeline/templates 두 행은 새 시험 경로로 바꾼다. |
+| 문서·정적 검사 | `docs/architecture/verification.md`의 smoke-server 확인 문자열, 명령 목록·책임 설명을 고친다. `docs/architecture/testing/organization.md`에 Action 구현 옆 시험과 두 npm 명령을 명시한다. `server.md` 내부 참조 목록에서 `pipeline-smoke-steps.test.mjs`의 pipeline/templates 두 행은 새 시험 경로로 바꾼다. |
 
 **단일 파일 변경으로 확인한 실행 범위.** 현재 PR 필터를 새 경로에 그대로 적용하면 `client-init-smoke-steps.mjs`가 선택하는 조건부 workflow는 설치 검사 1개에서 설치·Windows·macOS 검사 3개로 늘어난다. `gate-environment.mjs`는 같은 1개에서 shared-distribution까지 4개로 늘어난다. 반대로 `codex-init-eval.mjs`는 새 필터를 추가하기 전에는 설치 검사가 1개에서 0개로 줄어든다. 이 수치는 `check`를 제외한 **workflow 선택 수**이며 시간·모델 비용의 측정값과 구분한다. 설계상 기존 `support/**`·`client-init/**` 규칙의 적용은 유지하고, Codex eval 이동으로 사라지는 설치 검사 선택을 복원한다. runtime 시험 세 개의 단독 변경은 새 `plugin/runtime` 위치에서 승격용 pipeline pathspec에도 포함됨을 기록한다.
 

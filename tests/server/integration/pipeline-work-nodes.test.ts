@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { it } from "node:test";
 import { DEFAULT_SELECTION_POLICY } from "../../../packages/app-core/pipeline/pipeline.mjs";
 import type { SelectionContext, SelectionDecision } from "../../../packages/app-core/pipeline/work-selection.mjs";
@@ -140,4 +141,52 @@ it("a changed selection policy retires a blocked assignment and rejects its old 
     assert.notEqual(next.entry.runId, head.entry.runId);
     assert.equal(await db.boardItem.count({ where: { projectId: f.projectId } }), 1);
   } finally { try { await cleanup(db, f.userId); } finally { await pool.disconnect(); } }
+});
+
+it("keeps pinned runs on a model-only save and retires only unassigned work on a structural save", async () => {
+  const pool = connections(1); const [db] = pool.all;
+  const f = await fixture(db, { status: "done", plan: "pro" });
+  const priorModelRouting = process.env.STAGEKEEPER_MODEL_ROUTING;
+  process.env.STAGEKEEPER_MODEL_ROUTING = "on";
+  try {
+    const identity = { projectId: f.projectId, userId: f.userId };
+    const steps = ["discover-work", "assign-work", "plan", "implement", "accept"];
+    const modelPolicy = { version: 1 as const, workflow: null, slots: Object.fromEntries(steps.map(step => [step, randomUUID()])), overrides: {} };
+    const definition = { steps, gates: ["before-plan"], modelPolicy };
+    const created = await savePipelineDefinition(db, { ...identity, pipelineId: null, name: "Work pilot", expectedVersion: 0, definition });
+    assert.equal(created.status, "success");
+    if (created.status !== "success") return;
+    const { pipelineId } = created;
+
+    await db.backlogItem.create({ data: { projectId: f.projectId, key: "K-2", title: "Form", area: "web", source: "Issue #20: broken submit" } });
+    const assigned = await createBoardService(db).propose(f.projectId, { key: "K-2", agent: "dev", reason: "Issue #20", pipelineId },
+      { actor: "human", actorRef: f.userId, channel: "web" });
+    assert.ok(assigned.ok);
+    const itemRun = await db.pipelineRun.findFirstOrThrow({ where: { boardItemId: assigned.item.id } });
+    const preview = await preparePipelineRun(db, f.projectId, f.userId, pipelineId);
+    assert.ok(preview.ok);
+    assert.ok((await startProjectWork(db, f.projectId, f.userId, pipelineId, preview.item.graphKey)).ok);
+    const workRun = await db.pipelineWorkRun.findFirstOrThrow({ where: { projectId: f.projectId, closedAt: null } });
+    assert.equal(workRun.assignedBoardItemId, null);
+    assert.equal(workRun.versionId, itemRun.versionId);
+    const openRole = await db.agentRun.create({ data: { projectId: f.projectId, agent: "work-discoverer", tokenId: "fixture", stepId: "start",
+      workRunId: workRun.id, workEntryId: workRun.entryId } });
+
+    const modelChange = { ...definition, modelPolicy: { ...modelPolicy, workflow: { client: "codex" as const, model: null } } };
+    assert.equal((await savePipelineDefinition(db, { ...identity, pipelineId, expectedVersion: 1, definition: modelChange })).status, "success");
+    assert.deepEqual(await db.pipelineWorkRun.findUniqueOrThrow({ where: { id: workRun.id } }), workRun);
+    assert.deepEqual(await db.agentRun.findUniqueOrThrow({ where: { id: openRole.id } }), openRole);
+    assert.deepEqual(await db.pipelineRun.findUniqueOrThrow({ where: { id: itemRun.id } }), itemRun);
+
+    const structuralChange = { ...modelChange, gates: ["before-plan", "before-implement"] };
+    assert.equal((await savePipelineDefinition(db, { ...identity, pipelineId, expectedVersion: 2, definition: structuralChange })).status, "success");
+    assert.ok((await db.pipelineWorkRun.findUniqueOrThrow({ where: { id: workRun.id } })).closedAt);
+    assert.ok((await db.agentRun.findUniqueOrThrow({ where: { id: openRole.id } })).closedAt);
+    assert.deepEqual(await db.pipelineRun.findUniqueOrThrow({ where: { id: itemRun.id } }), itemRun);
+    assert.equal((await db.boardItem.findUniqueOrThrow({ where: { id: assigned.item.id } })).currentRunId, itemRun.id);
+  } finally {
+    if (priorModelRouting === undefined) delete process.env.STAGEKEEPER_MODEL_ROUTING;
+    else process.env.STAGEKEEPER_MODEL_ROUTING = priorModelRouting;
+    try { await cleanup(db, f.userId); } finally { await pool.disconnect(); }
+  }
 });

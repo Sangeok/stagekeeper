@@ -33,9 +33,15 @@ test("the merge check uses the same files and status context as the hidden eval"
   assert.equal(CONTEXT, WATCHED_CONTEXT);
 });
 
-test("the merge check stays off and reads nothing until it is enabled", async () => {
-  assert.equal(HIDDEN_EVAL.enforced, false);
-  const { reason, calls } = await refusal({ files: [".github/actions/test-weakening/evaluator-prompt.md"] }, HIDDEN_EVAL);
+test("the merge check is on and trusts only the hidden-eval app", async () => {
+  assert.deepEqual(HIDDEN_EVAL, { enforced: true, appLogin: "stagekeeper-hidden-eval[bot]" });
+  const files = [".github/actions/test-weakening/evaluator-prompt.md"];
+  assert.equal((await refusal({ files, statuses: [status("success", "hidden-eval-app[bot]")] }, HIDDEN_EVAL)).reason, "hidden-eval-missing");
+  assert.equal((await refusal({ files, statuses: [status("success", "stagekeeper-hidden-eval[bot]")] }, HIDDEN_EVAL)).reason, null);
+});
+
+test("a turned-off merge check reads nothing", async () => {
+  const { reason, calls } = await refusal({ files: [".github/actions/test-weakening/evaluator-prompt.md"] }, { enforced: false, appLogin: "" });
   assert.equal(reason, null);
   assert.deepEqual(calls, []);
 });

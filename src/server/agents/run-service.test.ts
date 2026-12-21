@@ -1,25 +1,40 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { it } from "node:test";
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { readModelReplayIn, withModelTool } from "@/server/pipeline/api";
+import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
 import { cursorTransaction } from "./run-service";
 import type { NextDeps } from "./next";
 import type { NextInput, NextOutput } from "./next";
 import type { ServerResult } from "../result";
 
-function fixture({ casFails = false, auditFails = false } = {}) {
+function fixture({ casFails = false, auditFails = false, kind = "item", version = { format: "slots-v1", nodes: ["plan", "implement", "accept"] } }: {
+  casFails?: boolean; auditFails?: boolean; kind?: "item" | "work" | "legacy"; version?: { format: string | null; nodes: string[]; recipePins?: Prisma.JsonValue };
+} = {}) {
   const records: unknown[] = [];
   const locks: string[] = [];
+  const bindings: unknown[] = [];
   let step = "verify";
   let revision = 0;
-  const run = () => ({ id: "agent-run", projectId: "project", agent: "dev", key: "KEY", pipelineRunId: "pipeline", pipelineEntryId: "entry", stepId: step, revision, refused: 0, closedAt: null });
+  const agent = kind === "work" ? "work-assigner" : "dev";
+  const key = kind === "work" ? null : "KEY";
+  const pipeline = { id: "pipeline", entryId: kind === "legacy" ? null : "entry", node: "implement", closedAt: null, boardItemId: "item", version, boardItem: { projectId: "project", agent: "dev", backlogItemId: "backlog", backlogItem: { key: "KEY" }, status: "implementing", discardedAt: null } };
+  const work = { id: "pipeline", entryId: "entry", node: "assign-work", projectId: "project", closedAt: null, version };
+  const run = () => ({ id: "agent-run", projectId: "project", agent, key, pipelineRunId: kind === "item" ? "pipeline" : null, pipelineEntryId: kind === "item" ? "entry" : null, workRunId: kind === "work" ? "pipeline" : null, workEntryId: kind === "work" ? "entry" : null, stepId: step, revision, refused: 0, closedAt: null });
   const tx = {
     templateChannel: { findUniqueOrThrow: async () => ({ mode: "legacy" }) },
-    $queryRaw: async (parts: TemplateStringsArray) => { locks.push(parts.join("?")); return []; },
+    $queryRaw: async (parts: TemplateStringsArray) => {
+      const sql = parts.join("?");
+      locks.push(sql);
+      return sql.includes('FROM "Workspace"') ? [{ id: "workspace" }] : [];
+    },
     project: { findUniqueOrThrow: async () => ({ ownerUserId: "owner" }), findUnique: async () => ({ ownerUserId: "owner", repoOwner: "repo", available: true, ownerUser: { subscription: { plan: "max" } } }) },
-    workspace: { findMany: async () => [{ agent: "dev" }] },
-    pipelineRun: { findUnique: async () => ({ id: "pipeline", entryId: "entry", node: "implement", closedAt: null, boardItemId: "item", version: { format: "slots-v1" }, boardItem: { projectId: "project", agent: "dev", backlogItemId: "backlog", backlogItem: { key: "KEY" }, status: "implementing", discardedAt: null } }) },
-    pipelineWorkRun: { findUnique: async () => null },
-    boardItem: { findFirst: async () => ({ id: "item" }) },
+    workspace: { findMany: async () => [{ agent: "dev" }], findFirst: async () => ({ id: "workspace" }) },
+    pipelineRecipeBinding: { findFirst: async (args: unknown) => { bindings.push(args); return null; } },
+    pipelineRun: { findUnique: async () => pipeline },
+    pipelineWorkRun: { findUnique: async () => kind === "work" ? work : null },
+    boardItem: { findFirst: async () => ({ id: "item", ...(kind === "legacy" ? { run: pipeline } : {}) }) },
     agentRun: { findFirst: async () => run(), findUnique: async () => run(), findUniqueOrThrow: async () => run(), updateMany: async () => { if (casFails) return { count: 0 }; step = "report"; revision++; return { count: 1 }; } },
     agentRunStep: { create: async (args: unknown) => { if (auditFails) throw new Error("audit failure"); records.push(args); } },
   };
@@ -30,14 +45,81 @@ function fixture({ casFails = false, auditFails = false } = {}) {
   } } as unknown as PrismaClient;
   const execute = cursorTransaction(client, {} as NextDeps);
   let called = 0;
-  return { records, locks, run, called: () => called, invoke: (input: NextInput, key: string | null = "KEY") => execute({ projectId: "project", tokenId: "token" }, input, key, async (deps) => {
+  return { records, locks, bindings, run, called: () => called, invoke: (input: NextInput, requestedKey: string | null = key) => execute({ projectId: "project", tokenId: "token" }, input, requestedKey, async (deps) => {
     called++;
-    const committed = await deps.commitOutcome({ scope: { projectId: "project", tokenId: "token" }, agent: "dev", key: "KEY", receipt: input.receipt!, outcome: "ok", note: null, destination: { kind: "step", stepId: "report" } });
+    const committed = await deps.commitOutcome({ scope: { projectId: "project", tokenId: "token" }, agent, key, receipt: input.receipt!, outcome: "ok", note: null, destination: { kind: "step", stepId: "report" } });
     if (committed.kind !== "accepted") return { ok: false, reason: "stale: cursor claim lost" };
     return { ok: true, item: { done: false, step: "report", instruction: "Report", finish: "Finish", receipt: { runId: committed.run.id, revision: committed.run.revision, stepId: committed.run.stepId } } };
   }) };
 }
 const claim: NextInput = { agent: "dev", entry: { runId: "pipeline", entryId: "entry", slotId: "implement" }, agentRunId: "agent-run", stepId: "verify", receipt: { runId: "agent-run", revision: 0, stepId: "verify" }, outcome: "ok" };
+
+const workClaim: NextInput = { ...claim, agent: "work-assigner", entry: { runId: "pipeline", entryId: "entry", slotId: "assign-work" } };
+const legacyClaim: NextInput = { agent: "dev", stepId: "verify", receipt: claim.receipt, outcome: "ok" };
+
+it("refuses unsupported pinned work and item executions before issuing or recording a receipt", async () => {
+  const cases = [
+    { kind: "work", claim: workClaim, format: "future", nodes: ["assign-work", "plan"], reason: /Unsupported pipeline format/ },
+    { kind: "work", claim: workClaim, format: "slots-v1", nodes: ["assign-work", "normalize-copy"], reason: /Unsupported pipeline step/ },
+    { kind: "item", claim, format: "slots-v1", nodes: ["implement", "normalize-copy"], reason: /Unsupported pipeline step/ },
+    { kind: "legacy", claim: legacyClaim, format: null, nodes: ["implement", "normalize-copy"], reason: /Unsupported pipeline step/ },
+  ] as const;
+  for (const { kind, claim: input, format, nodes, reason } of cases) {
+    for (const request of [input, { agent: input.agent, entry: input.entry }]) {
+      const f = fixture({ kind, version: { format, nodes: [...nodes] } });
+      const result = await f.invoke(request);
+      assert.ok(!result.ok);
+      assert.match(result.reason, reason);
+      assert.equal(f.called(), 0);
+      assert.equal(f.run().revision, 0);
+      assert.deepEqual(f.records, []);
+    }
+  }
+});
+
+it("checks current project binding before issuing or recording a shared step receipt", async () => {
+  const pin = { pipelineId: "project-link", ref: { id: "shared", revision: 1 } };
+  for (const request of [claim, { agent: claim.agent, entry: claim.entry }]) {
+    const f = fixture({ version: { format: "slots-v1", nodes: ["plan", "implement", "accept"], recipePins: [pin] } });
+    assert.deepEqual(await f.invoke(request), { ok: false, reason: "A shared recipe revision or project binding is no longer available." });
+    assert.deepEqual(f.bindings, [{ where: { pipelineId: "project-link", recipeId: "shared", revokedAt: null, pipeline: { projectId: "project" } }, select: { pipelineId: true } }]);
+    assert.equal(f.called(), 0);
+    assert.equal(f.run().revision, 0);
+    assert.deepEqual(f.records, []);
+  }
+});
+
+it("keeps direct receipts for supported project work and unbound legacy development", async () => {
+  const work = fixture({ kind: "work", version: { format: "slots-v1", nodes: ["assign-work", "plan", "implement", "accept"] } });
+  const legacy = fixture({ kind: "legacy", version: { format: null, nodes: ["plan", "implement", "accept"] } });
+  for (const [f, input] of [[work, workClaim], [legacy, legacyClaim]] as const) {
+    const result = await f.invoke(input);
+    assert.ok(result.ok && !result.item.done);
+    assert.equal(result.item.receipt.revision, 1);
+    assert.equal(f.records.length, 1);
+  }
+});
+
+it("keeps historical exact replays for compatible versions and refuses receipts for unsupported stored versions", async () => {
+  const scope = { projectId: "project", tokenId: "token" };
+  const secret = "a".repeat(64);
+  const proof = { id: "attempt", callId: "operation", secret };
+  const input = { agent: workClaim.agent, entry: workClaim.entry };
+  const response = { ok: true, item: { done: true } };
+  const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+  const stored = { inputHash: hash(routingIdentity(["agent_next", input])), result: response };
+  const replay = (nodes: string[]) => {
+    const tx = {
+      modelAttempt: { findUnique: async () => ({ ...scope, runKind: "work", runId: "pipeline", proofHash: hash(secret) }) },
+      modelWriteReceipt: { findUnique: async () => stored },
+      pipelineWorkRun: { findFirst: async () => ({ id: "pipeline", node: "assign-work", entryId: "entry", closedAt: new Date(0),
+        version: { format: "slots-v1", nodes } }) },
+    } as unknown as Prisma.TransactionClient;
+    return withModelTool(scope, "agent_next", { ...input, modelProof: proof }, () => readModelReplayIn(tx, scope.projectId));
+  };
+  assert.deepEqual(await replay(["assign-work", "plan"]), stored);
+  await assert.rejects(replay(["assign-work", "normalize-copy"]), /Unsupported pipeline step/);
+});
 
 it("identifies an omitted item key without changing the cursor and accepts the same receipt with its key", async () => {
   const f = fixture();
@@ -118,7 +200,7 @@ function closedRun({ stepId, status, event }: { stepId: string; status: string; 
     $queryRaw: async () => [],
     project: { findUniqueOrThrow: async () => ({ ownerUserId: "owner" }), findUnique: async () => ({ ownerUserId: "owner", repoOwner: "repo", available: true, ownerUser: { subscription: { plan: "max" } } }) },
     workspace: { findMany: async () => [{ agent: "dev" }] },
-    pipelineRun: { findUnique: async () => ({ id: "pipeline", entryId: "entry", node: slotId, closedAt: null, boardItemId: "item", version: { format: "slots-v1" }, boardItem: { projectId: "project", agent: "dev", backlogItemId: "backlog", backlogItem: { key: "KEY" }, status, discardedAt: null } }) },
+    pipelineRun: { findUnique: async () => ({ id: "pipeline", entryId: "entry", node: slotId, closedAt: null, boardItemId: "item", version: { format: "slots-v1", nodes: ["plan", "implement", "accept"] }, boardItem: { projectId: "project", agent: "dev", backlogItemId: "backlog", backlogItem: { key: "KEY" }, status, discardedAt: null } }) },
     boardItem: { findFirst: async () => ({ id: "item" }) },
     transitionEvent: { findFirst: async ({ where }: { where: { boardItemId: string; from?: string; to: string; at: Date } }) => {
       asked.push({ ...(where.from === undefined ? {} : { from: where.from }), to: where.to });

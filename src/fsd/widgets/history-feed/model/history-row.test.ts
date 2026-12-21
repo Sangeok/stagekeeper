@@ -26,7 +26,7 @@ it("acceptance events retain actor/channel/key linkage while labeling only same-
   const output = toHistoryRows(events, [], { repo, order: "asc", keyLinks: { slug: "project", currentRounds: new Map([["K", "item"]]) } });
   assert.deepEqual(output.map(r => r.text).sort(), ["Acceptance failed", "Acceptance run again"].sort());
   assert.ok(output.every(r => r.keyHref === "/p/project/items/K"));
-  assert.equal(rows([event({ from: "done", to: "implementing", note: "acceptance-retry" })])[0].text, "Done → Implementing");
+  assert.equal(rows([event({ from: "done", to: "implementing", note: "acceptance-retry" })])[0].text, "Implemented → Implementing");
 });
 
 it("labels evidence and gates, retains unknown notes/statuses, and suppresses duplicate report events", () => {

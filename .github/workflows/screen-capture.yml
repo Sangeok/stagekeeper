@@ -110,7 +110,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           node scripts/verify/screens.mjs compare --base "$RUNNER_TEMP/shots/base" --head "$RUNNER_TEMP/shots/head" --out "$RUNNER_TEMP/screen-capture" \
-            --base-sha "$(git rev-parse HEAD^1)" --head-sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --artifact "screen-capture-$HEAD_SHA"
+            --base-sha "$(git rev-parse HEAD^1)" --head-sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --artifact "screen-capture-$HEAD_SHA-attempt-$GITHUB_RUN_ATTEMPT"
       - name: Write the job summary
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -120,7 +120,7 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         with:
-          name: screen-capture-${{ github.event.pull_request.head.sha }}
+          name: screen-capture-${{ github.event.pull_request.head.sha }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/screen-capture
           retention-days: 30
           if-no-files-found: ignore
@@ -133,13 +133,15 @@ jobs:
     timeout-minutes: 5
     permissions:
       pull-requests: write
+      actions: write
     steps:
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: screen-capture-${{ github.event.pull_request.head.sha }}
+          name: screen-capture-${{ github.event.pull_request.head.sha }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/screen-capture
       - name: Write the comment for the current head
+        id: comment
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -153,6 +155,7 @@ jobs:
             echo "The pull request head moved from $SHA to $current; the run for $current writes the comment."
             exit 0
           fi
+          echo "current=true" >> "$GITHUB_OUTPUT"
           body="$RUNNER_TEMP/screen-capture/comment.md"
           if [ ! -s "$body" ]; then
             body="$RUNNER_TEMP/fallback.md"
@@ -161,9 +164,18 @@ jobs:
           ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- screen-capture -->"))) | .id')
           id=${ids%%$'\n'*}
           skipped=$(jq -r '.skipped // false' "$RUNNER_TEMP/screen-capture/report.json" 2>/dev/null || echo false)
+          echo "skipped=$skipped" >> "$GITHUB_OUTPUT"
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$body" --silent
           elif [ "$skipped" != "true" ]; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F "body=@$body" --silent
           fi
           cat "$body"
+      - name: Start the screen judge
+        if: ${{ steps.comment.outputs.current == 'true' && steps.comment.outputs.skipped != 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh workflow run screen-judge.yml --repo "$GITHUB_REPOSITORY" --ref dev -f pr="$PR" -f head="$SHA" -f capture_run="$GITHUB_RUN_ID"

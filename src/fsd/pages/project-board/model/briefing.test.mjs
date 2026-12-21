@@ -365,3 +365,37 @@ describe("workspace work belongs to the current dispatcher", () => {
     assert.deepEqual(view(at(61)), ["waiting for web-dev", "pending", "Ready for W-1"]);
   });
 });
+
+describe("commit waits", () => {
+  const recent = new Date(TODAY.getTime() - 5 * 60_000);
+  const view = (rows, agent) => {
+    const briefing = buildBriefing(rows, TODAY, ROSTER, NODE_KINDS);
+    return [briefing.activity.map((item) => [item.key, item.line, item.tone]), briefing.team.find((member) => member.agent === agent).state];
+  };
+
+  it("says the item waits for your commit at its step, in Activity and Team, even within 60 minutes of the handoff", () => {
+    for (const dispatched of [false, true]) {
+      assert.deepEqual(view([row({ key: "C-1", status: "implementing", handoff: true, dispatched, activeAt: recent })], "web-dev"),
+        [[["C-1", "waiting for your commit · implement", "pending"]], "Waiting for your commit on C-1"]);
+    }
+    assert.deepEqual(view([row({ key: "C-2", status: "done", node: "impl-verify", handoff: true, dispatched: true, activeAt: recent })], "impl-verifier"),
+      [[["C-2", "waiting for your commit · impl-verify", "pending"]], "Waiting for your commit on C-2"]);
+  });
+
+  it("puts work and ready work before a commit wait for the same agent", () => {
+    const waiting = row({ key: "C-1", status: "implementing", handoff: true });
+    assert.equal(view([waiting, row({ key: "D-1", status: "implementing", dispatched: false })], "web-dev")[1], "Ready for D-1");
+    assert.equal(view([waiting, row({ key: "D-2", status: "planning", dispatched: true })], "web-dev")[1], "Working on D-2");
+  });
+
+  it("keeps a failed acceptance and a hold ahead of a commit wait", () => {
+    assert.deepEqual(view([row({ key: "F-1", status: "done", node: "accept", handoff: true, acceptanceFailed: true })], "web-dev")[0],
+      [["F-1", "failed acceptance", "risk"]]);
+    assert.equal(view([row({ key: "H-1", status: "on_hold", node: "implement", handoff: true, results: ["Owner decision."] })], "web-dev")[0][0][1], "Owner decision.");
+  });
+
+  it("carries the acceptance record so the chip can say Accepted", () => {
+    const briefing = buildBriefing([row({ key: "A-1", status: "done", accepted: true }), row({ key: "A-2", status: "done" })], TODAY, ROSTER, NODE_KINDS);
+    assert.deepEqual(briefing.activity.map((item) => [item.key, item.accepted]), [["A-1", true], ["A-2", false]]);
+  });
+});

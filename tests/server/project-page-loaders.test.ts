@@ -52,8 +52,8 @@ it("Board loader queries all open project runs and binds only null-key project s
 
 it("actual Board loader keeps loose key/agent dispatch and maps a gate separately", async () => {
   const at = new Date("2026-10-04T00:00:00Z");
-  const rows = [{ id: "one", agent: "dev", status: "implementing", reason: "Evidence", results: [], proposedOn: at, updatedAt: at, backlogItem: { key: "K-1" } },
-    { id: "two", agent: "dev", status: "proposed", reason: "Evidence", results: [], proposedOn: at, updatedAt: at, backlogItem: { key: "K-2" } }];
+  const rows = [{ id: "one", agent: "dev", status: "implementing", reason: "Evidence", results: [], proposedOn: at, updatedAt: at, acceptedAt: null, backlogItem: { key: "K-1" } },
+    { id: "two", agent: "dev", status: "proposed", reason: "Evidence", results: [], proposedOn: at, updatedAt: at, acceptedAt: null, backlogItem: { key: "K-2" } }];
   const deps = {
     "../model/briefing": { buildBriefing }, "@/server/pipeline/api.server": { latestBoard: async (id: string) => { assert.equal(id, "owned"); return rows; } },
     "@/server/db": { prisma: { acceptanceFailure: { findMany: async () => [] }, pipelineRun: { findMany: async () => [{ boardItemId: "one", node: "implement", version: { pipeline: null } }, { boardItemId: "two", node: "before-plan", version: { pipeline: null } }] }, agentRun: { findMany: async () => [{ key: "K-1", agent: "dev", stepId: "work", openedAt: at, steps: [] }] } } },
@@ -64,6 +64,27 @@ it("actual Board loader keeps loose key/agent dispatch and maps a gate separatel
   const output = await loader.loadProjectBoard("owned", at);
   const expected = buildBriefing(rows.map((r, i) => ({ ...r, gate: i ? "before-plan" : null, node: i ? null : "implement", dispatched: !i, activeAt: i ? null : at })), at, ["dev"], ["propose", "plan", "implement", "accept"]);
   assert.deepEqual(JSON.parse(JSON.stringify(output)), expected);
+});
+
+it("actual Board loader shows a live commit wait and the acceptance record on the rows", async () => {
+  const at = new Date("2026-10-04T00:00:00Z");
+  const handedOff = new Date("2026-10-04T00:30:00Z");
+  const rows = [{ id: "one", agent: "dev", status: "implementing", reason: "Evidence", results: [], proposedOn: at, updatedAt: at, acceptedAt: null, backlogItem: { key: "K-1" } },
+    { id: "two", agent: "dev", status: "done", reason: "Evidence", results: ["Shipped."], proposedOn: at, updatedAt: at, acceptedAt: at, backlogItem: { key: "K-2" } }];
+  const deps = {
+    "../model/briefing": { buildBriefing }, "@/server/pipeline/api.server": { latestBoard: async () => rows },
+    "@/server/db": { prisma: { acceptanceFailure: { findMany: async () => [] },
+      pipelineRun: { findMany: async () => [{ boardItemId: "one", node: "implement", version: { pipeline: null } }] },
+      agentRun: { findMany: async () => [{ key: "K-1", agent: "dev", stepId: "implement", openedAt: at, steps: [{ outcome: "handoff", note: "docs/agents/dev/K-1.md", at: handedOff }] }] } } },
+    "@/server/projects/api": { loadProjectRoster: async () => ["dev"] },
+    "@/server/projects/api.server": { loadProjectRoster: async () => ["dev"] },
+    "@/server/pipeline/api": { loadExecutionFacts, loadPipelinesView: async () => ({ pipelines: [{ runnable: { nodes: ["plan", "implement", "accept"] } }], autoProposeEnabled: true }) },
+  };
+  const loader = loadModule<typeof import("../../src/fsd/pages/project-board/api/project-board.server")>(boardPath, deps);
+  const output = await loader.loadProjectBoard("owned", new Date("2026-10-04T00:31:00Z"));
+  assert.deepEqual(output.activity.map(item => [item.key, item.line, item.accepted]),
+    [["K-1", "waiting for your commit · implement", false], ["K-2", "Shipped.", true]]);
+  assert.equal(output.team.find(member => member.agent === "dev")?.state, "Waiting for your commit on K-1");
 });
 
 it("thin owner routes call loaders only after authorization and public barrels stay client safe", () => {

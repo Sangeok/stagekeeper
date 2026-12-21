@@ -7,17 +7,28 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { AppServer, assertRolePolicy, childEnvironment, codexExecutable, dispatchFreshRole, inspectHostPolicy, stageVerifierPackage, verifyRoleExecution } from "./codex-thread.mjs";
 import { verifierPackage } from "./codex-agent.mjs";
-import { atomicWrite, lifecycleOf, matchesBinding, readState, recordedChildren, registerChild, sessionView, settleChild, withGuard } from "./local-session.mjs";
-import { createRoleFiles, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
-import { RoleCommandInputError } from "./role-commands.mjs";
+import { atomicWrite, lifecycleOf, matchesBinding, readState, recordedChildren, registerChild, sessionView, settleChild, settleMacosCommandChild, withGuard } from "./local-session.mjs";
+import { codexDirectoryLookupInstructions, createRoleFiles, RoleFileInputError, RoleFileRevisionError, RolePathMissingError } from "./role-files.mjs";
+import { RoleCommandInputError, roleCommandInputReason, roleCommandLengthGuidance } from "./role-commands.mjs";
 import { createRoleCommandBackend, installedRoleRuntime, verifyRoleRuntime } from "./role-command-backend.mjs";
 import { createMainLoopTools } from "./codex-main-loop-tools.mjs";
+import { readGitHandoffCorrection, residentGitShapeReason } from "./resident-git-recovery.mjs";
 import { ResidentCommitInputError, residentGit } from "./resident-commit.mjs";
-import { RoleGitInputError, RoleGitPathMissingError } from "./role-git.mjs";
+import { RoleGitInputError, RoleGitPathMissingError, roleGitInputReason } from "./role-git.mjs";
 import { RoleBriefingInputError, verifierTarget } from "./verifier-dispatch.mjs";
 import { callTool, McpInputError } from "./mcp-client.mjs";
 import { RUN_LIMIT_MS } from "./background.mjs";
 import { createQaHandoffRecovery } from "./qa-handoff-recovery.mjs";
+import { createFileReadDiagnostics, FILE_READ_DIAGNOSTIC, fileReadDiagnosticRow, fileToolFailureReason, mainLoopDirectoryFields, recordFileDiagnostic as recordSafeToolDiagnostic } from "./role-tool-diagnostics.mjs";
+import { macosCommandSettlementDiagnosticRow } from "./state-diagnostics.mjs";
+import { ROLE_TRANSPORT_DIAGNOSTIC, roleTransportDiagnosticRow } from "./role-transport-diagnostics.mjs";
+
+const commandRefusalReasons = new Map([[-32602, "invalid-input"], [-32004, "path-missing"], [-32005, "file-revision"]]);
+const missingDirectoryGuidance = "The permitted directory does not exist. Retry from a confirmed permitted absolute directory, use listed child directory paths unchanged, and follow any numeric nextOffset. Report any required input you cannot confirm.";
+const gitRecoveryRequestGuidance = {
+  "stale-request": "The tool request arrived before the Git correction state changed. Send a fresh request if the work is still required.",
+  "correction-pending": "Complete the pending Git correction before requesting other work.",
+};
 
 function toolErrorCode(error) {
   if (error instanceof RolePathMissingError || error instanceof RoleGitPathMissingError) return -32004;
@@ -29,11 +40,15 @@ function toolErrorCode(error) {
 
 export async function createMainLoopBridge(tools, signal, record = () => {}, onRefusal = () => {}, qaDeferred = () => false) {
   const capability = randomUUID(), pending = new Set();
+  const fileReadScope = tools.fileReadScope;
+  const fileReads = fileReadScope && createFileReadDiagnostics(fileReadScope, record);
   let queue = Promise.resolve(), count = 0, queued = 0, closing = false;
+  let gitCorrection = "unused";
   async function handle(request, response) {
     if (request.url !== `/mcp/${capability}`) { response.writeHead(404); response.end(); return; }
     if (request.method !== "POST") { response.writeHead(405); response.end(); return; }
-    let id = null, dispatchReceipt, reviewReturned;
+    const ingressGitCorrection = gitCorrection;
+    let id = null, dispatchReceipt, reviewReturned, codexDirectoryMissing = false, toolRpcCode, correctionGuidance;
     try {
       if (closing || signal.aborted || pending.size > 32) throw new Error("Cycle closed");
       const chunks = []; let bytes = 0;
@@ -55,10 +70,22 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
           if (signal.aborted || closing) dispatchReceipt?.stop("cycle-closed");
           signal.throwIfAborted();
           if (closing) throw new Error("Cycle closed");
-          const name = message.params?.name, started = Date.now();
-          const reviewTool = tools.startReviewTool?.(name, message.params?.arguments);
+          const name = message.params?.name, args = message.params?.arguments, started = Date.now();
+          const correcting = gitCorrection === "pending";
+          const blocked = ingressGitCorrection !== gitCorrection ? "stale-request"
+            : correcting && name !== "resident_git" ? "correction-pending" : null;
+          if (blocked) {
+            dispatchReceipt?.stop(blocked);
+            record({ event: "resident-git-request-blocked", reason: blocked });
+            throw new RoleGitInputError(gitRecoveryRequestGuidance[blocked]);
+          }
+          const fileTool = name === "role_file_read" || name === "role_file_write";
+          const directoryTool = name === "role_file_list";
+          const commandTool = name === "role_command_exec";
+          const recordTool = fileTool || directoryTool || commandTool ? event => recordSafeToolDiagnostic(record, event) : record;
+          const reviewTool = tools.startReviewTool?.(name, args);
           try {
-            const value = await tools.call(name, message.params?.arguments, message, dispatchReceipt);
+            const value = await tools.call(name, args, message, dispatchReceipt);
             if (qaDeferred()) {
               dispatchReceipt?.returned("qa-deferred");
               return { event: "qa-deferred" };
@@ -67,17 +94,37 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
             dispatchReceipt?.returned(value?.event);
             signal.throwIfAborted();
             reviewReturned?.(value);
-            record({ event: "tool-settled", name, milliseconds: Date.now() - started });
+            if (fileTool) fileReads?.settled(name, args, value);
+            recordTool({ event: "tool-settled", name, milliseconds: Date.now() - started });
+            if (correcting) gitCorrection = "used";
             return value;
           } catch (error) {
             if (qaDeferred()) {
               dispatchReceipt?.returned("qa-deferred");
               return { event: "qa-deferred" };
             }
-            const rpcCode = toolErrorCode(error);
+            const grant = name === "resident_git" ? readGitHandoffCorrection(error) : null;
+            const opensCorrection = grant !== null && gitCorrection === "unused" && !signal.aborted;
+            if (opensCorrection) {
+              gitCorrection = "pending";
+              correctionGuidance = grant.message;
+            }
+            const rpcCode = opensCorrection ? -32602 : correcting || grant !== null ? -32000 : toolErrorCode(error);
+            toolRpcCode = rpcCode;
             reviewTool?.refused(rpcCode);
             dispatchReceipt?.refused(error);
-            record({ event: "tool-refused", name, rpcCode, reason: String(error?.message ?? "Tool failed").slice(0, 500).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]") });
+            if (name === "role_file_read") fileReads?.failed(args, rpcCode);
+            codexDirectoryMissing = directoryTool && typeof fileReadScope === "function" && error instanceof RolePathMissingError;
+            const reason = fileTool || directoryTool ? fileToolFailureReason("main-loop", name, error)
+              : commandTool ? commandRefusalReasons.get(rpcCode) ?? "unclassified"
+                : String(error?.message ?? "Tool failed").slice(0, 500).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]");
+            const commandInputReason = commandTool ? roleCommandInputReason(error) : null;
+            const gitInputReason = name === "resident_git" ? roleGitInputReason(error) : null;
+            const gitShapeReason = name === "resident_git" ? residentGitShapeReason(error) : null;
+            recordTool({ event: "tool-refused", name, rpcCode, reason, ...(commandInputReason !== null && { commandInputReason }),
+              ...(gitInputReason !== null && { gitInputReason }),
+              ...(gitShapeReason !== null && { gitShapeReason }),
+              ...(codexDirectoryMissing && mainLoopDirectoryFields(fileReadScope, args)) });
             if (rpcCode === -32000 && !signal.aborted) { closing = true; onRefusal(); }
             throw error;
           }
@@ -91,10 +138,11 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
       response.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
     } catch (error) {
       if (response.destroyed) return;
-      const code = toolErrorCode(error);
+      const code = toolRpcCode ?? toolErrorCode(error);
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code,
-        message: code === -32000 ? "Resident request refused. Stop this cycle without bypassing ownership, permissions or a required handoff." : error.message } }));
+      const message = code === -32000 ? "Resident request refused. Stop this cycle without bypassing ownership, permissions or a required handoff."
+        : correctionGuidance ?? (codexDirectoryMissing ? missingDirectoryGuidance : error.message);
+      response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } }));
     }
   }
   const server = createServer((request, response) => {
@@ -107,6 +155,7 @@ export async function createMainLoopBridge(tools, signal, record = () => {}, onR
     closing = true; server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
     await Promise.allSettled([...pending]);
+    fileReads?.clear();
     if (queued !== 0) throw new Error("Resident handlers remain active");
   } };
 }
@@ -186,7 +235,23 @@ export function createCodexExecution(context, operations = {}) {
         if (!allowPaused && (lastLease.paused || (confirmOwnership && paused))) throw new Error("Resident is paused");
         return owned;
       };
-      const recordCycle = event => record({ ...event, generation });
+      const recordCycle = event => {
+        if (event.event === ROLE_TRANSPORT_DIAGNOSTIC) {
+          try {
+            const diagnostic = roleTransportDiagnosticRow(event);
+            if (diagnostic) recordSafeToolDiagnostic(record, diagnostic);
+          } catch { }
+          return;
+        }
+        if (event.event === "macos-command-settlement") {
+          const diagnostic = macosCommandSettlementDiagnosticRow(event);
+          if (diagnostic) return record({ ...diagnostic, generation });
+          return;
+        }
+        if (event.event !== FILE_READ_DIAGNOSTIC) return record({ ...event, generation });
+        const diagnostic = fileReadDiagnosticRow(event);
+        if (diagnostic) return record(diagnostic);
+      };
       const qaIo = {
         input, files, session, branch, signal, guard, now, record: recordCycle, remaining: () => Math.max(0, deadline - now()),
         callTool: runtime.callTool, dispatchFreshRole: runtime.dispatchFreshRole, verifierTarget: runtime.verifierTarget,
@@ -231,15 +296,17 @@ export function createCodexExecution(context, operations = {}) {
             [path.dirname(stagedVerifier.path)]: "read",
             [path.join(root, "docs/agents/main-loop")]: "write", [path.join(root, ".git")]: "deny",
             [path.join(root, ".codex")]: "deny", [path.join(root, ".claude")]: "deny", [path.join(homedir(), ".codex")]: "deny" };
-          const fileBroker = runtime.createRoleFiles(filesystem, "main-loop"); backend = fileBroker;
+          const fileBroker = runtime.createRoleFiles(filesystem, "main-loop", { correctReadPath: true }); backend = fileBroker;
           const lifecycle = { onSpawn: value => registerChild(files, session, input.binding, value), onSettled: value => settleChild(files, session, value),
+            onMacosCommandSettled: (child, onWriteFailure) => settleMacosCommandChild(files, session, input.binding, child, onWriteFailure),
+            onMacosCommandDiagnostic: recordCycle,
             beforeActivate: async () => { await guard({ allowPaused: true }); } };
           const native = runtime.installedRoleRuntime();
           await runtime.verifyRoleRuntime(native, lifecycle);
           await guard({ remote: true });
           backend = await runtime.createRoleCommandBackend({ root, scratch, agent: "main-loop", fileBroker, runtime: native }, lifecycle);
           const tools = await runtime.createMainLoopTools({ input, files, session, branch, scratch, fileBroker, commandBroker: backend, guard, lifecycle, signal,
-            record: recordCycle, recoverQaHandoff });
+            record: recordCycle, recoverQaHandoff, residentAcceptanceReads: true, allowResidentGitShapeCorrection: true });
           bridge = await runtime.createMainLoopBridge(tools, signal, recordCycle, () => end("policy"), () => qaDeferred);
           const names = tools.tools.map(tool => tool.name), cli = runtime.codexExecutable();
           const config = ['approval_policy="never"', 'agents.enabled=false', 'features.multi_agent=false', 'features.apps=false', 'features.hooks=false', 'features.memories=false',
@@ -262,7 +329,7 @@ export function createCodexExecution(context, operations = {}) {
           const inventory = await server.request("skills/list", { cwds: [scratch], forceReload: true });
           const thread = await server.request("thread/start", { cwd: scratch, ephemeral: true,
             baseInstructions: "You are Stagekeeper's resident main loop in a new independent context. The server owns pipeline state. No previous conversation is provided.",
-            developerInstructions: "Read the complete installed runbook and follow its server-driven procedure and five acceptance checks. This explicitly authorized resident entry extends its foreground-only adapter: stored commit/propose policy is current permission, resident_dispatch replaces the foreground CLI, and permitted handoffs resume automatically after resident_commit. Never call prepare or adopt a foreground session. Never reset, stash, push or approve gates. Use resident_dispatch for fresh roles; never perform a role's work yourself. Completed doc-auditor and feature-scout reports are appended and committed to their fixed logs by resident_dispatch; inspect recordedReport and do not append them a second time. For acceptance check 1, the canonical impl-verifier report recorded for this item is expected independent-verification evidence, just like the recorded QA report. Product changes must still match the approved plan. Use resident_commit only for current handoffs or your acceptance report, providing observed file hashes. Only plan-verifier receives requiredVerificationPaths. For every other role, including impl-verifier and qa-verifier, omit that field or set it to null; their minimal briefing is prepared by the helper. Never pass prior verdicts. At the verify node call resident_plan_review first. Before dispatching plan-verifier, load the complete staged verifier skill and run your own round: run each selected path the way plan-verifier would, in scratch and a disposable snapshot. For path 5, keep a mutation table in the plan's Tests section: one row per Source sentence and per Covered behavior, one column per kind of implementer mistake (a boundary moved by one; a condition flipped or dropped; a member of a stated set left out or added; a step skipped; two steps swapped, or a step applied per part instead of once; a wrong operator or built-in), and in each cell one mutant and the test that kills it, or why that kind does not apply. Never key a mutant to a constant taken from the tested inputs. Run every listed mutant in a scratch harness. Your own round is the main loop's step, not a role's work. Dispatch plan-verifier only when every listed mutant dies and your round finds nothing else. To revise the plan, write the complete revised text to a file under the supplied scratch path and call resident_plan_submit; never edit repository files directly. After a pass that reports defects, revise the plan that way, run your own round again on the revised plan, and dispatch plan-verifier only when it finds nothing. After three finished passes make no further plan edit and follow resident_plan_review: validation_record when the last pass reported no defects, otherwise board_transition on_hold and tell the owner. Pass reports are for you only; a plan-verifier briefing carries only the selected verification paths. Read files through role_file_read/list/search (maxLines at most 500); write planning/review logs and receipts only under the supplied scratch path. The resident tools write the plan review round log. The repository report docs/agents/main-loop/<key>.md may be written only when pipeline_next currently returns accept; keep its existing content and add the acceptance section. Run verification through role_command_exec in a disposable snapshot using relative paths; inspect omissions and failures. Use resident_git for HEAD, approved-plan and recorded report evidence; a report commit opens only its recorded path. Owner tools, shell, arbitrary Git, extra agents and permission escalation are unavailable. Invalid file, command or commit parameters may be corrected within the existing tool schema; an ownership or policy refusal ends this cycle without bypass. For a current QA dispatch, first call resident_qa_environment and require ready evidence for the implementation commit; on blocked return the reason and stop. Then resident_dispatch runs QA independently. Implementation verification is dispatched through resident_dispatch with no previous verdict and an automatically prepared disposable copy. A verifier report handoff must still be committed and resumed on the same AgentRun even when the report says failed or blocked. This records the existing outcome; it must not rerun verification. Only wait on qa or impl-verify after that report is recorded. Never automatically retry failed QA or implementation verification. End when no permitted work remains, or on gate/cap/QA/implementation-verification/acceptance wait. Report model completion separately from server acceptance.",
+            developerInstructions: "Read the complete installed runbook by passing the supplied runbook absolute path unchanged to role_file_read. Follow its server-driven procedure and five acceptance checks. This explicitly authorized resident entry extends its foreground-only adapter: stored commit/propose policy is current permission, resident_dispatch replaces the foreground CLI, and permitted handoffs resume automatically after resident_commit. Never call prepare or adopt a foreground session. Never reset, stash, push or approve gates. Use resident_dispatch for fresh roles; never perform a role's work yourself. Completed doc-auditor and feature-scout reports are appended and committed to their fixed logs by resident_dispatch; inspect recordedReport and do not append them a second time. For acceptance check 1, the canonical impl-verifier report recorded for this item is expected independent-verification evidence, just like the recorded QA report. Product changes must still match the approved plan. Use resident_commit only for current handoffs or your acceptance report, providing repository-relative paths and observed file hashes. Only plan-verifier receives requiredVerificationPaths. For every other role, including impl-verifier and qa-verifier, omit that field or set it to null; their minimal briefing is prepared by the helper. Never pass prior verdicts. At the verify node call resident_plan_review first. Before dispatching plan-verifier, load the complete staged verifier skill and run your own round: run each selected path the way plan-verifier would, in scratch and a disposable snapshot. For path 5, keep a mutation table in the plan's Tests section: one row per Source sentence and per Covered behavior, one column per kind of implementer mistake (a boundary moved by one; a condition flipped or dropped; a member of a stated set left out or added; a step skipped; two steps swapped, or a step applied per part instead of once; a wrong operator or built-in), and in each cell one mutant and the test that kills it, or why that kind does not apply. Never key a mutant to a constant taken from the tested inputs. Run every listed mutant in a scratch harness. Your own round is the main loop's step, not a role's work. Dispatch plan-verifier only when every listed mutant dies and your round finds nothing else. To revise the plan, write the complete revised text to a file under the supplied scratch path and call resident_plan_submit; never edit repository files directly. After a pass that reports defects, revise the plan that way, run your own round again on the revised plan, and dispatch plan-verifier only when it finds nothing. After three finished passes make no further plan edit and follow resident_plan_review: validation_record when the last pass reported no defects, otherwise board_transition on_hold and tell the owner. Pass reports are for you only; a plan-verifier briefing carries only the selected verification paths. Read files through role_file_read/list/search (maxLines at most 500); write planning/review logs and receipts only under the supplied scratch path. The resident tools write the plan review round log. The repository report docs/agents/main-loop/<key>.md may be written only when pipeline_next currently returns accept. Read that current item’s exact absolute report path with role_file_read. If this read returns exists:false, create it with expectedHash:null within existing permissions. For an existing report, use the returned hash, keep its content and add the acceptance section. " + codexDirectoryLookupInstructions + " Run verification through role_command_exec in a disposable snapshot using relative paths; inspect omissions and failures. " + roleCommandLengthGuidance + " Use resident_git for HEAD, approved-plan and recorded report evidence; a report commit opens only its recorded path. After a role requests a plan commit handoff, read the normal unkeyed pipeline_next overview before checking the handoff. Always supply both key and operation to resident_git, including operation head. Owner tools, shell, arbitrary Git, extra agents and permission escalation are unavailable. Invalid file, command or commit parameters may be corrected within the existing tool schema; an ownership or policy refusal ends this cycle without bypass. For a current QA dispatch, first call resident_qa_environment and require ready evidence for the implementation commit; on blocked return the reason and stop. Then resident_dispatch runs QA independently. Implementation verification is dispatched through resident_dispatch with no previous verdict and an automatically prepared disposable copy. A verifier report handoff must still be committed and resumed on the same AgentRun even when the report says failed or blocked. This records the existing outcome; it must not rerun verification. Only wait on qa or impl-verify after that report is recorded. Never automatically retry failed QA or implementation verification. End when no permitted work remains, or on gate/cap/QA/implementation-verification/acceptance wait. Report model completion separately from server acceptance.",
             config: { "skills.config": (inventory.data ?? []).flatMap(value => value.skills ?? []).map(skill => ({ path: skill.path, enabled: false })) } });
           threadId = thread.thread?.id;
           if (!threadId) throw new Error("Main-loop thread identity missing");
@@ -273,7 +340,12 @@ export function createCodexExecution(context, operations = {}) {
               if (message.method === "item/completed" && message.params?.threadId === threadId && item?.type === "agentMessage" && item.phase !== "commentary")
                 record({ event: "model-message", generation, text: String(item.text ?? "").slice(0, 6000).replace(/\b(?:hs_|hu_|ho_)[A-Za-z0-9_-]+/g, "[redacted]") });
               if (message.method === "turn/completed" && message.params?.threadId === threadId
-                && (!turnId || message.params.turn?.id === turnId)) { terminalTurnId = message.params.turn?.id; terminalStatus = message.params.turn?.status; resolve(terminalStatus); }
+                && (!turnId || message.params.turn?.id === turnId)) {
+                terminalTurnId = message.params.turn?.id;
+                terminalStatus = message.params.turn?.status;
+                if (tools.hasUnsettledGitHandoff?.()) reject(new Error("Resident Git plan handoff remains incomplete"));
+                else resolve(terminalStatus);
+              }
             }; server.listeners.add(listener);
           });
           void terminal.catch(() => {});
@@ -281,7 +353,7 @@ export function createCodexExecution(context, operations = {}) {
           turnRequested = true;
           const turn = await server.request("turn/start", { threadId, input: [{ type: "text", text: JSON.stringify({ project: input.config.project.slug,
             repository: root, scratch, runbook: path.join(root, "docs/harness/codex-runbook.md"), verifierPath: stagedVerifier.path, session, generation, policy: owned.policy,
-            instruction: "Read the complete runbook, query pipeline_next and process currently permitted work. Read the verification-path catalog before selecting independent checks. Never approve a gate or push." }) }] });
+            instruction: "Read the complete runbook using the supplied absolute runbook path unchanged with role_file_read, then query pipeline_next and process currently permitted work. Read the verification-path catalog before selecting independent checks. Never approve a gate or push." }) }] });
           turnId = turn.turn?.id;
           if (!turnId) throw new Error("Main-loop turn identity missing");
           if (terminalTurnId && terminalTurnId !== turnId) { terminalStatus = undefined; throw new Error("Main-loop terminal identity differs"); }

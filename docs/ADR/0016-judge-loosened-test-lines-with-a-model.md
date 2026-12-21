@@ -1,7 +1,7 @@
 ---
 status: "accepted"
 date: "2026-12-09"
-applies-to: [".github/workflows/test-changes.yml", ".github/actions/test-weakening/evaluate.mjs", ".github/actions/test-weakening/evaluator-prompt.md", "evals/test-weakening/", "docs/architecture/test-writing.md"]
+applies-to: [".github/workflows/test-changes.yml", ".github/actions/test-weakening/evaluate.mjs", ".github/actions/test-weakening/evaluator-prompt.md", "evals/test-weakening/", "docs/architecture/testing/writing.md"]
 decision-makers: ["repository maintainer"]
 consulted: []
 informed: ["contributors", "Claude Code and Codex sessions"]
@@ -39,7 +39,7 @@ ADR 0014의 `test-changes`는 테스트 삭제, 새 skip, 단언 수 감소를 �
 
 ## Considered Options
 
-- 지시만 두고 검사하지 않는다(test-writing.md 7절)
+- 지시만 두고 검사하지 않는다([테스트 작성 규칙 7절](../architecture/testing/writing.md#7-테스트를-약하게-만들지-않는다))
 - 단언 모양을 규칙으로 비교한다
 - CI에서 모델이 hunk마다 판정한다
 

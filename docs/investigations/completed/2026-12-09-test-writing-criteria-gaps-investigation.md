@@ -5,8 +5,8 @@ completed-at: "2026-12-09"
 owners:
   - "repository owner"
 related:
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/architecture/impl-verifier.md"
   - "docs/proposals/active/post-merge-auto-fix.md"
@@ -34,7 +34,7 @@ follow-up:
 ## Summary
 
 GitHub 스타가 많은 저장소들이 테스트 작성 기준을 어떻게 적어 두는지 원문으로 확인하고,
-이 저장소의 [테스트 작성 규칙](../../architecture/test-writing.md)과 대조했다. 동작 계약,
+이 저장소의 [당시 테스트 작성 규칙](https://github.com/Sangeok/stagekeeper/blob/49f903df0de7a2ed0edbb017e27a9da47b297b3e/docs/architecture/test-writing.md)과 대조했다. 동작 계약,
 "되돌리면 실패해야 한다", 성질에 맞는 실행 환경, 고정 `sleep` 금지, 미실행 보고는
 외부와 같거나 더 엄격하다.
 

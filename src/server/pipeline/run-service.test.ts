@@ -86,6 +86,31 @@ it("nextFor reads active failures only at the open accept node", async () => {
     if (expected) { assert.equal(answer.action, "wait"); assert.ok("on" in answer && answer.on === "acceptance"); }
   }
 });
+it("refuses unsupported pinned steps and revoked projects before repairing the pointer or looking up a role", async () => {
+  const cases = [
+    { node: "before-normalize-copy", nodes: ["plan"], available: true, message: /Unsupported pipeline step/ },
+    { node: "plan", nodes: ["plan", "normalize-copy"], available: true, message: /Unsupported pipeline step/ },
+    { node: "plan", nodes: ["plan"], available: false, message: /not selected for use/ },
+  ];
+  for (const { node, nodes, available, message } of cases) {
+    const writes: unknown[] = [], roleReads: unknown[] = [];
+    const tx = {
+      $queryRaw: async () => [],
+      project: { findUnique: async () => ({ ownerUserId: "owner", repoOwner: "owner", available, disconnectedAt: null, ownerUser: { subscription: { plan: "pro" } } }) },
+      boardItem: {
+        findFirst: async () => ({ ...row, currentRunId: null }),
+        update: async (args: unknown) => { writes.push(args); },
+      },
+      pipelineRun: { findFirst: async () => ({ ...cursor, node, version: { ...cursor.version, nodes } }) },
+      agentRun: { findFirst: async (args: unknown) => { roleReads.push(args); return null; } },
+    };
+    const db = { ...tx, $transaction: async (work: (transaction: typeof tx) => Promise<unknown>) => work(tx) } as unknown as PrismaClient;
+    await assert.rejects(nextFor(db, "project", "K"), message);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(roleReads, []);
+  }
+});
+
 it("success requires the same run's normal report close, verify/ok and bound report", async () => {
   for (const [stepId, verified, reported, expected] of [["report", true, true, true], ["hold", true, true, false], ["report", false, true, false], ["report", true, false, false]] as const) {
     let filter: unknown;

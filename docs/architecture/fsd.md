@@ -268,7 +268,7 @@ Client Component인 `InboxApproveControl`은 `approve` prop을 받아 호출하�
 - React symbol은 PascalCase, hook symbol은 `use...` camelCase를 사용하되 파일은
   `project-card.tsx`, `use-project-filter.ts`처럼 쓴다.
 - 단위·컴포넌트 테스트는 대상 코드 옆에 둔다. 테스트의 이름·소유권·실행 환경별
-  위치와 예외는 [테스트 코드 배치 규칙](./test-organization.md)을 따른다.
+  위치와 예외는 [테스트 코드 배치 규칙](./testing/organization.md)을 따른다.
 - Next.js 예약 파일(`page.tsx`, `layout.tsx`, `route.ts`, `loading.tsx`,
   `error.tsx`, `not-found.tsx`, `default.tsx`)은 framework 이름을 그대로 쓴다.
 - `temp.ts`, `helpers.ts`, `types.ts` 같은 맥락 없는 이름은 피한다. `types.ts`는

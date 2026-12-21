@@ -28,7 +28,7 @@ test-summary: 'fail: Windows 병렬 7/200회 실패. 종료 확인 뒤 PID 재�
 follow-up:
   - 'https://github.com/Sangeok/stagekeeper/issues/412'
   - 'https://github.com/Sangeok/stagekeeper/issues/513'
-  - 'docs/bugs/active/codex-qa-report-handoff-does-not-finish.md'
+  - 'docs/bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md'
 ---
 
 # PR #666 병합 후 Windows 백그라운드 실행과 문서 감사 재검증
@@ -93,7 +93,7 @@ Windows에서 같은 파일을 동시에 실행하면 실패가 남아 있어 #4
 | E3 | 추가 진단 | [별도 실행](https://github.com/Sangeok/stagekeeper/actions/runs/48963192473)에서 오류 코드와 예외 위치를 수집했다. 세 시험을 골라 세 벌씩 실행한 126회 중 로그인 시작 5건이 정리 훅의 `ENOTEMPTY`로 실패했다. 별도 전체 파일 36회는 모두 통과했다. |
 | E4 | 로컬 DB | `tests/server/integration/doc-audit-dispatch.test.ts` 3건을 포함한 211건 통과. 변경 전 같은 배정에 사용량 2회, 수정 뒤 1회. |
 | E5 | 모델 | [pipeline-smoke](https://github.com/Sangeok/stagekeeper/actions/runs/48963094587)와 [게이트 기록](https://github.com/Sangeok/stagekeeper/issues/319). 두 OS에서 `item-done`, `roles-ran`, `runner-stop`, `secret-scan` 통과. Claude Code 2.1.346, 하네스 오류·단계 거부·권한 거부 모두 0건. |
-| E6 | 전용 CI | [Codex QA 인계 기록](../../bugs/active/codex-qa-report-handoff-does-not-finish.md). 보고서 커밋 후 제출이 실패해 5분이 지났다. QA 실행은 열려 있었고 감사 실행은 없었다. |
+| E6 | 전용 CI | [Codex QA 인계 기록](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md). 보고서 커밋 후 제출이 실패해 5분이 지났다. QA 실행은 열려 있었고 감사 실행은 없었다. |
 
 ## Findings and Follow-up
 
@@ -101,7 +101,7 @@ Windows에서 같은 파일을 동시에 실행하면 실패가 남아 있어 #4
 | --- | --- | --- | --- | --- |
 | F1 | low | 로그인 시 시작 3건, 첫 자격 증명 거절 2건, 중단된 작업·변경 대기·실행 중 해제 거절 각 1건이 실패했다 | E2, E3 · [#412](https://github.com/Sangeok/stagekeeper/issues/412) | 시험 종료 순서를 바꾼 뒤 1·2·3벌을 다시 측정한다 |
 | F2 | medium | 최초 감사 요청이 거부된 당시의 서버 분기를 확인할 수 없다 | E5 · [#513](https://github.com/Sangeok/stagekeeper/issues/513) | 재발 시 서버 거부 조건, 부모·배정 연결과 마지막 승인 기록을 함께 확인한다 |
-| F3 | high | Codex가 QA 보고서 인계를 끝내지 못했다 | E6 · [QA 제출 실패](../../bugs/active/codex-qa-report-handoff-does-not-finish.md) | 제출 전 검사와 서버 응답을 나눠 관찰한다 |
+| F3 | high | Codex가 QA 보고서 인계를 끝내지 못했다 | E6 · [QA 제출 실패](../../bugs/completed/2026-12-15-codex-qa-report-handoff-does-not-finish.md) | 제출 전 검사와 서버 응답을 나눠 관찰한다 |
 
 E2에서 파일 실행 한 번마다 51건이 발견됐고 Windows에서 건너뛴 시험은 3건씩이었다.
 실패한 파일 8개에는 각각 실패한 시험이 한 건씩 있었다. 자격 증명 시험 두 건에는

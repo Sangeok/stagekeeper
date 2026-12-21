@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -15,6 +15,8 @@ import { managedVerifyInstructions } from "./managed-main-loop.mjs";
 import { createRoleCommandBackend } from "./role-command-backend.mjs";
 import { installedMacosRuntime } from "./macos-runtime.mjs";
 import { snapshotRepository, runNativeCommand, prepareNativeRoot, createRoleCommands, installedWindowsRuntime, verifyNativeRuntime } from "./role-commands.mjs";
+import { ROLE_TOOLS } from "./codex-agent.mjs";
+import { roleBridge } from "./codex-thread.mjs";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 const temporaryRoot = realpathSync(tmpdir());
@@ -260,6 +262,112 @@ it("rejects malformed command arguments before preparing or executing a snapshot
 const runtimePath = process.env.STAGEKEEPER_TEST_WINDOWS_RUNTIME;
 const hasReviewRuntime = process.platform === "win32" && runtimePath ||
   process.platform === "darwin" && (process.env.STAGEKEEPER_MACOS_RUNTIME_REQUIRED === "1" || existsSync(new URL("./macos/node/provenance.json", import.meta.url)));
+
+it("reports scoped command input refusals and runs a long saved script through the same native HTTP role bridge", {
+  skip: !hasReviewRuntime || process.env.STAGEKEEPER_ROLE_SNAPSHOT === "1", timeout: 180000,
+}, async t => {
+  const { base, root } = fixture(t), windows = process.platform === "win32";
+  const scratch = path.join(base, "role scratch"), snapshots = path.join(base, "command snapshots");
+  mkdirSync(scratch, { mode: 0o700 }); mkdirSync(snapshots, { mode: 0o700 });
+  const tempKeys = windows ? ["TEMP", "TMP"] : ["TMPDIR"];
+  const oldTemp = tempKeys.map(key => process.env[key]);
+  for (const key of tempKeys) process.env[key] = snapshots;
+  t.after(() => tempKeys.forEach((key, index) => {
+    if (oldTemp[index] === undefined) delete process.env[key];
+    else process.env[key] = oldTemp[index];
+  }));
+  const runtime = windows ? installedWindowsRuntime(runtimePath) : installedMacosRuntime();
+  const agent = "plan-verifier", project = "fixture-project", events = [];
+  let helpers = 0, payloads = 0, owned = true, authorized = true;
+  const broker = createRoleFiles({ ":root": "deny", [root]: "read", [path.join(root, "foreign")]: "deny", [scratch]: "write" }, agent);
+  const backend = await createRoleCommandBackend({ root, scratch, agent, fileBroker: broker, runtime }, {
+    onSpawn: () => { helpers++; }, onStarted: () => { payloads++; },
+  });
+  const bridge = await roleBridge({ binding: { root } }, {}, "PRIVATE_SESSION", { agent, project }, {
+    listTools: async () => ROLE_TOOLS[agent].map(name => ({ name })),
+    checkSession: async () => ({ event: "owned", lifecycle: owned ? "active" : "stopping", client: "codex" }),
+    authorizeTool: async () => { if (!authorized) throw new Error("PRIVATE_APPROVAL_FAILURE"); },
+    callTool: async (_input, name) => {
+      assert.equal(name, "agent_next");
+      return { done: false, step: "verify", receipt: { runId: "fixture-run", revision: 1, stepId: "verify" } };
+    },
+    record: event => events.push(event),
+  }, backend);
+  const call = (name, args) => fetch(bridge.url, { method: "POST", body: JSON.stringify({
+    jsonrpc: "2.0", id: "PRIVATE_REQUEST", method: "tools/call", params: { name, arguments: args },
+  }) }).then(response => response.json());
+  const run = args => call("role_command_exec", args);
+  const command = windows ? "echo FIXTURE_CHECK" : "printf FIXTURE_CHECK";
+  const assertRefusal = async (args, code, reason) => {
+    const response = await run(args);
+    assert.equal(response.error?.code, code);
+    assert.equal(events.at(-1).commandInputReason, reason);
+    assert.doesNotMatch(response.error.message, /PRIVATE_/);
+    return response.error.message;
+  };
+
+  try {
+    const script = "/*".padEnd(4500, "x") + `*/
+const fs = require('node:fs');
+const path = require('node:path');
+fs.writeFileSync('src/source.cjs', 'CHANGED_COPY');
+fs.writeFileSync(path.join(process.env.STAGEKEEPER_ROLE_SCRATCH, 'attempt.txt'), 'COPY_ONLY');
+console.log('SCRIPT_OK');
+`;
+    await assertRefusal({ command }, -32000, undefined);
+    assert.ok((await call("agent_next", {})).result);
+    await assertRefusal({ command, project: "PRIVATE_WRONG_PROJECT" }, -32000, undefined);
+    authorized = false;
+    await assertRefusal({ command }, -32000, undefined);
+    authorized = true;
+    owned = false;
+    await assertRefusal({ command }, -32000, undefined);
+    owned = true;
+    const badRequests = [
+      [null, "arguments-type"], [[], "arguments-type"], [{ command, PRIVATE_EXTRA_FIELD: "PRIVATE_VALUE" }, "unexpected-field"],
+      [{}, "command-missing"], [{ command: 123 }, "command-type"], [{ command: "  " }, "command-empty"],
+      [{ command: command + "🙂".repeat(2049) }, "command-too-long"], [{ command: "node -e " + JSON.stringify(script) }, "command-too-long"],
+      [{ command: command + "\0" }, "command-nul"], [{ command, cwd: "../PRIVATE_DIRECTORY", timeoutMs: 99 }, "cwd-format"],
+      [{ command, timeoutMs: 300001 }, "timeout-invalid"],
+    ];
+    for (const [args, reason] of badRequests) await assertRefusal(args, -32602, reason);
+    assert.equal(helpers, 0);
+    assert.deepEqual(readdirSync(snapshots), []);
+
+    const cwdCode = windows ? -32000 : -32602;
+    const cwdMessage = await assertRefusal({ command, cwd: "src/source.cjs" }, cwdCode, "cwd-not-directory");
+    assert.equal(cwdMessage, windows ? "Role request refused; stop without bypassing permissions or ownership." : "cwd must name a permitted directory");
+    await assertRefusal({ command, cwd: "foreign" }, -32000, undefined);
+    assert.equal(payloads, 0);
+
+    const prefix = windows ? `${command} & rem ` : `${command} #`;
+    const withinLimit = prefix + "한".repeat(4096 - prefix.length);
+    assert.equal(withinLimit.length, 4096);
+    const boundary = JSON.parse((await run({ command: withinLimit, project, cwd: null, timeoutMs: null })).result.content[0].text);
+    assert.equal(boundary.exitCode, 0, boundary.stderr);
+    assert.equal(boundary.stdout.trim(), "FIXTURE_CHECK");
+
+    const source = path.join(scratch, "PRIVATE_CHECK.cjs");
+    const write = await call("role_file_write", { path: source, content: script, expectedHash: null });
+    assert.equal(write.result?.isError, false);
+    const runScratch = `node -e "require(require('node:path').join(process.env.STAGEKEEPER_ROLE_SCRATCH,'PRIVATE_CHECK.cjs'))"`;
+    const result = JSON.parse((await run({ command: runScratch, cwd: "." })).result.content[0].text);
+    assert.equal(result.status, "exited");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "SCRIPT_OK");
+    assert.equal(result.snapshotWrites, "discarded");
+    assert.equal(result.originalRepositoryWrites, false);
+    assert.equal(readFileSync(path.join(root, "src/source.cjs"), "utf8"), "module.exports = 42;\n");
+    assert.equal(readFileSync(source, "utf8"), script);
+    assert.equal(existsSync(path.join(scratch, "attempt.txt")), false);
+    assert.equal(payloads, 2);
+
+    symlinkSync(windows ? path.join(root, "src") : "src", path.join(root, "PRIVATE_ALIAS"), windows ? "junction" : "dir");
+    await assertRefusal({ command, cwd: "PRIVATE_ALIAS" }, -32000, undefined);
+    assert.equal(payloads, 2);
+    assert.doesNotMatch(JSON.stringify(events), /PRIVATE_|FIXTURE_CHECK|SCRIPT_OK/);
+  } finally { await bridge.close(); }
+});
 
 it("runs the review guide's saved script in fresh command snapshots without losing the original scratch input", {
   skip: !hasReviewRuntime || process.env.STAGEKEEPER_ROLE_SNAPSHOT === "1", timeout: 180000,

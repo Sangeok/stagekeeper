@@ -7,7 +7,7 @@ import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpa
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { atomicWrite, canReclaimResident, inspectResidentStart, PROCESS_START_LIMIT, PROCESS_START_TOLERANCE, readState, recordAlive, replacedProcesses, residentLock, stateFiles, WatchFailure, withGuard } from "./local-session.mjs";
+import { atomicWrite, canReclaimResident, inspectResidentStart, PROCESS_START_LIMIT, PROCESS_START_TOLERANCE, readGuardOwnerWriteDiagnostic, readState, recordAlive, replacedProcesses, residentLock, stateFiles, WatchFailure, withGuard } from "./local-session.mjs";
 
 const systemError = code => Object.assign(new Error(code), { code });
 
@@ -75,6 +75,45 @@ it("fails a guard creation EPERM outside Windows on the first attempt without ru
     && error.diagnostic.phase === "guard-create" && error.diagnostic.systemCode === "EPERM");
   assert.equal(runs, 0);
   assert.equal(mkdir.callCount(), 1);
+});
+
+for (const partial of [false, true]) {
+  it(`preserves the owner write diagnostic when ${partial ? "unreadable owner data makes cleanup throw" : "the original error propagates"}`, async t => {
+    const files = guardFixture(t, "linux"), owner = path.join(files.guard, "owner.json");
+    const error = systemError("ENOSPC"), write = fs.writeFileSync;
+    t.mock.method(fs, "writeFileSync", (destination, content, options) => {
+      assert.equal(destination, owner);
+      if (partial) write(destination, "{", options);
+      throw error;
+    });
+    syncBuiltinESMExports();
+    let failure;
+    await assert.rejects(withGuard(files, () => assert.fail("Guard action ran without an owner")), observed => {
+      failure = observed;
+      if (partial) {
+        assert.ok(observed instanceof WatchFailure);
+        assert.equal(observed.code, "corrupt-state");
+        assert.deepEqual(observed.diagnostic, { phase: "read-json", target: "guard-owner", errorKind: "SyntaxError", systemCode: null });
+        assert.notEqual(observed, error);
+      } else {
+        assert.equal(observed, error);
+        assert.equal(observed.diagnostic, undefined);
+      }
+      return true;
+    });
+    assert.equal(existsSync(files.guard), true);
+    assert.equal(existsSync(owner), partial);
+    if (partial) assert.equal(readFileSync(owner, "utf8"), "{");
+    assert.deepEqual(readGuardOwnerWriteDiagnostic(failure), { phase: "state-write", target: "guard-owner", systemCode: "ENOSPC" });
+  });
+}
+
+it("does not mistake an action error's diagnostic for an owner write failure", async t => {
+  const files = guardFixture(t, "linux");
+  const error = Object.assign(systemError("ENOSPC"), { diagnostic: { phase: "state-write", target: "guard-owner", systemCode: "ENOSPC" } });
+  await assert.rejects(withGuard(files, () => { throw error; }), observed => observed === error);
+  assert.equal(existsSync(files.guard), false);
+  assert.equal(readGuardOwnerWriteDiagnostic(error), null);
 });
 
 it("retries Windows errors while removing its own guard and keeps the action result", async t => {

@@ -5,10 +5,12 @@ import path from "node:path";
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_SCAN_FILES = 1000;
 const MAX_SCAN_BYTES = 16 * MAX_FILE_BYTES;
+const MAX_PATH_LENGTH = 4096;
 const READ_TOOLS = ["role_file_read", "role_file_list", "role_file_search"];
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const identity = stat => process.platform === "win32" ? String(stat.ino) : `${stat.dev}:${stat.ino}`;
 const canonical = name => process.platform === "win32" ? name.toLowerCase() : name;
+const expectedAbsentReads = new WeakSet();
 
 export class RoleFileInputError extends Error {
   constructor(message = "Invalid read pagination. Use integer maxLines 1..500 and positive safe-integer startLine; follow nextLine for further pages. Correct parameters without changing target permissions.") { super(message); this.name = "RoleFileInputError"; }
@@ -19,7 +21,25 @@ export class RoleFileRevisionError extends Error {
 }
 
 export class RolePathMissingError extends Error {
-  constructor() { super("The permitted path does not exist. This is not a permission denial. When the current step authorizes a new file, role_file_write with expectedHash:null creates it and any missing parent directories. Otherwise report the required input as missing. Existing write permissions still apply."); this.name = "RolePathMissingError"; }
+  constructor(previouslyObserved = false) {
+    super("The permitted path does not exist. This is not a permission denial. When the current step authorizes a new file, role_file_write with expectedHash:null creates it and any missing parent directories. Otherwise report the required input as missing. Existing write permissions still apply.");
+    this.name = "RolePathMissingError";
+    if (previouslyObserved) Object.defineProperty(this, "previouslyObserved", { value: true });
+  }
+}
+
+export function isInitialFileAbsence(error) {
+  return error instanceof RolePathMissingError && error.previouslyObserved !== true;
+}
+
+export function expectedAbsentRead(target) {
+  const result = Object.freeze({ path: target, exists: false, hash: null, text: "", startLine: 1, totalLines: 0, nextLine: null });
+  expectedAbsentReads.add(result);
+  return result;
+}
+
+export function isExpectedAbsentRead(result) {
+  return expectedAbsentReads.has(result);
 }
 
 export function roleFileToolNames(agent) {
@@ -27,21 +47,60 @@ export function roleFileToolNames(agent) {
   return [...READ_TOOLS, "role_file_write"];
 }
 
+export function readPathForm(value) {
+  if (typeof value !== "string") return "non-string";
+  if (value.length > MAX_PATH_LENGTH) return "too-long";
+  if (/\p{Cc}/u.test(value)) return "control";
+  if (path.isAbsolute(value)) return "absolute";
+  if (/[\\<>:"|?*]/.test(value) || /^(?:[~$]|%[^%]+%)/.test(value)) return "ambiguous";
+  const ambiguousSegment = value.split("/").some(part => !part || part.trim() !== part || part.endsWith(".")
+    || /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?: *\.|$)/i.test(part));
+  return ambiguousSegment ? "ambiguous" : "relative";
+}
+
+export function isExactFilePath(value, target) {
+  if (readPathForm(value) !== "absolute" || readPathForm(target) !== "absolute") return false;
+  const windows = process.platform === "win32";
+  const normalized = windows ? value.replaceAll("/", "\\") : value;
+  const expected = windows ? target.replaceAll("/", "\\") : target;
+  if (normalized !== expected || path.resolve(normalized) !== normalized) return false;
+  const { root } = path.parse(normalized);
+  if (normalized === root) return false;
+  if (!windows) return !normalized.includes("\\");
+  return /^[A-Za-z]:\\$/.test(root) && normalized.slice(root.length).split("\\").every(part =>
+    !/[<>:"|?*]|[. ]$/.test(part) && !/^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?: *\.|$)/i.test(part));
+}
+
+export const codexDirectoryLookupInstructions = [
+  "For working-tree files, read supplied file paths directly with role_file_read using their exact absolute paths.",
+  'For discovery, start from a confirmed permitted absolute directory and descend only via returned paths with type "directory".',
+  "Follow a non-null nextOffset, even when skipped is nonzero or incomplete is true. Treat unlisted entries as unresolved in those cases.",
+  "If a directory is missing, return to a confirmed path and report any required input you cannot verify.",
+  "When preparing to write the acceptance report, skip listing or creating its parent and skip placeholders. A permitted role_file_write creates any missing parents with the report.",
+].join(" ");
+
+const directoryListDescription = "List up to 200 permitted directory entries. A denied workspace is omitted.";
+
 const schemas = {
   role_file_read: { description: "Read a permitted UTF-8 file, with line pagination and a SHA-256 for guarded editing. Absolute paths only. maxLines is 1..500 (default 200); follow nextLine to continue reading the complete file.", properties: { path: { type: "string" }, startLine: { type: "integer", minimum: 1 }, maxLines: { type: "integer", minimum: 1, maximum: 500 } }, required: ["path"] },
-  role_file_list: { description: "List up to 200 permitted directory entries. A denied workspace is omitted. Use the nextOffset to continue.", properties: { path: { type: "string" }, offset: { type: "integer", minimum: 0 } }, required: ["path"] },
+  role_file_list: { description: `${directoryListDescription} Use the nextOffset to continue.`, properties: { path: { type: "string" }, offset: { type: "integer", minimum: 0 } }, required: ["path"] },
   role_file_search: { description: "Search a nonempty literal string of 1..200 characters in permitted UTF-8 files in an absolute directory. Use role_file_list to discover files without a search string. Reports incomplete scans explicitly; never interprets a regex or shell command.", properties: { path: { type: "string" }, text: { type: "string", minLength: 1, maxLength: 200 }, offset: { type: "integer", minimum: 0 } }, required: ["path", "text"] },
   role_file_write: { description: "Write a permitted UTF-8 file. expectedHash must be the SHA-256 from a current read, or null for a new file. Managed and Git files remain protected, including absent paths.", properties: { path: { type: "string" }, content: { type: "string" }, expectedHash: { type: ["string", "null"] } }, required: ["path", "content", "expectedHash"] },
 };
 
-export function roleFileTools(agent) {
+export function roleFileTools(agent, { correctReadPath = false } = {}) {
+  const codexMainLoop = agent === "main-loop" && correctReadPath === true;
   return roleFileToolNames(agent).map(name => {
     const { description, properties, required } = schemas[name];
-    return { name, description, inputSchema: { type: "object", properties, required, additionalProperties: false } };
+    const exposedProperties = name === "role_file_read" && codexMainLoop
+      ? { ...properties, path: { ...properties.path, description: "Absolute path of a permitted file. Use a supplied absolute path as given. For resident_commit, use repository-relative paths." } }
+      : properties;
+    const exposedDescription = name === "role_file_list" && codexMainLoop ? `${directoryListDescription} ${codexDirectoryLookupInstructions}` : description;
+    return { name, description: exposedDescription, inputSchema: { type: "object", properties: exposedProperties, required, additionalProperties: false } };
   });
 }
 
-export function createRoleFiles(filesystem, agent) {
+export function createRoleFiles(filesystem, agent, { correctReadPath = false } = {}) {
   if (filesystem[":root"] !== "deny") throw new Error("Role file broker requires root denial");
   const rules = Object.entries(filesystem).filter(([name]) => !name.startsWith(":"))
     .map(([name, access]) => {
@@ -55,6 +114,7 @@ export function createRoleFiles(filesystem, agent) {
       return { name: normalized, access, pattern, glob };
     }).sort((a, b) => b.name.length - a.name.length);
   const names = roleFileToolNames(agent);
+  const observedFiles = new Set();
   let closed = false;
 
   function access(target) {
@@ -69,7 +129,7 @@ export function createRoleFiles(filesystem, agent) {
   }
 
   function resolveTarget(name, write = false, snapshotIdentity = null) {
-    if (typeof name !== "string" || name.length > 4096 || !path.isAbsolute(name) || /[\x00-\x1f]/.test(name)) throw new Error("Absolute file path required");
+    if (typeof name !== "string" || name.length > MAX_PATH_LENGTH || !path.isAbsolute(name) || /[\x00-\x1f]/.test(name)) throw new Error("Absolute file path required");
     const target = path.resolve(name), parsed = path.parse(target);
     if (process.platform === "win32") {
       if (!/^[A-Za-z]:\\$/.test(parsed.root) || name.startsWith("\\\\")) throw new Error("Device and network paths refused");
@@ -101,7 +161,7 @@ export function createRoleFiles(filesystem, agent) {
 
   function existingStat(target) {
     try { return lstatSync(target, { bigint: true }); }
-    catch (error) { if (error.code === "ENOENT") throw new RolePathMissingError(); throw error; }
+    catch (error) { if (error.code === "ENOENT") throw new RolePathMissingError(observedFiles.has(canonical(target))); throw error; }
   }
 
   function read(target) {
@@ -179,21 +239,29 @@ export function createRoleFiles(filesystem, agent) {
   }
 
   return {
-    tools: roleFileTools(agent),
+    tools: roleFileTools(agent, { correctReadPath }),
     permission: access,
     resolveRead(name, snapshotIdentity = null) { if (closed) throw new Error("Role file broker closed"); return resolveTarget(name, false, snapshotIdentity); },
-    close() { closed = true; },
+    close() { closed = true; observedFiles.clear(); },
     call(name, args) {
       if (closed || !names.includes(name) || !args || Array.isArray(args) || typeof args !== "object") throw new Error("Role file operation unavailable");
       const schema = schemas[name];
       if (Object.keys(args).some(key => !Object.hasOwn(schema.properties, key)) || schema.required.some(key => !Object.hasOwn(args, key))) throw new RoleFileInputError("Unexpected file arguments. Supply the required fields and only the documented fields for this tool; correct inputs without changing target permissions.");
+      if (name === "role_file_read" && agent === "main-loop" && correctReadPath === true && readPathForm(args.path) === "relative") {
+        throw new RoleFileInputError("Use the permitted absolute file path and retry role_file_read. Use repository-relative paths for resident_commit.");
+      }
       const target = resolveTarget(args.path, name === "role_file_write");
-      if (name === "role_file_write") return write(target, args);
+      if (name === "role_file_write") {
+        const result = write(target, args);
+        observedFiles.add(canonical(target));
+        return result;
+      }
       if (name === "role_file_read") {
         const start = args.startLine ?? 1, count = args.maxLines ?? 200;
         if (!Number.isSafeInteger(start) || start < 1 || !Number.isInteger(count) || count < 1 || count > 500) throw new RoleFileInputError();
         const file = read(target), lines = file.text.split(/\r?\n/), selected = lines.slice(start - 1, start - 1 + count).join("\n");
         if (Buffer.byteLength(selected, "utf8") > 65536) throw new Error("Read page too large");
+        observedFiles.add(canonical(target));
         return { path: target, hash: file.hash, text: selected, startLine: start, totalLines: lines.length, nextLine: start - 1 + count < lines.length ? start + count : null };
       }
       const offset = args.offset ?? 0;

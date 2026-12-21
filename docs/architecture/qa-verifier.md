@@ -15,6 +15,20 @@ Include `--briefing <file>` for every QA dispatch/resume. This minimal JSON cont
 The helper verifies the target against the developer's report and current tracked product
 files. QA independently checks the running page identity. It receives no previous verdict.
 
+For a fresh Codex QA turn, the helper prepares `qaInputPaths` for the role using the
+repository, installation, test configuration and current board item. This internal
+field is separate from the caller's two-field briefing. It can supply the absolute
+paths of the configuration, runbook, scenario document, approved plan and implementation
+report. Each path remains subject to the role's file permissions. The helper omits
+unconfirmed paths. A path in this list does not guarantee that the file exists.
+
+Read the supplied paths directly and follow pagination to the end of each required
+file. Check a permitted directory listing before opening optional project documents.
+If required material is missing or cannot be fully inspected, report the blocker.
+The [local read diagnostics](./protocol.md#codex가-새-보고서와-이전-탐색-로그를-읽을-때)
+record categories for these reads. An observed first page does not establish that
+the role completed its review. A report-only continuation keeps its existing scope.
+
 For resident Codex, `resident_qa_environment` first navigates the explicitly configured test
 page and reads its actual snapshot. The page must expose the full implementation report commit
 before unattended dispatch. Only matching observed evidence is passed to the independent QA
@@ -77,6 +91,11 @@ the role rule limits it to the report, and the main loop fingerprints the workin
 dispatch and compares it, report excluded, when QA returns (runbook *Verifier tree check*).
 Codex enforces the report leaf through file ownership. The main loop arranges a real report
 commit through the existing handoff procedure.
+
+During the initial Codex report step, a first-page read of the role's own permitted output
+can return `exists:false` and `hash:null`. This allows a new report to be written with
+`expectedHash:null`. The scenario file, plan, implementation report and the committed QA
+report required for a handoff must still be present. A missing input remains a tool error.
 
 The browser allowlist supports navigation, snapshots, forms, waiting, screenshots,
 console messages and network requests. It excludes executable code, uploads, profiles and
@@ -142,6 +161,11 @@ means evidence recording finished. It never changes the QA verdict.
 전용 턴을 시작한다. 역할 준비가 끝나면 시간을 다시 확인한다. 부모의 시간이 부족하면
 이전 실행을 정리한 뒤 같은 세션의 다음 실행에서 한 번 이어갈 수 있다. 실행기가 재시작되면
 메모리에 보관한 인계가 사라진다.
+
+보고 전용 턴은 `agent_next({})`로 현재 보고 단계와 receipt를 읽고, 준비한 QA 판정을 `report_submit`으로
+제출한다. 제출을 확인한 뒤 같은 receipt와 `outcome: "ok"`로 `agent_next`에 종료를 보낸다.
+종료에 메모가 필요하면 기존 길이 한도에서 `note`를 함께 보낸다. 도우미가 현재 역할 실행과 신뢰한
+설치를 연결한다. 이전 형식으로 보낸 식별자와 설치 정보는 해당 값과 일치할 때만 허용한다.
 
 재개는 기존 QA 실행과 보고서 커밋·해시를 대조한다. 보고 전송 뒤 응답을 잃으면 제출 상태를
 조회한다. 저장된 보고서가 이번 요청의 경로·커밋·판정과 일치하고 쓰기 권한이 확인되면

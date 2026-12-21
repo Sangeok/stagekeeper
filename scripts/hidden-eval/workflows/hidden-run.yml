@@ -37,12 +37,18 @@ jobs:
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: Sangeok
           repositories: stagekeeper
+          permission-statuses: write
+          permission-pull-requests: write
+          permission-contents: read
+          permission-actions: read
       - uses: actions/create-github-app-token@v2
         id: watch
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           repositories: ${{ vars.WATCH_REPO_NAME }}
+          permission-contents: write
+          permission-issues: write
       - name: Install Claude Code
         run: |
           curl -fsSL https://claude.ai/install.sh | bash > /dev/null 2>&1

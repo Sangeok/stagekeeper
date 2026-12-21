@@ -1,11 +1,11 @@
-import { ModelExecutionRejection, readModelReplayIn, recordModelResultIn, requireModelToolIn } from "@/server/pipeline/api";
+import { sharedRecipeRunIssueIn, ModelExecutionRejection, readModelReplayIn, recordModelResultIn, requireModelToolIn } from "@/server/pipeline/api";
 import { selectTemplateReleaseForRunIn, assertTemplateInstallationIn, templatePinFrom } from "@/server/pipeline/api";
 import type { TemplatePin, TemplateMetadata } from "@/server/pipeline/contracts";
 import { TemplateExecutionRejection } from "@/server/pipeline/api";
 import { allowsAgent } from "@harness/app-core/plans/entitlement.mjs";
 import { readAccountUsageIn, usageLimitFailure } from "@/server/usage/api";
 import { readDatabaseClockIn } from "@/server/database-clock";
-import { dispatcherFor, isItemNode, SLOT_FORMAT, AUTO_SCOUT_DISABLED_REASON } from "@harness/app-core/pipeline/pipeline.mjs";
+import { developmentRunIssue, dispatcherFor, isItemNode, SLOT_FORMAT, AUTO_SCOUT_DISABLED_REASON } from "@harness/app-core/pipeline/pipeline.mjs";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { readProjectAccessIn } from "@/server/projects/api";
 import { hasActiveLegacyScoutSlot } from "@/server/pipeline/api";
@@ -70,12 +70,16 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
         if (workRun && entry) {
           if (workRun.projectId !== projectId || workRun.closedAt || workRun.entryId !== entry.entryId || workRun.node !== entry.slotId
             || dispatcherFor(entry.slotId, "") !== input.agent || key !== null) throw new StaleCursor("work-run-differs");
+          const issue = developmentRunIssue(workRun) ?? await sharedRecipeRunIssueIn(tx, projectId, workRun.version.recipePins, access.plan);
+          if (issue) return { ok: false, reason: issue };
         } else if (entry) {
           await tx.$queryRaw`SELECT "id" FROM "PipelineRun" WHERE "id" = ${entry.runId} FOR UPDATE`;
           const pipeline = await tx.pipelineRun.findUnique({ where: { id: entry.runId }, include: { version: true, boardItem: { include: { backlogItem: true } } } });
           if (!pipeline || pipeline.boardItem.projectId !== projectId || pipeline.boardItem.discardedAt || (legacy ? pipeline.version.format !== null : pipeline.version.format !== SLOT_FORMAT)) throw new StaleCursor("pipeline-run-unusable");
           const latest = await tx.boardItem.findFirst({ where: { projectId, backlogItemId: pipeline.boardItem.backlogItemId, discardedAt: null }, orderBy: { proposedOn: "desc" }, select: { id: true } });
           if (latest?.id !== pipeline.boardItemId) throw new StaleCursor("item-row-replaced");
+          const issue = developmentRunIssue(pipeline) ?? await sharedRecipeRunIssueIn(tx, projectId, pipeline.version.recipePins, access.plan, { workspaceAgent: pipeline.boardItem.agent });
+          if (issue) return { ok: false, reason: issue };
           if (pipeline.boardItem.currentRunId && pipeline.boardItem.currentRunId !== pipeline.id) throw new StaleCursor("item-run-replaced");
           if (dispatcherFor(entry.slotId, pipeline.boardItem.agent) !== input.agent) throw new StaleCursor("slot-agent-differs");
           if (versioned && input.agent === "doc-auditor" && input.entry && !pipeline.closedAt
@@ -113,7 +117,11 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
           }
         } else if (key !== null) {
           const item = await tx.boardItem.findFirst({ where: { projectId, discardedAt: null, backlogItem: { key } }, orderBy: { proposedOn: "desc" }, include: { run: { include: { version: true } } } });
-          if (item?.run?.version.format !== null && item?.run?.version.format !== undefined) throw new StaleCursor("item-needs-entry");
+          if (item?.run) {
+            const issue = developmentRunIssue(item.run);
+            if (issue) return { ok: false, reason: issue };
+            if (item.run.version.format !== null) throw new StaleCursor("item-needs-entry");
+          }
         }
         const authorized = await requireModelToolIn(tx, projectId, closedTerminal);
         const binding = { pipelineNode: legacy?.node ?? null, pipelineRunId: workRun ? null : entry?.runId ?? null, pipelineEntryId: workRun ? null : entry?.entryId ?? null, workRunId: workRun?.id ?? null, workEntryId: workRun ? entry?.entryId ?? null : null };

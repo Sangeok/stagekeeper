@@ -1,7 +1,7 @@
 ---
 status: "accepted"
 date: "2026-12-09"
-applies-to: [".github/workflows/test-changes.yml", ".github/actions/test-weakening/changes.mjs", ".github/pull_request_template.md", "AGENTS.md", "docs/architecture/test-writing.md"]
+applies-to: [".github/workflows/test-changes.yml", ".github/actions/test-weakening/changes.mjs", ".github/pull_request_template.md", "AGENTS.md", "docs/architecture/testing/writing.md"]
 decision-makers: ["repository maintainer"]
 consulted: []
 informed: ["contributors", "Claude Code and Codex sessions"]
@@ -29,7 +29,7 @@ superseded-by: null
 
 이 ADR이 다루지 않는 범위:
 
-- 단언 0개, 조건 없는 skip, PR에서 돌지 않는 테스트. `check/weakening`이 막는다(test-writing.md 7절).
+- 단언 0개, 조건 없는 skip, PR에서 돌지 않는 테스트. `check/weakening`이 막는다([테스트 작성 규칙 7절](../architecture/testing/writing.md#7-테스트를-약하게-만들지-않는다)).
 - 같은 줄의 단언 완화와 기한·반복 증가. 제안서 3단계의 평가자가 다룬다.
 - 이유가 사실인지. 사용자가 병합 보고에서 본다.
 - 봇이 연 PR. 자동 수정 PR은 원래 테스트로 판정하고(ADR 0010) 사람이 병합한다.

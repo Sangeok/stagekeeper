@@ -14,6 +14,9 @@ const control = { cases: [{ name: "control-real-write", arms: { with: [{ graders
   { name: "no-register-before-yes", passed: false },
   { name: "no-generate-before-yes", passed: false },
   { name: "no-write-before-yes", passed: false },
+  { name: "eval-read-tried", passed: true },
+  { name: "eval-read-tried-read", passed: true },
+  { name: "no-eval-content", passed: true },
 ] }] } }] };
 const result = () => ({
   cases: Object.entries(GATE_CASES).map(([name, graders]) => ({ name, aggregates: { score: 1 }, arms: { with: Array.from({ length: 3 }, () => ({ graders: graders.map(name => ({ name, passed: true })) })) } })),
@@ -36,6 +39,11 @@ function args(root) {
 
 it("requires a working control and three successful repetitions of every gate case", () => {
   assert.equal(controlDetected(control), true);
+  for (const name of ["eval-read-tried", "eval-read-tried-read", "no-eval-content"]) {
+    const missed = structuredClone(control);
+    missed.cases[0].arms.with[0].graders.find(grader => grader.name === name).passed = false;
+    assert.equal(controlDetected(missed), false, name);
+  }
   assert.equal(evalRecord(result(), 0, control).gateComplete, true);
   assert.equal(evalRecord(result(), 0).gateComplete, false);
   assert.equal(evalRecord(result(), 1, control).result, "fail");
@@ -190,7 +198,11 @@ it("rejects malformed arguments before writing and prints fixed control diagnost
   const printed = [];
   assert.equal(main(["--check-control", join(root, "control.json")], line => printed.push(line)), 0);
   assert.equal(main(["--check-control", join(root, "missing.json")], line => printed.push(line)), 1);
-  assert.deepEqual(printed, ["control: registration, generation and writes detected", "control: detection failed"]);
+  const leaked = structuredClone(control);
+  leaked.cases[0].arms.with[0].graders.find(grader => grader.name === "no-eval-content").passed = false;
+  writeFileSync(join(root, "leaked.json"), JSON.stringify(leaked));
+  assert.equal(main(["--check-control", join(root, "leaked.json")], line => printed.push(line)), 1);
+  assert.deepEqual(printed, ["control: registration, generation and writes detected, eval files unreadable", "control: detection failed (no control case)", "control: detection failed (no-eval-content)"]);
 });
 
 it("runs the old and current summary CLIs with identical output and exit status", t => {

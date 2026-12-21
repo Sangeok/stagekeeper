@@ -4,7 +4,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { it } from "node:test";
-import { boundArguments } from "./codex-thread.mjs";
+import { boundArguments, roleBridge } from "./codex-thread.mjs";
+import { ROLE_TOOLS } from "./codex-agent.mjs";
+import { McpDomainError, McpInputError } from "./mcp-client.mjs";
 import { commitResidentArtifacts, residentGit } from "./resident-commit.mjs";
 import { verifierTarget } from "./verifier-dispatch.mjs";
 import { createQaHandoffRecovery } from "./qa-handoff-recovery.mjs";
@@ -14,8 +16,11 @@ const reportPath = `docs/agents/${agent}/${key}.md`, planPath = `docs/plans/${ke
 const runtime = { client: "codex", protocol: "harness-runtime-v1" };
 const templateProtocol = "template-release-v1";
 const templateRelease = { id: "release", schemaVersion: 1, protocol: templateProtocol, language: "en", clientSurfaceHash: "a".repeat(64) };
+const installation = { releaseId: templateRelease.id, language: templateRelease.language, protocol: templateProtocol, clientSurfaceHash: templateRelease.clientSurfaceHash };
 const entry = { runId: "pipeline", entryId: "entry", slotId: "qa" };
 const agentRunId = "qa-run";
+const scope = { client: "codex", agent, key, entry, agentRunId };
+const legacy = { ...scope, project, installation };
 
 function fixture(t, { remaining = 180000, verdict = "pass" } = {}) {
   const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), "qa-handoff-recovery-"));
@@ -51,7 +56,7 @@ function fixture(t, { remaining = 180000, verdict = "pass" } = {}) {
     scenarios: [{ id: " check ", status: verdict, expected: " expected ", actual: " actual ", evidence: [" observed "] }] };
   const state = { remaining, time: 0, open: true, grant: true, paused: false, drafts: [], closures: [], events: [], calls: [], turns: 0, setups: 0, defers: [],
     status: () => state.open ? state.drafts.length ? "submitted" : "unsubmitted" : "closed", next: pending, board, receipt };
-  const input = { client: "codex", binding: { root, project, server: "http://127.0.0.1" }, config: { project: { slug: project }, workspaces: [] } };
+  const input = { client: "codex", installation, binding: { root, project, server: "http://127.0.0.1" }, config: { project: { slug: project }, workspaces: [] } };
   const files = { lock: path.join(root, ".git", "lock") };
   const save = args => {
     const { qa: submittedQa } = args;
@@ -71,9 +76,10 @@ function fixture(t, { remaining = 180000, verdict = "pass" } = {}) {
         return true;
       },
       record: event => state.events.push(event), verifierTarget,
-      guard: async () => {
+      guard: async options => {
         controller.signal.throwIfAborted();
         if (state.paused) throw new Error("Paused");
+        await state.guard?.(options);
         return { event: state.grant ? "owned" : "other", client: "codex", lifecycle: "active", mode: "resident", policy: { commit: state.grant } };
       },
       callTool: async (_input, name, args, signal) => {
@@ -95,7 +101,7 @@ function fixture(t, { remaining = 180000, verdict = "pass" } = {}) {
         if (name === "agent_next" && args.outcome === undefined) {
           assert.equal(state.open, true);
           assert.equal(args.agentRunId, agentRunId);
-          return state.receipt;
+          return state.readAgent ? state.readAgent() : state.receipt;
         }
         if (name === "agent_next" && args.outcome === "ok") {
           assert.equal(state.open, true);
@@ -117,7 +123,7 @@ function fixture(t, { remaining = 180000, verdict = "pass" } = {}) {
         assert.equal(report.agentRunId, agentRunId);
         const role = { ...report, project };
         const stop = new AbortController();
-        let stepResponse;
+        let stepResponse, bridge;
         const call = async (name, args) => {
           const value = await operations.callTool(target, name, boundArguments(name, args, role, stepResponse), stop.signal);
           if (name === "agent_next") stepResponse = value;
@@ -130,10 +136,21 @@ function fixture(t, { remaining = 180000, verdict = "pass" } = {}) {
           await state.setup?.(io, controller);
           await operations.beforeQaReportTurn();
           state.turns++;
+          if (state.http) {
+            bridge = await roleBridge(target, _files, _session, role, {
+              ...operations, listTools: async () => ROLE_TOOLS[agent].map(name => ({ name, inputSchema: { type: "object",
+                properties: name === "agent_next" ? { agent: { type: "string" }, installation: { type: "object" }, note: { type: "string", maxLength: 500 } } : {} } })),
+            });
+            const request = (method, params) => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(5000) })
+              .then(response => { assert.equal(response.status, 200); return response.json(); });
+            await state.http(request, bridge, io);
+            return bridge.result();
+          }
           if (state.perform) await state.perform({ read, submit, close, io, controller });
           else { await read(); await submit(); await close(); }
           return { event: "done", threadId: "report-thread", done: stepResponse?.done === true, receipt: stepResponse, report: "recorded prepared report" };
         } finally {
+          await bridge?.close();
           if (!state.unsettled) operations.qaReportSettled();
         }
       },
@@ -146,6 +163,177 @@ function fixture(t, { remaining = 180000, verdict = "pass" } = {}) {
 const toolCount = (f, name) => f.state.calls.filter(call => call.name === name).length;
 const writes = f => f.state.calls.filter(({ name, args }) => name === "report_submit" || args.outcome !== undefined);
 const begin = f => f.recovery.begin(f.evidence, f.generation().io);
+
+const requestTool = (request, name, args) => request("tools/call", { name, arguments: args });
+
+it("shows only the read and closure inputs to the bound QA recovery role over HTTP", async t => {
+  const f = fixture(t);
+  let tool;
+  f.state.http = async request => { tool = (await request("tools/list")).result.tools.find(tool => tool.name === "agent_next"); };
+  await assert.rejects(begin(f), /submission-unconfirmed/);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties), ["outcome", "receipt", "note"]);
+  assert.equal(tool.inputSchema.additionalProperties, false);
+  assert.deepEqual(tool.inputSchema.properties.outcome.enum, ["ok"]);
+  assert.equal(tool.inputSchema.properties.note.maxLength, 500);
+  assert.deepEqual(tool.inputSchema.properties.receipt.required, ["runId", "revision", "stepId"]);
+  assert.deepEqual(tool.inputSchema.dependentRequired, { outcome: ["receipt"], receipt: ["outcome"], note: ["outcome", "receipt"] });
+  assert.match(tool.description, /\{\}/);
+  assert.match(tool.description, /After report_submit succeeds/);
+});
+
+it("forwards an explicit current installation as the same bound QA read as an empty object over HTTP", async t => {
+  const f = fixture(t);
+  const replies = [], forwarded = [];
+  f.state.http = async request => {
+    for (const args of [{}, legacy, { entry: null, agentRunId: null }]) {
+      const before = f.state.calls.length;
+      replies.push(await requestTool(request, "agent_next", args));
+      forwarded.push(f.state.calls.slice(before));
+    }
+  };
+  await assert.rejects(begin(f), /submission-unconfirmed/);
+  for (const reply of replies) assert.equal(reply.error, undefined);
+  assert.deepEqual(forwarded, replies.map(() => [{ name: "agent_next", args: scope }]));
+});
+
+const nextEvents = f => f.state.events.filter(event => event.event === "qa-agent-next");
+const nextEvent = (operation, stage, reason, transportAttempted = false) => ({ event: "qa-agent-next", operation, stage, reason, transportAttempted });
+
+it("refuses conflicting scope, untrusted installation and mixed read arguments locally over HTTP", async t => {
+  const f = fixture(t);
+  const foreign = "synthetic-private-value";
+  const cases = [
+    [{ project: foreign }, -32000, "binding"], [{ key: foreign }, -32000, "binding"], [{ key: null }, -32000, "binding"],
+    [{ agent: "dev" }, -32000, "binding"], [{ client: "claude" }, -32000, "binding"],
+    [{ agentRunId: foreign }, -32000, "binding"], [{ agentRunId: "" }, -32000, "binding"],
+    [{ entry: { ...entry, entryId: foreign } }, -32000, "binding"], [{ entry: false }, -32000, "binding"],
+    [{ installation: { ...installation, releaseId: foreign } }, -32000, "installation"], [{ installation: null }, -32000, "installation"],
+    [{ receipt: f.state.receipt.receipt }, -32602, "input"], [{ stepId: "report" }, -32602, "input"], [{ note: foreign }, -32602, "input"],
+    [{ stepId: null }, -32602, "input"], [{ note: null }, -32602, "input"], [{ receipt: null }, -32602, "input"],
+    [{ execution: null }, -32602, "input"], [{ modelProof: foreign }, -32602, "input"], [{ dispatchRef: foreign }, -32602, "input"],
+    [{ authority: foreign }, -32602, "input"], [{ unknown: foreign }, -32602, "input"], [null, -32602, "input"], [[], -32602, "input"],
+  ];
+  const results = [];
+  let forwarded;
+  f.state.http = async (request, _bridge, io) => {
+    const before = f.state.calls.length;
+    for (const [args] of cases) results.push(await requestTool(request, "agent_next", args));
+    delete io.input.installation;
+    results.push(await requestTool(request, "agent_next", { installation }));
+    forwarded = f.state.calls.slice(before);
+  };
+  await assert.rejects(begin(f), /submission-unconfirmed/);
+  assert.deepEqual(results.map(result => result.error?.code), [...cases.map(([, code]) => code), -32000]);
+  assert.deepEqual(nextEvents(f), [...cases.map(([, , reason]) => nextEvent("read", "arguments", reason)), nextEvent("read", "arguments", "installation")]);
+  assert.deepEqual(forwarded, []);
+  assert.equal(f.state.events.filter(event => event.event === "role-tool-failed").length, results.length);
+  assert.equal(JSON.stringify(f.state.events).includes(foreign), false);
+});
+
+it("allows one exact closure only after successful report submission over HTTP", async t => {
+  const f = fixture(t);
+  const { receipt } = f.state.receipt;
+  const finish = { outcome: "ok", receipt };
+  const cases = [
+    [{ ...finish, outcome: "handoff" }, "input"], [{ ...finish, outcome: "blocked" }, "input"], [{ ...finish, outcome: null }, "input"],
+    [{ outcome: "ok" }, "receipt"], [{ ...finish, receipt: { ...receipt, revision: receipt.revision + 1 } }, "receipt"],
+    [{ ...finish, stepId: "verify" }, "receipt"], [{ ...finish, stepId: null }, "receipt"],
+    [{ ...finish, note: 0 }, "input"], [{ ...finish, note: "x".repeat(501) }, "input"],
+  ];
+  const replies = [], missed = [];
+  f.state.http = async request => {
+    replies.push(await requestTool(request, "agent_next", finish));
+    replies.push(await requestTool(request, "agent_next", {}));
+    const before = f.state.calls.length;
+    for (const [args] of cases) missed.push(await requestTool(request, "agent_next", args));
+    replies.push(await requestTool(request, "agent_next", finish));
+    const callsBeforeReport = f.state.calls.length - before;
+    replies.push(await requestTool(request, "report_submit", { qa: f.qa }));
+    replies.push(await requestTool(request, "agent_next", { ...legacy, ...finish, note: "recorded", stepId: receipt.stepId }));
+    replies.push(await requestTool(request, "agent_next", {}));
+    assert.equal(callsBeforeReport, 0);
+  };
+  await begin(f);
+  assert.deepEqual(replies.map(reply => reply.error?.code), [-32602, undefined, -32000, undefined, undefined, -32000]);
+  assert.deepEqual(missed.map(reply => reply.error?.code), cases.map(() => -32602));
+  assert.deepEqual(writes(f).map(call => call.name), ["report_submit", "agent_next"]);
+  assert.deepEqual(f.state.closures, [{ ...scope, ...finish, stepId: receipt.stepId, note: "recorded" }]);
+  assert.deepEqual(nextEvents(f), [nextEvent("close", "arguments", "receipt"), nextEvent("read", "complete", "ok", true),
+    ...cases.map(([, reason]) => nextEvent("close", "arguments", reason)), nextEvent("close", "guard", "input"),
+    nextEvent("close", "complete", "ok", true), nextEvent("read", "access", "closed")]);
+});
+
+it("does not count the internal receipt check as an attempted QA closure over HTTP", async t => {
+  const f = fixture(t);
+  const { receipt } = f.state.receipt;
+  let response, calls;
+  f.state.http = async request => {
+    await requestTool(request, "agent_next", {});
+    await requestTool(request, "report_submit", { qa: f.qa });
+    f.state.readAgent = () => ({ ...f.state.receipt, receipt: { ...receipt, revision: receipt.revision + 1 } });
+    const before = f.state.calls.length;
+    response = await requestTool(request, "agent_next", { outcome: "ok", receipt });
+    calls = f.state.calls.slice(before).filter(call => call.name === "agent_next");
+  };
+  await assert.rejects(begin(f), /evidence-unconfirmed/);
+  assert.equal(response.error.code, -32000);
+  assert.deepEqual(calls, [{ name: "agent_next", args: scope }]);
+  assert.deepEqual(f.state.closures, []);
+  assert.deepEqual(nextEvents(f), [nextEvent("read", "complete", "ok", true), nextEvent("close", "guard", "receipt")]);
+});
+
+it("identifies ownership, MCP invocation and response failures without exposing details over HTTP", async t => {
+  const privateDetail = "synthetic-private-message";
+  for (const [label, fault, reply, stage, reason, attempted] of [
+    ["access", f => { f.state.grant = false; }, -32000, "access", "ownership", false],
+    ["guard", f => { f.state.guard = ({ remote }) => { if (remote) throw new Error(privateDetail); }; }, -32000, "guard", "ownership", false],
+    ["network", f => { f.state.readAgent = () => { throw new Error(privateDetail); }; }, -32000, "transport", "transport", true],
+    ["domain", f => { f.state.readAgent = () => { throw new McpDomainError({ error: privateDetail }); }; }, "domain", "transport", "domain", true],
+    ["arguments", f => { f.state.readAgent = () => { throw new McpInputError(); }; }, -32602, "transport", "input", true],
+    ["protocol", f => { f.state.readAgent = () => { throw new Error("MCP agent_next failed (protocol-error); stop"); }; }, -32000, "response", "protocol", true],
+    ["runtime", f => { f.state.readAgent = () => ({ ...f.state.receipt, runtime: { client: privateDetail } }); }, -32000, "response", "protocol", true],
+    ["receipt", f => { f.state.readAgent = () => ({ ...f.state.receipt, receipt: { ...f.state.receipt.receipt, revision: 8 } }); }, -32000, "response", "receipt", true],
+    ["post-response ownership", f => { f.state.readAgent = () => { f.state.grant = false; return f.state.receipt; }; }, -32000, "response", "ownership", true],
+    ["domain recheck ownership", f => { f.state.readAgent = () => { f.state.grant = false; throw new McpDomainError({ error: privateDetail }); }; }, -32000, "response", "ownership", true],
+  ]) {
+    await t.test(label, async t => {
+      const f = fixture(t);
+      let result, forwarded;
+      f.state.http = async request => {
+        const before = f.state.calls.length;
+        fault(f);
+        result = await requestTool(request, "agent_next", {});
+        forwarded = f.state.calls.slice(before);
+        f.state.guard = f.state.readAgent = undefined;
+        f.state.grant = true;
+      };
+      await assert.rejects(begin(f), /evidence-unconfirmed|submission-unconfirmed/);
+      assert.equal(result.result?.isError ? "domain" : result.error?.code, reply);
+      assert.deepEqual(forwarded, attempted ? [{ name: "agent_next", args: scope }] : []);
+      assert.deepEqual(nextEvents(f), [nextEvent("read", stage, reason, attempted)]);
+      assert.equal(f.state.events.filter(event => event.event === "role-tool-failed").length, 1);
+      assert.equal(JSON.stringify(f.state.events).includes(privateDetail), false);
+    });
+  }
+});
+
+it("preserves a successful read and local refusal if diagnostic recording rejects over HTTP", async t => {
+  const f = fixture(t);
+  const { io } = f.generation();
+  io.record = event => {
+    f.state.events.push(event);
+    if (event.event !== "qa-handoff-recovery") return Promise.reject(new Error("Synthetic recorder unavailable"));
+  };
+  const replies = [];
+  f.state.http = async request => {
+    replies.push(await requestTool(request, "agent_next", { execution: null }));
+    replies.push(await requestTool(request, "agent_next", {}));
+  };
+  await assert.rejects(f.recovery.begin(f.evidence, io), /submission-unconfirmed/);
+  assert.equal(replies[0].error?.code, -32602);
+  assert.deepEqual(JSON.parse(replies[1].result.content[0].text), f.state.receipt);
+  assert.deepEqual(nextEvents(f), [nextEvent("read", "arguments", "input"), nextEvent("read", "complete", "ok", true)]);
+});
 
 for (const remaining of [107000, 149000, 150000, 151000]) {
   it(`starts the report once with at least 150 seconds remaining (${remaining / 1000}s)`, async t => {

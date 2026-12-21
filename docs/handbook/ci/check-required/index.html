@@ -45,7 +45,7 @@
         </li>
         <li>
           <h3 class="group-name"><a href="weakening.html"><code>weakening</code></a></h3>
-          <p>base 커밋의 판정 코드로 단언 0개, 조건 없는 skip, PR에서 돌지 않는 테스트를 검사합니다.</p>
+          <p>base 커밋의 판정 코드로 기존 테스트의 약화와 실행 누락, 새로 생긴 작성 오류를 검사합니다. 작성 경고도 작업 요약에 표시합니다.</p>
         </li>
       </ul>
       <div class="join" aria-hidden="true"></div>
@@ -54,14 +54,21 @@
         <code class="sim-log sim-only" id="decision-log"></code>
       </div>
     </figure>
-    <p class="note">로컬 명령 <code>npm run check</code>는 <code>common</code> 그룹의 정적 검사와 도구 테스트를 실행합니다. 다른 작업의 결과는 PR의 Checks에서 확인합니다.</p>
+    <p class="note">로컬의 <code>npm run check</code>는 정적 검사와 도구 테스트를 실행하며, 작성 검사는 <code>HEAD</code>와 현재 작업 파일을 비교합니다. PR의 비교 결과는 Checks에서 확인합니다. <a href="weakening.html#test-writing">작성 검사 결과 읽기</a></p>
 
     <section class="results" aria-labelledby="results-title">
       <h2 id="results-title">PR에서 결과 읽기</h2>
+      <ol class="sequence">
+        <li>PR의 최신 커밋과 SHA가 같은 <code>check</code> 실행을 찾습니다. 같은 커밋에서 재실행했다면 최신 시도의 결과를 봅니다.</li>
+        <li><code>check (required)</code> 로그에서 <code>not passed:</code> 뒤의 그룹을 찾습니다. 이 로그는 통과하지 못한 그룹을 알려 주지만 원인을 설명하지는 않습니다.</li>
+        <li>그룹에 속한 개별 job의 로그를 열어 어느 운영체제의 어느 단계에서 멈췄는지 확인합니다.</li>
+      </ol>
+      <p><a href="https://github.com/Sangeok/stagekeeper/actions/runs/49681366758/job/153039545011">PR #720의 집계</a>에는 <code>not passed: task-worktrees=abandoned</code>가 남았습니다. <a href="https://github.com/Sangeok/stagekeeper/actions/runs/49681366758/job/153031261376">macOS 워크트리 작업</a>은 실행 단계 기록 없이 취소됐고 Windows 작업 네 개는 통과했습니다. 이는 검사를 완료하지 못했다는 뜻이지 테스트 단언이 실패했다는 증거는 아닙니다. 취소 이유는 확인되지 않았고, 이 실행을 필수 검사 성공으로 볼 수 없습니다.</p>
+      <p><code>test-changes</code>, <code>screens</code>, 필요한 경우의 <code>hidden-eval</code> 및 <code>screen-judge</code>는 <code>check (required)</code>와 별도로 확인합니다. 최종 검사가 성공해도 다른 판정은 남아 있을 수 있습니다. <a href="../../../../scripts/pr/github-merge.mjs">병합 전 검사 규칙</a></p>
       <dl>
         <div>
           <dt>모두 성공한 경우</dt>
-          <dd>아래 실행에서는 개별 작업 10개가 모두 성공했습니다. GitHub는 최종 검사를 포함해 11개 작업에 <code>success</code>를 표시했습니다. <a class="source" href="https://github.com/Sangeok/stagekeeper/actions/runs/47492055781">실제 실행 기록</a></dd>
+          <dd>아래 과거 실행에서는 개별 작업 10개가 모두 성공했습니다. GitHub는 최종 검사를 포함해 11개 작업에 <code>success</code>를 표시했습니다. <a class="source" href="https://github.com/Sangeok/stagekeeper/actions/runs/47492055781">실제 실행 기록</a></dd>
         </div>
         <div>
           <dt>작업이 실패한 경우</dt>
@@ -76,8 +83,17 @@
           <dd>그룹이 <code>cancelled</code> 또는 <code>skipped</code>를 보고하면 최종 검사는 실패합니다.</dd>
         </div>
         <div>
+          <dt>테스트를 추가하거나 고친 뒤 작성 오류나 경고가 나온 경우</dt>
+          <dd>
+            <p>작성 오류가 있으면 <code>weakening</code> 그룹이 실패합니다. 기준 커밋에 작성 검사기가 없는 도입 시점에는 <code>common</code>에서 실패를 보고합니다. 작성 경고만 있으면 단계는 통과합니다. <a href="weakening.html#test-writing">오류와 경고를 찾는 단계</a></p>
+          </dd>
+        </div>
+        <div>
           <dt>테스트를 지우거나 약하게 만든 경우</dt>
-          <dd><code>weakening</code> 그룹이 단언 0개, 조건 없는 skip, PR에서 돌지 않는 테스트를 막습니다. 기존 테스트를 지우거나 skip하거나 단언을 줄이면 별도 커밋 상태 <a href="weakening.html#test-changes"><code>test-changes</code></a>가 PR 본문의 이유를 확인합니다. <a href="test-weakening-plan.html">병합 전 PR의 테스트 약화, 무엇을 막기로 했나</a></dd>
+          <dd>
+            <p>기존 단언이 모두 사라지면 <code>weakening</code> 그룹이 실패합니다. <a href="weakening.html#emptied">단언 검사 범위</a></p>
+            <p>기존 테스트를 삭제하거나 이름을 바꾸거나, 새로 건너뛰게 하거나 단언을 줄이면 별도 커밋 상태 <code>test-changes</code>에서 PR 본문의 이유를 확인합니다. 단언을 느슨하게 하거나 제한 시간을 늘린 변경은 같은 워크플로에서 모델이 판정합니다. <a href="weakening.html#test-changes">PR 사유 확인</a> · <a href="weakening.html#evaluator">모델 판정</a> · <a href="test-weakening-plan.html">판정 기준을 정한 배경</a></p>
+          </dd>
         </div>
         <div>
           <dt>브랜치에 푸시한 경우</dt>
@@ -85,6 +101,7 @@
         </div>
       </dl>
     </section>
+    <p class="note">테스트의 계약을 정하고 작성하거나 기존 검사를 정리할 때는 <a href="../../testing/index.html">테스트 실무 안내</a>를 참고하세요.</p>
 
     <footer>
       <nav aria-label="프로젝트 근거">

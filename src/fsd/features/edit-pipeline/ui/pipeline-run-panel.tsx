@@ -82,6 +82,7 @@ export function PipelineRunPanel({ pipelineId, name, actions, targetKey, onClose
       <div><p className="text-xs text-quiet">Saved configuration</p><ol className="mt-2 flex flex-wrap items-center gap-2 text-sm">{data.nodes.map((node, index) => <li key={node}>
         {index > 0 ? <span aria-hidden="true" className="mr-2 text-quiet">→</span> : null}
         {data.gates.includes(`before-${node}`) ? <span className="mr-1 text-quiet">{gateLabel(`before-${node}`)} · </span> : null}{nodeLabel(node)}</li>)}</ol></div>
+      {data.sharedRevisions ? <p className="text-xs text-quiet">Pinned shared revisions: {data.sharedRevisions.map(ref => `${ref.id} @ ${ref.revision}`).join(", ")}</p> : null}
       {data.canStartWithoutWork ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={specificWork} disabled={pending || unknown} onChange={event => setSpecificWork(event.target.checked)} />Choose a specific item instead</label> : null}
       {projectMode ? <section className="flex flex-col gap-3 text-sm" aria-label="Project run">
         <p>Start without choosing an item. A connected runner follows the project steps shown above. Assign work uses the saved selection policy when included.</p>

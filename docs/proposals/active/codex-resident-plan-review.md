@@ -246,7 +246,7 @@ Codex CI 검사기는 검증 횟수나 커밋 수를 제한하지 않는다. 다
 
 ## Execution Plan
 
-1. 시험 문서(`test-writing.md`, `test-organization.md`)를 읽는다. 검사와 경계의 실패 시험을 먼저 쓴다.
+1. [테스트 작성 규칙](../../architecture/testing/writing.md)과 [배치 규칙](../../architecture/testing/organization.md)을 읽는다. 검사와 경계의 실패 시험을 먼저 쓴다.
 2. 패스 기록, 두 도구, 두 검사, 보류 기록, 권한 축소, 지시문을 구현한다.
 3. 세 아키텍처·규약 문서와 버전을 갱신한다.
 4. 로컬 검사를 돌리고 PR을 연다(`dev`).

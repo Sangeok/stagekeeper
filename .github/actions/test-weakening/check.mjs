@@ -62,7 +62,7 @@ function summary(result, problems) {
   const head = [`## Test weakening checks`, ``, `Test files: ${result.files}. Problems: ${problems.length}.`];
   const body = problems.length ? ["", ...problems.map(line => `- ${line}`)] : [];
   const unparsed = result.unparsed.length ? ["", `Not parsed (skip check skipped): ${result.unparsed.join(", ")}`] : [];
-  return [...head, ...body, ...unparsed, "", "Rules: docs/architecture/test-writing.md section 7."].join("\n");
+  return [...head, ...body, ...unparsed, "", "Rules: docs/architecture/testing/writing.md section 7."].join("\n");
 }
 
 function annotations(result) {

@@ -17,7 +17,7 @@ related:
   - "docs/ADR/0010-judge-auto-fixes-by-original-tests.md"
   - "docs/ADR/0013-check-screen-evidence-with-a-commit-status.md"
   - "docs/proposals/completed/2026-12-08-post-merge-auto-fix-test-scope.md"
-  - "docs/architecture/test-writing.md"
+  - "docs/architecture/testing/writing.md"
   - "docs/ADR/0014-list-weakened-tests-with-a-commit-status.md"
   - "docs/ADR/0015-keep-evals-in-a-root-evals-folder.md"
   - "docs/ADR/0016-judge-loosened-test-lines-with-a-model.md"
@@ -41,7 +41,7 @@ job 실패에서 커밋 상태로 바꿨다.
 - 단언을 모두 지우거나, 조건 없이 skip하거나, 테스트를 실행에서 빼는 PR이 병합되지 않게 한다.
 - 기존 테스트를 지우거나 약하게 만든 PR은 무엇이 약해졌는지와 파일별 이유가 병합 전에 보이게 한다.
 - 에이전트가 `npm run pr -- complete`로 병합하기 전에 사용자가 그 목록을 보게 한다.
-- 규칙은 `test-writing.md` 7절 한 곳, 판정 코드는 공유 모듈 한 곳에서 관리한다.
+- 규칙은 [테스트 작성 규칙 7절](../../architecture/testing/writing.md#7-테스트를-약하게-만들지-않는다) 한 곳, 판정 코드는 공유 모듈 한 곳에서 관리한다.
 - 작업 유형: CI 검사 추가, 규칙 문서, 자동 수정 판정 코드 이동
 
 ## Proposal Size

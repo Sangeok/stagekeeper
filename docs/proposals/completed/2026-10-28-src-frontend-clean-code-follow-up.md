@@ -16,7 +16,7 @@ related:
   - "https://github.com/Sangeok/stagekeeper/blob/e5db41b584d42670b4404dcdae3ddd3196189276/docs/proposals/active/src-frontend-clean-code-review.md"
   - "docs/architecture/README.md"
   - "docs/architecture/fsd.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/architecture/core.md"
   - "docs/ADR/0006-optional-github-repository-list.md"
@@ -86,7 +86,7 @@ related:
 | 초안 취소와 현재 연결 | Observed: [store.cancel](../../../src/server/github/store.server.ts#L75)은 flow의 attempt·draft·verifier를 정리한다. [authorizedRepositories](../../../src/server/github/repositories.ts#L12)는 현재 연결을 별도로 검증한다 | 초안 취소 완료는 이미 연결된 목록 조회의 필수 선행 조건이 아니다. 서버 코드는 유지한다 |
 | 폼 복원 | Observed: [NewProjectFormContents](../../../src/fsd/features/create-project/ui/new-project-form.tsx#L67)의 `locallyEdited`가 늦은 복원을 거부한다 | 먼저 도착한 목록에서 사용자가 선택·편집하면 그 입력이 나중의 초안보다 우선한다 |
 | 조회·세션·취소 | Contracted: [GitHub 목록 ADR](../../ADR/0006-optional-github-repository-list.md), [선행 구현 결과](https://github.com/Sangeok/stagekeeper/blob/e5db41b584d42670b4404dcdae3ddd3196189276/docs/proposals/active/src-frontend-clean-code-review.md). Observed: `generation`, `flowGeneration`, AbortController, `retryDeadline`과 기존 브라우저 인수 경로 | 이 보호장치를 유지하며 최초 조회의 시작 순서만 바꾼다 |
-| 테스트 위치 | Contracted: [테스트 소유권](../../architecture/test-organization.md), [scripts/checks 책임](../../architecture/verification.md#저장소-스크립트), [core 외부 의존 제한](../../architecture/core.md) | TypeScript AST에 의존하는 전체 계약 검사는 core 내부 대신 `scripts/checks`에 둔다 |
+| 테스트 위치 | Contracted: [테스트 소유권](../../architecture/testing/organization.md), [scripts/checks 책임](../../architecture/verification.md#저장소-스크립트), [core 외부 의존 제한](../../architecture/core.md) | TypeScript AST에 의존하는 전체 계약 검사는 core 내부 대신 `scripts/checks`에 둔다 |
 | UI·모델 경계 | Contracted: [FSD](../../architecture/fsd.md)의 동일 slice 내부 분리·공개 API·Action 전달 규칙 | 새 slice·공용 hook·공개 export 없이 현재 소유자 안에서 정리한다 |
 
 ### 리뷰 coverage와 채택 추적

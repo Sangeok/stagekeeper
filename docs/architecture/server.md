@@ -75,7 +75,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 
 | 공개 import 경로 | symbol | 구현 소유자와 제품 소비자 |
 | --- | --- | --- |
-| `admin/api.server.ts` | `handleAdmin` | [운영자 인증·회원 조회](../ADR/0031-operator-read-api.md)의 전용 경로. 본체에서 환경별 검증키, 현재 운영자와 권한, 사유, 감사 저장을 확인한다. 설정 누락 시 기본 거부한다. `settings/operators`는 `operators.manage`, `settings/audit`와 `settings/retention`은 `audit.read`를 요구한다. `operations/notices`와 `operations/settings`는 고정 격리에서 `operations.notices`와 `operations.settings` 각각을 검사한다. `operations.read`는 집계만 허용한다. `members/controls`, `members/history`는 회원 조회에 조치 또는 이력 권한을 더한 경우에만 제공한다. `changes/*`는 [담당 업무와 대상별 권한](../ADR/0024-member-access-and-plan.md)을 요구하며 [보호된 변경](../proposals/active/admin-protected-changes.md)의 고정 루프백 환경을 검증한다. 변경 적용은 로그인과 인증 단계·시도 한도를 공유하고 대상·업무 결과·감사를 한 트랜잭션에서 확정한다. 회원 프로젝트 요약 외 개별 조회에는 `projects.read`와 회원별 소유 확인이 필요하다. `POST /api/admin/v1/members/runs`는 기존 개별 프로젝트 권한에 `members.milestones`, `pipelines.read`와 허용된 조회 사유를 추가로 요구한다. 기간별 `metrics/pipelines`는 `pipelines.metrics`로, `metrics/analytics`와 `metrics/projects`는 `analytics.read`로 [격리 집계](../ADR/0020-isolated-usage-measurement.md)를 조회한다. `metrics/dashboard`는 `analytics.read`를 기본으로 [승인된 종합 집계](../ADR/0028-period-dashboard.md)를 제공하며 `pipelines.metrics`, `billing.metrics`, `operations.read`마다 허용된 영역만 같은 고정 합성 DB 읽기 스냅샷에서 읽는다. 개별 조회 권한으로 확대하지 않는다. `metrics/billing`은 `billing.metrics`를, `members/billing`은 `members.list`, `members.read`, `members.billing`과 구조화된 조회 사유를 요구한다. 두 결제 경로는 실제 DB 이름이 일치한 고정 합성 대상에서 [결제 관측 근거](../ADR/0021-billing-observation.md)를 읽는다. |
+| `admin/api.server.ts` | `handleAdmin` | [운영자 인증·회원 조회](../ADR/0031-operator-read-api.md)의 전용 경로. 본체에서 환경별 검증키, 현재 운영자와 권한, 사유, 감사 저장을 확인한다. 설정 누락 시 기본 거부한다. `settings/operators`는 `operators.manage`, `settings/audit`와 `settings/retention`은 `audit.read`를 요구한다. `operations/notices`와 `operations/settings`는 고정 격리에서 `operations.notices`와 `operations.settings` 각각을 검사한다. `operations.read`는 집계만 허용한다. `members/controls`, `members/history`는 회원 조회에 조치 또는 이력 권한을 더한 경우에만 제공한다. `changes/*`는 [담당 업무와 대상별 권한](../ADR/0024-member-access-and-plan.md)을 요구하며 [보호된 변경](../proposals/active/admin-protected-changes.md)의 고정 루프백 환경을 검증한다. 변경 적용은 로그인과 인증 단계·시도 한도를 공유하고 대상·업무 결과·감사를 한 트랜잭션에서 확정한다. 회원 프로젝트 요약 외 개별 조회에는 `projects.read`와 회원별 소유 확인이 필요하다. `POST /api/admin/v1/members/runs`는 기존 개별 프로젝트 권한에 `members.milestones`, `pipelines.read`와 허용된 조회 사유를 추가로 요구한다. 기간별 `metrics/pipelines`는 `pipelines.metrics`로, `metrics/analytics`와 `metrics/projects`는 `analytics.read`로 [격리 집계](../ADR/0032-isolated-usage-measurement.md)를 조회한다. `metrics/dashboard`는 `analytics.read`를 기본으로 [승인된 종합 집계](../ADR/0028-period-dashboard.md)를 제공하며 `pipelines.metrics`, `billing.metrics`, `operations.read`마다 허용된 영역만 같은 고정 합성 DB 읽기 스냅샷에서 읽는다. 개별 조회 권한으로 확대하지 않는다. `metrics/billing`은 `billing.metrics`를, `members/billing`은 `members.list`, `members.read`, `members.billing`과 구조화된 조회 사유를 요구한다. 두 결제 경로는 실제 DB 이름이 일치한 고정 합성 대상에서 [결제 관측 근거](../ADR/0033-billing-observation.md)를 읽는다. |
 | `admin/api.ts` | `runLocalRetention` | [격리 계정 처리](../ADR/0025-restricted-account-and-erasure.md)와 감사·승인 보관 상태를 조회한다. 별도 스위치와 옵션이 있는 시험용 단발 명령에서만 기한이 지난 대상을 정리한다. 90일을 넘긴 [안내](../ADR/0026-local-service-guidance.md)는 CLI에서만 별도 건수로 확인한다. |
 | `measurement/api.server.ts` | `handleUsageEvent`, `localUsageEnabled`, `recordBacklogEdit` | 익명 수집 route와 웹 계측, 성공한 소유자 백로그 수정의 하루 첫 근거 저장. 지정 루프백 합성 환경에서만 활성화되며 관측 실패가 본래 작업에 전파되지 않는다. |
 | `operations/api.ts` | `markMcpOutcome`, `localOperationsEnabled` | MCP 도구 결과의 요청별 표식과 운영자 조회의 정적 활성 조건. DB와 서버 초기화를 불러오지 않는다. |
@@ -145,7 +145,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 자기 모듈 옆 시험은 내부를 상대 경로로 검사한다. 다른 모듈의 비공개 구현을 읽는 시험은
 파일과 모듈 단위로 아래에 등록한다. VM mock 키·소스 파일 읽기도 소비 관계다.
 목록은 경계 검사의 입력이며 실제로 쓰이지 않는 항목도 실패한다. 디렉터리 면제는 없다.
-배치와 실행 환경 규칙은 [test-organization.md](./test-organization.md)를 따른다.
+테스트의 배치와 실행 환경은 [테스트 배치 규칙](./testing/organization.md)을 따른다.
 
 <!-- server-internal-tests:start -->
 | 시험 파일 | 내부 모듈 | 이유 |
@@ -240,6 +240,8 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `tests/server/integration/admin-acceptance-link.test.ts` | mcp | 실제 MCP 도구 입력과 본체 서비스로 인수 저장·완료·재전송·실패 격리를 검증 |
 | `tests/server/integration/service-guidance.test.ts` | operations | 실제 본체 안내 조회의 화면·일정 경계와 제한 회원 거부, 관리 메타데이터 비노출을 검증 |
 | `tests/server/member-web-session.test.ts` | auth | Auth.js 세션 조회·갱신과 로그인 페이지에서 웹 세션 버전 무효화를 검증 |
+| `tests/server/integration/pipeline-shared-recipes.test.ts` | `pipeline` | 읽기 전용 카탈로그, 게시 리비전 불변과 하위 조각 철회를 실제 DB에서 검증 |
+| `tests/server/integration/pipeline-shared-recipe-binding.test.ts` | `pipeline` | 로컬 큐레이션과 실제 프로젝트 권한·시작·리비전 고정을 연결해 증명 |
 <!-- server-internal-tests:end -->
 
 ## 검증

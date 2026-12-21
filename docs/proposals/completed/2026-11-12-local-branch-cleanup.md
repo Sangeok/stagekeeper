@@ -15,8 +15,8 @@ owners: []
 related:
   - "AGENTS.md"
   - "docs/architecture/verification.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/proposals/completed/2026-11-17-ci-os-coverage.md"
   - "docs/proposals/completed/2026-11-12-gate-run-records.md"
 ---
@@ -276,7 +276,7 @@ WHEN 삭제 직전 로컬 SHA·symbolic ref·worktree·dirty 상태 또는 검�
 
 ## Verification Plan
 
-테스트 작성·배치는 [test-writing.md](../../architecture/test-writing.md), [test-organization.md](../../architecture/test-organization.md)를 따른다. 새 사례는 기존 `scripts/cleanup-task-branches.test.mjs`에 둔다. Git 객체·ref·worktree는 실제 임시 저장소로 검사하고 GitHub만 기존 `github` 경계에서 대체한다. 소스 문자열·내부 함수 이름 일치로 삭제 안전성을 증명하지 않는다.
+테스트 작성·배치는 [테스트 작성 규칙](../../architecture/testing/writing.md)과 [테스트 배치 규칙](../../architecture/testing/organization.md)을 따른다. 새 사례는 기존 `scripts/cleanup-task-branches.test.mjs`에 둔다. Git 객체·ref·worktree는 실제 임시 저장소로 검사하고 GitHub만 기존 `github` 경계에서 대체한다. 소스 문자열·내부 함수 이름 일치로 삭제 안전성을 증명하지 않는다.
 
 ### VFY-BRC-01: 두 보존 경로의 양성·음성 대조
 

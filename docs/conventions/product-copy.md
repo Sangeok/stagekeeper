@@ -72,7 +72,7 @@ The label is what the screen shows.
 | `planning` | Planning | You requested a plan. dev is writing it |
 | `in_review` | In review | The plan is submitted. Waiting for validation and your approval |
 | `implementing` | Implementing | You approved. dev is changing code |
-| `done` | Done | dev reported it finished. Accepted once the acceptance record is in (§3, Acceptance record) |
+| `done` | Implemented | dev reported the implementation finished. The label reads **Accepted** once the acceptance record is in (§3, Acceptance record) |
 | `on_hold` | On hold | Parked. Resume to continue |
 
 ### Human actions
@@ -153,7 +153,7 @@ pass is a false pass.
 `report_submit` with `actor: "main-loop"` while the item is `done` is the acceptance record; the
 server marks the item accepted at that moment. The five checks (§14, the acceptance checks) are still
 reproduced by hand — the record is where they were written up, at `docs/agents/main-loop/<KEY>.md`.
-Until it is in, the main loop waits for acceptance. Only a recorded failure makes acceptance the owner’s turn (§5); the item page offers retry and Reopen (§11). The state label stays **Done** either way; the record shows under Documents as
+Until it is in, the main loop waits for acceptance. Only a recorded failure makes acceptance the owner’s turn (§5); the item page offers retry and Reopen (§11). The state label reads **Implemented** until the record is in and **Accepted** after it; a recorded failure keeps **Implemented**. The record shows under Documents as
 **Acceptance record**.
 
 ---
@@ -401,7 +401,7 @@ locked detail sentences above stay as they are. The new-project steps (§10) car
 ## 6. Board
 
 Board is status only: (turn banner) · **Activity** · **Team**. Decision cards live on Inbox.
-Activity rows link to the item page and end with the state chip.
+Activity rows link to the item page and end with the state chip: the §3 state label, and **Accepted** for a `done` item once its acceptance record is in.
 
 **Activity — empty:** "No activity yet."
 
@@ -415,16 +415,17 @@ Activity rows link to the item page and end with the state chip.
 | `implementing` | FEAT-07 · implementing — **before dispatch:** FEAT-07 · waiting for dev (quiet tone) |
 | `done` | FEAT-02 · *(first sentence of the latest result, or reason when results are empty)* |
 | `on_hold` | FEAT-03 · *(first sentence of the latest result, or reason when results are empty)* |
-| `done`, acceptance failed | FEAT-02 · failed acceptance (risk colour, not quiet; the chip stays **Done**) |
+| `done`, acceptance failed | FEAT-02 · failed acceptance (risk colour, not quiet; the chip stays **Implemented**) |
+| any state but `on_hold`, waiting for your commit (§5) | FEAT-07 · waiting for your commit · implement — the step that handed off; the chip keeps the state label |
 
 Day count reads "1 day" / "2 days"; omitted on day 0.
 
 Only the latest recorded result is summarized; earlier results are not joined in.
 This summary rule applies to done, on_hold, and fallback status rows that reach the summary branch.
-Project-agent and impl-verify/qa slot activity takes precedence unless the item is on hold.
+A failed acceptance comes first, then a commit wait, then project-agent and impl-verify/qa slot activity, unless the item is on hold. A commit wait reads the same while its run had activity in the last 60 minutes.
 An empty results array falls back to reason. If the selected summary is blank, the existing row repeats
 the item key in the body as well as the key label; it does not fall back to an earlier result or reason,
-or replace the body with "Done" or "On hold".
+or replace the body with "Implemented" or "On hold".
 
 **Decision card** (Inbox only):
 
@@ -471,7 +472,9 @@ the banner, the Activity line and the Team row all say so rather than claiming w
 
 One dense line, mono handle + state, no avatars: pm "2 awaiting your approval" /
 "No new proposals" · verifier "Verifying FEAT-04" / "Idle" · dev "Awaiting review" / "Working on
-FEAT-06" (only while its run is open and had activity in the last 60 minutes; otherwise "Ready for FEAT-06") / "On hold" / "Recently
+FEAT-06" (only while its run is open and had activity in the last 60 minutes; otherwise "Ready for FEAT-06") / "Waiting for your commit on FEAT-07"
+(when every item it would turn waits for your commit; Working and Ready come first, and verifiers, impl-verifier,
+qa-verifier and project agents use the same order) / "On hold" / "Recently
 done" / "Idle". Roles: pm "Selection" · dev "Development"
 · plan-verifier "Plan verification" · impl-verifier "Implementation check" · qa-verifier "QA"
 · doc-auditor "Doc audit" · feature-scout "Feature
@@ -508,10 +511,10 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
 - One list row per item, framed like History. First line: Key (mono, never wraps) · Title · a
   Type chip (feat/fix/refactor/docs; no chip when unset). Second line, quiet: "Added by You" or
   "Added by feature-scout" · Area (mono; left out when empty) · "On board: <state label>" or
-  "Not on board". Removed rows read quiet and show Done / Removed / Discarded on the right
+  "Not on board". Removed rows read quiet and show Implemented (Accepted once the acceptance record is in) / Removed / Discarded on the right
   (legacy unknown removal: Removed). Other rows carry their actions on the right, side by side:
   **Edit** (accessible name `Edit {key}`), **Put on the board** on rows that are not on the board
-  yet, then **Remove** (accessible name `Remove {key}`). The title is plain text, not a link. A row whose item is open on the board (any state but On hold and Done) has no
+  yet, then **Remove** (accessible name `Remove {key}`). The title is plain text, not a link. A row whose item is open on the board (any state but On hold, Implemented and Accepted) has no
   **Remove**, because the server refuses it. Empty:
   "No backlog items yet. Run the pipeline in your coding client and feature-scout adds the ones it has evidence for, or add one below."
 - **Put on the board** opens a small form on the row: the assignee (a select over the workspace
@@ -593,6 +596,7 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
 <!-- copy-lock:connected-devices -->
 > Connected devices
 > Each computer you connect with `/harness:init` (Claude Code) or `$harness-init` (Codex) appears here. Disconnect a device you no longer use.
+> With session approvals on, you can approve a gate by telling Claude Code or Codex on that device, for example "approve implementation for ITEM-01". With them off, Stagekeeper refuses approvals from sessions on that device; approve in the project's Inbox instead. New devices start with them on.
 > Device · Last used · Session approvals
 > Connected
 > Rename · Disconnect
@@ -613,10 +617,12 @@ and the project **Tokens** tab were removed on 2026-12-05; the account token pag
   authentication use recorded since tracking began."), or **Unknown** ("Usage before tracking began is
   unavailable."). A recorded time takes precedence; both null fields mean Unknown, only tracking start means
   Never used. "Usage reflects recorded authentication, not task completion."
-- Session approvals, Pro and Max: "Session approvals let your own Claude Code or Codex session open a gate when you ask it to. New devices start with them on. Turn them off for a device that should not approve."
-  Each row has a switch **On** / **Off** (accessible name `Session approvals for {name}`); it submits the
-  opposite value and the list refreshes. Free: "Session approvals are available on Pro and Max." and no switch
-  column. The plan comes from the account's subscription (the same source as the header and `/billing`). A
+- Session approvals, Pro and Max: the paragraph in the block above. It names where approval still works when
+  the switch is off, and says what the server does instead of "can't approve": a session that can drive a
+  browser can still try the website. Each row has a switch **On** / **Off** (accessible name
+  `Session approvals for {name}`); it submits the opposite value and the list refreshes. Free has no switch
+  column and shows "Session approvals are available on Pro and Max. They let you approve a gate by telling Claude Code or Codex. On Free, approve in the project's Inbox."
+  The plan comes from the account's subscription (the same source as the header and `/billing`). A
   stored value is kept across plan changes; the server rechecks the plan on every approval.
 - **Disconnect** (accessible name `Disconnect {name}`) opens a confirmation under the row:
   **Disconnect {name}?** · "Its runner and sessions stop reaching Stagekeeper at once. Projects, history and
@@ -777,8 +783,9 @@ Assignment decision → Documents → **Other actions** → History. No state ch
   for this item (§5) without the key: "Needs a plan request" · "Ready for your approval" ·
   "Waiting before Verify" · "Failed acceptance" (risk) · "Waiting for your commit" · "Waiting for dev" ·
   "Waiting for verification" · "dev is writing the plan" · "The plan is being verified" ·
-  "dev is implementing it" · "doc-auditor is working on it" · "Waiting for acceptance". Once accepted:
-  "Accepted 3 days ago". On hold, discarded or without an open run: the state label alone.
+  "dev is implementing it" · "doc-auditor is working on it" · "Waiting for acceptance". Once accepted the
+  state label reads **Accepted** and the second part is its age: "Accepted · 3 days ago". On hold, discarded
+  or without an open run: the state label alone.
 - **Progress rail**: title line "Default · version 11 · Run in progress · Put on the board by you" — the
   pipeline pinned to this run (archived ones included), its version number as in the Pipeline tab (§18),
   "Run in progress" / "Run completed" / "Run closed", and how the item came in: "Added by Assign work"
@@ -1515,7 +1522,7 @@ with the owner on 2026-10-27.
 <!-- /copy-lock -->
 
 - Off the page — browser tab, search result, link preview (added 2026-10-13):
-  - Title: **Stagekeeper — Pipeline and records for Claude Code**.
+  - Title: **Stagekeeper — Claude Code development pipeline**.
   - Description: 검색 설명은 아래 문구를 사용한다. 제품의 사용 가치를 요약하고 플랜에 따라
     달라지는 단계·게이트 구성을 모든 사용자의 기본 기능으로 약속하지 않는다.
   - Share card (1200×630): the headline as on the page (second line `--mine`), the S monogram with
@@ -1523,13 +1530,13 @@ with the owner on 2026-10-27.
   - App icon: a white S on a `--mine` square — the colour the product gives only to your turn.
 
 <!-- copy-lock:landing-meta -->
-> Stagekeeper — Pipeline and records for Claude Code
-> Take Claude Code work from backlog to acceptance through a pipeline, with progress tracking and records linked to your repository.
+> Stagekeeper — Claude Code development pipeline
+> Run Claude Code work from backlog to recorded acceptance. Review plans, control approval gates, and trace decisions to your GitHub repository.
 <!-- /copy-lock -->
 
 <!-- copy-lock:landing-intro -->
 > A pipeline for Claude Code
-> Move work from backlog to acceptance through planning, implementation, and checks. Claude Code works in your repository; Stagekeeper tracks progress and keeps the decision history.
+> Stagekeeper is a development pipeline for Claude Code. Claude Code works in your repository; Stagekeeper tracks each item from backlog to acceptance and links plans, approvals, and reports to the work.
 > View setup guide
 > Connect a GitHub repository and install the Claude Code plugin to start.
 <!-- /copy-lock -->
@@ -1750,8 +1757,8 @@ response does not imply rollback. The explicit recovery button reloads the curre
 
 Under the **History** heading, one line says what the page shows: "Recorded events and reports for the items in this project, newest first."
 
-**Items** is the default view. Each item appears once, showing its key, title, latest round's status (or
-Discarded) and **Last activity** in UTC. Items are ordered by their latest stored event/report, with 50
+**Items** is the default view. Each item appears once, showing its key, title, latest round's state label (§3;
+Accepted once that round's acceptance record is in, or Discarded) and **Last activity** in UTC. Items are ordered by their latest stored event/report, with 50
 items per page. Items with history include done, held, discarded and removed backlog items. Backlog items
 without recorded board activity do not appear here.
 
@@ -1828,10 +1835,10 @@ after the title links to it and shows on hover or keyboard focus.
 <!-- copy-lock:docs-meta -->
 > Stagekeeper docs — Pipeline and records for Claude Code
 > Learn how Stagekeeper connects Claude Code to a development pipeline, approval gates, and records in your own repository.
-> Get started
+> Set up Stagekeeper for Claude Code
 > Connect a repository to Stagekeeper, install the Claude Code plugin, and run your first backlog item.
-> Run Claude Code on your backlog
-> See what Claude Code runs automatically, where your pipeline waits, and how picking, scouting, and acceptance work.
+> Automate your Stagekeeper backlog with Claude Code
+> Run backlog items in a connected GitHub repository with Claude Code. See what runs automatically and when the pipeline waits for you.
 > Approval gates for Claude Code
 > Choose where Claude Code waits for approval, edit pipelines, and open gates in the Inbox or from your own session.
 > Device connections and agent permissions
@@ -1857,7 +1864,7 @@ after the title links to it and shows on hover or keyboard focus.
 - Installation and session commands use the shared values, render as code, and reuse **Copy** / **Copied**.
 - Claims we do not make: fully unattended execution, automatic gate approval or push,
   Codex or Windows support, or purchase instructions. Docs articles state no prices; the header and footer
-  link to `/pricing` (§21). Verify is optional; Done and
+  link to `/pricing` (§21). Verify is optional; Implemented and
   Accepted are different records. Session approvals need Pro or Max and the device's switch on.
 - Installation and acceptance names move without changing their existing values. Plan facts
   come from core policy; a repeated slot's display name comes from the pipeline entity.
@@ -1870,7 +1877,8 @@ after the title links to it and shows on hover or keyboard focus.
 
 English, public. Decided 2026-12-11: Pro is $12 per month or $120 per year, Max is $29 per month or $290 per
 year, in US dollars. The numbers live in `src/fsd/entities/account-plan/model/plan-prices.ts`; the limit table
-is the same one the Plan page (`/billing`) shows.
+is the same one the Plan page (`/billing`) shows. Its **Gate approvals** row says **Inbox** on Free and
+**Inbox or your session** on Pro and Max, the same words as the table in the approval gates article (§20).
 
 <!-- copy-lock:pricing-meta -->
 > Pricing — Stagekeeper

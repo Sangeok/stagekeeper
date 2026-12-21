@@ -44,10 +44,11 @@ Demo data (fixture only — no real accounts or tokens):
 | K-1 | On hold — Inbox card with resume buttons |
 | K-2 | In review at the implementation gate — Inbox card with **Approve implementation** |
 | K-3 | Implementing |
-| K-4 | Done, acceptance failed — item page with **Run acceptance again** |
-| K-5 | Done and accepted |
+| K-4 | Implemented, acceptance failed — item page with **Run acceptance again** |
+| K-5 | Accepted |
 | K-6 | Proposed |
 | K-7 | Backlog only, not on the board |
+| K-8 | Implemented on the **Implementation check** pipeline, waiting at impl-verify for your commit of `docs/agents/impl-verifier/K-8.md` |
 
 Actions change this data. To start again from it, run cleanup and launch.
 
@@ -94,11 +95,16 @@ Known limits:
 Launch prints the evidence folder: `<OS temp>/stagekeeper-verify/evidence/<branch>/`. It is outside
 the repository and survives cleanup.
 
-- Once the pull request is open, the `screen-capture` workflow captures every page of the base and the
-  pull request at 375px and 1280px (AGENTS.md, "Screenshots and recordings"). Capture **before**
-  evidence yourself only for what it does not capture: interaction states (open dialogs, typing,
-  pending screens), the dark theme and states the demo data lacks. Launch on the unchanged code, take
+- Once the pull request is open, the `screen-capture` workflow captures every page and every scene in
+  `tests/screens/` of the base and the pull request at 375px and 1280px (AGENTS.md, "Screenshots and
+  recordings"). For a state reached by clicking, typing or changing the demo data, add a scene
+  (`docs/architecture/verification.md`, "화면 촬영의 장면") instead of capturing it by hand. Capture
+  **before** evidence yourself only for what neither captures: pending screens, the dark theme and
+  states a scene cannot reach. Launch on the unchanged code, take
   those screenshots, clean up, then make the change and launch again.
+- The `screen-judge` workflow then checks each captured screen that differs against the pull request
+  Summary and its linked bug records and proposals. Pictures you capture yourself are not judged, so
+  say in the Summary what each captured screen shows.
 - A claim is an action, the state it produced, and that state read again through a second path —
   the item page, another tab, or the database. Keep the accessibility snapshot text with each
   screenshot.

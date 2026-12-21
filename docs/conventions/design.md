@@ -220,7 +220,7 @@ containers:
 
 - 새 채도색을 들이지 않는다. 에이전트 차례·완료·보류를 색으로 칠하지 않는다.
 - 모션을 더하지 않는다. 움직이는 것은 "Agents are working" 앞의 점(`animate-breathe`, 2.4s) 하나다. `prefers-reduced-motion`이면 멈춘다. 호버 리프트·스크롤 리빌·그라디언트는 없다.
-  예외는 랜딩의 제품 화면 녹화(`landing-clips.tsx`) 하나다. 화면 가운데에 온 녹화 하나만 재생하고, 녹화마다 멈춤 버튼이 있으며, `prefers-reduced-motion`이면 눌렀을 때만 재생한다. 다른 화면에는 영상이나 자동 재생을 두지 않는다.
+  예외는 랜딩의 제품 화면 녹화(`landing-clips.tsx`) 하나다. 화면 가운데에 온 녹화 하나만 재생하고, 녹화마다 멈춤 버튼이 있으며, `prefers-reduced-motion`이면 눌렀을 때만 재생한다. 멈춘 녹화는 화면 밖에 나갔다 와도 멈춘 곳부터 이어서 재생한다. 다른 화면에는 영상이나 자동 재생을 두지 않는다.
 - 그림자로 층을 만들지 않는다.
 - 글자에 밑줄을 긋지 않는다(`underline`·`hover:underline`·`underline-offset-*`).
 - 임의 크기(`text-[…]`·`leading-[…]`·`tracking-[…]`·`max-w-[…px]`)를 쓰지 않는다.

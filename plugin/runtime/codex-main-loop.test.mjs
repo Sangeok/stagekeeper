@@ -24,16 +24,16 @@ async function fixture(t, options = {}) {
   atomicWrite(files.lock, guardLegacyReclaim(owned.lock));
   mkdirSync(path.join(root, "docs/harness"), { recursive: true });
   const verifier = { path: "fixture/SKILL.md", checksum: "fixture" }; writeFileSync(path.join(root, "docs/harness/codex-package.json"), JSON.stringify({ verifier }));
-  const startedTurn = deferred(), records = [], servers = [], threadStarts = [], counts ={ file: 0, fileClosed: 0, bridge: 0, bridgeClosed: 0, spawned: 0, interrupted: 0, closed: 0, tools: 0 };
+  const startedTurn = deferred(), records = [], servers = [], threadStarts = [], turnStarts = [], fileOptions = [], counts ={ file: 0, fileClosed: 0, bridge: 0, bridgeClosed: 0, spawned: 0, interrupted: 0, closed: 0, tools: 0 };
   let policyRefusal;
   const fail = at => { if (options.fail === at) throw new Error("Injected " + at); };
   const runtime = {
     verifierPackage: () => verifier, stageVerifierPackage: (_verifier, directory) => { scratch.push(directory); return { ...verifier, path: path.join(directory, ".agents/skills/verifier/SKILL.md") }; },
-    createRoleFiles: () => { counts.file++; return { close: async () => { counts.fileClosed++; } }; },
+    createRoleFiles: (_filesystem, agent, options) => { counts.file++; fileOptions.push({ agent, options }); return { close: async () => { counts.fileClosed++; } }; },
     installedRoleRuntime: () => ({}), verifyRoleRuntime: async () => { fail("native"); },
-    createRoleCommandBackend: async ({ fileBroker }) => { fail("commands"); return fileBroker; },
+    createRoleCommandBackend: async ({ fileBroker }, lifecycle) => { fail("commands"); options.onCommandLifecycle?.(lifecycle); return fileBroker; },
     createMainLoopTools: async context => { fail("inventory"); counts.tools++; options.onTools?.(context); return { tools: [{ name: "pipeline_next" }] }; },
-    createMainLoopBridge: async (_tools, _signal, _record, onRefusal) => { policyRefusal = onRefusal; counts.bridge++; return { url: "http://fixture", close: async () => { await options.beforeBridgeClose?.(); counts.bridgeClosed++; } }; },
+    createMainLoopBridge: async (_tools, _signal, record, onRefusal) => { options.onRecord?.(record); policyRefusal = onRefusal; counts.bridge++; return { url: "http://fixture", close: async () => { await options.beforeBridgeClose?.(); counts.bridgeClosed++; } }; },
     codexExecutable: () => ({ executable: "test", prefix: [] }), inspectHostPolicy: async () => { fail("policy"); return []; },
     spawn: () => { counts.spawned++; return { pid: process.pid, stdin: new PassThrough() }; },
     assertRolePolicy: () => { fail("effective"); }, verifyRoleExecution: async () => {},
@@ -46,6 +46,7 @@ async function fixture(t, options = {}) {
           if (method === "skills/list") return { data: [] };
           if (method === "thread/start") { fail("thread"); threadStarts.push(params); return { thread: { id: "thread-" + servers.length } }; }
           if (method === "turn/start") {
+            turnStarts.push(params);
             startedTurn.resolve();
             if (options.startGate) await options.startGate.promise;
             return options.missingTurnId ? {} : { turn: { id: "turn" } };
@@ -61,8 +62,69 @@ async function fixture(t, options = {}) {
   const execution = createCodexExecution({ input: { binding, config: { project: { slug: "test" }, workspaces: [] } }, files, session: started.session, branch: "fixture",
     beat: options.beat ?? (async () => ({ kind: "ok", paused: false, stop: null })), record: event => records.push(event),
     now: options.now, runLimit: options.runLimit, poller: options.poller }, runtime);
-  return { execution, counts, records, servers, threadStarts, files, startedTurn, git, root, refusePolicy: () => policyRefusal() };
+  return { execution, counts, records, servers, threadStarts, turnStarts, fileOptions, files, startedTurn, git, root, refusePolicy: () => policyRefusal() };
 }
+
+it("gives the resident the absolute runbook read path and enables correction without changing the commit path convention", async t => {
+  const diagnostic = { event: "file-read-diagnostic", role: "main-loop", stage: "unknown", target: "runbook", pathForm: "absolute", rpcCode: -32004, outcome: "failed", area: "docs-harness", missingReads: 1 };
+  const acceptanceReads = [];
+  const f = await fixture(t, {
+    onTools: context => acceptanceReads.push(context.residentAcceptanceReads),
+    onRecord: record => {
+      record({ ...diagnostic, path: "PRIVATE_PATH_CANARY" });
+      record({ ...diagnostic, stage: "PRIVATE_STAGE_CANARY" });
+    },
+  });
+  const cycle = f.execution.start({ generation: 1 });
+  while (!f.records.some(value => value.event === "model-start")) await new Promise(resolve => setImmediate(resolve));
+  f.servers.at(-1).emit();
+  assert.equal(f.execution.classify(await cycle.done).outcome, "success");
+
+  assert.deepEqual(f.fileOptions, [{ agent: "main-loop", options: { correctReadPath: true } }]);
+  assert.deepEqual(acceptanceReads, [true]);
+  assert.match(f.threadStarts[0].developerInstructions, /supplied runbook absolute path unchanged to role_file_read/);
+  assert.match(f.threadStarts[0].developerInstructions, /resident_commit.+providing repository-relative paths and observed file hashes/);
+  assert.match(f.threadStarts[0].developerInstructions, /4096 UTF-16 code units.+role_file_write.+short Node command.+STAGEKEEPER_ROLE_SCRATCH/);
+  assert.match(f.threadStarts[0].developerInstructions, /confirmed permitted absolute directory.+nextOffset/);
+  assert.match(f.threadStarts[0].developerInstructions, /acceptance report[^.]*parent/i);
+  assert.match(f.threadStarts[0].developerInstructions, /For an existing report, use the returned hash/);
+  const prompt = JSON.parse(f.turnStarts[0].input[0].text);
+  assert.equal(prompt.runbook, path.join(f.root, "docs/harness/codex-runbook.md"));
+  assert.match(prompt.instruction, /supplied absolute runbook path unchanged with role_file_read/);
+  assert.deepEqual(f.records.filter(value => value.event === "file-read-diagnostic"), [diagnostic]);
+});
+
+it("records one fixed native settlement diagnostic in the resident generation without counting it as a refusal", async t => {
+  const event = { event: "macos-command-settlement", phase: "settlement", systemCode: "ENOSPC", outcome: "settled" };
+  const f = await fixture(t, { onCommandLifecycle(lifecycle) {
+    lifecycle.onMacosCommandDiagnostic({ ...event, command: "PRIVATE_COMMAND", path: "PRIVATE_PATH", generation: 500 });
+    lifecycle.onMacosCommandDiagnostic({ ...event, outcome: "PRIVATE_OUTCOME" });
+  } });
+  const cycle = f.execution.start({ generation: 8 });
+  while (!f.records.some(value => value.event === "model-start")) await new Promise(resolve => setImmediate(resolve));
+  f.servers.at(-1).emit();
+  assert.equal(f.execution.classify(await cycle.done).outcome, "success");
+  assert.deepEqual(f.records.filter(value => value.event === "macos-command-settlement"), [{ ...event, generation: 8 }]);
+  assert.equal(f.records.some(value => value.event === "tool-refused"), false);
+});
+
+it("rebuilds the role transport diagnostic without treating it as a resident refusal", async t => {
+  const event = { event: "role-transport-diagnostic", role: "dev", firstCause: "ownership-check", systemCode: null,
+    ownership: { phase: "state-write", target: "lock", systemCode: "ENOSPC" }, monitorTerminationRequested: true,
+    exitCode: null, exitSignal: "SIGTERM", turnStartRequested: true, turnStarted: true, matchingTerminal: false };
+  const f = await fixture(t, { onTools(context) {
+    context.record({ ...event, role: "private-specialist", generation: 500, session: "PRIVATE_SESSION", pid: 12345,
+      ownership: { ...event.ownership, path: "PRIVATE_PATH", errorKind: "PRIVATE_ERROR" } });
+    context.record({ ...event, firstCause: "PRIVATE_CAUSE" });
+    context.record({ ...event, turnStarted: "PRIVATE_TURN" });
+  } });
+  const cycle = f.execution.start({ generation: 8 });
+  await f.startedTurn.promise;
+  f.servers.at(-1).emit();
+  assert.equal(f.execution.classify(await cycle.done).outcome, "success");
+  assert.deepEqual(f.records.filter(value => value.event === event.event), [event]);
+  assert.equal(f.records.some(value => value.event === "tool-refused"), false);
+});
 
 it("tells the main loop to keep and run a mutation table in its own round before every plan-verifier dispatch", async t => {
   const f = await fixture(t);

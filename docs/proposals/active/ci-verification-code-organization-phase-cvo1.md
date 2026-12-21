@@ -16,8 +16,8 @@ owners: []
 related:
   - "docs/proposals/active/ci-verification-code-organization.md"
   - "docs/proposals/active/dual-client-ci-parity.md"
-  - "docs/architecture/test-organization.md"
-  - "docs/architecture/test-writing.md"
+  - "docs/architecture/testing/organization.md"
+  - "docs/architecture/testing/writing.md"
   - "docs/architecture/verification.md"
   - "docs/architecture/shared-modules.md"
 ---
