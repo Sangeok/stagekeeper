@@ -60,10 +60,11 @@
             <tr><th scope="row"><code>screen-capture</code></th><td data-label="무엇인가">화면을 찍고 비교해 댓글을 쓰는 워크플로입니다. 두 작업은 결과와 관계없이 성공으로 끝나고, <code>check (required)</code>에 들어 있지 않습니다.</td><td class="hit" data-label="병합">막지 않음</td></tr>
             <tr><th scope="row"><code>screen-judge</code></th><td data-label="무엇인가">바뀐 화면이 PR 설명대로인지 모델이 판정하는 워크플로입니다.</td><td class="miss" data-label="병합">멈추면 막음</td></tr>
             <tr><th scope="row"><code>screens</code></th><td data-label="무엇인가">PR 본문을 보는 커밋 상태입니다. 올라간 사진이나 <code>Not captured:</code>, <code>No screen change:</code> 줄이 있으면 성공합니다. 본문을 고치면 다시 검사합니다.</td><td class="miss" data-label="병합">실패하면 막음</td></tr>
+            <tr><th scope="row"><code>stagekeeper/screen-verdict</code></th><td data-label="무엇인가">판정 결과를 커밋 상태로 옮겨 보는 관찰용 상태입니다. 필수 검사는 아니고, 화면 파일이 없는 PR이면 성공입니다. 실패로 남으면 GitHub가 PR을 병합 가능하지만 불안정(<code>UNSTABLE</code>)으로 보아 <code>complete</code>가 <code>pr-not-ready</code>로 멈춥니다.</td><td class="miss" data-label="병합">실패하면 막음</td></tr>
             <tr><th scope="row"><code>## Screens</code></th><td data-label="무엇인가">사진을 붙이는 PR 본문 절입니다. <code>screens</code>가 이 절을 봅니다.</td><td data-label="병합"></td></tr>
             <tr><th scope="row"><code>## Screen checks</code></th><td data-label="무엇인가">문장마다 판정할 화면을 정하는 PR 본문 절입니다. 넣지 않아도 됩니다. <a href="#screen-checks">판정 대상 지정</a></td><td data-label="병합"></td></tr>
             <tr><th scope="row"><code>tests/screens/</code></th><td data-label="무엇인가">장면 파일을 두는 폴더입니다.</td><td data-label="병합"></td></tr>
-            <tr><th scope="row">artifact</th><td data-label="무엇인가">촬영 사진은 <code>screen-capture-&lt;head SHA&gt;</code>에, 판정 결과는 <code>screen-judge-&lt;PR 번호&gt;-&lt;head SHA&gt;</code>에 30일 동안 남습니다.</td><td data-label="병합"></td></tr>
+            <tr><th scope="row">artifact</th><td data-label="무엇인가">촬영 사진은 <code>screen-capture-&lt;head SHA&gt;-attempt-&lt;회차&gt;</code>에, 판정 결과는 <code>screen-judge-&lt;PR 번호&gt;-&lt;head SHA&gt;</code>에 30일 동안 남습니다.</td><td data-label="병합"></td></tr>
           </tbody>
         </table>
       </div>
@@ -89,8 +90,8 @@
       <ol class="sequence">
         <li><strong>실행을 기다립니다.</strong> 전체 촬영은 5~6분 걸립니다.
           <pre><code>gh run list --workflow screen-capture.yml --commit &lt;head SHA&gt;</code></pre></li>
-        <li><strong>사진을 받습니다.</strong> 촬영 댓글 끝에 있는 명령을 실행합니다. 폴더는 저장소 밖에 둡니다.
-          <pre><code>gh run download &lt;run id&gt; --name screen-capture-&lt;head SHA&gt; --dir &lt;폴더&gt;</code></pre></li>
+        <li><strong>사진을 받습니다.</strong> 촬영 댓글 끝에 있는 명령을 실행합니다. 회차는 촬영 실행을 다시 돌릴 때마다 늘어나고, 댓글의 명령에 실제 이름이 들어 있습니다. 폴더는 저장소 밖에 둡니다.
+          <pre><code>gh run download &lt;run id&gt; --name screen-capture-&lt;head SHA&gt;-attempt-&lt;회차&gt; --dir &lt;폴더&gt;</code></pre></li>
         <li><strong>변경을 보여 주는 사진을 붙입니다.</strong> 본문 파일의 Screens 칸에 <code>![before](./before.png)</code>처럼 적고 올립니다. gh 2.99.0 이상이 필요합니다. 저장소 밖 폴더에서 실행하면 <code>-R Sangeok/stagekeeper</code>를 붙입니다.
           <pre><code>gh pr edit &lt;번호&gt; --body-file &lt;파일&gt; --attach &lt;사진&gt;</code></pre></li>
         <li><strong>목록을 확인합니다.</strong> 바꾸려던 화면 말고 다른 화면이 목록에 있으면 원인을 찾아 고치거나, 그대로 두는 이유를 본문에 적습니다.</li>
@@ -200,7 +201,7 @@
         <table class="stack">
           <thead><tr><th scope="col">코드</th><th scope="col">뜻</th><th scope="col">할 일</th></tr></thead>
           <tbody>
-            <tr><th scope="row"><code>pr-not-ready</code></th><td data-label="뜻">GitHub가 병합 준비가 안 됐다고 봅니다. 이 문서와 관련된 원인은 <code>screens</code> 실패와, 러너가 시작하지 못하는 등 촬영 작업 자체의 실패입니다. 충돌, 리뷰, 다른 검사의 실패도 같은 코드입니다.</td><td data-label="할 일">PR의 Checks에서 실패한 항목을 확인합니다.</td></tr>
+            <tr><th scope="row"><code>pr-not-ready</code></th><td data-label="뜻">GitHub가 병합 준비가 안 됐다고 봅니다. 이 문서와 관련된 원인은 <code>screens</code> 실패와, 러너가 시작하지 못하는 등 촬영 작업 자체의 실패입니다. 충돌, 리뷰, 다른 검사의 실패, 관찰용 <code>stagekeeper/screen-verdict</code>의 실패도 같은 코드입니다.</td><td data-label="할 일">PR의 Checks에서 실패한 항목을 확인합니다.</td></tr>
             <tr><th scope="row"><code>screen-judge-running</code></th><td data-label="뜻">최신 head의 판정이 아직 돌고 있습니다.</td><td data-label="할 일">끝날 때까지 기다립니다.</td></tr>
             <tr><th scope="row"><code>screen-judge-missing</code></th><td data-label="뜻">최신 head의 판정 실행이 없습니다.</td><td data-label="할 일">아래 명령으로 판정을 시작합니다.</td></tr>
             <tr><th scope="row"><code>screen-judge-stopped</code></th><td data-label="뜻">판정이 멈춤으로 끝났습니다.</td><td data-label="할 일">아래 멈춘 이유별 대응을 따릅니다.</td></tr>
@@ -302,7 +303,7 @@
           <summary><h3>댓글과 결과 보관</h3></summary>
           <div class="job-body">
             <p>촬영 댓글에는 base·head 커밋, 실행 링크, 같지 않은 화면의 표, 같은 화면의 개수, 사진을 받는 명령이 들어갑니다. 쓰기 직전에 PR의 현재 head를 확인해, 찍은 커밋이 아니면 쓰지 않습니다. 늦게 끝난 옛 실행이 새 결과를 덮지 않습니다.</p>
-            <p>촬영 artifact에는 같지 않은 화면의 base·head·차이 사진과 <code>report.json</code>, <code>comment.md</code>가 들어갑니다. 판정 artifact에는 <code>judge.json</code>이 들어갑니다.</p>
+            <p>촬영 artifact에는 같지 않은 화면의 base·head·차이 사진과 <code>report.json</code>, <code>comment.md</code>가 들어갑니다. 판정 artifact에는 <code>judge.json</code>이 들어가고, 관찰용 상태가 읽는 <code>receipt.json</code>은 <code>screen-verdict-&lt;PR 번호&gt;-&lt;head SHA&gt;-attempt-&lt;회차&gt;</code>에 따로 남습니다.</p>
           </div>
         </details>
         <details class="job">
