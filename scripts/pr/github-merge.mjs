@@ -1,6 +1,6 @@
 import { OID, object, refuse, runCommand, remoteSnapshot, ancestor, monotonic } from "./git-workspace.mjs";
 import { hiddenEvalRefusal } from "./hidden-eval-status.mjs";
-import { screenJudgeStatus } from "./screen-judge-status.mjs";
+import { OBSERVATIONAL_STATUSES, screenJudgeStatus } from "./screen-judge-status.mjs";
 
 const integer = n => Number.isSafeInteger(n) && n > 0;
 const endpoint = (ctx, suffix) => "repos/" + ctx.repository + suffix;
@@ -27,8 +27,8 @@ export function github(ctx) {
   };
 }
 export async function inspectReadiness(ctx, number, head) {
-  const query = "query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){number headRefOid mergeable mergeStateStatus reviewDecision commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename ... on CheckRun{id isRequired(pullRequestNumber:$number) status conclusion} ... on StatusContext{id isRequired(pullRequestNumber:$number) state}}}}}}}}}}";
-  const [owner, name] = ctx.repository.split("/"), required = [], cursors = new Set(), ids = new Set();
+  const query = "query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){number headRefOid mergeable mergeStateStatus reviewDecision commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename ... on CheckRun{id isRequired(pullRequestNumber:$number) status conclusion} ... on StatusContext{id isRequired(pullRequestNumber:$number) state context}}}}}}}}}}";
+  const [owner, name] = ctx.repository.split("/"), required = [], optional = [], cursors = new Set(), ids = new Set();
   let cursor = null, readiness = null;
   for (let page = 0; page < 100; page++) {
     const response = await github(ctx).request("POST", "graphql", { query, variables: { owner, name, number, cursor } });
@@ -44,11 +44,13 @@ export async function inspectReadiness(ctx, number, head) {
       if (!object(check) || typeof check.id !== "string" || ids.has(check.id) || typeof check.isRequired !== "boolean"
         || !["CheckRun", "StatusContext"].includes(check.__typename)) refuse("required-checks-unverified");
       ids.add(check.id);
-      if (check.isRequired) required.push({ bucket: check.__typename === "CheckRun"
-        ? check.status === "COMPLETED" && ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(check.conclusion) ? "pass" : "fail"
-        : check.state === "SUCCESS" ? "pass" : "fail" });
+      const passing = check.__typename === "CheckRun"
+        ? check.status === "COMPLETED" && ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(check.conclusion)
+        : check.state === "SUCCESS";
+      if (check.isRequired) required.push({ bucket: passing ? "pass" : "fail" });
+      else if (!passing) optional.push({ observational: check.__typename === "StatusContext" && OBSERVATIONAL_STATUSES.includes(check.context) });
     }
-    if (!connection.pageInfo.hasNextPage) return { ...readiness, required };
+    if (!connection.pageInfo.hasNextPage) return { ...readiness, required, optional };
     cursor = connection.pageInfo.endCursor;
     if (typeof cursor !== "string" || !cursor || cursors.has(cursor)) refuse("required-checks-pagination");
     cursors.add(cursor);
@@ -120,7 +122,9 @@ export async function preflight(ctx, record, number, screenJudgeOverride = null)
   const latest = runs[0];
   if (!latest || latest.status !== "completed" || latest.conclusion !== "success") refuse("check-not-green");
   const ready = await github(ctx).readiness(number, head);
-  if (ready.mergeable !== "MERGEABLE" || ready.mergeStateStatus !== "CLEAN" || ![null, "", "APPROVED"].includes(ready.reviewDecision)
+  const onlyObservational = ready.mergeStateStatus === "UNSTABLE" && Array.isArray(ready.optional) && ready.optional.length > 0
+    && ready.optional.every(c => object(c) && c.observational === true);
+  if (ready.mergeable !== "MERGEABLE" || (ready.mergeStateStatus !== "CLEAN" && !onlyObservational) || ![null, "", "APPROVED"].includes(ready.reviewDecision)
     || !Array.isArray(ready.required) || ready.required.some(c => !object(c) || c.bucket !== "pass")) refuse("pr-not-ready");
   const hidden = await hiddenEvalRefusal({ get: suffix => get(ctx, suffix), number, head });
   if (hidden) refuse(hidden);

@@ -3,7 +3,9 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { screenFiles } from "../checks/verify-pr-screens.mjs";
 import { parseArgs } from "./index.mjs";
-import { OVERRIDES, SCREEN_JUDGE, WORKFLOW_PATH, isScreenFile, judgeRunName, screenJudgeStatus } from "./screen-judge-status.mjs";
+import { CONTEXT } from "../../.github/actions/screen-judge/shadow-policy.mjs";
+import { RERUN_CONTEXT } from "../../.github/actions/screen-judge/rerun-intent.mjs";
+import { OBSERVATIONAL_STATUSES, OVERRIDES, SCREEN_JUDGE, WORKFLOW_PATH, isScreenFile, judgeRunName, screenJudgeStatus } from "./screen-judge-status.mjs";
 
 const HEAD = "a".repeat(40);
 const ENFORCED = { enforced: true };
@@ -82,4 +84,8 @@ test("complete takes one of the named override reasons and no other command take
   assert.throws(() => parseArgs([...complete, "--screen-judge-override", "looks-fine"]), { code: "invalid-input" });
   const cleanup = ["cleanup", ...complete.slice(1, 13)];
   assert.throws(() => parseArgs([...cleanup, "--screen-judge-override", "judge-wrong"]), { code: "invalid-input" });
+});
+
+test("complete treats as observational exactly the statuses the screen verdict shadow writes", () => {
+  assert.deepEqual([...OBSERVATIONAL_STATUSES].sort(), [CONTEXT, RERUN_CONTEXT].sort());
 });

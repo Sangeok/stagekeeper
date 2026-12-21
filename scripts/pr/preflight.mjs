@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -105,7 +105,7 @@ function pullFiles(run, number, count) {
 }
 
 function staticTestChanges({ run, repo, base, merged, body }) {
-  const dir = mkdtempSync(path.join(tmpdir(), "stagekeeper-pr-preflight-"));
+  const dir = mkdtempSync(path.join(realpathSync(tmpdir()), "stagekeeper-pr-preflight-"));
   try {
     const checkerDir = path.join(dir, CHECKER);
     mkdirSync(checkerDir, { recursive: true });

@@ -1,6 +1,7 @@
 export const SCREEN_JUDGE = Object.freeze({ enforced: true });
 export const OVERRIDES = Object.freeze(["judge-wrong", "screen-wrong", "intent-changed", "not-capturable"]);
 export const WORKFLOW_PATH = ".github/workflows/screen-judge.yml";
+export const OBSERVATIONAL_STATUSES = Object.freeze(["stagekeeper/screen-verdict", "stagekeeper/screen-rerun-intent"]);
 
 const PAGE = 100;
 const MAX_FILE_PAGES = 30;
