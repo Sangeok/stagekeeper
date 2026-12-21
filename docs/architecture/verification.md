@@ -697,6 +697,9 @@ npm run pr -- resume --root <control> --task <uuid> --owner <owner> --expected-s
 
 complete는 same-repo/dev/branch/정확한 HEAD, 최신 check.yml run·attempt의 성공,
 PR 연관 정보, required checks, MERGEABLE+CLEAN 및 승인 또는 명시적 no-decision을 확인한다.
+required가 아닌 관찰용 상태(`scripts/pr/screen-judge-status.mjs`의 `OBSERVATIONAL_STATUSES`: `stagekeeper/screen-verdict`,
+`stagekeeper/screen-rerun-intent`)만 통과하지 못해 GitHub가 `UNSTABLE`로 보는 PR은 CLEAN과 같이 본다. 다른 항목이 하나라도
+통과하지 못했거나 통과하지 못한 항목을 찾지 못한 `UNSTABLE`은 `pr-not-ready`다. 관찰용 상태가 required로 지정되면 required checks로 확인한다.
 `scripts/pr/hidden-eval-status.mjs`의 `HIDDEN_EVAL.enforced`가 켜져 있으면, 판정 기준 글이나 그 실행 코드
 (`evaluate.mjs`, `coverage.mjs`)를 바꾼 PR은 head에 App(`HIDDEN_EVAL.appLogin`)이 만든 가장 최근 `hidden-eval` 상태가
 성공이어야 병합한다(`hidden-eval-missing`). [숨긴 시험 제안](../proposals/active/hidden-weakening-eval.md) 7단계에서 켰다.

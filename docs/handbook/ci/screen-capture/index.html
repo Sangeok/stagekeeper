@@ -60,7 +60,7 @@
             <tr><th scope="row"><code>screen-capture</code></th><td data-label="무엇인가">화면을 찍고 비교해 댓글을 쓰는 워크플로입니다. 두 작업은 결과와 관계없이 성공으로 끝나고, <code>check (required)</code>에 들어 있지 않습니다.</td><td class="hit" data-label="병합">막지 않음</td></tr>
             <tr><th scope="row"><code>screen-judge</code></th><td data-label="무엇인가">바뀐 화면이 PR 설명대로인지 모델이 판정하는 워크플로입니다.</td><td class="miss" data-label="병합">멈추면 막음</td></tr>
             <tr><th scope="row"><code>screens</code></th><td data-label="무엇인가">PR 본문을 보는 커밋 상태입니다. 올라간 사진이나 <code>Not captured:</code>, <code>No screen change:</code> 줄이 있으면 성공합니다. 본문을 고치면 다시 검사합니다.</td><td class="miss" data-label="병합">실패하면 막음</td></tr>
-            <tr><th scope="row"><code>stagekeeper/screen-verdict</code></th><td data-label="무엇인가">판정 결과를 커밋 상태로 옮겨 보는 관찰용 상태입니다. 필수 검사는 아니고, 화면 파일이 없는 PR이면 성공입니다. 실패로 남으면 GitHub가 PR을 병합 가능하지만 불안정(<code>UNSTABLE</code>)으로 보아 <code>complete</code>가 <code>pr-not-ready</code>로 멈춥니다.</td><td class="miss" data-label="병합">실패하면 막음</td></tr>
+            <tr><th scope="row"><code>stagekeeper/screen-verdict</code></th><td data-label="무엇인가">판정 결과를 커밋 상태로 옮겨 보는 관찰용 상태입니다. 필수 검사는 아니고, 화면 파일이 없는 PR이면 성공입니다. 실패나 대기로 남아도 <code>complete</code>는 이 상태 때문에 멈추지 않습니다.</td><td class="hit" data-label="병합">막지 않음</td></tr>
             <tr><th scope="row"><code>## Screens</code></th><td data-label="무엇인가">사진을 붙이는 PR 본문 절입니다. <code>screens</code>가 이 절을 봅니다.</td><td data-label="병합"></td></tr>
             <tr><th scope="row"><code>## Screen checks</code></th><td data-label="무엇인가">문장마다 판정할 화면을 정하는 PR 본문 절입니다. 넣지 않아도 됩니다. <a href="#screen-checks">판정 대상 지정</a></td><td data-label="병합"></td></tr>
             <tr><th scope="row"><code>tests/screens/</code></th><td data-label="무엇인가">장면 파일을 두는 폴더입니다.</td><td data-label="병합"></td></tr>
@@ -201,7 +201,7 @@
         <table class="stack">
           <thead><tr><th scope="col">코드</th><th scope="col">뜻</th><th scope="col">할 일</th></tr></thead>
           <tbody>
-            <tr><th scope="row"><code>pr-not-ready</code></th><td data-label="뜻">GitHub가 병합 준비가 안 됐다고 봅니다. 이 문서와 관련된 원인은 <code>screens</code> 실패와, 러너가 시작하지 못하는 등 촬영 작업 자체의 실패입니다. 충돌, 리뷰, 다른 검사의 실패, 관찰용 <code>stagekeeper/screen-verdict</code>의 실패도 같은 코드입니다.</td><td data-label="할 일">PR의 Checks에서 실패한 항목을 확인합니다.</td></tr>
+            <tr><th scope="row"><code>pr-not-ready</code></th><td data-label="뜻">GitHub가 병합 준비가 안 됐다고 봅니다. 이 문서와 관련된 원인은 <code>screens</code> 실패와, 러너가 시작하지 못하는 등 촬영 작업 자체의 실패입니다. 충돌, 리뷰, 다른 검사의 실패도 같은 코드입니다.</td><td data-label="할 일">PR의 Checks에서 실패한 항목을 확인합니다.</td></tr>
             <tr><th scope="row"><code>screen-judge-running</code></th><td data-label="뜻">최신 head의 판정이 아직 돌고 있습니다.</td><td data-label="할 일">끝날 때까지 기다립니다.</td></tr>
             <tr><th scope="row"><code>screen-judge-missing</code></th><td data-label="뜻">최신 head의 판정 실행이 없습니다.</td><td data-label="할 일">아래 명령으로 판정을 시작합니다.</td></tr>
             <tr><th scope="row"><code>screen-judge-stopped</code></th><td data-label="뜻">판정이 멈춤으로 끝났습니다.</td><td data-label="할 일">아래 멈춘 이유별 대응을 따릅니다.</td></tr>
