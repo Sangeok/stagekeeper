@@ -57,7 +57,7 @@ Board의 Activity·Team 줄이 커밋 대기를 보이게 한다([결함 기록]
 - 페이지 로더(History, Backlog)의 `acceptedAt` 조회
 - 문서: `CONTEXT.md`, `product-copy.md`(§3·§6·§8·§11·§19, 주장 목록), 앱 안 문서 페이지, `README.md`,
   `docs/architecture/pipeline-execution.md`, verify-stagekeeper 스킬
-- 데모 데이터에 커밋 대기 항목(K-8) 추가, K-5 항목 상세 장면 추가. K-8은 impl-verify가 있는 두 번째 파이프라인
+- 데모 데이터에 커밋 대기 항목(K-8) 추가, K-5 항목 상세 장면과 Backlog의 제거 항목 보기 장면 추가. K-8은 impl-verify가 있는 두 번째 파이프라인
   **Implementation check**에서 `done` 상태로 impl-verifier의 커밋을 기다린다. 구현 단계에 두면 열린 항목이 4개가 되고,
   사람이 implementing 항목을 보류하거나 버릴 수 없어 Backlog 확인 절차의 성공 단계가 막히기 때문이다.
 
@@ -89,7 +89,7 @@ Board의 Activity·Team 줄이 커밋 대기를 보이게 한다([결함 기록]
 | `src/fsd/pages/project-history/`, `src/fsd/pages/project-backlog/` | update | 칩·로더 `acceptedAt` | low: 조회 1회 추가 |
 | `src/fsd/pages/docs/ui/` | update | 앱 안 문서의 Done 문구 | low |
 | `src/fsd/**/*.test.*`, `tests/server/` | update | 고정된 "Done" 문구와 로더 호출 | low |
-| `scripts/verify/seed.ts`, `tests/screens/accepted-item.json` | update/add | 데모 K-8(impl-verify가 있는 두 번째 파이프라인), K-5 장면 | low: 열린 항목 수는 3개 그대로다 |
+| `scripts/verify/seed.ts`, `tests/screens/accepted-item.json`, `tests/screens/backlog-removed.json` | update/add | 데모 K-8(impl-verify가 있는 두 번째 파이프라인), K-5 장면 | low: 열린 항목 수는 3개 그대로다 |
 | `CONTEXT.md`, `README.md`, `docs/conventions/product-copy.md`, `docs/architecture/pipeline-execution.md` | update | 승인된 용어 | low |
 | `.claude/skills/verify-stagekeeper/` | update | 데모 표와 단계 | low |
 
