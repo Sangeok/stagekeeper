@@ -11,15 +11,15 @@ const graph = { nodes: ["plan", "implement", "accept"], gates: ["before-plan"] }
 const now = new Date("2026-10-15T00:00:00Z");
 const save: SavePipelineAction = async () => { throw new Error("render must not save"); };
 const settings = async (): Promise<never> => { throw new Error("render must not change settings"); };
-const props: Parameters<typeof ProjectPipelinePage>[0] = {
+const props = {
   projectId: "one", pipelines: [{ id: "default", name: "Default", isDefault: true,
     definition: { steps: graph.nodes, gates: graph.gates }, saved: { version: 3, createdAt: now }, runnable: { ...graph, format: "slots-v1" } }],
   rules: {}, now, plan: "pro", roster: ["dev"], editable: true, save,
   actions: { archive: settings, rename: settings, setDefault: settings, setRule: settings },
-};
+} satisfies Parameters<typeof ProjectPipelinePage>[0];
 
 it("keys the pipeline editor by project identity while preserving the exact injected Action references", () => {
-  const inspect = (input: typeof props) => {
+  const inspect = (input: Parameters<typeof ProjectPipelinePage>[0]) => {
     const page = ProjectPipelinePage(input);
     assert.ok(isValidElement<{ children: unknown[] }>(page));
     const list = page.props.children.find(child => isValidElement(child) && child.type === PipelineList);

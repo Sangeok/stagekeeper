@@ -13,8 +13,8 @@ closed-by: null
 closed-reason: null
 owners: []
 related:
-  - "docs/architecture/test-organization.md"
-  - "docs/architecture/test-writing.md"
+  - "docs/architecture/testing/organization.md"
+  - "docs/architecture/testing/writing.md"
   - "docs/architecture/verification.md"
   - "docs/architecture/shared-modules.md"
   - "docs/ADR/0004-organize-repository-scripts.md"
@@ -67,8 +67,8 @@ proposal-size는 standard다. 여러 실행 진입점, dynamic import, 자식 �
 - 문서 worktree: /private/tmp/stagekeeper-ci-verification-sdd-20261117.
 - 시작 시 열린 PR: #361, watch Retry-After 시험의 대기 시간 수정. 이 작업의 파일
   목록에는 그 제품 동작·시험을 넣지 않는다. 구현 시작 때 다시 조회한다.
-- 현행 계약은 [테스트 배치](../../architecture/test-organization.md),
-  [테스트 작성](../../architecture/test-writing.md),
+- 현행 계약은 [테스트 배치](../../architecture/testing/organization.md),
+  [테스트 작성](../../architecture/testing/writing.md),
   [스크립트·CI 경계](../../architecture/verification.md#스크립트와-ci의-경계),
   [공유·출하 경계](../../architecture/shared-modules.md)가 소유한다.
 - 주 checkout과 다른 active worktree의 변경은 이 문서 작업에 포함하지 않는다.
@@ -356,7 +356,7 @@ verification.md에 기록한다. 이 adapter 때문에 일반 도구 → CI 의�
 4. 기존 job 이름·OS/architecture·matrix leg·schedule·동시성·권한·secret 경계·skip
    정책을 유지한다. gate-record action의 summary 출력 이름과 legs는 바꾸지 않는다.
 5. verification.md의 실행 명령·확인 문자열·스크립트 소유권과
-   test-organization.md의 CI adapter 시험 위치를 같은 변경에서 반영한다.
+   `docs/architecture/testing/organization.md`의 CI adapter 시험 위치를 같은 변경에서 반영한다.
    server.md의 내부 참조 시험 목록은 실제 이동으로 해당 목록의 경로가 바뀐 경우만
    갱신한다. public API만 소비하는 새 파일을 불필요하게 예외 등록하지 않는다.
 6. verify:ci-coverage 통과만으로 모든 파일 변경의 trigger 보존을 주장하지 않는다.
@@ -685,7 +685,7 @@ payload 비교에서 출하 변경이 발견되면 완료를 중단하고 원인
   client-init-smoke.yml·windows-role-runtime.yml·macos-runtime-contracts.yml의 경로/명령,
   agent-eval.yml·pipeline-smoke.yml의 직접 도구 경로가 변경될 때 그 연결.
 - package.json의 시험 명령. dependency와 lockfile 변경은 없다.
-- AGENTS.md의 promotion 경로, verification.md·test-organization.md의 해당 실행·배치 절,
+- AGENTS.md의 promotion 경로, `docs/architecture/verification.md`와 `docs/architecture/testing/organization.md`의 해당 실행·배치 절,
   server.md의 실제 변경된 시험 경로만.
 - dual-client 제안의 행동 요구사항은 수정하지 않는다. 그 문서의 경로 갱신이 필요하면
   소유 작업과 조정해 별도로 허용 범위를 정한다. 이 문서에 old→new 대응을 유지하므로

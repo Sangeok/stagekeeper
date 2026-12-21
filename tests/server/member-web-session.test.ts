@@ -140,6 +140,11 @@ it("uses the verified auth session on the device route and preserves the fixed d
   const login = new URL(ended.headers.get("location")!);
   assert.deepEqual([...login.searchParams], [["callbackUrl", "/connect"]]);
   assert.equal(f.base.signInDestination(login.searchParams.get("callbackUrl") ?? undefined, "http://127.0.0.1:3000"), "/connect");
-  assert.equal(await proxy(new NextRequest("http://localhost:3000/projects"), event), false);
+  const ordinary = await proxy(new NextRequest("http://localhost:3000/projects?view=list"), event);
+  assert.ok(ordinary instanceof Response);
+  assert.equal(ordinary.status, 307);
+  const ordinaryLogin = new URL(ordinary.headers.get("location")!);
+  assert.equal(ordinaryLogin.pathname, "/login");
+  assert.deepEqual([...ordinaryLogin.searchParams], [["callbackUrl", "http://localhost:3000/projects?view=list"]]);
   assert.deepEqual(calls, ["verified", "verified", "verified", "cookie"]);
 });

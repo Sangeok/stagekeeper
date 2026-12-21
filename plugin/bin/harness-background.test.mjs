@@ -12,6 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runnerHost } from "../runtime/runner-client.mjs";
+import { connectionInput } from "../runtime/mcp-client.mjs";
 import { readStoredConnection, storeConnection } from "../runtime/device-store.mjs";
 import { isolatedHome } from "../../tests/plugin/isolated-home.mjs";
 import { REASONS, RELEASE_LINES, START_LINES } from "./harness-background.mjs";
@@ -110,7 +111,7 @@ const stopEvidence = (f, session) => {
     log: existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/).filter(Boolean).slice(-12) : [] });
 };
 
-async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, controlledCrash = false } = {}) {
+async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, controlledCrash = false, keepAlive = true } = {}) {
   const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), "harness-background-test-"));
   const runnerCalls = [];
   const runnerAuthorizations = [];
@@ -121,6 +122,7 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
     res.end(JSON.stringify({ token: DELEGATED, expiresAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() })); };
   let runner = (body, res) => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ ok: true, paused: false })); };
   const server = createServer(async (req, res) => {
+    if (!keepAlive) res.setHeader("Connection", "close");
     if (req.method === "GET" && req.url.startsWith("/api/templates?")) {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ templateRelease: { ...fixtureInstallation, id: fixtureInstallation.releaseId, schemaVersion: 1 } })); return;
@@ -942,34 +944,59 @@ syncBuiltinESMExports();
   assert.equal(lock.id, started.event.session);
   assert.equal(lock.lifecycle, "stopping");
   assert.equal(lock.unsettled, true);
+  assert.equal(lock.poller.pid, f.status().pid);
   assert.equal(recordedChildren(lock).length, 1);
   assert.ok(recordedChildren(lock).every(child => !alive(child.pid)));
   assert.deepEqual(lock.children.filter(child => child.nonce === LEGACY_RECLAIM_GUARD.nonce), [LEGACY_RECLAIM_GUARD]);
   assert.ok(f.runnerCalls.every(call => call.op !== "stop" && !call.lastResult));
+  const presence = path.join(f.tools, "settlement-presence.mjs");
+  writeFileSync(presence, `
+const poller = ${lock.poller.pid};
+const child = ${recordedChildren(lock)[0].pid};
+const check = process.kill;
+process.kill = (pid, signal) => {
+  if (signal !== 0 || (pid !== poller && pid !== child)) return check(pid, signal);
+  const code = pid === child ? process.env.FIXTURE_CHILD_PRESENCE : "ESRCH";
+  if (code === "live") return true;
+  throw Object.assign(new Error(code), { code });
+};
+`);
+  const command = (args, child = "ESRCH") => {
+    if (child === "ESRCH" && process.platform !== "win32") return f.run(args);
+    return f.run(args, {
+      NODE_OPTIONS: `--import=${pathToFileURL(presence).href}`, FIXTURE_CHILD_PRESENCE: child,
+      STAGEKEEPER_TEST_PROCESS_STARTS: "{}",
+    });
+  };
+  for (const child of ["live", "EPERM"]) {
+    const blocked = await command(["--release", "--session", lock.id], child);
+    assert.deepEqual([blocked.code, blocked.event.code], [1, "still-running"]);
+    assert.deepEqual(JSON.parse(readFileSync(f.lockPath, "utf8")), lock);
+  }
   const held = REASONS.held.replace("{startedAt}", lock.startedAt);
   for (const args of [START, ["--stop"]]) {
-    const refused = await f.run(args);
+    const refused = await command(args);
     assert.deepEqual([refused.code, refused.event.code, refused.event.reason], [1, "held", held]);
   }
-  assert.equal((await f.run(["--status"])).event.held, true);
+  assert.equal((await command(["--status"])).event.held, true);
   assert.deepEqual(JSON.parse(readFileSync(f.lockPath, "utf8")), lock);
   assert.ok(f.runnerCalls.every(call => call.op !== "stop"));
 
   const runs = path.join(f.directory, "runs");
   const log = path.join(runs, readdirSync(runs).filter(name => name.endsWith(".jsonl")).sort().at(-1));
-  const check = await f.run(["--release"]);
+  const check = await command(["--release"]);
   assert.deepEqual([check.code, check.event.event, check.event.session, check.event.unsettled], [0, "release-check", lock.id, true]);
   assert.deepEqual(check.text, [RELEASE_LINES.process.replace("{startedAt}", lock.startedAt), RELEASE_LINES.unsettled, RELEASE_LINES.log.replace("{log}", log)]);
-  const changed = await f.run(["--release", "--session", "another-session"]);
+  const changed = await command(["--release", "--session", "another-session"]);
   assert.deepEqual([changed.code, changed.event.code, changed.event.reason], [1, "release-changed", REASONS["release-changed"]]);
   assert.deepEqual(JSON.parse(readFileSync(f.lockPath, "utf8")), lock);
 
-  const released = await f.run(["--release", "--session", lock.id]);
+  const released = await command(["--release", "--session", lock.id]);
   assert.deepEqual([released.code, released.event.event, released.text], [0, "released", [RELEASE_LINES.released]]);
   assert.equal(existsSync(f.lockPath), false);
   assert.deepEqual([f.status().state, f.status().stopReason], ["stopped", "owner"]);
   assert.ok(f.runnerCalls.some(call => call.op === "stop" && call.session === lock.id && call.reason === "owner"));
-  assert.equal((await f.run(["--status"])).event.held, false);
+  assert.equal((await command(["--status"])).event.held, false);
 });
 
 it("refuses to release a runner that is still running", async t => {
@@ -1233,6 +1260,47 @@ it("refuses a Codex start without its installed configuration before starting a 
   assert.equal(existsSync(f.lockPath), false);
 });
 
+it("leaves a replacement Codex poller's lock and status intact after the old runner's heartbeat", { skip: !["win32", "darwin"].includes(process.platform) }, async t => {
+  const f = await fixture(t);
+  installReadyFixture(f.root, "codex");
+  const { binding } = connectionInput(f.root, { client: "codex", connection: { server: f.url, token: TOKEN } });
+  const files = stateFiles(f.directory), session = randomUUID(), statusPath = path.join(f.directory, "background.json");
+  mkdirSync(f.directory, { recursive: true });
+  atomicWrite(files.lock, residentLock({ session, binding, host: "test", client: "codex", at: new Date().toISOString() }));
+  atomicWrite(files.policy, { schemaVersion: 1, session, commit: true, propose: false });
+  atomicWrite(statusPath, { session, client: "codex", branch: "main", permission: "scoped" });
+  const preload = path.join(f.tools, "codex-package-check.mjs");
+  writeFileSync(preload, `
+import { registerHooks } from "node:module";
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier === "../runtime/role-command-backend.mjs" && context.parentURL?.endsWith("/bin/harness-background.mjs"))
+    return { url: "data:text/javascript,export const installedRoleRuntime = () => ({})", shortCircuit: true };
+  return next(specifier, context);
+} });
+`);
+  const replacement = { pid: process.pid, nonce: "test-replacement-poller", at: new Date().toISOString() };
+  const replacementStatus = { session, client: "codex", state: "idle", branch: "main", pid: process.pid };
+  let successorLock;
+  f.setRunner(async (payload, res) => {
+    if (payload.op === "beat") {
+      await withGuard(files, () => {
+        successorLock = { ...readState(files).lock, poller: replacement };
+        atomicWrite(files.lock, successorLock);
+        atomicWrite(statusPath, replacementStatus);
+      });
+    }
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ ok: true, binding: { session, client: "codex", mode: "resident", permission: "scoped" } }));
+  });
+  try {
+    const result = await f.run(["--run", "--session", session, "--client", "codex", "--interval", "0.01"], { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
+    assert.deepEqual(result.event, { event: "stopped", session, reason: "replaced" });
+    assert.deepEqual(f.runnerCalls.map(call => call.op), ["beat"]);
+    assert.deepEqual(readState(files).lock, successorLock);
+    assert.deepEqual(f.status(), replacementStatus);
+  } finally { await withGuard(files, () => clearState(files)); }
+});
+
 it("refuses a Codex runner on unsupported hosts before reading the token or contacting the server", { skip: ["win32", "darwin"].includes(process.platform) }, async t => {
   const f = await fixture(t);
   for (const args of [[...START, "--client", "codex"], ["--preflight", "--client", "codex"]]) {
@@ -1266,7 +1334,7 @@ it("gives the Codex skill the same unsupported-platform sentence the helper prin
 });
 
 it("reports a refused sign-in start to the Board with a fixed code, and a manual start never does", async t => {
-  const f = await fixture(t);
+  const f = await fixture(t, { keepAlive: false });
   const signIn = [...START, "--from-autostart"];
   const registered = branch => { mkdirSync(f.directory, { recursive: true }); writeFileSync(path.join(f.directory, "autostart.json"), JSON.stringify({ schemaVersion: 1, branch })); };
   const reports = () => f.runnerCalls.filter(call => call.op === "autostart");
@@ -1288,7 +1356,21 @@ it("reports a refused sign-in start to the Board with a fixed code, and a manual
   f.setRunner((body, res) => { res.statusCode = 409; res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ error: "busy", code: "RUNNER_BUSY", holder: { mode: "resident", host: "OTHER-PC", seenAt: "2026-10-22T00:00:00.000Z" } })); });
   assert.equal((await f.run(signIn)).event.code, "busy");
+  assert.equal(f.credentialCalls.length, 1);
+  assert.equal(f.runnerCalls.filter(call => call.op === "start").length, 1);
   assert.equal(reports().length, 2, "a busy project already shows the runner that holds it");
+});
+
+it("reports the credential failure when sign-in cannot reach the credential endpoint", async t => {
+  const f = await fixture(t, { keepAlive: false });
+  mkdirSync(f.directory, { recursive: true });
+  writeFileSync(path.join(f.directory, "autostart.json"), JSON.stringify({ schemaVersion: 1, branch: "main" }));
+  f.setCredential(request => request.socket.destroy());
+  const result = await f.run([...START, "--from-autostart"]);
+  assert.deepEqual([result.code, result.event.code], [1, "runner-credential"]);
+  assert.equal(f.credentialCalls.length, 1);
+  assert.equal(f.runnerCalls.some(call => call.op === "start"), false);
+  assert.equal(existsSync(f.lockPath), false);
 });
 
 it("reports a sign-in start that finds a runner already in this checkout as checkout-in-use", async t => {

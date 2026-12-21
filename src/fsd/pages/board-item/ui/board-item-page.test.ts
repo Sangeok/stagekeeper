@@ -97,7 +97,7 @@ const order = (html: string, marks: string[]) => marks.map(mark => { const at = 
 it("opens with the status line and this item's span of its pinned pipeline, without a state chip", () => {
   const html = render(waiting);
   const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-  assert.ok(text(header).includes("Done · Waiting for acceptance"));
+  assert.ok(text(header).includes("Implemented · Waiting for acceptance"));
   assert.ok(!header.includes("rounded-full"));
   const rail = html.slice(html.indexOf('aria-label="Progress"'), html.indexOf("</section>", html.indexOf('aria-label="Progress"')));
   assert.ok(text(rail).includes("Default · version 11 · Run in progress · Added by Assign work"));
@@ -113,7 +113,7 @@ it("opens with the status line and this item's span of its pinned pipeline, with
 it("puts a failed acceptance where the next command would be", () => {
   const failure = { id: "f", checks: [3], note: "could not run", path: "docs/fail.md", commit: "fail123", at };
   const html = render({ ...waiting, acceptanceFailure: failure, turn: turn("done", "accept", true) });
-  assert.match(html, /Done<\/span> · <span class="text-risk">Failed acceptance<\/span>/);
+  assert.match(html, /Implemented<\/span> · <span class="text-risk">Failed acceptance<\/span>/);
   const [failed, evidence] = order(html, [">Acceptance failed<", ">Evidence<"]);
   assert.ok(failed < evidence);
   assert.ok(!html.includes("Next, in Claude Code"));
@@ -132,7 +132,8 @@ it("gathers reopening, holding and other pipelines under Other actions with a qu
 });
 
 it("names how the item came in, reports acceptance by age and stops a closed run at its step", () => {
-  assert.ok(text(render()).includes("Done · Accepted 3 days ago"));
+  assert.ok(text(render()).includes("Accepted · 3 days ago"));
+  assert.ok(!text(render()).includes("Accepted · Accepted"));
   assert.ok(text(render({ ...waiting, origin: "owner" })).includes("Run in progress · Put on the board by you"));
   assert.ok(!text(render({ ...waiting, origin: null })).includes("Added by"));
   const closed = render({ ...waiting, status: "implementing", pipeline: { ...waiting.pipeline, runState: "closed", cursor: "implement" }, turn: turn("implementing", null) });

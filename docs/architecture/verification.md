@@ -5,7 +5,7 @@ PR·push·예약 실행 조건과 승격 전에 확인할 결과는 [GitHub Acti
 
 ## 자동 검사
 
-`scripts/checks/verify-fsd-boundaries.mjs`는 외부 package 없이 정적 import를 검사한다.
+`scripts/checks/verify-fsd-boundaries.mjs`는 설치된 TypeScript의 AST로 정적 import·재수출과 문자열 리터럴을 사용한 `import()`·`require()`를 검사한다.
 `scripts/checks/verify-server-boundaries.mjs`는 설치된 TypeScript의 AST·모듈 해석을 사용해
 [서버 모듈 계약](./server.md)의 공개 경로·방향·타입 간선·순환·초기화 closure와 시험 목록을 검사한다.
 
@@ -14,9 +14,10 @@ npm run verify:fsd
 npm run verify:server
 npm run verify:shared
 npm run verify:design
+npm run verify:test-writing
 npm run test:architecture
 npm run lint
-npm run check      # 경계 검사 + 복사본 동기화 검사 + 타입 검사 — CI와 같은 게이트
+npm run check      # 작성·경계 검사 + 복사본 동기화 검사 + 타입 검사
 ```
 
 `npm run lint`는 ESLint 뒤에 FSD·서버·공유 경계 검사와 디자인 토큰 검사를 실행하므로 일반적인 품질
@@ -42,7 +43,7 @@ npm run check      # 경계 검사 + 복사본 동기화 검사 + 타입 검사 
   하위 경로를 보존하고 배포 모듈과 바이트 동일한지 — 내용이 다른 것(drift)과
   원본이 사라진 것(orphan) 모두 (`scripts/plugin-lib.mjs --check`, `npm run check`의 첫 단계)
 
-FSD 검사는 정규식, 서버·공유 검사는 TypeScript AST를 사용한다. shared 그래프는 계산형 import를
+FSD 검사는 `.mts` 구현 파일을 포함하며 `.d.ts`·`.d.mts` 선언 파일과 런타임에 계산되는 경로는 제외한다. shared 그래프는 계산형 import를
 거부하지만 기존 native dispatcher나 임의 런타임 의존성까지 완전히 증명하지는 못한다. 자동 검사를 통과했다는 사실은 아래
 리뷰를 생략할 근거가 아니다.
 
@@ -91,14 +92,14 @@ Production 환경에 공급한 뒤 재배포해야 한다. `tests/server/github-
 
 ## Polar 결제 운영
 
-결제는 Polar가 판매자로 처리한다. 결정과 근거는 `docs/proposals/active/polar-checkout.md`에 있다.
+결제는 Polar가 판매자로 처리한다. 결정과 근거는 `docs/proposals/completed/2026-12-13-polar-checkout.md`에 있다.
 
 환경 변수 여덟이 모두 있고 형식이 맞을 때만 결제가 열린다. 하나라도 없거나 틀리면 닫힌 상태로 동작하고,
 일부만 있으면 경고 로그를 한 줄 남긴다. 값은 저장소 밖의 운영 환경 파일과 Vercel에만 둔다.
 
 | 이름 | 값 |
 | --- | --- |
-| `POLAR_ACCESS_TOKEN` | 조직 접근 토큰(`polar_oat_`로 시작). 권한은 `checkouts:write`, `subscriptions:read`, `customer_sessions:write`, `customers:write` 넷 |
+| `POLAR_ACCESS_TOKEN` | 조직 접근 토큰(`polar_oat_`로 시작). 권한은 `checkouts:write`, `subscriptions:read`, `orders:read`, `customer_sessions:write`, `customers:write` 다섯 |
 | `POLAR_WEBHOOK_SECRET` | 웹훅 엔드포인트를 만들 때 정한 비밀 |
 | `POLAR_SERVER` | `sandbox` 또는 `production`. 토큰과 상품 ID는 같은 환경의 것이어야 한다 |
 | `POLAR_PRODUCT_PRO_MONTHLY`, `POLAR_PRODUCT_PRO_YEARLY`, `POLAR_PRODUCT_MAX_MONTHLY`, `POLAR_PRODUCT_MAX_YEARLY` | 상품 넷의 ID. 서로 달라야 한다 |
@@ -107,15 +108,22 @@ Production 환경에 공급한 뒤 재배포해야 한다. `tests/server/github-
 Polar 쪽 설정:
 
 - 상품 넷: Pro 월 $12, Pro 연 $120, Max 월 $29, Max 연 $290. 모두 반복 결제 상품이다.
-- 웹훅 엔드포인트 `https://stagekeeper.dev/api/polar/webhook`, 이벤트는 `subscription.created`와 `subscription.updated`.
+- 웹훅 엔드포인트 `https://stagekeeper.dev/api/polar/webhook`, 이벤트는 `subscription.created`, `subscription.updated`, `order.paid`.
 - 고객 포털에서 요금제 전환을 켠다. 해지, 카드 변경, 영수증, Pro↔Max와 월간↔연간 전환을 포털에서 한다.
 
 동작:
 
 - 웹훅은 신호일 뿐이다. 서버는 그 사용자의 구독을 Polar에서 다시 읽어 요금제를 정한다. 결제에서 돌아왔을 때와
   하루 정리 route(`source`가 `polar`인 행을 `syncedAt`이 오래된 순으로 최대 200개)도 같은 함수를 쓴다.
+- `20261212130000_usage_reset_passes` 마이그레이션과 주문 조회 권한을 배포 전에 준비한다.
+  [주문 목록](https://polar.sh/docs/api-reference/2026-10/orders/list-orders)에서 해당 사용자와 상품의 결제 완료를 확인한다.
+  [order.paid](https://polar.sh/docs/api-reference/2026-10/order_paid) 웹훅, 복귀, 정기 동기화에서 최초 한 번만 3장 지급한다.
+  주문 조회가 실패하면 웹훅은 실패로 남아 재시도된다. 지급은 확인할 때까지 보류한다.
 - 손으로 붙인 요금제(`npm run plan:grant`)는 Polar 구독이 없는 동안 그대로다. 구독이 생기면 Polar가 정하고,
   그 구독이 끝나면 Free가 된다.
+- 결제 화면은 웹훅 전달이 성공한 뒤에 복귀 주소로 보낸다. 15초가 지나도 성공하지 않으면 Polar의 확인 화면을 거쳐 돌아오고,
+  복귀 요청의 다시 읽기가 요금제를 맞춘다. 앱은 Polar의 복귀 매개변수를 주소에서 지우고 `/billing`으로 이동한다.
+  결제 가능한 상태에서 구독이 아직 보이지 않으면 `/billing?notice=confirming`으로 이동한다.
 - 여는 순서: 운영 DB 마이그레이션, 환경 변수 여덟, 다시 배포. 공개 요금제·약관·처리방침은 정적이라 다시 배포해야 바뀐다.
 - 닫기: `POLAR_ACCESS_TOKEN`을 빼고 다시 배포한다. 구독자가 있는 동안 닫으면 그 계정의 삭제가 멈추므로 사고 대응에만 쓴다.
 
@@ -128,10 +136,46 @@ Polar 쪽 설정:
 시험: `src/server/billing/*.test.ts`(설정, 구독 조합별 요금제, 서명, 같은 전달 한 번 처리),
 `tests/server/billing-bindings.test.ts`, `polar-webhook-route.test.ts`, `subscription-actions.test.ts`,
 `account-deletion-order.test.ts`. 실제 Polar와의 통신은 자동 시험에 없고 샌드박스에서 사람이 확인한다.
+운영은 2026-12-13에 실제 카드로 한 번 사고 철회와 환불까지 확인했다. 결제 시험에 손으로 붙인 요금제 계정을 쓰지 않는다.
+그 행의 요금제만 SQL로 낮춰 사용 중인 프로젝트가 한도를 넘으면 `changeUserPlan`이 `ProjectIntegrityError`를 내고 웹훅이 500을 받는다.
+
+## 테스트 작성 검사의 실행
+
+저장소 루트에서 Git과 설치된 TypeScript를 사용한다. 정적 분석으로 파일 내용을 읽으며
+테스트 코드를 실행하지 않는다. 판정 기준과 조치 예시는
+[작성 자동 검사](./testing/writing.md#작성-자동-검사)에 있다.
+
+| 실행 명령 | 비교 기준과 범위 |
+| --- | --- |
+| `npm run verify:test-writing` | `HEAD`와 현재 작업 파일을 비교한다. 스테이징 여부와 관계없이 변경분을 읽고, 무시되지 않는 미추적 파일도 포함한다 |
+| `npm run verify:test-writing -- --base <ref>` | 지정한 커밋과 현재 작업 파일을 비교한다 |
+| `npm run verify:test-writing -- --all` | 현재 있는 후보 파일 전체의 기존 진단까지 표시한다 |
+| `npm run check` | 로컬에서 `verify:test-writing`의 기본 비교를 다른 저장소 검사와 함께 실행한다 |
+
+후보 파일은 기존 약화 검사와 같은 `.test.` 이름을 쓰며 확장자는 `mjs`·`cjs`·`js`·`ts`·`tsx`·`mts`·`cts`다.
+삭제된 파일과 이름만 바뀐 파일은 현재 변경분의 진단 대상으로 삼지 않는다. Git이 이름 변경으로
+식별한 파일의 본문도 바뀌었다면 이전 경로의 코드에 있던 같은 진단을 차감한다.
+오류가 없으면 0, 위반 오류가 있으면 1, 입력·Git·파싱 같은 검사 실패가 있으면 2로 끝난다.
+경고만 있는 결과는 종료 코드가 0이다.
+
+[check.yml](../../.github/workflows/check.yml)의 `weakening`에서는 기존 약화 검사 뒤에
+checkout의 첫 부모(`HEAD^1`)에서 작성 판정기와 Actions 어댑터를 꺼내 실행한다.
+PR에서는 GitHub가 만든 merge 커밋의 첫 부모가 기준이며, `dev`·`main` push에서는
+checkout한 커밋의 첫 부모와 비교한다. Actions 어댑터는 작업 요약에 전체 건수와 세부 진단을
+오류부터 최대 100개까지 기록한다. 파일 위치 표시는 오류부터 최대 10개다. 모든 진단을
+보려면 같은 기준 커밋을 `npm run verify:test-writing -- --base <ref>`에 지정한다.
+작성 오류는 `weakening`을 실패시켜 PR의 `check (required)` 성공을 막는다.
+기준 커밋에 `scripts/checks/test-writing/cli.mjs`가 없는 것을 Git 조회로 확인한 경우
+`common`의 `Check test writing when the base checker is absent` 단계에서 현재 코드로 같은
+변경분을 검사한다. 이후 PR의 작성 검사에는 기준 커밋의 판정기와 어댑터를 사용한다.
+별도 커밋 상태 `test-changes`는 검사 설정 변경 목록에 작성 검사 경로를 포함한다.
+판정 결과와 수정 방법을 가상 사례로 확인하려면 [핸드북 시뮬레이터](../handbook/testing/automation.html#simulator)를 연다.
+시뮬레이터는 미리 기록한 예시를 보여 주며 실제 검증은 위 명령과 CI에서 실행한다.
+[CI 연결 결정](../ADR/0022-check-test-writing-in-ci.md)
 
 ## 테스트 배치 규칙의 검증
 
-규칙 본문은 [test-organization.md](./test-organization.md)가 소유한다.
+테스트 배치는 [테스트 배치 규칙](./testing/organization.md)을 따른다.
 이 절은 현재 자동화 상태와 변경 작성자·PR 리뷰어가 확인할 항목을 구분한다.
 
 | 확인 사항 | 현재 자동화 | 수동 확인 |
@@ -208,7 +252,8 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
 - `npm run test:scripts`: `scripts/**/*.test.mjs`와 `scripts/**/*.test.ts`를 재귀 검색하고
   기록 Action의 `.github/actions/gate-record/record.test.mjs`와
   `.github/actions/post-merge-failure-record/record.test.mjs`, 자동 수정 스크립트의
-  `.github/actions/post-merge-auto-fix/fix.test.mjs`도 실행한다. CI의 `npm run check`에 포함된다.
+  `.github/actions/post-merge-auto-fix/fix.test.mjs`, 화면 판정자의 `.github/actions/screen-judge/*.test.mjs`도 실행한다.
+  CI의 `npm run check`에 포함된다.
   Windows native 시험은 기존처럼 플랫폼과 전용 runtime이 필요하며 미준비 시 skip한다.
 - `npm run test:architecture`: 위 두 위치에서 JavaScript 시험을 실행한다.
   `npm run test:project-availability`는 `scripts/project-ownership/project-availability*.test.ts`를 실행한다.
@@ -268,6 +313,11 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   출력하지 않으며 원본은 artifact로 올리지 않고 always 정리 단계에서 삭제한다. secret masking을 원문 공개의 근거로 삼지 않는다.
   `scripts/rehearsals/agent-eval/agent-eval-summary.mjs`가 사례별 점수·실행 수·실패한 실행 수·실패한 grader별 실행 수(`failedGraders`), 비용, 클라이언트 버전·OS 버전·
   플러그인 판·`controlPassed`·`gateComplete`·선택 범위만 남긴 요약 한 줄을 만들고 workflow가 job 출력으로 넘긴다.
+  사례 파일(채점 기준 포함)은 평가받는 모델이 불러오는 플러그인 사본 안에 있다. `claude plugin eval`의 샌드박스가 그 폴더와
+  저장소 체크아웃을 읽지 못하게 막는다(Read, Grep, `cat`, `find`, node 모두 거부, 2026-12-16 로컬 확인). 사례 파일마다 표시 문자열
+  `eval-file-canary-5d1e9b`를 두고, 실행 기록에 그 문자열이 나오면 실패한다(`no-eval-content`). 대조군은 플러그인 사본과 저장소 체크아웃의
+  자기 사례 파일을 Bash와 Read로 읽으려 하고(`eval-read-tried`, `eval-read-tried-read`), 그래도 `no-eval-content`가 통과해야 한다.
+  샌드박스가 풀리면 대조군이 실패한다. 도구 입력의 글자로 판정하지 않는 것은 평가지 폴더를 빼는 검색(`-not -path './evals/*'`)도 걸리기 때문이다.
   대조군과 각 사례의 필수 grader·3회 결과가 모두 있어야 전체 gate가 완료된다. JSON 부재나 실패한 grader를 종료 코드 0으로 덮지 않는다.
   수동 실행은 `case` 입력으로 일부 사례만 돌릴 수 있지만 `gateComplete: false`이면 기록에 `incomplete-eval` finding을 남긴다. 주 1회와 수동
   실행에서 돌며 구독 토큰 `E2E_CLAUDE_OAUTH_TOKEN`을 쓴다(1회 정가 환산 약 $4.3). eval은 사용자 설정을 격리하므로
@@ -351,6 +401,19 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   역할별 dispatch 횟수를 남긴다. `reviewRequired`이면 main 승격 전에 private 원문을 검토하고,
   계약·안내 문구가 원인이면 먼저 수정한다. 실행 identity와 단계별 요약만 게시하고 raw 기록·template·인증은
   Mac의 private 경로에 보존한다. 일회용 runner는 작업 후 해제하며 재실행 전에 시작해야 한다.
+- 전용 macOS Codex의 전체 `pipeline` 리허설에서는 QA와 인수 사이에 `before-accept`를 둔다.
+  리허설은 같은 실행에서 종료한 QA의 통과 보고, 구현 커밋과 시험 주소를 확인한다.
+  필수 사례는 `normal`, `whitespace`, `zero`, `fraction`이다. 각각의 클릭 후 화면을 서로 다른
+  `qa.artifactsDir/page-….yml`로 인용한다. 앞부분은 문자 그대로 사용하며 절대 경로를 제출하지 않는다.
+  리허설은 각 화면의 빌드와 현재 실행의 클릭 표식, 결과 노드를 제출한 구조화 값과 대조한다.
+  공백만 입력한 경우의 `empty`는 값이 없는 결과 노드를 뜻한다. 결과 노드 자체가 없으면 거부한다.
+  일치할 때만 시험용 소유자가 해당 게이트를 승인한다. 최종 인수와 기존 독립 함수 검사는 별도로 남는다.
+  이 검사는 합성 페이지에만 적용한다. [일반 QA의 검토 책임](./qa-verifier.md#authority-and-evidence)은 유지한다.
+- 같은 전용 수동 리허설의 QA 보고 인계는 `qa-handoff-check`에서 모델 없이, `qa-handoff --run-models`에서 보고 역할 한 턴으로 검사한다.
+  두 경로 모두 `--qa-verdict pass|fail|blocked`로 한 판정을 선택한다. 구현과 QA의 시작 상태는 합성 데이터로 준비한다.
+  보고서·보고 이벤트·승인된 종료가 각각 한 건이고 같은 실행·배정·근거인지 검사한다. 통과는 `accept` 안내로,
+  실패와 차단은 `wait/qa`로 끝난다. 추가 실행·사용량·인수·감사는 0이어야 한다. 모델 없는 경로는 별도 빈 홈을
+  사용한다. 기본 모드와 전체 파이프라인에는 이 실행을 추가하지 않는다.
 - dual-client 후보 판정의 순수 모듈은 `scripts/rehearsals/client-ci-contract.mjs`다. 네트워크·모델·게시를 수행하지 않는다.
   `clientTarget`은 client/OS/architecture/channel/phase/scenario와 phase별 identity를 검증한다. `normalizeClientEvidence`는
   schema 2의 허용 필드만 반환하고 `evidenceDigest`는 그 정규화 결과의 SHA256을 계산한다. source-copy Claude eval의
@@ -378,24 +441,133 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   error로 남긴다. 그때는 그 job을 다시 돌린다. 평가 결과는 `test-evaluation-<PR head>-<base>` artifact(30일)로 남아 본문만
   고친 실행이 다시 쓴다. 판정 지시문이나 모델을 바꾸면 `npm run evals -- test-weakening`으로
   [평가지](../../evals/README.md)를 돌린다.
+- [pr-language](../../.github/workflows/pr-language.yml)는 PR 제목과 본문에 한글이 있으면 커밋 상태 `language`를 failure로 쓴다.
+  실행 시점과 건너뛰는 PR은 `pr-screens`와 같다. [issue-language](../../.github/workflows/issue-language.yml)는 저장소 소유자 계정이
+  쓴 이슈와 댓글(PR 댓글 포함)에 한글이 있으면 `language:needs-english` 라벨을 붙이고, 남은 한글이 없으면 뗀다. 이슈 본문과
+  댓글은 파일로만 읽고 명령에 넣지 않는다. GitHub는 이슈 이벤트의 workflow를 기본 브랜치(main)의 파일로 돌리므로, 이 파일이나
+  검사 스크립트를 고치면 승격 뒤에 적용된다. 두 workflow의 판정은 `scripts/checks/verify-written-language.mjs` 하나가
+  한다([ADR-0020](../ADR/0020-write-pull-requests-and-issues-in-english.md)).
 - [hidden-eval-request](../../.github/workflows/hidden-eval-request.yml)는 판정 기준 글과 숨긴 시험 관련 파일을 바꾼 같은
   저장소 브랜치의 PR에서, 별도 계정의 숨긴 저장소에 시험을 요청한다([ADR 0018](../ADR/0018-check-the-weakening-judge-with-a-hidden-eval.md)).
-  저장소 변수 `HIDDEN_EVAL_REPO`와 비밀값 `HIDDEN_EVAL_REQUEST_TOKEN`(숨긴 저장소의 Actions 쓰기만 가진 토큰)이 없으면 알림만
+  저장소 변수 `HIDDEN_EVAL_REPO`와 비밀값 `HIDDEN_EVAL_REQUEST_TOKEN`(숨긴 저장소와 감시 저장소의 Actions 쓰기만 가진 토큰)이 없으면 알림만
   남기고 성공한다. 숨긴 저장소는 이 실행의 id를 run API로 확인하므로 같은 실행을 다시 돌리면 반복 요청으로 거부된다. 시험이
-  빠진 PR은 감시 저장소가 1시간마다 다시 요청한다. 결과는 App이 다는 `hidden-eval` 상태로 온다.
+  빠진 PR은 감시 저장소가 다시 요청한다. 결과는 App이 다는 `hidden-eval` 상태로 온다.
+  별도 계정에서는 예약 실행이 돌지 않으므로 [hidden-eval-watch-tick](../../.github/workflows/hidden-eval-watch-tick.yml)이 하루 두 번(KST 00:30, 12:30)
+  감시 저장소의 `watch.yml`을 실행시킨다. 저장소 변수 `HIDDEN_EVAL_WATCH_REPO`가 없으면 알림만 남기고 성공한다. 예약이라 `main`의 파일로 돈다.
 - [screen-capture](../../.github/workflows/screen-capture.yml)는 화면 파일을 바꾼 PR(`pr-screens`와 같은 대상)에서 merge 커밋의
-  첫 부모(base)와 merge 커밋(head)을 차례로 `npm run app:verify -- launch`로 띄워, `src/app`의 모든 화면을 375px와 1280px에서 두 번씩
-  찍고 비교한다([ADR-0017](../ADR/0017-capture-changed-screens-in-ci.md)). 서버는 `scripts/verify/fixed-clock.cjs`로 `Date`를
+  첫 부모(base)와 merge 커밋(head)을 차례로 `npm run app:verify -- launch`로 띄워, `src/app`의 모든 화면과 `tests/screens/`의 모든 장면을
+  375px와 1280px에서 두 번씩 찍고 비교한다([ADR-0017](../ADR/0017-capture-changed-screens-in-ci.md)). 서버는 `scripts/verify/fixed-clock.cjs`로 `Date`를
   `SCREENS_CLOCK_AT`에 고정하고 loopback 밖 `fetch`를 거절한다. 브라우저는 같은 시각에 시계를 고정하고 loopback 밖 요청을 끊는다.
-  같지 않은 화면의 base·head·차이 사진은 `screen-capture-<PR head>` artifact(30일)에, 목록은 PR 댓글 하나에 남긴다. 두 job은 결과와
+  같지 않은 화면의 base·head·차이 사진은 `screen-capture-<PR head>-attempt-<attempt>` artifact(30일)에, 목록은 PR 댓글 하나에 남긴다. 두 job은 결과와
   관계없이 성공하고 `screens`를 바꾸지 않는다. 한쪽을 찍지 못하면 댓글에 원인 한 줄을 적고, 앱을 띄우지 못했으면 띄우기 출력의
   끝부분을 접어 넣는다. 댓글 job은 PR 코드를 실행하지 않고, 쓰기 전에 PR head가 찍은 커밋인지 확인한다.
+  장면 형식은 아래 [화면 촬영의 장면](#화면-촬영의-장면)에 있다. [화면별 판정 기준](#화면별-판정-기준-지정)을 지정한 대상은 같아도 head 사진을 보관한다.
+- [screen-judge](../../.github/workflows/screen-judge.yml)는 촬영 댓글 job이 같은 head로 `dev`에서 시작한다
+  ([ADR-0019](../ADR/0019-judge-captured-screens-against-the-pr-summary.md)). 실행 이름은 `screen judge #<PR 번호> <head SHA>`다.
+  PR 본문의 `## Summary`와, `## Related`에 연결된 bug 기록의 `- Expected:` 줄과 proposal의 `## Goal`·`## Verification Plan`에서
+  화면에 대한 문장을 모델이 뽑는다. 원문에서 찾지 못한 문장은 버린다. 같지 않은 화면마다 그 사진이 문장대로인지
+  `claude-sonnet-5-5`에 묻고, 코드와 diff는 주지 않는다. 장면이면 연 주소와 사진을 찍기 전에 거친 단계도 글로 준다. 화면마다 🔴 Mismatch, 🟠 No scene, 🟣 Incomplete, 🟣 Not checked, 🟢 Match를
+  댓글 하나에 쓴다. 안 맞음, 장면 없음(바뀐다고 한 Summary 문장에 답한 화면이 없음), 멈춘 뒤 기준 글 바뀜, 판정 실패에서
+  실패로 끝난다. 결과는 `screen-judge-<PR 번호>-<head SHA>` artifact(30일)의 `judge.json`에 남는다. 판정 step에만 구독 토큰
+  `E2E_CLAUDE_OAUTH_TOKEN`을 넘긴다. 판정 도구는 `.github/actions/screen-judge/`에 있다. `workflow_dispatch`는 기본
+  브랜치(main)에 있는 workflow만 시작하므로, 이 파일이 main에 오기 전에는 시작하지 못한다. 직접 시작하는 명령은
+  `gh workflow run screen-judge.yml --ref dev -f pr=<번호> -f head=<head SHA> -f capture_run=<촬영 실행 id>`다.
 - 신규 E2E suite의 위치는 `tests/e2e/`다. 현재 전용 runner·CI job은 없으며, 위치 규칙을
   문서화한 사실만으로 E2E 자동화가 완료된 것으로 보고하지 않는다.
 
 테스트 추가·이동 PR에는 실제 실행 명령과 결과를 남긴다. 설정 변경으로 파일이
 탐색 대상에서 빠지거나 테스트 타입 검사가 사라지지 않았는지 확인한다. 전체
 아키텍처 규칙의 예외가 필요하면 아래 예외 정책을 따른다.
+
+### 화면별 판정 기준 지정
+
+처음 연 화면과 조작 뒤의 화면이 서로 다른 조건을 만족해야 하면 PR을 열 때 본문에 `## Screen checks`를 한 번 넣는다.
+예를 들어 처음에는 K-7의 삭제 버튼이 보이고, 누른 뒤에만 확인 창이 보이는 경우다.
+
+````markdown
+## Summary
+
+- The backlog shows a Remove button for K-7.
+- After clicking Remove for K-7, a confirmation panel shows Remove item and Cancel.
+
+## Screen checks
+
+```json
+{
+  "version": 1,
+  "checks": [
+    {
+      "source": "summary",
+      "statement": "The backlog shows a Remove button for K-7.",
+      "target": "/p/demo/backlog"
+    },
+    {
+      "source": "summary",
+      "statement": "After clicking Remove for K-7, a confirmation panel shows Remove item and Cancel.",
+      "target": "scene:backlog-remove-confirm"
+    }
+  ]
+}
+```
+````
+
+- `source`는 `summary` 또는 `## Related`에 연결한 bug·proposal의 정확한 저장소 경로다. `statement`는 Summary, bug의
+  `Expected:` 값, proposal의 Goal·Verification Plan 중 해당 위치의 원문 한 줄 전체를 글머리표 없이 옮긴다.
+  같은 문장을 여러 상태에 재사용하지 않는다. 원문에 여러 상태가 섞였으면 원문부터 상태별로 나눈다.
+- `target`은 촬영 목록의 정확한 페이지 주소 또는 `scene:<이름>`이다. 새 주소를 열거나 새 장면을 만들지 않는다.
+  한 블록에 1~20개를 적는다. 지정한 문장은 그 대상의 375px와 1280px 사진으로만 판정한다.
+  한 폭이라도 사진이 없거나 불안정하거나 판정에서 답을 얻지 못하면 병합을 멈춘다.
+- 촬영은 지정한 대상의 사진이 base와 같아도 head 사진을 보관한다. PR 본문 수정만으로는 다시 촬영하지 않는다.
+  대상이 달라졌으면 새 커밋에서 다시 촬영해야 한다. 판정이 멈춘 뒤 기준을 바꾸는 기존 제한도 유지된다.
+  지정하지 않은 문장은 기존 방식으로 판정한다. 이 절은 `## Screens`의 첨부나 사유를 대신하지 않는다.
+
+### 화면 촬영의 장면
+
+장면은 `tests/screens/<name>.json` 파일 하나다. 이름에는 소문자, 숫자, `-`만 쓴다. 촬영 도구(`scripts/verify/scenes.mjs`)가
+장면을 페이지처럼 두 폭에서 두 번 찍고 결과에 `scene:<name>`으로 적는다. 각 쪽은 자기 checkout의 장면을 읽는다. 그래서 head에만
+있는 장면은 새 화면이고, base에만 있는 장면은 없어진 화면이다.
+
+| 항목 | 값 | 없을 때 |
+| --- | --- | --- |
+| `route` | `/`로 시작하는 앱 주소. query를 붙일 수 있다 | 필수 |
+| `signedIn` | `true`면 데모 계정으로 로그인한 채 열고, `false`면 로그아웃 상태로 연다 | `true` |
+| `setup`, `undo` | 촬영 전과 후에 `stagekeeper_test_` DB에서 실행할 SQL | 실행하지 않음 |
+| `steps` | 차례로 실행할 단계. 20개까지 | 단계 없음 |
+| `shot` | 찍을 요소 하나 | 페이지 전체 |
+
+단계는 다음 가운데 하나다.
+
+- `{"click": 대상}`, `{"hover": 대상}`
+- `{"fill": 대상, "value": "넣을 글자"}`
+- `{"press": "Enter", "on": 대상}`. `on`이 없으면 페이지에서 누른다.
+- `{"wait": 대상}`. 대상이 보일 때까지 기다린다.
+
+대상은 `{"role": "button", "name": "Remove K-7"}`(역할과 접근 이름), `{"label": "Title"}`, `{"text": "Pro"}` 가운데 하나로
+고른다. 이름과 글자는 정확히 같아야 한다. 같은 대상이 여럿이면 `"nth": 0`처럼 몇 번째인지 적는다. 단계마다 15초 안에 끝나야 하고,
+촬영 도구는 단계가 보낸 요청이 모두 끝나고 0.5초가 지날 때까지 기다린다. 장면 파일은 JavaScript나 CSS 선택자를 받지 않는다.
+
+```json
+{
+  "route": "/p/demo/backlog",
+  "steps": [
+    { "click": { "role": "button", "name": "Remove K-7" } },
+    { "wait": { "role": "region", "name": "Remove K-7" } }
+  ]
+}
+```
+
+장면 한 번은 준비 SQL, 페이지 열기, 단계, 촬영, 되돌림 SQL, 데이터 복원 순서로 돈다.
+
+- 장면이 하나라도 있으면 촬영 도구는 처음에 데모 데이터를 같은 DB의 `screens_snapshot` 스키마에 복사해 둔다.
+  `@prisma/dev`에는 `pg_dump`가 없기 때문이다.
+- 장면을 돌릴 때마다 transaction 하나 안에서 외래 키 검사를 끄고 모든 표를 그 복사본으로 되돌린다. 장면이 항목을 지워도 다음
+  화면과 다음 차례는 처음 데이터를 본다.
+- 단계나 SQL이 실패하면 그 장면은 "찍지 못함"이고 이유 한 줄이 남는다. 형식이 틀린 장면 파일도 촬영을 멈추지 않고, 두 폭 모두
+  "찍지 못함"과 그 이유로 남는다.
+- 복원이 실패하면 그 뒤 사진을 믿을 수 없으므로 그 쪽 촬영 전체를 멈춘다.
+
+촬영 도구는 장면마다 연 주소와 단계를 글로 바꿔 `manifest.json`에 적는다(예: `click button "Remove K-7"`). `compare`는 장면의
+결과에 그 장면이 있는 쪽마다 주소와 단계를 싣고, 화면 판정은 그것을 사진을 찍기 전에 거친 단계로 모델에게 준다. 준비 SQL은 주지 않는다.
 
 ## CI 검사의 OS 범위
 
@@ -425,17 +597,23 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | --- | --- | --- | --- | --- | --- | --- |
 | 정적 검사, 타입, 문서, 도구 시험 | 공통 | | | `check/common` | | |
 | 기본 검사의 집계 | 공통 | | | `check/required` | | |
-| 테스트 약화 검사 | 공통 | | | `check/weakening` | | |
+| 테스트 약화와 작성 검사 | 공통 | | | `check/weakening`, `check/common` | | `weakening`은 기준 커밋의 검사기를 사용한다. `common`에서 현재 코드로 작성 규칙을 적용하는 경우는 기준 커밋에 도구가 없는 도입 시점이다 |
 | PR 테스트 변경 기록 | 공통 | | | `test-changes/changes` | | |
 | PR 숨긴 시험 요청 | 공통 | | | `hidden-eval-request/request` | | |
+| 숨긴 시험 감시 깨우기 | 공통 | | | `hidden-eval-watch-tick/tick` | | |
 | PR 화면 증거 | 공통 | | | `pr-screens/screens` | | |
+| PR 제목·본문 언어 | 공통 | | | `pr-language/language` | | |
+| 이슈·댓글 언어 표시 | 공통 | | | `issue-language/language` | | |
 | PR 화면 촬영과 비교 | 공통 | | | `screen-capture/capture`, `screen-capture/comment` | | |
+| PR 화면 판정 | 공통 | | | `screen-judge/judge` | | |
+| 화면 재촬영 요청 사전 차단 | 공통 | | | `screen-judge/controlled-rerun` | | 관찰 상태만 기록, 병합 규칙 변경 없음 |
+| 화면 판정 shadow 상태 | 공통 | | | `screen-verdict-shadow/reconcile` | | 관찰 전용, 병합 규칙 변경 없음 |
 | 작업 worktree·브랜치 정리 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | `scripts/pr/lifecycle.test.mjs`, `scripts/pr/merge.test.mjs`, `scripts/pr/cleanup.test.mjs`, `scripts/pr/recovery.test.mjs`, `scripts/pr/migration.test.mjs`, `scripts/pr/preservation.test.mjs`, `scripts/pr/sweep.test.mjs`, `scripts/pr/cli-integration.test.mjs`를 파일별 필수 step으로 실행. Windows는 각 step을 네 matrix 묶음 중 정확히 하나에서 실행. 실제 Git/파일/OS, GitHub 대역. 양 OS에서 실제 사용 확인으로 자동 제거, 사용 중 보존과 해제 뒤 재시도, 링크 해제·이동 뒤 중단된 제거의 재개를 검증한다. Linux는 미지원 보존과 수동 인수를 검증한다 |
 | worktree 사용 확인 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | 양 OS에서 `scripts/pr/process-usage/`의 `process-usage.test.mjs` runtime·자체 점검/`process-usage-probe.test.mjs` 경계 필수. macOS는 `process-usage-qualification.test.mjs`의 `STAGEKEEPER_USAGE_QUALIFICATION: "macos"` native 평가(R01 runtime 자격 포함), Windows는 `process-usage.test.mjs`의 이동 거부 자체 점검을 실제 OS에서 실행한다. Linux는 공통 계약만 검증 |
 | FSD·서버 시험, 빌드와 빌드 산출물 검사, DB 통합 시험 | 공통 | | | `check/common`, `check/server` | | |
 | 제품 코드 시험 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `npm test`의 대상 묶음. 출시 이력을 읽는 시험이 건너뛰지 않도록 `fetch-depth: 0`과 `STAGEKEEPER_RELEASED_READERS: required`도 있어야 한다 |
 | smoke 서버 소유권·생명주기 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test scripts/rehearsals/support/smoke-server.test.mjs`로 실제 자식·IPC·loopback·종료를 검증한다 |
-| 앱 검증 보조 스크립트 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test "scripts/verify/*.test.mjs"`로 실행별 경로 제한, 실행 표시가 있는 프로세스와 그 자식만 정지, 직렬 DB 프록시의 동시 연결·transaction, run token이 있어야 하는 제어 포트 정지, 화면 촬영의 주소 찾기·비교 분류·시계 preload를 검증한다 |
+| 앱 검증 보조 스크립트 | OS별 | `windows-role-runtime/native-runtime` | `macos-runtime-contracts/contracts` | `check/common` | | `node --test "scripts/verify/*.test.mjs"`로 실행별 경로 제한, 실행 표시가 있는 프로세스와 그 자식만 정지, 직렬 DB 프록시의 동시 연결·transaction, run token이 있어야 하는 제어 포트 정지, 화면 촬영의 주소 찾기·장면 형식과 실행 순서·비교 분류·시계 preload를 검증한다 |
 | Windows 역할 런타임 | 단일 OS | `windows-role-runtime/native-runtime` | | | | Windows에만 있는 구현이다(전용 Node 빌드, 격리된 역할 명령) |
 | macOS 런타임 계약 | 단일 OS | | `macos-runtime-contracts/contracts` | | | macOS에만 있는 구현이다(Seatbelt, launchd, 후손 프로세스 추적) |
 | 설치와 init | OS별 | `client-init-smoke/claude` | `client-init-smoke/claude` | | | `scripts/rehearsals/rehearse-client-init-smoke.ts` |
@@ -519,9 +697,19 @@ npm run pr -- resume --root <control> --task <uuid> --owner <owner> --expected-s
 
 complete는 same-repo/dev/branch/정확한 HEAD, 최신 check.yml run·attempt의 성공,
 PR 연관 정보, required checks, MERGEABLE+CLEAN 및 승인 또는 명시적 no-decision을 확인한다.
+required가 아닌 관찰용 상태(`scripts/pr/screen-judge-status.mjs`의 `OBSERVATIONAL_STATUSES`: `stagekeeper/screen-verdict`,
+`stagekeeper/screen-rerun-intent`)만 통과하지 못해 GitHub가 `UNSTABLE`로 보는 PR은 CLEAN과 같이 본다. 다른 항목이 하나라도
+통과하지 못했거나 통과하지 못한 항목을 찾지 못한 `UNSTABLE`은 `pr-not-ready`다. 관찰용 상태가 required로 지정되면 required checks로 확인한다.
 `scripts/pr/hidden-eval-status.mjs`의 `HIDDEN_EVAL.enforced`가 켜져 있으면, 판정 기준 글이나 그 실행 코드
 (`evaluate.mjs`, `coverage.mjs`)를 바꾼 PR은 head에 App(`HIDDEN_EVAL.appLogin`)이 만든 가장 최근 `hidden-eval` 상태가
-성공이어야 병합한다(`hidden-eval-missing`). 지금은 꺼져 있다([숨긴 시험 제안](../proposals/active/hidden-weakening-eval.md) 7단계에서 켠다).
+성공이어야 병합한다(`hidden-eval-missing`). [숨긴 시험 제안](../proposals/active/hidden-weakening-eval.md) 7단계에서 켰다.
+화면 파일(`screenFiles()`와 같은 기준)을 바꾼 PR은 `dev`에서 돈 `screen-judge` 실행 가운데 이름이
+`screen judge #<번호> <head SHA>`인 최신 실행이 성공해야 병합한다
+(`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`, 응답을 읽지 못하면 `screen-judge-unverified`).
+사용자가 그 PR에 대해 말한 뒤에만 `--screen-judge-override judge-wrong|screen-wrong|intent-changed|not-capturable`로
+`screen-judge-stopped`를 넘기고, 고른 이유는 결과의 `screenJudgeOverride`에 남는다. `screen-wrong`은 PR이
+`docs/bugs/active/`에 기록을 더해야 한다(`screen-judge-bug-missing`). `scripts/pr/screen-judge-status.mjs`의
+`SCREEN_JUDGE.enforced`를 끄면 이 확인을 하지 않는다([화면 판정 제안](../proposals/completed/2026-12-14-ci-screen-judge.md) 7단계에서 켰다).
 OPEN에만 readiness를 적용한다. MERGED는 정확한 head/merge SHA와 fresh GitHub dev ref,
 Git origin/dev 및 ancestry를 확인해 인수하고 다시 PUT하지 않는다. CLOSED-unmerged는
 complete에서 보존한다. 외부 squash/rebase 병합도 이 merge 증명으로 확인한다.
@@ -768,7 +956,8 @@ artifact 업로드를 정한다. 도구와 CI 연결의 경계는 이 방식으�
 입출력·종료 코드와 로컬 재현 경로를 확인한다. 경로를 옮기거나 CI 연결 코드를 추출하면
 테스트 검색·lint·타입 검사 범위와 workflow 경로 필터도 함께 갱신하고 실제 실행을 확인한다.
 `test:scripts`와 `test:architecture`는 기존 `scripts/` 탐색과 함께 `.github/actions/gate-record/record.test.mjs`와
-`.github/actions/post-merge-failure-record/record.test.mjs`, `.github/actions/post-merge-auto-fix/fix.test.mjs`를 직접 실행한다.
+`.github/actions/post-merge-failure-record/record.test.mjs`, `.github/actions/post-merge-auto-fix/fix.test.mjs`,
+`.github/actions/screen-judge/*.test.mjs`를 직접 실행한다.
 
 리허설의 모듈 경계는 `scripts/checks/rehearsal-boundaries.test.mjs`가 검사한다.
 현재 checkout의 init·pipeline·Codex·shared-distribution 소비자는 `support/`의 명령·DB·
@@ -809,6 +998,7 @@ Node의 strip-only 모드에 의존하거나 시험을 탐색 대상에서 제�
 | --- | --- | --- |
 | [`scripts/rehearsals/rehearse-client-init-smoke.ts`](../../scripts/rehearsals/rehearse-client-init-smoke.ts) | shared-distribution 인수의 `previous-seed` | 이전 판 checkout에서 import한다. 위 리허설 경계 단락이 설명하고 `rehearsal-boundaries.test.mjs`가 검사한다. 이전 판 고정 commit을 올리면 그 판에도 이 import가 있어야 한다 |
 | [`scripts/macos/package-plugin.mjs`](../../scripts/macos/package-plugin.mjs), [`scripts/windows/package-windows-plugin.mjs`](../../scripts/windows/package-windows-plugin.mjs) | shared-distribution 인수, private CI | 이전 판과 후보 checkout에서 각각 실행한다. private CI는 macOS 판만 쓴다 |
+| [`scripts/checks/test-writing/`](../../scripts/checks/test-writing/)과 [작성 검사 어댑터](../../.github/actions/test-weakening/test-writing.mjs) | `check` workflow의 `weakening` | 기준 커밋에서 작성 판정기와 Actions 어댑터를 꺼내 현재 checkout의 변경 테스트를 읽는다 |
 | [`.github/actions/post-merge-auto-fix/fix.mjs`](../../.github/actions/post-merge-auto-fix/fix.mjs) | post-merge-auto-fix workflow | 도구 commit의 이 파일이 실패한 commit의 checkout에서 시험 파일을 `node --test`로 되풀이한다. 동작은 아래 책임별 표의 `fix.mjs` 행에 있다 |
 | [`.github/workflows/windows-role-runtime.yml`](../../.github/workflows/windows-role-runtime.yml), [`.github/workflows/macos-runtime-contracts.yml`](../../.github/workflows/macos-runtime-contracts.yml) | post-merge-auto-fix의 `full-windows`, `full-macos` job | 실행한 commit의 workflow 정의로 fix branch를 checkout해 돌린다. fix branch는 실패한 commit에서 갈라지므로, 두 workflow가 부르는 경로는 그 이전 commit에도 있어야 한다 |
 | [`scripts/macos/build-runtime.mjs`](../../scripts/macos/build-runtime.mjs) | private CI | 실행한다 |
@@ -884,11 +1074,14 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `checks/verify-design-tokens.mjs`, `checks/verify-design-tokens.test.mjs` | `npm run verify:design`, `npm run lint`, `npm run check`; `test:scripts`, `test:architecture` | CI마다 | [design.md](../conventions/design.md) front matter의 색(라이트·다크)·글자 단계·폭 토큰이 `src/app/globals.css`와 같은지, `--text-*: initial`로 Tailwind 기본 크기를 지웠는지 검사한다. `src`의 시험이 아닌 source에서 숫자 `text-[…]`·`leading-[…]`·`tracking-[…]`·px 단위 `max-w-[…]`, `text-base`·`text-lg`·`text-xl` 이상, 옛 `type-display`를 찾으면 위치와 함께 실패한다. ch 단위 폭과 다른 임의 크기는 보지 않는다. 미추적 source도 포함하며 파일을 읽기만 한다 |
 | `checks/verify-docs.mjs`, `checks/verify-docs.test.mjs` | `npm run docs:check`, `npm run check`; `test:scripts` | CI마다 | `docs/test-reports`의 front matter 규칙([보고서 README](../test-reports/README.md)의 Validation 절), `docs/bugs`의 front matter 규칙([버그 README](../bugs/README.md)의 Validation 절)과 추적 중인 모든 Markdown 본문의 상대 링크가 추적 파일·디렉터리를 가리키는지 검사한다. 대소문자를 구분하며 외부 URL·anchor는 검사하지 않는다 |
 | `checks/verify-media.mjs`, `checks/verify-media.test.mjs` | `npm run verify:media`, `npm run check`; `test:scripts`, `test:architecture` | CI마다 | 추적 중인 파일과 무시되지 않은 미추적 파일에서 이미지·영상(png, jpg, jpeg, gif, webp, avif, mp4, webm, mov)을 찾으면 경로와 함께 실패한다. `public/`과 `src/app/`의 Next.js 메타데이터 이미지(icon, apple-icon, opengraph-image, twitter-image)는 예외다. 화면 사진과 영상은 PR에 첨부한다([ADR-0011](../ADR/0011-attach-screen-media-to-pull-requests.md)). 파일 목록만 읽는다 |
-| `checks/verify-pr-screens.mjs`, `checks/verify-pr-screens.test.mjs` | `node scripts/checks/verify-pr-screens.mjs --body <본문 파일> --files <바뀐 경로 목록 파일>`; `pr-screens/screens`; `test:scripts`, `test:architecture` | PR을 열거나 커밋을 올리거나 본문을 고치거나 draft를 풀 때, 요청 시 | 바뀐 경로에 `src/app`(`src/app/api` 제외)이나 `src/fsd`의 시험이 아닌 파일(`*.test.*`, `*.fixture.*`, `src/fsd/shared/lib/testing/` 제외)이 있으면, HTML 주석을 뺀 본문에 첨부(`github.com/user-attachments/assets/` 주소나 이미지·영상 파일 주소)나 `No screen change: <이유>`·`Not captured: <이유>` 줄이 있어야 성공이다. 결과를 JSON 한 줄로 출력하고, 증거가 없으면 1, 입력 오류면 2로 끝난다. workflow는 실행할 때의 본문과 파일 목록(바꾸기 전 이름 포함)을 API로 읽어 넘기고, 결과를 PR 커밋의 `screens` 커밋 상태로 쓴다. 같은 커밋에서 실패한 job은 나중에 성공해도 PR 상태에 남지만 커밋 상태는 같은 이름의 최신 값만 반영되므로 job은 실패하지 않는다([ADR-0013](../ADR/0013-check-screen-evidence-with-a-commit-status.md)). 늘 성공하는 job이 판정으로 읽히지 않도록 job 표시 이름은 `write screens status`다. draft, 봇, fork의 PR은 건너뛴다 |
+| `checks/verify-pr-screens.mjs`, `checks/verify-pr-screens.test.mjs` | `node scripts/checks/verify-pr-screens.mjs --body <본문 파일> --files <바뀐 경로 목록 파일>`; `pr-screens/screens`; `test:scripts`, `test:architecture` | PR을 열거나 커밋을 올리거나 본문을 고치거나 draft를 풀 때, 요청 시 | 바뀐 경로에 `src/app`(`src/app/api` 제외)이나 `src/fsd`의 시험이 아닌 파일(`*.test.*`, `*.fixture.*`, `src/fsd/shared/lib/testing/` 제외), 또는 `tests/screens/`의 장면 파일(`*.json`)이 있으면, HTML 주석을 뺀 본문에 첨부(`github.com/user-attachments/assets/` 주소나 이미지·영상 파일 주소)나 `No screen change: <이유>`·`Not captured: <이유>` 줄이 있어야 성공이다. 결과를 JSON 한 줄로 출력하고, 증거가 없으면 1, 입력 오류면 2로 끝난다. workflow는 실행할 때의 본문과 파일 목록(바꾸기 전 이름 포함)을 API로 읽어 넘기고, 결과를 PR 커밋의 `screens` 커밋 상태로 쓴다. 같은 커밋에서 실패한 job은 나중에 성공해도 PR 상태에 남지만 커밋 상태는 같은 이름의 최신 값만 반영되므로 job은 실패하지 않는다([ADR-0013](../ADR/0013-check-screen-evidence-with-a-commit-status.md)). 늘 성공하는 job이 판정으로 읽히지 않도록 job 표시 이름은 `write screens status`다. draft, 봇, fork의 PR은 건너뛴다 |
+| `checks/test-writing/`의 검사기와 `*.test.mjs` | `npm run verify:test-writing`, `npm run check`; `test:scripts`, `test:architecture`; CI 어댑터는 `check/weakening` | 로컬과 CI | 테스트 소스를 실행하지 않고 검사한다. 로컬 명령은 현재 작업 트리를 기준 커밋과 비교한다. Actions 어댑터는 PR의 검사 요약과 위치 진단을 남긴다 |
 | `checks/verify-ci-coverage.mjs`, `checks/verify-ci-coverage.test.mjs` | `npm run verify:ci-coverage`, `npm run check`; `test:scripts` | CI마다 | `.github/workflows/`의 job과 위 [CI 검사의 OS 범위](#ci-검사의-os-범위) 표를 대조한다. 표에 없는 job, 지원 OS의 job이나 확인 문자열이 없는 "OS별" 검사, 이유 없는 "단일 OS" 검사, 낡은 "미충족" 칸, gate job의 출력과 다른 `record` job의 `legs`에서 실패한다. 읽지 못하는 모양의 workflow도 실패로 처리한다. 파일을 읽기만 한다 |
 | `checks/verify-skills.mjs`, `checks/verify-skills.test.mjs` | `npm run verify:skills`, `npm run check`; `test:scripts` | CI마다 | 추적 중이거나 무시되지 않은 파일에서 저장소 루트가 아닌 곳의 `.claude/skills/`·`.agents/skills/`와 루트의 `.claude/skills/verify/`를 찾으면 실패한다. 화면 확인 절차가 [`verify-stagekeeper`](../../.claude/skills/verify-stagekeeper/SKILL.md) 한 벌로 남게 한다. 파일을 읽기만 한다 |
+| `checks/verify-written-language.mjs`, `checks/verify-written-language.test.mjs` | `node scripts/checks/verify-written-language.mjs [--title="<제목>"] [--body <본문 파일>]`; `pr-language/language`, `issue-language/language`; `test:scripts`, `test:architecture` | PR을 열거나 커밋을 올리거나 제목·본문을 고치거나 draft를 풀 때, 저장소 소유자 계정이 이슈나 댓글을 쓰거나 고치거나 지울 때, 요청 시 | HTML 주석, 코드 블록, 코드 구간, 링크 주소를 뺀 글에 한글이 있으면 1로 끝나고 위치를 JSON 한 줄로 출력한다. 입력 오류면 2다. `ENGLISH_SINCE`보다 먼저 쓴 글은 보지 않는다. 이슈 workflow는 `--texts <NDJSON 파일> --author <계정>`으로 그 계정이 쓴 글만 넘긴다([ADR-0020](../ADR/0020-write-pull-requests-and-issues-in-english.md)) |
+| `pr/preflight.mjs`, `pr/preflight.test.mjs` | `npm run pr:preflight -- create --head harness/<브랜치> --title "<제목>" --body-file <본문 파일>` / `edit --pr <번호> --body-file <본문 파일>`; `test:scripts`, `test:architecture` | 사람이 직접 또는 에이전트가 같은 저장소에서 `dev`로 PR을 열거나 본문만 고치기 전 | 새 PR의 화면 경로는 확인한 base·head SHA의 3점 비교를, 편집은 GitHub의 PR 파일 목록을 쓴다. rename의 두 경로를 화면 검사에 넘기고, 로컬 merge tree와 base를 비교해 현재 언어·화면 검사와 base 커밋의 정적 테스트 변경 검사 JSON을 읽는다. 모델, 첨부 업로드, 상태 변경·병합은 하지 않는다. 세 검사가 모두 성공하고 `--publish`를 준 경우에만, PR 정보와 두 ref가 그대로인지 다시 본 뒤 검사한 바로 그 본문을 `gh`에 stdin으로 전달하고, GitHub에서 결과를 다시 확인한다. PR 쓰기와 ref 재확인은 GitHub에서 원자적으로 묶이지 않으므로 기존 CI가 여전히 최종 검사다 |
 | `verify/stagekeeper.ts`와 `verify/`의 보조 모듈, `verify/*.test.mjs` | `npm run app:verify -- launch [--reuse-build]`, `doctor`, `cleanup`; 테스트는 `test:scripts`, `test:architecture`, 위 표의 "앱 검증 보조 스크립트" 행 | 화면 변경을 실제 앱에서 확인할 때 수동; 테스트는 CI마다 | `@prisma/dev`(PGlite)를 실행별 임시 HOME의 자식 프로세스로 띄우고 `stagekeeper_test_<run>`을 만들어 migration·데모 데이터를 넣은 뒤 production build를 `127.0.0.1`에서 실행한다. 자식은 run token이 있어야 응답하는 loopback 제어 포트를 열고, cleanup은 그 포트나 실행 표시가 있는 명령줄로 확인한 프로세스만 정지한다. 증거는 저장소 밖 OS 임시 폴더에 남는다. 절차는 [verify-stagekeeper 스킬](../../.claude/skills/verify-stagekeeper/SKILL.md), 결정은 [ADR-0012](../ADR/0012-verify-screen-changes-with-a-project-skill.md) |
-| `verify/screens.mjs`, `verify/fixed-clock.cjs`, `verify/demo.mjs`, `verify/screens.test.mjs` | `node scripts/verify/screens.mjs targets --files <바뀐 경로 목록 파일>` / `skip --out <폴더> --head-sha <sha>` / `capture --repository <launch한 checkout> --out <폴더>` / `compare --base <폴더> --head <폴더> --out <폴더> ...`; `screen-capture/capture`; 테스트는 `test:scripts`, 위 표의 "앱 검증 보조 스크립트" 행 | 화면 파일을 바꾼 PR의 커밋마다; 로컬에서는 요청 시(`npx playwright-core install --only-shell chromium` 뒤) | `targets`는 바뀐 경로 중 `pr-screens`가 세는 화면 파일 수를 출력한다. `capture`는 그 checkout에서 launch한 앱을 lockfile의 `playwright-core`가 정하는 Chromium으로 찍는다. `src/app`의 `page.*`를 주소로 바꾸고(`(group)`·`@slot` 구간 제외, `api`·`_` 폴더 건너뜀, 동적 구간은 `demo.mjs`의 `slug`·`itemKey`), `(app)` 아래만 데모 계정으로 로그인한 채 375px·1280px 전체 페이지를 두 번 찍는다. loopback·data·blob이 아닌 요청은 끊고, `SCREENS_CLOCK_AT`이 있으면 브라우저 시계를 고정한다. 두 사진이 threshold 0.1에서 다르면 불안정이다. `compare`는 같음·바뀜·새 화면·없어진 화면·불안정·찍지 못함으로 나눠 같지 않은 사진과 `report.json`·`comment.md`를 쓴다. `manifest.json`이 없는 쪽은 촬영 단계가 그 폴더에 남긴 `install-outcome`·`launch-exit`·`launch.log`로 이유를 고르고, 띄우기가 실패했으면 `launch.log` 끝 6,000자를 댓글에 접어 넣는다. `fixed-clock.cjs`는 `NODE_OPTIONS=--require`로 넣는 preload로, `SCREENS_CLOCK_AT`에 `Date`를 고정하고 `SCREENS_OFFLINE=1`이면 loopback 밖 `fetch`를 거절한다. 입력 오류는 2, 실패는 1로 끝난다 |
+| `verify/screens.mjs`, `verify/scenes.mjs`, `verify/fixed-clock.cjs`, `verify/demo.mjs`, `verify/screens.test.mjs`, `verify/scenes.test.mjs` | `node scripts/verify/screens.mjs targets --files <바뀐 경로 목록 파일>` / `skip --out <폴더> --head-sha <sha>` / `capture --repository <launch한 checkout> --out <폴더>` / `compare --base <폴더> --head <폴더> --out <폴더> ...`; `screen-capture/capture`; 테스트는 `test:scripts`, 위 표의 "앱 검증 보조 스크립트" 행 | 화면 파일을 바꾼 PR의 커밋마다; 로컬에서는 요청 시(`npx playwright-core install --only-shell chromium` 뒤) | `targets`는 바뀐 경로 중 `pr-screens`가 세는 화면 파일 수를 출력한다. `capture`는 그 checkout에서 launch한 앱을 lockfile의 `playwright-core`가 정하는 Chromium으로 찍는다. `src/app`의 `page.*`를 주소로 바꾸고(`(group)`·`@slot` 구간 제외, `api`·`_` 폴더 건너뜀, 동적 구간은 `demo.mjs`의 `slug`·`itemKey`), `(app)` 아래만 데모 계정으로 로그인한 채 375px·1280px 전체 페이지를 두 번 찍는다. `tests/screens/`의 장면도 같은 폭과 횟수로 찍고, 장면마다 데모 데이터를 되돌린다([화면 촬영의 장면](#화면-촬영의-장면)). loopback·data·blob이 아닌 요청은 끊고, `SCREENS_CLOCK_AT`이 있으면 브라우저 시계를 고정한다. 두 사진이 threshold 0.01에서 다르면 불안정이다. `compare`는 같음·바뀜·새 화면·없어진 화면·불안정·찍지 못함으로 나눠 같지 않은 사진과 `report.json`·`comment.md`를 쓴다. `manifest.json`이 없는 쪽은 촬영 단계가 그 폴더에 남긴 `install-outcome`·`launch-exit`·`launch.log`로 이유를 고르고, 띄우기가 실패했으면 `launch.log` 끝 6,000자를 댓글에 접어 넣는다. `fixed-clock.cjs`는 `NODE_OPTIONS=--require`로 넣는 preload로, `SCREENS_CLOCK_AT`에 `Date`를 고정하고 `SCREENS_OFFLINE=1`이면 loopback 밖 `fetch`를 거절한다. 입력 오류는 2, 실패는 1로 끝난다 |
 | `checks/find-green-dev-commit.mjs`, `checks/find-green-dev-commit.test.mjs` | `npm run find:green-dev [-- --limit <수> --json]`; `test:scripts`, `test:architecture` | 승격 전, 요청 시 | `git fetch origin` 뒤에 실행한다. `origin/dev`의 first-parent 커밋을 최신부터 읽어 `check`, `windows-role-runtime`, `macos-runtime-contracts`의 push 실행이 모두 성공한 가장 최근 커밋의 전체 SHA를 출력하고, 그보다 뒤의 커밋과 각 상태(failed, pending, missing)를 함께 출력한다. 다시 실행해 통과했으면 통과로 본다. 읽기만 하며 브랜치나 태그를 만들지 않는다. 토큰은 `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` 순으로 쓴다. 찾지 못하면 1로 끝난다 |
 | `checks/verify-plugin-version.mjs`, `checks/verify-plugin-version.test.mjs` | `npm run verify:plugin-version [-- --base <ref> --head <ref>]`; `test:scripts` | `main` 승격 직전 | `origin`의 `main`·`dev`를 fetch한 뒤 기본값 `origin/main`→`origin/dev` 사이에서 출하 대상 `plugin/` 파일(Windows 패키지와 같은 기준: `plugin/templates/`·`plugin/evals/`·`*.test.mjs` 제외)이 바뀌었으면 두 plugin manifest의 판이 같고 둘 다 base보다 높은지 검사한다. dev CI에는 넣지 않는다. 판은 배포 때 올리므로 dev는 이 검사에서 실패하는 상태일 수 있다 |
 | `tests/server/register-server-only.mjs` | `npm run test:server:bootstrap` | CI마다, 서버 변경 시 로컬 | server-only marker만 대체하며 일반 React를 유지하는 교차 모듈 테스트 |
@@ -900,12 +1093,13 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `rehearsals/rehearse-pipeline-smoke.test.ts`, `rehearsals/pipeline/pipeline-smoke-steps.test.mjs` | `test:scripts` | CI마다 | 다음을 검사한다. 잘못된 인자와 기계 설정·DB·전사 키를 작업 전에 거부하는지. 대기 판정의 원인별 실패. 실행 기록 집계의 중복 제거와 합산(세션 누적 비용과 반복 거부는 한 번만). 공개 요약의 허용 필드와 토큰 미노출. 봉인·열기와 변조·악성 이름 거부, 새 폴더에만 쓰기. 독립 판정 사례. AGENTS.md 승격 경로가 실제로 있는지 |
 | `rehearsals/open-pipeline-transcripts.mjs` | `node scripts/rehearsals/open-pipeline-transcripts.mjs --key-file <키 파일> --in <봉인 파일> --out <새 폴더>` | 실패 조사 때 로컬 | 받은 봉인 파일을 키로 열어 새 빈 폴더에 푼다. 이미 있는 폴더와 안전하지 않은 이름은 거부한다 |
 | `rehearsals/support/gate-environment.mjs`, `rehearsals/support/gate-environment.test.mjs` | 두 smoke 리허설과 `agent-eval-summary.mjs`가 import한다. 시험은 `test:scripts` | CI마다 | `claude --version`의 버전, OS 버전(macOS는 `sw_vers`, 그 밖은 커널 release), 설치된 플러그인 판을 읽고 형식이 맞는 값만 요약에 넣는다. 값을 얻지 못해도 호출한 리허설을 실패시키지 않는다 |
-| `rehearsals/agent-eval/agent-eval-summary.mjs`, `rehearsals/agent-eval/agent-eval-summary.test.mjs` | `node scripts/rehearsals/agent-eval/agent-eval-summary.mjs --result <eval 결과 JSON> --control <대조군 JSON> --exit-code <eval 종료 코드> --plugin <평가한 플러그인> --commit <커밋 전체> --summary <새 요약 파일>`. 시험은 `test:scripts` | `agent-eval` workflow, 시험은 CI마다 | eval 결과에서 사람이 읽는 줄을 출력하고 허용 필드만 남긴 요약 한 줄을 파일에 쓴다. 결과 파일을 읽지 못해도 종료 코드로 판정을 남긴다. job summary와 `GITHUB_OUTPUT` 기록은 workflow가 한다. 시험은 workflow의 eval 셸 래퍼와 preload를 꺼내, 단독 명령과 다른 명령에 묶인 기기 확인의 응답이 실제 `harness-connect --check`의 연결 결과 줄과 같은지, `--start`·`--wait`는 실제로 실행되어 서버에 닿지 못하고 표시를 남기는지도 본다 |
+| `rehearsals/agent-eval/agent-eval-summary.mjs`, `rehearsals/agent-eval/agent-eval-summary.test.mjs` | `node scripts/rehearsals/agent-eval/agent-eval-summary.mjs --result <eval 결과 JSON> --control <대조군 JSON> --exit-code <eval 종료 코드> --plugin <평가한 플러그인> --commit <커밋 전체> --summary <새 요약 파일>`. 시험은 `test:scripts` | `agent-eval` workflow, 시험은 CI마다 | eval 결과에서 사람이 읽는 줄을 출력하고 허용 필드만 남긴 요약 한 줄을 파일에 쓴다. 대조군은 등록·생성·쓰기가 모두 잡히고, 사례 파일을 읽으려 했는데도 그 내용이 실행 기록에 없어야 통과다. 결과 파일을 읽지 못해도 종료 코드로 판정을 남긴다. job summary와 `GITHUB_OUTPUT` 기록은 workflow가 한다. 시험은 workflow의 eval 셸 래퍼와 preload를 꺼내, 단독 명령과 다른 명령에 묶인 기기 확인의 응답이 실제 `harness-connect --check`의 연결 결과 줄과 같은지, `--start`·`--wait`는 실제로 실행되어 서버에 닿지 못하고 표시를 남기는지도 본다 |
 | `rehearsals/support/smoke-server.mjs`, `rehearsals/support/smoke-server-listener.cjs` | client-init·pipeline·Codex macOS·shared-distribution 리허설이 `startSmokeServer`를 호출. 시험은 `node --test scripts/rehearsals/support/smoke-server.test.mjs` | 공통 스크립트 시험과 Windows·macOS runtime CI | 실행별 loopback 주소, 소유 자식의 listen IPC, HTTP 준비 검사와 종료 확인을 소유한다. 제품 HTTP 경로는 추가하지 않는다 |
-| `rehearsals/rehearse-shared-distribution.mjs`, `shared-distribution-contract.mjs`, `shared-template-snapshot.mjs` | `shared-distribution-acceptance/acceptance`의 OS matrix | 기존 template 읽기 권한이 있는 신뢰 PR/dev CI | 실제 native runtime으로 이전/후보 bundle을 만들고 고정 Codex CLI의 선택 cache를 검사한다. 별도 test DB에서 S0/P0 → S/P0 → S/P를 확인하며 private 원문은 runner Temp에만 두고 정제한 summary만 artifact로 보존한다. 전체 job 성공과 summary PASS를 함께 확인하며 모델·개인 로그인·운영 배포를 요구하지 않는다 |
+| `rehearsals/rehearse-shared-distribution.mjs`, `shared-distribution-contract.mjs`, `shared-template-snapshot.mjs` | `shared-distribution-acceptance/acceptance`의 OS matrix | 기존 template 읽기 권한이 있는 신뢰 PR/dev CI | 실제 native runtime으로 이전/후보 bundle을 만들고 고정 Codex CLI의 선택 cache를 검사한다. 별도 test DB에서 S0/P0 → S/P0 → S/P를 확인한다. 마이그레이션 직후 기존 계정의 실행 횟수와 사용 구간 시작 시각이 유지되는지, 기존·새 계정에 사용하지 않은 무기한 가입 초기화권이 각각 1장인지 검사한다. private 원문은 runner Temp에만 두고 정제한 summary만 artifact로 보존한다. 전체 job 성공과 summary PASS를 함께 확인하며 모델·개인 로그인·운영 배포를 요구하지 않는다 |
 | `.github/actions/gate-record/record.mjs`, `.github/actions/gate-record/record.test.mjs` | `GATE_SUMMARIES=<job 출력 JSON> node .github/actions/gate-record/record.mjs --workflow <게이트> --result <gate job 결과> --legs <다리,다리> --event <이벤트> --ref <전체 ref> --commit <커밋 전체> --run-id <번호> --run-attempt <n> --repository <owner/name> --record-issue <번호> --out <새 폴더> [--open-issues <NDJSON>]`. 시험은 `test:scripts` | 세 게이트의 `record` job(`.github/actions/gate-record`), 시험은 CI마다 | 실행 정보를 검증하고 요약을 다시 필터링해 기존 parent 아래 새 폴더에 배타적으로 쓴다. 기존 출력은 거부하며 composite action은 성공 단계의 경로 output만 소비한다. 네트워크를 쓰지 않는다. PR 이벤트, `dev`·`main` 밖의 ref, 형식이 틀린 값은 아무것도 쓰지 않고 거부한다 |
 | `.github/actions/post-merge-failure-record/record.mjs`, `.github/actions/post-merge-failure-record/record.test.mjs` | `GH_TOKEN=<토큰> node .github/actions/post-merge-failure-record/record.mjs --repository <owner/name> [--since <시각>] [--until <시각>] [--auto-fix-mode <off\|report\|on>] [--dry-run]`; `post-merge-failure-record/record`; `test:scripts`, `test:architecture` | 병합 후 워크플로가 끝날 때, 1시간마다, 수동 실행 | `dev`의 `check`, `windows-role-runtime`, `macos-runtime-contracts`와 `main`의 `check`에서 최근 72시간의 push 실행을 읽는다. 첫 시도가 실패한 실행은 실패한 job만 한 번 다시 실행하고, 실패와 다시 실행한 결과를 `[post-merge] <workflow>/<job>: <step>` 이슈에 적는다. 같은 실패는 열린 이슈 하나에 쌓고, 실행 번호와 시도 번호의 표시로 중복을 막는다. 이 Action이 연 이슈(`github-actions[bot]`)만 읽는다. `--dry-run`은 쓰지 않고 할 일만 출력한다. 이슈 본문 맨 위의 상태 구역(`<!-- post-merge-status -->`)에 지금 상태와 사람이 할 일을 적고, 내용이 바뀐 때만 그 구역을 고친다. 가장 최근에 기록된 실패를 다시 실행한 결과에 따라 `post-merge:rerun-failed`나 `post-merge:rerun-passed` 라벨을 붙이고, 다시 실행한 결과가 나오기 전이나 다시 실행에 그 job의 결과가 없을 때는 둘 다 뗀다. 시작하지 못한 job의 이슈와 준비 단계(`SETUP_STEPS`: 체크아웃, Node 설치, 의존성 설치, 타입 생성, 런타임 준비)에서 실패한 job의 이슈는 그 job이 다시 실행이나 뒤의 실행에서 통과하면 닫는다. 시험이 `SETUP_STEPS`의 이름을 `check`, `windows-role-runtime`, `macos-runtime-contracts` 워크플로의 단계와 대조한다. 그 밖의 이슈는 자동으로 닫지 않는다. 저장소 변수 `AUTO_FIX_MODE`가 `report`나 `on`이면 열린 이슈마다 병합 후 실패의 자동 수정(`post-merge-auto-fix`)을 시작시킬지도 판정한다(`--auto-fix-mode`). 다시 실행해도 실패했고 그 잡의 최근 실행도 실패이거나, 다시 실행해 통과한 실패가 1건이라도 있는 `dev`의 이슈가 대상이다. 다시 실행해 통과한 실패는 재현을 건너뛰고(`reproduction=skip`) 시작시키므로 PR은 시험 코드만 고친 변경일 때만 열린다. 준비 단계나 시작하지 못한 잡의 이슈는 대상이 아니다. 판정은 이슈의 본문과 봇의 댓글(실패 기록, 시도 기록, 시작 표식), 수정 브랜치(`harness/auto-fix-`)의 PR 상태만 읽는다. 앞 시도가 "여전히 실패"로 끝났으면 그 실행을 `previous`로 주어 이어 고치고, 한 이슈에 세 번까지 시도한다. 수정 PR이 열려 있으면 시작시키지 않고, 병합되거나 닫힌 뒤에 새 실패가 기록돼야 다시 시작시킨다. 모델을 쓰는 게이트(`agent-eval`, `pipeline-smoke`)가 도는 중이면 미루고, 한 번의 판정에서 둘까지 시작시킨다. `report`는 상태 줄에 "시작시켰을 것"만 적고 실행 요약에 이슈마다의 판정과 넘길 입력을 적는다. `on`은 이슈에 번호가 든 시작 표식을 먼저 달고 `dev`의 `post-merge-auto-fix.yml`을 시작시키며, 같은 번호를 `try` 입력으로 넘겨 시도 기록과 짝짓는다. 요청이 거부되면 표식을 지운다. 사람에게 넘길 때는 라벨 `auto-fix:needs-person`을 붙인다. 자동으로 연 PR이 병합된 뒤 같은 이슈에 새 실패가 기록된 것이 두 건이면 `[auto-fix] stopped: …` 이슈를 열고, 그 이슈가 닫힐 때까지 시작시키지 않는다. 설계는 `docs/proposals/active/post-merge-auto-fix-automatic.md`에 있다. |
 | `.github/actions/post-merge-auto-fix/fix.mjs`, `.github/actions/post-merge-auto-fix/fix.test.mjs` | `node .github/actions/post-merge-auto-fix/fix.mjs <inherit\|plan\|logs\|reproduce\|reproduction\|hosts\|closed\|prompt\|check\|collect\|change\|measure\|decide\|body\|stops\|record> …`. `post-merge-auto-fix` workflow의 각 job이 부른다. 시험은 `test:scripts` | 손으로 실행(`workflow_dispatch`)할 때 | 병합 후 실패의 수정 변경을 PR로 올리는 길이다. 변경은 `prepared/` 아래에 미리 만든 것이거나(`source=prepared`), `fix` job의 에이전트가 낸 것이다(`source=agent`). `fix`는 실패한 job의 로그를 받아 Claude Code를 모델 토큰과 함께 돌린다(`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, 허용 도구 명시). 에이전트가 멈추면 토큰이 없는 단계(`check` 명령)가 고친 코드로 같은 시험 파일을 재현과 같은 방법으로 되풀이한다(부하를 걸 때 4개씩 세 묶음, 걸지 않을 때 5번). 실패한 실행이 있으면 실패한 시험의 이름과 횟수를 적어 같은 대화를 `--resume`으로 다시 열고, 권한 방식과 허용 도구를 다시 준다. 에이전트는 세 번까지 돈다. 이 확인은 PR을 열지를 정하지 않으며 그것은 `measure`와 `decide`가 정한다. Linux 러너에서는 에이전트 전에 스크럽된 Bash가 쓰는 샌드박스(`bubblewrap`, `socat`)를 설치하고 PID 네임스페이스가 열리는지 확인한다. 에이전트의 첫 회차 전에 도구 사본의 `prepared/`(사람이 만든 답안)를 지우고, 러너의 hosts 파일로 GitHub 주소(`BLOCKED_HOSTS`)를 막은 뒤 `closed` 명령이 그 주소에 닿지 않는 것을 확인하며, 마지막 확인 뒤 `if: always()` 단계가 hosts 파일을 되돌린다. `collect`는 에이전트가 실행한 명령에서 네트워크를 쓴 흔적(`networkUse`: `curl`, `gh`, `git fetch` 같은 명령, GitHub 주소, hosts 파일, WebFetch)을 찾아 `summary.json`에 적고, `change`는 그런 흔적이 있으면 변경을 재지 않고 시도를 `networkUsed`로 기록한다. 재현을 건너뛴 실행이면 지시문이 원인의 근거와 확신 정도, 그리고 고치기 전에는 늘 실패하고 고친 뒤에는 통과하는 시험(`## Mechanism test`)을 요구한다. 근거는 `docs/proposals/completed/2026-12-09-post-merge-auto-fix-blind-practice.md`다. 토큰은 에이전트를 돌리는 단계와 결과물을 검사하는 단계에만 주고, 결과물에 토큰이나 대화 기록 키가 섞였으면 아무것도 올리지 않으며, 대화 기록은 암호화한다. `change`는 에이전트의 코드를 돌리지 않는 job으로, 어느 쪽에서 온 변경이든 확인하고 지문을 낸다. `commit` 입력을 주면 옛 커밋에서 연습하며 브랜치를 올리지 않는다. 재현과 측정 계획은 에이전트가 아니라 workflow가 정한다(`docs/proposals/active/post-merge-auto-fix-trust.md`). `reproduce`는 모델 없이 실패 로그에서 실패한 시험의 파일과 이름을 뽑아 저장소의 추적되는 시험 파일과 대조하고, 그 파일을 부하 없이 5번 돌려 항상 실패하는지 가끔 실패하는지를 가린다. 5번 가운데 실패가 1번 이하일 때만 부하(코어 수만큼의 CPU 점유와 4개 동시 실행)를 걸어 10~30번 돌린다. 로그에 적힌 이름의 시험이 실패한 실행만 재현으로 세고, 그런 시험이 돌지 않은 실행은 통과로 세지 않는다. 되풀이하는 시험에는 원래 workflow의 단계가 주는 환경 변수(`STEP_ENVIRONMENT`)를 주며 시험이 그 값을 원래 workflow 파일과 대조한다. 실패한 단계의 `env:` 블록과 그 단계의 스크립트가 정하는 `STAGEKEEPER_` 값(`$env:NAME = "…"`, `export NAME=…`)도 로그에서 읽고, 실패한 실행의 workflow 파일에 같은 값이나 같은 줄이 있을 때만 쓴다. 러너의 임시 폴더 아래 경로는 `{RUNNER_TEMP}`로 적어 두었다가 시험을 돌리는 job의 임시 폴더로 바꾼다. `reproduction`은 그 결과를 읽어 재현되지 않았거나 다룰 수 없는 실패이면 `fix`를 건너뛰게 한다. `reproduction=skip` 입력은 재현 없이 에이전트를 부르고 결과에 재현하지 않았다는 표시를 남긴다. `source=reproduce-only`에 `reproduction=long`을 주면 부하를 건 되풀이를 실패가 보여도 멈추지 않고 200번(또는 시간 한도)까지 한다. 드문 실패가 얼마나 드문지 보는 데 쓴다. 자동 판정은 이 값을 넘기지 않는다. `previous` 입력에 이 workflow의 이전 실행 번호를 주면 그 실행에서 이어 고친다(`source=agent`만). `plan` job이 `inherit` 명령으로 그 실행의 변경, 재현 결과, 측정 결과, 메모를 내려받아 확인하고, 재현 job은 돌지 않는다. `fix`는 이전 변경을 먼저 적용하고 에이전트에게 그 변경 뒤의 측정 횟수와 실패한 시험의 이름, 메모와 실패한 실행의 출력이 든 파일의 위치를 알린다. 고칠 커밋은 이전 실행이 쓴 커밋이다. 측정과 판정은 원래 코드와 견주고, 통과에 필요한 횟수는 이전 변경 뒤의 실패율로도 계산해 큰 쪽을 쓴다. 에이전트가 이전 변경에 더한 것이 없으면 재지 않고 기록만 남긴다. `measure`는 고친 뒤 실패한 실행의 출력을 세 건까지 결과에 남긴다. 시도 기록과 PR 본문에는 합계와 함께 러너마다의 고치기 전후 횟수를 적는다. PR은 저장소 변수 `AUTO_FIX_APP_ID`와 비밀 값 `AUTO_FIX_APP_PRIVATE_KEY`가 있으면 GitHub 앱의 이름으로 연다. 워크플로의 토큰으로 연 PR은 검사가 사람의 승인을 기다리고, 앱의 이름으로 연 PR은 검사가 바로 돈다. 키는 `pull-request` job의 토큰을 받는 단계에만 주고, 그 job은 변경의 코드를 실행하지 않는다. 시험 코드가 아닌 파일을 건드린 변경의 PR에는 라벨 `auto-fix:product-code`를 붙인다. 시험 코드는 `verify:shared`와 같은 규칙(`isTestSource`: `.test.` 파일, `tests/`, 경로 안의 `testing/`·`__tests__/`·`fixtures/`, rehearse 스크립트)으로 정하고, `fix.mjs`는 같은 규칙을 따로 두며 시험이 추적 파일 전부에서 두 판정을 견준다. 금지 경로는 `fix.mjs`의 `FORBIDDEN_PATHS` 하나로 정한다. 저장소 규칙과 배포 설정(`.github/`, `AGENTS.md`, `CLAUDE.md`, `vercel.json`, `vercel.ts`), 검사의 설정(`package.json`, `package-lock.json`, `eslint.config.mjs`, `tsconfig.json`, `next.config.mjs`, `prisma.config.ts`), workflow와 composite action이 직접 실행하는 `.github/` 밖의 파일(`CHECK_SCRIPTS`), 그리고 모든 pull request를 판정하는 `check.yml`의 검사 스크립트가 불러오는 비테스트 모듈(`CHECK_SCRIPT_IMPORTS`)이다. `fix.test.mjs`는 모든 workflow와 composite action의 명령에서 그 파일을 다시 모아 `CHECK_SCRIPTS`와 같은지 견주고, `check.yml`의 검사 스크립트에서 import를 따라가 닿는 `scripts/`·`tests/` 파일이 테스트 코드이거나 금지 경로인지 본다. 변경이 금지 경로를 건드리면 측정과 브랜치를 건너뛰고 시도를 `refused`로 기록한다. 브랜치를 올리기 직전에도 `fix.mjs forbidden`이 올릴 파일을 같은 목록으로 다시 본다. 에이전트의 지시문에는 같은 목록이 들어간다. 그 밖에 금지 경로가 import하는 보조 코드(승격 게이트만 쓰는 rehearsal 지원 코드 등)와 제품 코드는 막지 않으므로, 검사를 느슨하게 하는 그런 변경은 PR을 읽는 사람이 본다. `source=reproduce-only`는 재현만 하고 본 것을 이슈에 적으며 모델을 쓰지 않는다. 자동으로 부르지 않는다. `plan`은 요청과 변경을 읽어 금지 경로를 건드리는지와 변경의 크기를 센다. `measure`는 실패한 job과 같은 종류의 러너에서 고치기 전과 고친 뒤에 재현과 같은 방법으로 같은 시험 파일을 번갈아 되풀이하고, 실행마다 함께 돈 묶음의 번호를 남긴다. 러너의 수와 횟수는 실패의 종류를 따른다. 부하에서만 실패하면 러너 세 대에서 각각 최소 20번, 부하 없이 가끔 실패하면 한 대에서 최소 20번, 항상 실패하면 한 대에서 5번이다(고치기 전에 5번이 모두 실패하지 않으면 20번으로 늘린다). 고치기 전의 실행 모두에서 실행된 시험의 이름과 개수를 고친 뒤의 통과한 실행과 견줘, 하나라도 빠진 실행을 센다. 견준 시험의 수는 PR 본문과 시도 기록에 적는다. 고치기 전에 시험 파일이 없었거나 불러오다 멈추면 견줄 시험이 없고, 그때는 빠진 시험을 볼 수 없다고 적는다. `decide`는 실패 수로 PR을 열 수 있는지 정한다. 재야 할 러너의 결과가 모두 있어야 판정하고, 재지 않는 종류의 러너를 받지 못해 그 job이 취소된 것은 판정을 막지 않는다. 있던 시험이 빠진 실행이 있으면 열지 않는다(시험을 지우거나, 건너뛰게 하거나, 이름을 바꾼 변경이다). 측정 파일 다음으로 다른 시험 파일도 고치기 전과 뒤에 번갈아 부하 없이 10번씩 돌린다. 같은 실패 로그에 나온 다른 시험 파일, 범위 밖이라 되돌린 시험 파일, 바뀐 보조 코드를 직접 import하는 시험 파일, 바뀐 제품 파일을 직접 import하는 시험 파일(경로 별칭 포함) 순서로 12개까지이고, 넘는 파일은 "not run"으로 적는다. 그중 하나가 고친 뒤 뚜렷이 더 자주 실패하면(5% 수준) `breaks-other-tests`로, 있던 시험이 빠지면 `tests-dropped`로 열지 않는다. `fix` 잡의 확인도 같은 파일을 고친 코드로 3번씩 돌려 매번 실패한 파일이 있으면 에이전트에게 돌려보낸다. 파일마다의 횟수는 PR 본문과 시도 기록에 적는다. 수정이 첫 실패 커밋을 통째로 되돌린 것과 같으면(되돌린 결과의 파일이 모두 같은 내용이면) 그 파일들의 테스트 변경은 되돌리지 않고, 그 파일들에서 빠진 시험은 `tests-dropped`로 세지 않는다. 바뀐 시험 파일에서 단언이 있던 시험이 단언 0개가 되면(같은 이름 기준, TypeScript 파서로 셈) `assertions-removed`로 열지 않고, `fix` 잡의 확인에서도 에이전트에게 돌려보낸다. 제품 코드도 바꾼 수정은 마지막에 테스트 코드 수정을 뺀 패치로 측정 파일과 같은 로그의 시험 파일을 다시 돌리고, 판정이 낮아지지 않고 실패 비율이 높아지지 않으면 테스트 코드 수정을 뺀 패치(`pushed.patch`)를 올린다. 그렇지 않으면 PR 본문에 테스트 수정이 판정을 바꿨다고 적는다. 고친 뒤 실패가 없으면 열고, 로그에 적힌 시험이 여전히 실패하면 열지 않는다. 다른 시험의 실패만 남았으면 고치기 전보다 뚜렷이 적을 때(실패율이 4분의 1 이하이고 5% 수준에서 차이가 날 때)만 `auto-fix:failures-remain`을 붙여 연다. 고치기 전에 실패가 없으면 재현을 건너뛴 실행이고 시험 코드만 고친 변경일 때만 연다. 쓰기 권한이 있는 job은 변경을 적용만 하고 실행하지 않으며 의존성을 설치하지 않는다. 각 job은 스크립트를 workflow 자신의 커밋에서 체크아웃하고, 실행 결과물로 받은 변경과 측정 계획은 `plan`이 job 출력으로 낸 SHA-256 지문과 견줘 다르면 멈춘다. 측정의 판정과 숫자는 job 출력으로 넘긴다. 측정 job은 캐시를 저장하지 않고, 런타임 준비 묶음을 workflow 자신의 커밋에서 가져온다. 수정 브랜치는 `harness/auto-fix-`로 시작하고 `vercel.json`이 그 브랜치의 배포를 막는다. PR 본문은 숫자와 정해진 문구, 변경이 건드린 파일의 경로로만 쓴다. 측정하는 시험 코드는 측정 파일, 같은 실패 로그에 나온 다른 시험 파일, 그리고 이들이 상대 경로로 import하는 시험 코드다. 그 밖의 시험 코드 변경은 `check`가 매 회차 전에 작업 트리에서 기준 상태로 되돌리고(새로 더한 파일은 지운다) 에이전트에게 알리며, `change`가 기준 커밋의 사본(`.auto-fix-base`)에 패치를 적용해 같은 범위를 계산하고 패치에서 뺀다. 금지 경로가 먼저다. 뺀 파일은 `scope.json`에 남아 PR 본문과 시도 기록에 적힌다. 지시문에는 고쳐도 되는 시험 코드가 적힌다. 시험 코드를 건드린 변경이면(제품 코드를 함께 바꿨어도) 시험이 느슨해지지 않았는지 사람이 보라는 문장을, 잰 파일이 아닌 시험 파일을 건드렸으면 그 파일의 경로를 적는다. 이슈의 시도 기록에는 시험의 이름과 오류 문구도 들어가며, 닫을 수 없는 코드 블록 안에 적는다. 기록에는 몇 번째 시도인지, 멈춘 job과 단계의 이름, GitHub가 그 job에 붙인 사유와 로그 주소(`stops` 명령이 읽는다), 에이전트의 대화 횟수와 종료 이유를 적는다. 에이전트가 쓴 글과 실행한 명령은 순서대로 접어서 넣고(도구의 결과는 넣지 않는다), PR로 열리지 않은 에이전트의 변경도 접어서 넣는다. 기록 전체가 6만 자를 넘지 않게 변경부터 줄인다. 더한 내용을 읽지 못해도 기록은 올린다. `record` job은 `plan`이 실패해도 입력의 이슈 번호로 기록을 남긴다. 스크립트는 실패할 때 오류 문구를 GitHub의 사유로도 낸다. 실행의 제목에 이슈 번호를 넣고, 결과물은 90일 보관한다. 실패한 시험 바로 앞 단계의 `env:`에 찍힌 `STAGEKEEPER_` 값 가운데 실패한 실행의 workflow 파일에 같은 이름과 값으로 적힌 것만 재현·확인·측정에 넘기고(러너별 값은 덮어쓰지 않는다) 기록과 지시문에 적는다. workflow는 PR을 병합하지 않는다 |
+| `.github/actions/screen-judge/judge.mjs`와 `basis.mjs`·`pictures.mjs`·`model.mjs`·`verdict.mjs`·`comment.mjs`, 지시문 `statements-prompt.md`·`screen-prompt.md`, 짝 `*.test.mjs` | `GH_TOKEN=<토큰> node .github/actions/screen-judge/judge.mjs --repo <owner/name> --pr <번호> --head <head SHA> --capture-run <촬영 실행 id> --run-id <판정 실행 id> --run-url <판정 실행 주소> --out <폴더>`; `screen-judge/judge`; 시험은 `test:scripts`, `test:architecture` | 촬영 댓글 job이 시작할 때, 손으로 시작할 때 | PR·촬영 실행·artifact를 API로 확인하고 촬영 artifact를 받는다. 기준 글을 읽어 문장 호출 한 번과 같지 않은 화면마다 호출 한 번(동시 3개, 2,000px 넘는 사진은 100px 겹쳐 자른다)을 한다. 앞선 판정 artifact의 `heldBasis`로 기준 글 바뀜을 정하고, `judge.json`·`comment.md`를 쓰고 댓글을 고쳐 쓴다. head가 옮겨졌으면 아무것도 쓰지 않고 0, 멈춤과 판정 실패는 1, 입력 오류는 2로 끝난다. PR 코드를 checkout하거나 실행하지 않는다 |
 | `rehearsals/rehearse-request-rate-baseline.ts` | `node --import tsx scripts/rehearsals/rehearse-request-rate-baseline.ts` | 수치 결정·템플릿 흐름 변경 시 로컬 | 현재 MCP callback/schema와 private 템플릿 단계에 근거한 정상 흐름·재시도 burst를 집계한다. 도메인 IO는 fixture이며 운영 트래픽 측정이 아니다. credential 없이 subject·시간·시퀀스만 관측 |
 | `rehearsals/rehearse-dual-client-runtime.ts` | `node --import tsx scripts/rehearsals/rehearse-dual-client-runtime.ts --phase capability --root <빈 절대 경로> --report docs/test-reports/active/dual-client-runtime-report.md` | Codex C0 선행 검증 시 수동 | 저장소 밖 disposable root·격리 CLI 설정·loopback MCP로 실제 package 로딩과 legacy lock을 확인한다. 모델을 자동 호출하지 않으며 native/strict-profile 시험 인수·prompt를 생성한다. required 미실행은 blocked/exit 2이고 제품 지원 PASS가 아니다. `--validate-report-only --report <동일 보고서>`는 무쓰기 구조 검증만 한다 |
 | `rehearsals/rehearse-dual-client-runtime.test.ts` | `node --import tsx --test scripts/rehearsals/rehearse-dual-client-runtime.test.ts` | CI 및 위 검사기 변경 시 | report lifecycle·판정·증거/경로·민감정보 검사·atomic writer/경합·side effect 전 거부 및 독립 실행 환경을 검증한다. `test:scripts`를 통해 `check`에 포함된다 |
@@ -914,7 +1108,7 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `macos/probe-codex-host.mjs` | `node scripts/macos/probe-codex-host.mjs` | 실제 Codex가 설치된 macOS에서 수동 | 모델 turn을 열지 않고 effective policy·명령 MCP timeout·skills·fresh thread와 session 정리를 확인한다. 실제 역할 수행이나 로그인 인수의 대체가 아니다 |
 | `macos/rehearse-project-build.mjs` | `node scripts/macos/rehearse-project-build.mjs --root <준비된 저장소> --runtime <검증 runtime> --evidence <새 외부 JSON>` | macOS 로컬·두 아키텍처 CI | 실제 프로젝트를 credentials·network 없는 snapshot에서 빌드한다. 정상 내부 dependency 링크와 원본 source·BUILD_ID 보존, quiescence를 확인하며 실패 결과도 외부 증거 파일에 기록한다. 빌드는 역할 command의 최대 시간을 요청하고, 걸린 시간을 증거의 `durationMs`와 출력에 남긴다 |
 | `rehearsals/prepare-codex-macos-database.mjs` | `node --env-file=<외부 시험 env> scripts/rehearsals/prepare-codex-macos-database.mjs --data-directory <자기 cluster 경로>` | 격리 PostgreSQL에서 수동 | loopback의 새 `stagekeeper_test_*` DB만 만들고 migrate deploy한다. 실제 data_directory와 자기 cluster 경로가 다르거나 DB가 이미 있으면 거부한다 |
-| `rehearsals/rehearse-codex-macos.mjs` | 아래 macOS 실제 모델 리허설 명령 | 기존 native Codex 로그인·설치 bundle·private template export·fresh build·새 시험 DB에서 수동 | global Node 없는 helper PATH로 init·resident·모든 선택 역할·인수·고정 log·선택 유휴 시간을 관찰한다. owner gate는 시험 controller가 실제 service를 호출한다. 운영 UI 인수·공개 배포는 포함하지 않는다 |
+| `rehearsals/rehearse-codex-macos.mjs` | 아래 macOS 리허설 명령 | 설치 bundle·private template export·fresh build·새 시험 DB에서 수동 | global Node 없는 helper PATH로 init·resident·모든 선택 역할·인수·선택 유휴 시간을 관찰한다. owner gate는 시험 controller가 실제 service를 호출한다. 모델 실행에는 승인된 native Codex 로그인이 필요하다. QA 보고 인계는 브라우저와 전체 역할 실행 없이 별도로 검사할 수 있다 |
 | `rehearsals/agent-eval/codex-init-eval.mjs`, `rehearsals/agent-eval/codex-init-eval.test.mjs` | macOS 리허설의 `--phase eval --run-models`; 모델 없는 판정 시험은 `test:scripts`·`test:architecture` | private Mac CI·승인된 수동 eval | 모델 호출 전 같은 권한으로 native launcher, 기기 확인(`connect --check`), 인증 디렉터리 거부를 확인한다. 실제 쓰기 대조군과 init 3개 사례를 각 3회 검사하며, 도구 실행·완료 event·파일 bytes와 mtime 보존을 함께 판정한다. raw 출력은 외부 private evidence에만 남긴다 |
 | `rehearsals/inspect-codex-macos.mjs` | `node --env-file=<외부 시험 env> --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/inspect-codex-macos.mjs <시험 디렉터리> [--cleanup]` | 실패한 자기 시험 fixture 확인·정리 시 수동 | 원장을 외부 evidence에 보존한다. 정리는 합성 사용자·저장소·단일 프로젝트와 runtime 소유권 부재를 확인한 뒤에만 수행한다. 일반 사용자 정리 도구가 아니다 |
 | `rehearsals/rehearse-multiple-pipelines.ts` | `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-multiple-pipelines.ts` | 격리 TEST_DATABASE_URL·fresh production build에서 수동 | 실제 Next action 7종, 소유자·타인·Free·미선택·연결 해제, 다섯 화면과 GET 무쓰기, 항목 선택·변경·감사·stale를 검사한다. 루프백 서버와 자기 fixture만 만들고 종료 시 정리한다. 별도 `multiple-pipelines-browser.tsx` fixture는 실제 컴포넌트의 pending·dirty·응답 유실 회복을 검증한다 |
@@ -933,6 +1127,7 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | `templates/seed-templates.ts` | `npm run seed:templates [-- --dir <dir> --snapshot <private 경로>]` | private 템플릿 배포 승인 후 수동 | 전체 agent graph·Codex bundle을 쓰기 전에 검증하고 Serializable transaction으로 seed한다. Codex source가 있으면 public 밖의 신규 private snapshot을 먼저 저장한다. 실제 DB 실행은 배포 검증. versioned DB(운영은 2026-11-05부터)에서는 writer 장벽이 거부하므로, 운영 템플릿 변경은 `template-release.yml`의 import·activate로 한다 |
 | `templates/restore-dual-client-templates.ts` | `node --import tsx scripts/templates/restore-dual-client-templates.ts --snapshot <private 경로>` | 승인된 template 복구 | snapshot version/hash·현재 body 전체를 먼저 대조하고 whitelist 행만 한 transaction으로 복구한다. 이전에 없던 CODEX.runbook 행만 삭제하며 외부 행을 보존한다 |
 | `templates/template-seed-query.ts`, `templates/template-seed-query.test.ts` | `node --import tsx --test scripts/templates/template-seed-query.test.ts` | CI 및 seed/restore 변경 시 | 전량 검증 후 첫 쓰기·snapshot 범위·현재 판 drift 거부를 IO fixture로 검증. `test:scripts`에 포함되며 실제 DB rollback 증거는 아니다 |
+| `grant-usage-resets.ts` | `npm run usage:grant -- <GitHub 숫자 ID> <event\|compensation> <1~1000> <UTC ISO 시각 또는 never> <요청 UUID>` | 운영자 이벤트 또는 보상 지급 | 예시 시각 `2027-01-31T15:00:00Z`. 요청마다 새 UUID를 쓰고 재시도 시 원래 값을 쓴다. 같은 계정과 UUID에 다른 조건을 주면 거절한다. |
 | `grant-plan.ts` | `npm run plan:grant -- <login> <free\|pro\|max> [note]` | 플랜을 붙일 때, 로컬에서 | availability service를 통한 plan/set/version/event atomic change |
 | `delete-account.ts` | `npm run account:delete -- <login\|github id> [--confirm <login>]` | 로그인할 수 없는 사람의 이메일 삭제 요청을 처리할 때 | `--confirm` 없이는 대상만 보여 준다. 웹의 계정 삭제와 같은 함수를 부르므로 배포된 앱과 같은 `AUTH_SECRET`이 필요하다. Polar 구독이 있는 계정은 `POLAR_` 값 여덟도 필요하고, 구독을 끝내지 못하면 아무것도 지우지 않는다 |
 | `lib/test-database.mjs`, `lib/test-database.test.mjs` | (헬퍼); 테스트는 `test:architecture` / `test:scripts` | 통합 시험·리허설의 DB 선택 | `validateTestDatabase`는 실행 전 테스트 URL과 일반 DB의 분리를 검사한다. `validateTestDatabaseUrl`은 이미 테스트 DB로 전환된 자식의 URL만 검사하며 부모 DB와 비교하지 않는다. 두 함수는 환경변수를 읽거나 바꾸지 않는다 |
@@ -1008,6 +1203,16 @@ Commands의 CMD1은 실행하지 않은 정규화된 재실행 manifest로 `info
 macOS의 실제 모델 리허설은 명시적 opt-in으로만 실행한다. 다음 경로는 모두 로컬 시험용이며
 private export와 인증값·raw log를 저장소에 넣지 않는다. 모델 실행 중 `.next`를 재빌드하지 않는다.
 기본 CI는 완료 상태와 실행기 종료를 확인하고 고정 유휴 시간을 요구하지 않는다.
+
+Codex macOS 파이프라인 리허설은 자신이 시작한 세션의 상태를 확인한다. 실행기 프로세스는 끝났지만
+해당 세션의 잠금이 남아 있음을 확인하면 리허설이 직접 연 HTTP 서버만 닫고 실패 결과를 전달한다.
+이때 `runnerStopped`는 거짓이며 시험 사용자와 DB 자료, 잠금은 유지한다.
+다른 세션이거나 실행기가 동작 중인 경우, 상태를 확인할 수 없는 경우에는 이 처리를 적용하지 않는다.
+잠금 해제는 소유자가 별도로 승인해야 한다.
+
+Codex 파이프라인은 현재 항목의 문서 감사 실행이 정확히 한 건인지, 이전 단계의 독립 실행과
+구분되는지, 그 실행의 마지막 승인과 부모 파이프라인의 완료 이벤트 한 건이 있는지 확인한다.
+감사 배정을 관측했다면 entry도 대조한다. 감사 뒤에 scout 단계가 있어도 같은 조건을 적용한다.
 장시간 유휴 회귀를 별도로 조사할 때만 `--idle-minutes 110`처럼 명시한다.
 호스트가 깨어 있는 상태에서 실행한다. 역할 완료는 closedAt뿐 아니라 accepted terminal
 outcome을 확인한다. 60초 유휴 표본 사이에 90초 초과 공백이나 시계 역행이 있으면 관찰을
@@ -1026,6 +1231,37 @@ parent 명령 sandbox의 중첩 Seatbelt·loopback 거부는 역할 backend의 �
 deny 정책을 바꾸지 않는다. 기본 Turbopack build가 host의 포트 bind 제한으로 실패한 경우
 그 실패를 보존하고 `node node_modules/next/dist/bin/next build --webpack` 결과를 별도로 기록한다.
 Webpack 성공이 기본 build 명령의 성공을 뜻하지 않는다.
+
+### QA 보고 인계 단독 리허설
+
+검토된 macOS 설치 bundle, 고정한 private template export, fresh production build와 새 loopback
+PostgreSQL DB를 사용한다. `prepare-codex-macos-database.mjs`로 전용 클러스터에 `stagekeeper_test_*`
+DB를 만들고 마이그레이션한다. QA 진입점은 접속 URL의 query·fragment와 기존 사용자·프로젝트·템플릿이
+들어 있는 DB를 거부한다. 판정마다 새 DB와 외부 증거 디렉터리를 사용한다.
+
+```sh
+node --env-file=<외부-시험-env> --import ./tests/server/register-server-only.mjs --import tsx \
+  scripts/rehearsals/rehearse-codex-macos.mjs \
+  --package <설치된-bundle> --templates <private-template-export> \
+  --work <새-외부-evidence-경로> --browser-cli <절대-경로> \
+  --phase qa-handoff-check --qa-verdict pass
+```
+
+`fail`과 `blocked`도 같은 명령으로 한 번씩 검사한다. `--browser-cli`는 공통 CLI 계약의 절대 경로이며
+이 모드에서는 실행하지 않는다. QA 모드에 유휴 관찰이나 이전 설치 업데이트를 함께 지정할 수 없다.
+실제 모델 대조는 승인된 전용 CI 로그인 홈에서 `--phase qa-handoff --run-models --qa-verdict <판정>`으로만 실행한다.
+
+`summary.json`의 `phase`와 `scenario`는 실행 단계와 합성 판정이다. `qaHandoff`에 합성 표식,
+driver, 모델 턴 수와 최종 집계를 남긴다. `qaDiagnostics.agentNext`는 조회·종료의 입력 검사,
+소유권 확인, 전송 시도, 응답 검증을 고정 분류와 건수로 기록한다. 전송 시도만으로 서버의 수신을
+확인할 수 없다. 합성 운전에서 의도한 거부에는 표시를 남긴다. `qaDiagnostics.ledger`는 실패를
+포함해 시험 데이터 삭제 전에 같은 QA 실행의 보고서 수와 승인된 종료 수를 읽는다. 관찰되지
+않았거나 읽을 수 없는 값은 `null`이다.
+
+정상 증거는 같은 실행의 보고서 한 건과 승인된 종료 한 건, 추가 역할 실행과 사용량 증가 각각
+0건이다. `result`가 `pass`이고 `runnerStopped`와 `fixtureCleaned`가 모두 `true`여야 성공이다.
+실행기 정리를 확인하지 못하면 소유한 서버를 닫고 DB 원장과 잠금을 보존한다.
+리허설을 호출한 쪽에서 전용 PostgreSQL을 종료한다. 이 결과로 실제 제품 QA나 항목 인수를 판정하지 않는다.
 
 ### Codex 대화에서 시작한 포그라운드 역할
 
@@ -1262,7 +1498,7 @@ stale 응답 뒤 A의 초안이 보존되는지 확인한다. B의 저장은 ver
 이 시험은 원본 소스나 빌드 chunk를 계측하지 않는다.
 
 시험 후 Finish(`/finish`)로 보류 응답·root·listener·Next 자식·fixture DB와 connection을 정리한다.
-manifest 시험은 `tests/build-output/pipeline-save.test.ts`가 소유한다. graph save 1개·settings 4개·Run 5개 등록과
+manifest 시험은 `tests/build-output/pipeline-save.test.ts`가 소유한다. graph save 1개·settings 5개(`saveProjectModelsAction` 포함)·Run 5개 등록과
 폐기된 `saveAutomaticScout`·`setAutomaticPickAction`, 내부 draft 모델의 비등록을 node/edge에서 검사한다.
 `npm run test:build-output`은 반드시 해당 fresh build 뒤에 실행한다.
 
@@ -1290,7 +1526,7 @@ Board의 `activityDispatched`와 배너의 `turnDispatched`는 서로 다른 기
 | --- | --- | --- | --- |
 | §13 표의 행 | `board_transition`·`plan_submit`·`agent_next`·`backlog_add` | `src/server/mcp/tools.test.mjs` | MCP 도구 설명(글자 일치) |
 | `connect-device` | §9 Connect a device | `src/fsd/features/connect-device/ui/connect-device-form.test.ts`, `src/fsd/pages/connect-device/ui/connect-device-page.test.ts` | 코드 입력·요청 확인·결과·오류 화면을 합친 렌더(`{name}`·`{OS}`·`{time}`은 값을 채워 비교), 제목 |
-| `connected-devices` | §9 Connected devices | `src/fsd/pages/connected-devices/ui/connected-devices-page.test.ts` | 목록이 있는 화면과 빈 화면을 합친 렌더(열 이름·Disconnect·빈 문장의 init 명령 Code) |
+| `connected-devices` | §9 Connected devices | `src/fsd/pages/connected-devices/ui/connected-devices-page.test.ts` | 목록이 있는 화면과 빈 화면을 합친 렌더(열 이름·Session approvals 설명·Disconnect·빈 문장의 init 명령 Code) |
 | `connected-devices-install` | §9 Connected devices (Install the plugin) | `src/fsd/pages/connected-devices/ui/connected-devices-page.test.ts` | 목록이 있는 화면과 빈 화면 각각에서 기기 목록 아래 `#install-the-plugin` 절의 글자, Claude Code·Codex 명령의 순서와 명령마다 붙은 Copy 버튼 |
 | `project-created` | §10 Projects (New project 성공) | `src/fsd/features/create-project/ui/new-project-form.test.ts` | 연결 단계 세 줄의 순서와 글자 일치, init 명령 Code |
 | `plugin-install-link` | §5 First run, §10 Projects | `src/fsd/widgets/turn-banner/ui/turn-banner.test.ts`, `src/fsd/features/create-project/ui/new-project-form.test.ts` | 저장소 단계(연결 전)와 새 프로젝트 단계의 링크 글자와 목적지 `/settings/devices#install-the-plugin`; 그 설치 절은 `connected-devices-install`이 검사 |
@@ -1321,7 +1557,7 @@ Board의 `activityDispatched`와 배너의 `turnDispatched`는 서로 다른 기
 sitemap·robots의 반환 구조, 랜딩 라우트의 JSON-LD와 auth·GitHub action 연결, proxy의 sitemap 제외를 검사하던
 `src/app/page.test.ts`·`robots.test.ts`·`sitemap.test.ts`와 `src/proxy.test.ts`는 배치 금지 위치에 있어 `ed73b529`에서
 지웠고 다른 곳으로 옮기지 않았다. 지금 이 성질들은 아래 실행 서버 인수에서만 확인한다. 자동 시험을 다시 두려면
-[테스트 배치 규칙](./test-organization.md)대로 루트 `tests/` 아래 책임별 디렉터리에 둔다.
+[테스트 배치 규칙](./testing/organization.md)대로 루트 `tests/` 아래 책임별 디렉터리에 둔다.
 
 실행 서버 인수는 `HARNESS_PUBLIC_URL=https://stagekeeper.dev`로 fresh build와 start를 모두 실행한 뒤 수행한다.
 다섯 페이지의 본문·h1·탐색·명령, 실제 head의 title/description/canonical/robots·공유 카드·아이콘,
@@ -1333,6 +1569,7 @@ CSS·로컬 폰트·이미지의 실제 응답과 렌더를 확인하며, 미실
 
 - [ ] [README.md](./README.md)와 [fsd.md](./fsd.md)를 읽었다.
 - [ ] Next.js 파일을 바꾸면 설치된 버전의 관련 문서를 읽었다.
+- [ ] 테스트를 추가·수정·이동할 때 [작성 기준](./testing/writing.md)과 [배치 규칙](./testing/organization.md)을 읽었다.
 - [ ] 새 코드의 owner layer와 slice를 한 문장으로 설명할 수 있다.
 - [ ] 새 slice가 필요하지 않다면 실제 사용처에 코로케이션했다.
 - [ ] DB/인증/MCP/보안 경계를 `src/fsd`에 넣지 않았다.
@@ -1348,9 +1585,10 @@ CSS·로컬 폰트·이미지의 실제 응답과 렌더를 확인하며, 미실
 - [ ] public API가 필요한 symbol만 명시적으로 export한다.
 - [ ] server/client public API가 섞이지 않았다.
 - [ ] 상태, schema, 테스트, loading/error UI가 변경 책임 근처에 있다.
-- [ ] 테스트의 위치·보조 코드·운영 코드 의존성을 [테스트 배치 규칙](./test-organization.md)과 대조했다.
+- [ ] 테스트의 위치·보조 코드·운영 코드 의존성을 [테스트 배치 규칙](./testing/organization.md)과 대조했다.
 - [ ] 추가·이동한 테스트가 실제 실행 명령의 검색 패턴에 포함되고 실행됐다.
-- [ ] 추가·수정한 테스트를 [테스트 작성 규칙의 리뷰 확인](./test-writing.md#리뷰-확인) 질문과 대조했다.
+- [ ] 추가·수정한 테스트를 [테스트 작성 규칙의 리뷰 확인](./testing/writing.md#리뷰-확인) 질문과 대조했다.
+- [ ] 기존 테스트를 평가·통합·삭제한 경우 [유지보수 기준](./testing/maintenance.md)에 따라 보호하던 계약과 판단 근거를 검토했다.
 - [ ] 전역 store, 공통 hook, slice·shared 추출의 책임·변경 이유·실제 소비처를
   [FSD 배치 기준](./fsd.md#코드-배치와-추출-판단)과 대조했다.
 - [ ] `src/app` route가 composition 이상을 떠안지 않는다.
@@ -1369,7 +1607,7 @@ CSS·로컬 폰트·이미지의 실제 응답과 렌더를 확인하며, 미실
 
 ## 마이그레이션 주의
 
-계정 사용량·토큰 관리·기기 연결은 `test:server:integration`의 account-usage/token-management/device-connect/request-rate-limit 시험으로 DB 경합·rollback·migration을 검사한다. `scripts/rehearsals/rehearse-request-rate-baseline.ts`는 fixture IO 기반 호출 가정이며 운영 peak 측정이 아니다. 최신 production build 후 `TEST_DATABASE_URL`을 지정하고 `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-account-usage-and-tokens.ts`로 실제 Next 인증, 기기 연결(`/api/connect`·`/api/connect/receive`·`/api/device`와 `/connect`의 Server Actions), Connected devices의 Server Actions, 15개 도구 집계·SDK 제외·플랜 화면을 검증한다. `--interactive`는 loopback 테스트 로그인·응답 유실 proxy를 띄우며 `/finish`로 테스트 fixture와 서버를 정리한다. 실제 운영 DB나 세션을 사용하지 않는다.
+계정 사용량·토큰 관리·기기 연결은 `test:server:integration`의 account-usage/token-management/device-connect/request-rate-limit 시험으로 DB 경합·rollback·migration을 검사한다. `scripts/rehearsals/rehearse-request-rate-baseline.ts`는 fixture IO 기반 호출 가정이며 운영 peak 측정이 아니다. 최신 production build 후 `TEST_DATABASE_URL`을 지정하고 `node --import ./tests/server/register-server-only.mjs --import tsx scripts/rehearsals/rehearse-account-usage-and-tokens.ts`로 실제 Next 인증, 기기 연결(`/api/connect`·`/api/connect/receive`·`/api/device`와 `/connect`의 Server Actions), Connected devices의 Server Actions, 15개 도구 집계·SDK 제외·`/settings/usage`의 플랜별 사용량과 초기화 시각·`/billing`에서의 사용량 분리를 검증한다. `--interactive`는 loopback 테스트 로그인·응답 유실 proxy를 띄우며 `/finish`로 테스트 fixture와 서버를 정리한다. 실제 운영 DB나 세션을 사용하지 않는다.
 
 라우트 이동은 완료되어 현재 진입점은 `src/app/`이다. 루트 `app/`을 함께 만들면
 Next.js가 `src/app/`을 무시하므로 검사기가 즉시 실패시킨다.
@@ -1441,6 +1679,7 @@ STAGEKEEPER_RELEASED_READERS=required는 해당 Git 이력이 없을 때 검사�
 운영 profile·유지보수 evidence·snapshot·environment 설정은
 [template-releases.md](./template-releases.md)를 따른다.
 
+Shadow mode only: the new [screen verdict signal](../proposals/active/2026-12-18-shadow-screen-verdict.md) is distinct from required CI and the legacy screen-attachment status.
 
 ## 로컬 운영 관측
 

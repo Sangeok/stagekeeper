@@ -23,7 +23,10 @@ import { callTool } from "../runtime/mcp-client.mjs";
 import { ROLE_TOOLS, CODEX_ROLE_DIRECTORY, LEGACY_CODEX_ROLE_DIRECTORY, codexRoleFile, readCodexRole, renderCodexRole, verifierPackage } from "../runtime/codex-agent.mjs";
 import { RUNTIME_MARKER } from "../lib/execution/client-runtime.mjs";
 import { QA_BROWSER_TOOLS } from "../runtime/qa/config.mjs";
+import { qaBoardInputs } from "../runtime/qa/input-paths.mjs";
+import { roleCommandLengthGuidance, roleCommandTool } from "../runtime/role-commands.mjs";
 import { createRoleFiles } from "../runtime/role-files.mjs";
+import { confirmCommitHandoff } from "../runtime/commit-handoff.mjs";
 
 const HOME = isolatedHome();
 
@@ -114,7 +117,9 @@ it("keeps oversized outcome notes and wrong receipts local and lets the same bou
 });
 
 async function dispatcherFixture(mode) {
-  const f = fixture(), agent = ["cli", "wrapper", "native-provenance", "native-preflight", "native-preflight-stopped", "command-broker", "git-broker"].includes(mode) ? "doc-auditor" : "qa-verifier";
+  const f = fixture(), commandGuidance = mode === "command-guidance";
+  const agent = commandGuidance || ["cli", "wrapper", "native-provenance", "native-preflight", "native-preflight-stopped", "command-broker", "git-broker"].includes(mode) ? "doc-auditor" : "qa-verifier";
+  const reportOnly = mode.startsWith("qa-report-"), freshQa = ["qa-inputs", "qa-inputs-missing"].includes(mode), events = [], scratch = [], diagnostics = [];
   const started = await startSession(f.files, f.binding, { client: "codex", commit: false, propose: false });
   mkdirSync(path.join(f.root, CODEX_ROLE_DIRECTORY), { recursive: true }); mkdirSync(path.join(f.root, "docs/harness"), { recursive: true });
   const roleTools = [...ROLE_TOOLS[agent].map(name => "mcp__harness__" + name), ...(agent === "qa-verifier" ? QA_BROWSER_TOOLS.map(name => "mcp__harness_qa_browser__" + name) : [])];
@@ -122,10 +127,41 @@ async function dispatcherFixture(mode) {
   writeFileSync(path.join(f.root, codexRoleFile(agent)), renderCodexRole(body, agent));
   const verifier = { path: "fixture/SKILL.md", checksum: "fixture" };
   writeFileSync(path.join(f.root, "docs/harness/codex-package.json"), JSON.stringify({ verifier }));
-  const counts = { files: 0, browser: 0, bridge: 0, server: 0, acquired: 0 }; let filesystem, bridge, tools;
+  const counts = { files: 0, browser: 0, bridge: 0, server: 0, acquired: 0 }; let filesystem, bridge, tools, qaPaths, qaInputs;
+  const dispatch = { agent, agentKey: "A", key: "A" };
+  const config = { project: { slug: "p" }, workspaces: [{ agent: "app-dev" }] };
+  const input = { binding: f.binding, client: "codex", token: "hu_fixture", config };
+  const paths = { configuration: "harness.json", runbook: "docs/harness/codex-runbook.md", scenarios: "docs/qa/fixture-scenario.md",
+    plan: "docs/plans/A.md", implementationReport: "docs/agents/app-dev/A.md" };
+  if (reportOnly || freshQa) {
+    const artifact = "docs/agents/qa-verifier/A.md";
+    const git = (...args) => execFileSync("git", ["-C", f.root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], { encoding: "utf8", stdio: "pipe" }).trim();
+    mkdirSync(path.dirname(path.join(f.root, artifact)), { recursive: true });
+    writeFileSync(path.join(f.root, artifact), "Prepared QA evidence\n");
+    config.qa = { scenariosPath: paths.scenarios };
+    for (const [kind, name] of Object.entries(paths)) {
+      if (kind === "scenarios" && mode === "qa-inputs-missing") continue;
+      mkdirSync(path.dirname(path.join(f.root, name)), { recursive: true });
+      writeFileSync(path.join(f.root, name), `${kind} first line\n${kind} second line`);
+    }
+    git("add", "."); git("commit", "-qm", "Prepared report");
+    dispatch.entry = { runId: "pipeline", entryId: "qa-entry", slotId: "qa" };
+    const commit = git("rev-parse", "HEAD"), board = { id: "item", backlogItem: { key: "A" }, agent: "app-dev", planPath: paths.plan, planCommit: commit,
+      reports: [{ actor: "app-dev", path: paths.implementationReport, commit, agentRunId: "impl-run", boardItemId: "item" },
+        { actor: "qa-verifier", path: artifact, qa: { verdict: "PREVIOUS_VERDICT_CANARY" } }] };
+    qaInputs = qaBoardInputs(config, dispatch.key, board, commit);
+    dispatch.qaBriefing = { targetCommit: commit, testBuildIdentity: "Observed fixture build" };
+    if (reportOnly) {
+      dispatch.agentRunId = "qa-run";
+      dispatch.commitHandoff = confirmCommitHandoff(f.root, dispatch.key, { action: "wait", on: "handoff", key: dispatch.key, note: artifact,
+        resume: { agent, key: dispatch.key, entry: dispatch.entry, agentRunId: dispatch.agentRunId } }, commit);
+    }
+  }
   const fail = () => { throw new Error(mode); };
   const operations = {
     codexExecutable: () => { if (["cli", "wrapper"].includes(mode)) fail(); return { executable: "fixture", prefix: [] }; },
+    record: value => diagnostics.push(value),
+    qaInputs,
     verifierPackage: () => verifier,
     createRoleFiles: (permissions, role) => {
       counts.acquired++; filesystem = permissions; const broker = createRoleFiles(permissions, role), close = broker.close;
@@ -133,55 +169,146 @@ async function dispatcherFixture(mode) {
     },
     installedRoleRuntime: () => {
       if (mode === "native-provenance") fail();
-      if (["native-preflight", "native-preflight-stopped", "command-broker", "git-broker"].includes(mode)) return {};
+      if (commandGuidance || ["native-preflight", "native-preflight-stopped", "command-broker", "git-broker"].includes(mode)) return {};
       throw Object.assign(new Error("no source runtime"), { code: "ENOENT" });
     },
     verifyRoleRuntime: async () => {
       if (mode === "native-preflight-stopped") await requestStop(f.files, started.session);
       if (["native-preflight", "native-preflight-stopped"].includes(mode)) fail();
     },
-    createRoleCommandBackend: async ({ fileBroker }) => { if (mode === "command-broker") fail(); return fileBroker; },
+    createRoleCommandBackend: async ({ fileBroker }) => {
+      if (mode === "command-broker") fail();
+      return commandGuidance ? { ...fileBroker, tools: [...fileBroker.tools, roleCommandTool] } : fileBroker;
+    },
     createRoleGit: ({ backend }) => { if (mode === "git-broker") fail(); return backend; },
     createQaBrowser: async () => {
       if (mode === "qa-init") fail();
       return { tools: [...QA_BROWSER_TOOLS, ...(mode === "tool-conflict" ? ["agent_next"] : [])].map(name => ({ name })),
         close: async () => { counts.browser++; if (mode === "browser-close") fail(); }, verified: () => false };
     },
-    roleBridge: async (input, files, session, dispatch, unused, fileBroker) => {
+    roleBridge: async (input, files, session, bound, bridgeOperations, fileBroker) => {
+      qaPaths = bridgeOperations.qaInputPaths;
       tools = [...ROLE_TOOLS[agent], ...fileBroker.tools.map(tool => tool.name)];
-      bridge = await roleBridge(input, files, session, dispatch, {
+      bridge = await roleBridge(input, files, session, bound, {
+        ...bridgeOperations,
         listTools: async () => { if (mode === "inventory") fail(); return ROLE_TOOLS[agent].slice(mode === "allowlist" ? 1 : 0).map(name => ({ name })); },
-        callTool: fail, checkSession,
+        callTool: async (_input, name, args) => {
+          if (freshQa || commandGuidance) {
+            assert.equal(name, "agent_next");
+            return { done: false, entry: dispatch.entry, step: "start", agentRunId: "qa-run", receipt: { runId: "qa-run", revision: 1, stepId: "start" } };
+          }
+          if (!reportOnly) fail();
+          assert.equal(name, "agent_next");
+          assert.equal(args.agentRunId, dispatch.agentRunId);
+          assert.deepEqual(args.entry, dispatch.entry);
+          return { done: true, entry: dispatch.entry };
+        }, checkSession,
       }, fileBroker);
       const close = bridge.close; bridge.close = async () => { counts.bridge++; await close(); }; return bridge;
     },
-    inspectHostPolicy: async () => { if (["host-policy", "browser-close"].includes(mode)) fail(); return []; },
+    inspectHostPolicy: async (_cli, _config, directory) => { scratch.push(directory); if (["host-policy", "browser-close"].includes(mode)) fail(); return []; },
     spawn: () => { if (mode === "spawn") fail(); return { pid: process.pid, stdin: new PassThrough() }; },
     createAppServer: child => ({ child, closed: false, listeners: new Set(),
-      request: async (method, params) => {
+      async request(method, params) {
         if (method === "initialize") { if (["initialize", "server-close"].includes(mode)) fail(); return {}; }
         if (method === "config/read") {
           if (mode === "effective-policy") return { config: {} };
           return { config: { agents: { enabled: false }, approval_policy: "never", default_permissions: "harness-role", web_search: "disabled", project_doc_max_bytes: 0,
             features: { multi_agent: false, apps: false, hooks: false, memories: false, goals: false, view_image: false, request_permissions_tool: false, code_mode: { enabled: false }, shell_tool: false, unified_exec: false },
-            mcp_servers: { harness: { enabled: true, url: bridge.url, enabled_tools: tools, default_tools_approval_mode: "prompt", tools: Object.fromEntries(tools.map(name => [name, { approval_mode: "approve" }])), bearer_token_env_var: "HARNESS_ROLE_CAPABILITY", http_headers_helper: neutralHeadersHelper() } },
+            mcp_servers: { harness: { enabled: true, url: bridge.url, enabled_tools: tools, default_tools_approval_mode: "prompt", ...(commandGuidance && { tool_timeout_sec: 900 }), tools: Object.fromEntries(tools.map(name => [name, { approval_mode: "approve" }])), bearer_token_env_var: "HARNESS_ROLE_CAPABILITY", http_headers_helper: neutralHeadersHelper() } },
             permissions: { "harness-role": { extends: ":read-only", filesystem, network: { enabled: false } } }, shell_environment_policy: { inherit: "none", set: { PATH: roleCommandPath() } } } };
         }
         if (method === "skills/list") return { data: [] };
         if (method === "thread/start") {
+          events.push("thread/start");
           assert.match(params.developerInstructions, /helper has already created this role/);
           assert.match(params.developerInstructions, /first MCP call must be mcp__harness__agent_next/);
+          assert.equal(params.developerInstructions.includes(roleCommandLengthGuidance), commandGuidance);
+          if (freshQa) {
+            assert.match(params.developerInstructions, /pass each provided absolute path unchanged/);
+            assert.match(params.developerInstructions, /follow nextLine until null/);
+            assert.match(params.developerInstructions, /first confirm the file in an allowed directory/);
+            assert.match(params.developerInstructions, /report the input label and the blocker/);
+          } else assert.doesNotMatch(params.developerInstructions, /required inputs in qaInputPaths/);
           return { thread: { id: "thread" } };
         }
-        if (method === "turn/start") fail();
+        if (method === "turn/start") {
+          if (!reportOnly && !freshQa && !commandGuidance) fail();
+          events.push("turn/start");
+          const invoke = (name, args) => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1,
+            method: "tools/call", params: { name, arguments: args } }) }).then(value => value.json());
+          const response = await invoke("agent_next", {});
+          assert.equal(response.result?.isError, false);
+          const briefing = JSON.parse(params.input[0].text);
+          assert.deepEqual(briefing.qaBriefing, dispatch.qaBriefing);
+          if (freshQa) {
+            assert.deepEqual(briefing.qaInputPaths, Object.fromEntries(Object.entries(paths).map(([kind, relative]) => [kind, path.join(f.root, relative)])));
+            assert.deepEqual(briefing.qaInputPaths, qaPaths);
+            assert.doesNotMatch(JSON.stringify(briefing), /PREVIOUS_VERDICT_CANARY|Prepared QA evidence/);
+            for (const [kind, target] of Object.entries(briefing.qaInputPaths)) {
+              const first = await invoke("role_file_read", { path: target, maxLines: 1 });
+              if (mode === "qa-inputs-missing" && kind === "scenarios") {
+                assert.equal(first.error?.code, -32004);
+                continue;
+              }
+              assert.equal(first.result?.isError, false);
+              const page = JSON.parse(first.result.content[0].text);
+              assert.equal(page.text, `${kind} first line`);
+              assert.equal(page.nextLine, 2);
+              const remaining = await invoke("role_file_read", { path: target, startLine: page.nextLine });
+              assert.equal(JSON.parse(remaining.result.content[0].text).text, `${kind} second line`);
+              assert.equal(JSON.parse(remaining.result.content[0].text).nextLine, null);
+            }
+          } else {
+            assert.equal(briefing.qaInputPaths, undefined);
+            assert.equal(qaPaths, undefined);
+          }
+          const status = mode === "qa-report-interrupted" ? "interrupted" : "completed";
+          for (const listener of this.listeners) listener({ method: "turn/completed", params: { threadId: "thread", turn: { id: "turn", status } } });
+          return mode === "qa-report-unknown" ? {} : { turn: { id: "turn" } };
+        }
         throw new Error(`Unexpected fixture request: ${method}`);
       },
-      close: async function () { counts.server++; this.closed = true; if (mode === "server-close") fail(); },
+      close: async function () { counts.server++; this.closed = true; if (mode === "server-close" || mode === "qa-report-close-failed") fail(); },
     }),
   };
-  const input = { binding: f.binding, token: "hu_fixture", config: { project: { slug: "p" }, workspaces: [] } };
-  return { ...f, counts, started, getBridge: () => bridge, run: () => dispatchFreshRole(input, f.files, started.session, { agent, agentKey: "A", key: "A" }, operations) };
+  if (reportOnly) {
+    operations.beforeQaReportTurn = async () => {
+      events.push("before-turn");
+      assert.equal(readState(f.files).lock.children.length, 1);
+      if (mode === "qa-report-refused") fail();
+    };
+    operations.qaReportSettled = async () => {
+      assert.deepEqual(readState(f.files).lock.children, []);
+      assert.deepEqual([counts.server, counts.bridge, counts.files], [1, 1, 1]);
+      await assert.rejects(fetch(bridge.url));
+      events.push("settled");
+    };
+  }
+  return { ...f, counts, started, events, scratch, diagnostics, getBridge: () => bridge, run: () => dispatchFreshRole(input, f.files, started.session, dispatch, operations) };
 }
+
+for (const mode of ["qa-inputs", "qa-inputs-missing"]) {
+  it(`uses the private QA paths with the actual HTTP file bridge for ${mode}`, async t => {
+    const f = await dispatcherFixture(mode);
+    t.after(() => rmSync(f.root, { recursive: true, force: true }));
+    assert.equal((await f.run()).receipt.step, "start");
+    assert.equal(f.counts.browser, 1);
+    const observed = f.diagnostics.filter(value => value.outcome === "first-page-read");
+    const expected = ["configuration", "runbook", "scenarios", "plan", "implementation-report"];
+    assert.deepEqual(observed.map(value => value.qaInput).sort(), expected.filter(kind => mode !== "qa-inputs-missing" || kind !== "scenarios").sort());
+    assert.ok(observed.every(value => value.hasMorePages === true));
+    if (mode === "qa-inputs-missing") assert.equal(f.diagnostics.find(value => value.rpcCode === -32004)?.qaLookup, "required-input");
+    assert.equal(JSON.stringify(f.diagnostics).includes(JSON.stringify(f.root).slice(1, -1)), false);
+    assert.doesNotMatch(JSON.stringify(f.diagnostics), /fixture-scenario\.md|PREVIOUS_VERDICT_CANARY|first line/);
+  });
+}
+
+it("includes command length and scratch guidance when a Codex role exposes commands", { skip: !["win32", "darwin"].includes(process.platform) }, async t => {
+  const f = await dispatcherFixture("command-guidance");
+  t.after(() => rmSync(f.root, { recursive: true, force: true }));
+  assert.equal((await f.run()).receipt.step, "start");
+});
 
 for (const mode of ["cli", "wrapper", "native-provenance", "native-preflight", "native-preflight-stopped", "command-broker", "git-broker", "qa-init", "inventory", "allowlist", "tool-conflict", "host-policy", "spawn", "initialize", "effective-policy", "browser-close", "server-close", "unacknowledged-turn"]) {
   it(`dispatcher cleans partial acquisition after ${mode} and preserves unsettled ownership`, {
@@ -197,6 +324,19 @@ for (const mode of ["cli", "wrapper", "native-provenance", "native-preflight", "
     const children = readState(f.files).lock.children;
     assert.equal(children.length, ["server-close", "unacknowledged-turn"].includes(mode) ? 1 : 0);
     assert.equal((await checkSession(f.files, f.started.session, f.binding)).event, "owned");
+  });
+}
+
+for (const outcome of ["refused", "completed", "interrupted", "unknown", "close-failed"]) {
+  it(`proves report-only QA turn and transport settlement when ${outcome}`, async t => {
+    const f = await dispatcherFixture("qa-report-" + outcome);
+    t.after(() => { for (const directory of [f.root, ...f.scratch]) rmSync(directory, { recursive: true, force: true }); });
+    if (outcome === "completed") assert.equal((await f.run()).done, true);
+    else await assert.rejects(f.run(), /qa-report-|Role turn failed or interrupted|Active turn identity missing/);
+    const confirmed = !["unknown", "close-failed"].includes(outcome);
+    assert.deepEqual(f.events, ["thread/start", "before-turn", ...(outcome === "refused" ? [] : ["turn/start"]), ...(confirmed ? ["settled"] : [])]);
+    assert.equal(f.counts.browser, 0);
+    assert.equal(readState(f.files).lock.children.length, confirmed ? 0 : 1);
   });
 }
 

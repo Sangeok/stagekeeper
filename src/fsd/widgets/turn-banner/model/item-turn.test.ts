@@ -37,7 +37,7 @@ it("says what the item waits for in the banner's own words, without the key", ()
 });
 
 it("reports acceptance by age and stays quiet for held or finished work", () => {
-  assert.deepEqual(itemProgressLine(item({ status: "done", node: null, accepted: true }), "2026-10-01T00:00:00.000Z", now), { text: "Accepted 3 days ago", risk: false });
+  assert.deepEqual(itemProgressLine(item({ status: "done", node: null, accepted: true }), "2026-10-01T00:00:00.000Z", now), { text: "3 days ago", risk: false });
   assert.equal(itemProgressLine(item({ status: "on_hold" }), null, now), null);
   assert.equal(itemProgressLine(item({ status: "discarded", node: null }), null, now), null);
 });

@@ -10,8 +10,10 @@ const REASON = /^[ \t>*-]*(?:No screen change|Not captured):[ \t]*\S/im;
 
 export const MISSING = "Screen files changed: attach screenshots, or write \"No screen change: <reason>\" or \"Not captured: <reason>\"";
 
+const SCENE = /^tests\/screens\/[^/]+\.json$/;
+
 export function screenFiles(files) {
-  return files.filter(file => (file.startsWith("src/fsd/") || (file.startsWith("src/app/") && !file.startsWith("src/app/api/"))) && !TEST_ONLY.test(file));
+  return files.filter(file => SCENE.test(file) || ((file.startsWith("src/fsd/") || (file.startsWith("src/app/") && !file.startsWith("src/app/api/"))) && !TEST_ONLY.test(file)));
 }
 
 export function judgeScreens({ body, files }) {

@@ -41,6 +41,15 @@ export async function seedDemo(connectionString: string) {
   return withPrisma(db => db.$transaction(async tx => {
     const user = await tx.user.create({ data: { login: DEMO.login, githubId: -1 } });
     await tx.subscription.create({ data: { userId: user.id, plan: "pro" } });
+    // App verification database only: distinct catalog metadata with the same
+    // approved development contract. This does not seed production or add a runtime.
+    const slots = [{ use: "step", slot: "qa", contract: { type: "development", revision: 1 } }];
+    await tx.sharedPipelineRecipe.createMany({ data: [
+      { recipeId: "demo-editorial-checklist", revision: 1, title: "Editorial handoff check",
+        purpose: "Review terminology before a handoff.", tags: ["documentation", "editorial"], slots },
+      { recipeId: "demo-handbook-revision", revision: 2, title: "Handbook revision check",
+        purpose: "Check citations and accessibility notes.", tags: ["documentation", "quality"], slots },
+    ] });
     const project = await tx.project.create({ data: {
       slug: DEMO.slug, name: DEMO.name, repoOwner: DEMO.repoOwner, repo: DEMO.repo, branch: "main", language: "en", ownerUserId: user.id,
     } });
@@ -75,6 +84,24 @@ export async function seedDemo(connectionString: string) {
       run: { versionId: version.id, node: "accept", closed: true },
       steps: [{ from: null, to: "proposed", actor: "human" }, { from: "proposed", to: "planning", actor: "human" }, { from: "planning", to: "in_review", actor: "agent" }, { from: "in_review", to: "implementing", actor: "human" }, { from: "implementing", to: "done", actor: "agent" }] });
     await item(tx, project.id, user.id, { key: "K-6", title: "Fix broken footer links", status: "proposed", steps: [{ from: null, to: "proposed", actor: "human" }] });
+    const checkedId = `implementation_check_${project.id}`;
+    const checkedNodes = ["plan", "implement", "impl-verify", "accept"];
+    await tx.pipeline.create({ data: {
+      id: checkedId, projectId: project.id, name: "Implementation check", createdBy: user.id,
+      definitions: { create: { version: 1, steps: checkedNodes, gates, createdBy: user.id } },
+    } });
+    const checked = await tx.pipelineVersion.create({ data: { projectId: project.id, pipelineId: checkedId, version: 2, nodes: checkedNodes, gates, format: "slots-v1", createdBy: user.id } });
+    const committing = await item(tx, project.id, user.id, { key: "K-8", title: "Save the cart for later", status: "done", removed: true,
+      board: { planPath: "docs/plans/K-8.md", planCommit: PLAN_COMMIT, validation: "pass" },
+      run: { versionId: checked.id, node: "impl-verify" },
+      steps: [{ from: null, to: "proposed", actor: "human" }, { from: "proposed", to: "planning", actor: "human" }, { from: "planning", to: "in_review", actor: "agent" }, { from: "in_review", to: "implementing", actor: "human" }, { from: "implementing", to: "done", actor: "agent" }] });
+    const committingRun = await tx.pipelineRun.findFirstOrThrow({ where: { boardItemId: committing!.id } });
+    await tx.boardItem.update({ where: { id: committing!.id }, data: { updatedAt: new Date(Date.now() - 35 * MINUTE) } });
+    await tx.agentRun.create({ data: {
+      projectId: project.id, agent: "impl-verifier", key: "K-8", tokenId: "demo-token", stepId: "impl-verify",
+      pipelineRunId: committingRun.id, pipelineEntryId: committingRun.entryId, openedAt: new Date(Date.now() - 32 * MINUTE),
+      steps: { create: { stepId: "impl-verify", outcome: "handoff", note: "docs/agents/impl-verifier/K-8.md", accepted: true, at: new Date(Date.now() - 30 * MINUTE) } },
+    } });
     await item(tx, project.id, user.id, { key: "K-7", title: "Dark mode for the order history" });
     return { userId: user.id, projectId: project.id };
   }, { timeout: 30_000 }), connectionString);

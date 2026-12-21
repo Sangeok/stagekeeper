@@ -23,6 +23,10 @@ const reviewedMigrations = [
   ["20261206150000_drop_legacy_tokens", "f6a1f6865bcfdf5e17ae1e00423c41d6f6939f75"],
   ["20261211120000_account_deletion", "e6c8770babf547606cd21f18d52b99c452684dc0"],
   ["20261212060000_polar_subscription", "52d5dc8af921c378494f26644ac73177ceaabde8"],
+  ["20261212130000_usage_reset_passes", "1bb6766b60654879704913e8c6af888ee628803e"],
+  ["20261216120000_shared_pipeline_recipe", "ea2b567141bdca6a92e81a117f3f52e0f7885769"],
+  ["20261216130000_pipeline_recipe_binding", "c88461efefdf7f0da2026f696e673ac556a9ccb9"],
+  ["20261216140000_first_party_pipeline_recipes", "630a19554e0281c8aab964203e86a8ca1ab18a92"],
 ];
 const migrationFile = name => `prisma/migrations/${name}/migration.sql`;
 const templateCommit = "7b3370fa27df1a5702b80eb0cb8962cbde70a154";
@@ -108,6 +112,44 @@ async function downloadCodex(work) {
   return executable;
 }
 
+export function assertReviewedCandidateSchema(root, sourceCommit) {
+  assert.deepEqual(git(root, ["diff", "--name-status", "--no-renames", previousCommit, sourceCommit, "--", "prisma/migrations"]).split("\n"),
+    reviewedMigrations.map(([name]) => "A\t" + migrationFile(name)), "Only reviewed migrations may follow the previous server");
+  for (const [name, blob] of reviewedMigrations) assert.equal(git(root, ["rev-parse", sourceCommit + ":" + migrationFile(name)]), blob, "The reviewed migration changed");
+  assert.equal(git(root, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "ad0bc29b2ff629b2ade6aa9c395c38a0f741d068", "The candidate schema needs a matching upgrade rehearsal");
+}
+
+export async function readPrivatePipelineUpgradeState(client, projectId, runId) {
+  const routing = await client.project.findUniqueOrThrow({ where: { id: projectId },
+    select: { defaultPipelineId: true, workPipelineId: true, workAutomationPaused: true } });
+  const item = await client.pipelineRun.findUniqueOrThrow({ where: { id: runId },
+    select: { id: true, versionId: true, node: true, entryId: true, closedAt: true, boardItemId: true,
+      version: { select: { pipelineId: true, nodes: true, gates: true, format: true } } } });
+  const definitions = await client.pipelineDefinition.findMany({ where: { pipelineId: item.version.pipelineId }, orderBy: { version: "asc" },
+    select: { version: true, steps: true, gates: true } });
+  const rules = await client.pipelineRule.findMany({ where: { projectId: projectId }, orderBy: { type: "asc" },
+    select: { type: true, pipelineId: true } });
+  return { routing, item, definitions, rules };
+}
+
+export async function assertSharedRecipeUpgrade(client, projectId, before) {
+  assert.deepEqual(await readPrivatePipelineUpgradeState(client, projectId, before.item.id), before);
+  assert.deepEqual(await client.pipelineVersion.findUniqueOrThrow({ where: { id: before.item.versionId },
+    select: { recipePins: true } }), { recipePins: null });
+  assert.equal(await client.pipelineRecipeBinding.count({ where: { pipeline: { projectId } } }), 0);
+  const quality = { id: "implementation-quality-checks", revision: 1 };
+  const review = { id: "review-and-accept-implementation", revision: 1 };
+  const seeded = await client.sharedPipelineRecipe.findMany({ orderBy: [{ recipeId: "asc" }, { revision: "asc" }],
+    select: { recipeId: true, revision: true, hiddenAt: true, revokedAt: true } });
+  assert.deepEqual(seeded, [quality, review].map(ref => ({ recipeId: ref.id, revision: ref.revision, hiddenAt: null, revokedAt: null })));
+  const { previewSharedRecipe } = await import("../../src/server/pipeline/api.ts");
+  const owner = await client.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerUserId: true } });
+  const preview = await previewSharedRecipe(client, { projectId, userId: owner.ownerUserId }, { ref: review, mode: "include" });
+  assert.ok(preview.ok, JSON.stringify(preview));
+  assert.deepEqual(preview.item.definition, { steps: ["impl-verify", "qa", "accept"], gates: ["before-accept"] });
+  assert.deepEqual(preview.item.pin.closure.revisions, [review, quality]);
+}
+
 async function main() {
   requireAcceptanceCi(process.env);
   const options = distributionArguments(process.argv.slice(2));
@@ -122,10 +164,7 @@ async function main() {
   for (const root of [repository, options.previous, options.templates]) assert.equal(git(root, ["status", "--porcelain", "--untracked-files=all"]), "", "Acceptance source is dirty");
   assert.equal(git(repository, ["diff", "--name-only", previousCommit, sourceCommit, "--",
     "plugin/runtime/macos/sandbox-identity.c", "scripts/windows/build-windows-role-node.ps1", "scripts/windows/windows-role-runtime-cache.mjs"]), "", "Native runtime requires a separate migration");
-  assert.deepEqual(git(repository, ["diff", "--name-status", "--no-renames", previousCommit, sourceCommit, "--", "prisma/migrations"]).split("\n"),
-    reviewedMigrations.map(([name]) => "A\t" + migrationFile(name)), "Only reviewed migrations may follow the previous server");
-  for (const [name, blob] of reviewedMigrations) assert.equal(git(repository, ["rev-parse", sourceCommit + ":" + migrationFile(name)]), blob, "The reviewed migration changed");
-  assert.equal(git(repository, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "7a437844b96c52f15bf3893be9ed638837461423", "The candidate schema needs a matching upgrade rehearsal");
+  assertReviewedCandidateSchema(repository, sourceCommit);
   mkdirSync(options.evidence, { mode: 0o700 });
   const work = realpathSync.native(options.evidence), privateRoot = path.join(work, "private");
   mkdirSync(privateRoot, { mode: 0o700 });
@@ -299,11 +338,22 @@ console.log(JSON.stringify(value));`;
       select: { id: true, agent: true, stepId: true, revision: true, templateReleaseId: true, templateLanguage: true, templatePinOrigin: true, closedAt: true,
         steps: { orderBy: { id: "asc" }, select: { id: true, stepId: true, outcome: true, accepted: true } } } }));
     const pinned = await pinState(), files = managedBytes(previous.repo);
+    const privateBefore = await db(client => readPrivatePipelineUpgradeState(client, projectRow.id, waitingItem.board.currentRunId));
+    assert.equal(privateBefore.item.boardItemId, waitingItem.id);
+    assert.equal(privateBefore.item.closedAt, null);
+    assert.ok(privateBefore.definitions.length > 0);
     assert.ok(pinned.length > 0);
+    const usage = () => db(client => client.user.findUniqueOrThrow({ where: { id: userId },
+      select: { usageRunCount: true, usageWindowStartedAt: true } }));
+    const usageBeforeMigration = await usage();
+    assert.ok(usageBeforeMigration.usageRunCount > 0);
+    assert.ok(usageBeforeMigration.usageWindowStartedAt instanceof Date);
     command("deploy-candidate-migrations", process.execPath, [path.join(repository, "node_modules/prisma/build/index.js"), "migrate", "deploy"],
       { env: { ...process.env, DATABASE_URL: database } });
     withDatabase = withPrisma;
     assert.deepEqual(await appliedReviewedMigrations(), reviewedMigrations.map(([name]) => name));
+    await db(client => assertSharedRecipeUpgrade(client, projectRow.id, privateBefore));
+    passed("migration-preserves-private-pipeline-and-seeds-exact-recipes");
     assert.deepEqual(await db(client => client.userToken.findMany({ where: { userId }, select: { sessionApprovals: true, parentTokenId: true } })),
       [{ sessionApprovals: false, parentTokenId: null }]);
     assert.deepEqual(await db(client => client.project.findUniqueOrThrow({ where: { id: projectRow.id },
@@ -311,6 +361,16 @@ console.log(JSON.stringify(value));`;
     assert.deepEqual(await db(client => client.pipelineRun.findUniqueOrThrow({ where: { id: waitingItem.board.currentRunId },
       select: { modelSnapshot: true, modelOwnerClient: true, modelOwnerModel: true, modelWorkRunId: true } })),
       { modelSnapshot: null, modelOwnerClient: null, modelOwnerModel: null, modelWorkRunId: null });
+    stage = "migrated-account-usage";
+    assert.deepEqual(await usage(), usageBeforeMigration);
+    const signupPass = { source: "signup", grantKey: "signup", position: 1, orderId: null, expiresAt: null, usedAt: null };
+    const passes = accountId => db(client => client.usageResetPass.findMany({ where: { userId: accountId },
+      select: { source: true, grantKey: true, position: true, orderId: true, expiresAt: true, usedAt: true } }));
+    assert.deepEqual(await passes(userId), [signupPass]);
+    const newAccount = await db(client => client.user.create({ data: { login: "acceptance-signup", githubId: -2_000_000_000 }, select: { id: true } }));
+    users.push(newAccount.id);
+    assert.deepEqual(await passes(newAccount.id), [signupPass]);
+    passed("migration-preserves-usage-and-grants-signup-passes");
     const migratedConnection = await connection("migrated-previous", oldInstalled, updateEnv);
     const migratedProject = await db(client => client.project.findUniqueOrThrow({ where: { slug: migratedConnection.project.slug },
       select: { id: true, modelRevision: true } }));

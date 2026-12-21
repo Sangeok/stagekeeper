@@ -3,12 +3,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { alert, all, claim, client, readText, record, setStatus, update } from "./github.mjs";
 import { admit, dequeue, enqueue } from "./limit.mjs";
-import { COPIED, PROMPT, PUBLIC_CASES, PUBLIC_SETTINGS, REPOSITORY, REQUEST_WORKFLOW } from "./paths.mjs";
+import { COPIED, PROMPT, PUBLIC_CASES, PUBLIC_SETTINGS, REPOSITORY, REQUEST_WORKFLOW, WATCH_TICK_WORKFLOW } from "./paths.mjs";
 import { checkRequest } from "./request.mjs";
 import { resultKey, scoreHidden, scorePublic, sha256, stableIds } from "./score.mjs";
 import { accept } from "./watch.mjs";
 
 export const RUNNER_VERSION = "1";
+export const WATCH_STALE_HOURS = 26;
 export const TEXT = Object.freeze({
   running: "Hidden eval is running",
   fork: "A fork pull request needs a manual run by the user",
@@ -55,8 +56,16 @@ function publicComment(wrong) {
   return ["Hidden eval: the public cases (`evals/test-weakening/cases.jsonl` on `dev`) got these decisions wrong.", "", "| run | case | expected | verdict | reason |", "| --- | --- | --- | --- | --- |", ...rows].join("\n");
 }
 
+export async function alertStaleWatch({ watch, watchRepo, mention, now }) {
+  const checkedAt = JSON.parse((await readText(watch, watchRepo, "records/watch.json"))?.text ?? "{}").checkedAt ?? null;
+  if (checkedAt && now.getTime() - new Date(checkedAt).getTime() < WATCH_STALE_HOURS * 3600 * 1000) return false;
+  await alert(watch, watchRepo, mention, "The hidden-eval watch has not run", `The last watch run was ${checkedAt ?? "never"}. Check ${WATCH_TICK_WORKFLOW} in ${REPOSITORY}.`);
+  return true;
+}
+
 export async function runPullRequest({ input, actor, config, sk, watch, judgeDir, casesDir, now = () => new Date(), load = loadJudge }) {
   const { appLogin, watchRepo, mention } = config;
+  await alertStaleWatch({ watch, watchRepo, mention, now: now() });
   const fromApp = actor === appLogin;
   const note = (kind, value = {}) => record(watch, watchRepo, kind, { pr: input.pr, sha: input.sha, mode: input.mode, actor, ...value }, now());
   const status = (state, description) => setStatus(sk, REPOSITORY, input.sha, state, description);

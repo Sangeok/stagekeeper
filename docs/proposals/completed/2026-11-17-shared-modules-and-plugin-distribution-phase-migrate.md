@@ -18,8 +18,8 @@ related:
   - "docs/architecture/shared-modules.md"
   - "docs/architecture/server.md"
   - "docs/architecture/fsd.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/verification.md"
   - "docs/ADR/0008-separate-shared-module-distribution.md"
 ---

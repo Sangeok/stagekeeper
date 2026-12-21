@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { statusLabel } from "@/fsd/entities/board-item";
+import { itemStateLabel } from "@/fsd/entities/board-item";
 import { HistoryList, toHistoryRows } from "@/fsd/widgets/history-feed";
 import { utcMinute } from "@/fsd/shared/lib/relative-time";
 import { itemPath } from "@/fsd/shared/routes/project";
@@ -26,7 +26,7 @@ export function HistoryItemsList({ slug, items, before, expanded, repo }: Extrac
                 <span className="break-words">{item.title}</span>
               </span>
               <span className="flex items-center gap-2">
-                <Chip tone="done">{item.discardedAt ? "Discarded" : statusLabel(item.status)}</Chip>
+                <Chip tone="done">{item.discardedAt ? "Discarded" : itemStateLabel(item.status, item.accepted)}</Chip>
                 <span aria-hidden="true" className="text-xs text-quiet">{open ? "▾" : "▸"}</span>
               </span>
               <time dateTime={item.at.toISOString()} className="col-span-2 font-mono text-xs text-quiet">

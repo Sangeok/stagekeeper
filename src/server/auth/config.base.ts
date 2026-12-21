@@ -12,11 +12,14 @@ export const PUBLIC_EXACT = new Set([
   "/terms",
   "/account-deleted",
 ]);
-export const PUBLIC_PREFIXES = ["/login"];
+const SIGN_IN_PATH = "/login";
+const CHECKOUT_SESSION_PARAM = "customer_session_token";
+
+export const PUBLIC_PREFIXES = [SIGN_IN_PATH];
 export const AFTER_SIGN_IN = "/projects";
 export const ACCOUNT_SETTINGS_PATH = "/settings/account";
 export const DEVICE_CONNECT_PATH = "/connect";
-export const DEVICE_CONNECT_SIGN_IN_PATH = `/login?callbackUrl=${encodeURIComponent(DEVICE_CONNECT_PATH)}`;
+export const DEVICE_CONNECT_SIGN_IN_PATH = `${SIGN_IN_PATH}?callbackUrl=${encodeURIComponent(DEVICE_CONNECT_PATH)}`;
 
 export function signInDestination(callbackUrl: string | string[] | undefined, origin: string): string {
   if (typeof callbackUrl !== "string") return AFTER_SIGN_IN;
@@ -28,10 +31,20 @@ export function signInDestination(callbackUrl: string | string[] | undefined, or
   }
 }
 
+function signInRedirect(requestUrl: string): Response {
+  const callbackUrl = new URL(requestUrl);
+  if (callbackUrl.searchParams.has(CHECKOUT_SESSION_PARAM)) {
+    callbackUrl.searchParams.delete(CHECKOUT_SESSION_PARAM);
+  }
+  const signIn = new URL(SIGN_IN_PATH, requestUrl);
+  signIn.searchParams.set("callbackUrl", callbackUrl.href);
+  return Response.redirect(signIn, 307);
+}
+
 export const authConfigBase = {
   providers: [],
   session: { strategy: "jwt", maxAge: 60 * 60 * 8 },
-  pages: { signIn: "/login" },
+  pages: { signIn: SIGN_IN_PATH },
   callbacks: {
     authorized({ auth, request: { method, nextUrl } }) {
       const { pathname } = nextUrl;
@@ -39,9 +52,9 @@ export const authConfigBase = {
       if (pathname === DEVICE_CONNECT_PATH && (!auth?.user || auth.user.restricted)) {
         const status = method === "GET" || method === "HEAD" ? 307 : 303;
         const destination = auth?.user?.restricted ? ACCOUNT_SETTINGS_PATH : DEVICE_CONNECT_SIGN_IN_PATH;
-        return Response.redirect(new URL(destination, nextUrl), status);
+        return Response.redirect(new URL(destination, nextUrl.href), status);
       }
-      return !!auth?.user;
+      return !!auth?.user || signInRedirect(nextUrl.href);
     },
   },
 } satisfies NextAuthConfig;

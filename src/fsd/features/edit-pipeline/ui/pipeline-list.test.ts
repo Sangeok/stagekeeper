@@ -46,3 +46,15 @@ it("opens an editor with Rename beside Run, offers Archive on every pipeline but
   assert.doesNotMatch(standard, />Archive</);
   assert.doesNotMatch(editor("hotfix", false), />Rename<|>Archive</);
 });
+
+it("renders the project catalog from summaries without assembling editor definitions", () => {
+  const success = async () => ({ success: true as const, data: null });
+  const html = renderToStaticMarkup(withAppRouterTestContext(createElement(PipelineList, {
+    projectId: "p", catalog: [{ id: "default_p", name: "Default", isDefault: true, nodes: ["plan", "implement", "accept"], runnable: true }],
+    loadEditor: async () => { assert.fail("Browsing must not read the editor scope"); },
+    rules: {}, now: new Date(), plan: "pro", roster: [], editable: true,
+    save: async () => ({ status: "stale" as const }), actions: { archive: success, rename: success, setDefault: success, setRule: success },
+  })));
+  assert.match(html, /Plan → Implement → Accept/);
+  assert.doesNotMatch(html, /Pipeline editor/);
+});

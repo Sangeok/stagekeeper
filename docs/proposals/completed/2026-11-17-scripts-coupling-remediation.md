@@ -19,8 +19,8 @@ related:
   - "docs/proposals/completed/2026-11-17-ci-os-coverage.md"
   - "docs/architecture/verification.md"
   - "docs/architecture/repository-disconnection.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
 ---
 
 # scripts 결합도와 실행 격리 개선

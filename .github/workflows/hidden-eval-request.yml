@@ -8,6 +8,7 @@ on:
       - ".github/actions/test-weakening/**"
       - ".github/workflows/test-changes.yml"
       - ".github/workflows/hidden-eval-request.yml"
+      - ".github/workflows/hidden-eval-watch-tick.yml"
       - "scripts/hidden-eval/**"
       - "scripts/pr/hidden-eval-status.mjs"
 
@@ -33,4 +34,4 @@ jobs:
             echo "::notice::The hidden eval is not set up, so no request was sent"
             exit 0
           fi
-          gh workflow run run.yml --repo "$HIDDEN_REPO" -f mode=test -f pr="$PR" -f sha="$SHA" -f request_run="$REQUEST_RUN"
+          gh api -X POST "repos/$HIDDEN_REPO/actions/workflows/run.yml/dispatches" -f ref=main -f "inputs[mode]=test" -f "inputs[pr]=$PR" -f "inputs[sha]=$SHA" -f "inputs[request_run]=$REQUEST_RUN"

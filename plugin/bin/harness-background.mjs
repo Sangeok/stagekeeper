@@ -600,12 +600,16 @@ async function resident(location, files, options) {
   const input = connection(location.root, options);
   const target = runnerTarget(input);
   const nonce = randomUUID();
+  const poller = { pid: process.pid, nonce };
+  const ownsPoller = state => state?.lock.id === session && (input.client !== "codex"
+    || (state.lock.poller?.pid === poller.pid && state.lock.poller?.nonce === poller.nonce));
+  const monotonicNow = () => performance.now();
   await withGuard(files, () => {
     const state = readState(files);
     if (state?.lock.id !== session || state.lock.mode !== "resident" || !matchesBinding(state.lock.binding, input.binding)) refuse("corrupt-state");
     if ((state.lock.client ?? "claude") !== input.client || (saved.client ?? "claude") !== input.client) refuse("corrupt-state");
     if (state.lock.poller && isAlive(state.lock.poller.pid)) refuse("locked", { startedAt: state.lock.startedAt });
-    state.lock.poller = { pid: process.pid, nonce, at: now() };
+    state.lock.poller = { ...poller, at: now() };
     state.lock.seenAt = now();
     atomicWrite(files.lock, state.lock);
   });
@@ -625,17 +629,25 @@ async function resident(location, files, options) {
   const lifecycle = async () => {
     try {
       const state = await readStateWithGuard(files);
-      if (state?.lock.id !== session) return "gone";
+      if (!ownsPoller(state)) return "gone";
       return lifecycleOf(state) === "stopping" ? "stopping" : "active";
     } catch (error) { recordStateFailure(directory, "lifecycle", error); return "gone"; }
   };
   let execution;
   const beat = async payload => {
     try {
-      await withGuard(files, () => {
+      const owned = await withGuard(files, () => {
         const state = readState(files);
-        if (state?.lock.id === session) { state.lock.seenAt = now(); atomicWrite(files.lock, state.lock); }
+        if (!ownsPoller(state)) return false;
+        state.lock.seenAt = now();
+        atomicWrite(files.lock, state.lock);
+        return true;
       });
+      if (!owned) {
+        const result = { kind: "replaced" };
+        execution?.observeLease?.(result);
+        return result;
+      }
     } catch (error) { recordStateFailure(directory, "beat", error); }
     const result = await runnerCallWithin(target, { op: "beat", session, ...payload }, REQUEST_TIMEOUT);
     execution?.observeLease?.(result);
@@ -676,13 +688,16 @@ async function resident(location, files, options) {
     return { done, end };
   };
   execution = input.client === "codex"
-    ? createCodexExecution({ input, files, session, branch: saved.branch, beat, record: event => log(JSON.stringify(event)) })
+    ? createCodexExecution({ input, files, session, branch: saved.branch, beat, poller, now: monotonicNow, runLimit: options.runLimit,
+      record: event => log(JSON.stringify(event)) })
     : { start: startRun, classify: classifyRun, stopMode: "drain", prepare: prepareRun };
   const legacy = execution;
   let managedActive = false;
   execution = {
     get stopMode() { return managedActive ? "interrupt" : legacy.stopMode; },
     observeLease: result => legacy.observeLease?.(result),
+    hasQaRecovery: () => !managedActive && legacy.hasQaRecovery?.() === true,
+    cancelQaRecovery: () => legacy.cancelQaRecovery?.(),
     prepare: options => (options.target ? null : legacy.prepare?.(options) ?? null),
     start(options) {
       if (!options.target) { managedActive = false; return legacy.start(options); }
@@ -699,7 +714,7 @@ async function resident(location, files, options) {
   };
   let previousWaits = new Set();
   const deps = {
-    lifecycle, beat, log, save, now: () => performance.now(),
+    lifecycle, beat, log, save, now: monotonicNow,
     sleep: (ms, signal) => delay(ms, undefined, { signal }).catch(() => {}),
     notify: notice => notify(directory, notice),
     overview: async () => {
@@ -728,7 +743,7 @@ async function resident(location, files, options) {
     if (error instanceof ResidentRunUnsettled) {
       await withGuard(files, () => {
         const state = readState(files);
-        if (state?.lock.id !== session) return;
+        if (!ownsPoller(state)) return;
         atomicWrite(files.lock, markUnsettled(state.lock));
         save({ state: "stopping", stopReason: "unsettled" });
       }).catch(error => recordStateFailure(directory, "unsettled", error));
@@ -744,14 +759,18 @@ const SERVER_STOP_REASON = { "runner-credential": "error" };
 
 async function finish(files, { session, target, reason, save, log, directory, nonce }) {
   log(`runner ${session} stopping: ${reason}`);
+  const ownsState = state => state.lock.id === session && state.lock.poller?.pid === process.pid && state.lock.poller?.nonce === nonce;
+  const replaced = { event: "stopped", session, reason: "replaced" };
   const settled = await withGuard(files, () => {
     const state = readState(files);
+    if (target.client === "codex" && state && !ownsState(state)) return replaced;
     if (state?.lock.id !== session) return true;
-    if (state.lock.poller?.pid !== process.pid || state.lock.poller?.nonce !== nonce || recordedChildren(state.lock).length || state.lock.unsettled) {
+    if (!ownsState(state) || recordedChildren(state.lock).length || state.lock.unsettled) {
       atomicWrite(files.lock, markUnsettled(state.lock)); return false;
     }
     return true;
   }).catch(error => { recordStateFailure(directory, "settle", error); return false; });
+  if (settled === replaced) return replaced;
   if (!settled) { save({ state: "stopping", stopReason: "unsettled" }); return { event: "stopping", session, code: "resident-run-unsettled" }; }
   const reported = SERVER_STOP_REASON[reason] ?? reason;
   if (["owner", "stuck", "error", "plan"].includes(reported)) {
@@ -760,11 +779,13 @@ async function finish(files, { session, target, reason, save, log, directory, no
   }
   const cleared = await withGuard(files, () => {
     const state = readState(files);
+    if (target.client === "codex" && state && !ownsState(state)) return replaced;
     if (state?.lock.id !== session) return true;
-    if (state.lock.poller?.pid !== process.pid || state.lock.poller?.nonce !== nonce || recordedChildren(state.lock).length || state.lock.unsettled) return false;
+    if (!ownsState(state) || recordedChildren(state.lock).length || state.lock.unsettled) return false;
     save({ state: "stopped", stopReason: reason });
     clearState(files); return true;
   }).catch(error => { recordStateFailure(directory, "clear", error); return false; });
+  if (cleared === replaced) return replaced;
   if (!cleared) { save({ state: "stopping", stopReason: "unsettled" }); return { event: "stopping", session, code: "resident-run-unsettled" }; }
   if (NOTICE_FOR[reason]) {
     const notice = fillNotice(NOTICE_FOR[reason]);

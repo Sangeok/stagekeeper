@@ -13,7 +13,7 @@ superseded-by: null
 
 ## Context and Problem Statement
 
-[운영 관측](0022-aggregated-service-signals.md)은 서버 장애와 시험 경보의 원장이다. 고객용 안내의 노출 시각과 중단 및 게시 권한을 미리 결정하지 않으면 장애 판정과 회원의 실제 접근이 달라진다.
+[운영 관측](0034-aggregated-service-signals.md)은 서버 장애와 시험 경보의 원장이다. 고객용 안내의 노출 시각과 중단 및 게시 권한을 미리 결정하지 않으면 장애 판정과 회원의 실제 접근이 달라진다.
 
 ## Scope
 

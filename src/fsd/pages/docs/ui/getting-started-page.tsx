@@ -23,7 +23,7 @@ export function DocsGettingStartedPage(): ReactElement {
       </section>
       <section>
         <DocsHeading>2. Install the plugin</DocsHeading>
-        <p>Run these commands in your terminal, in this order. Install the plugin before using its commands in Claude Code.</p>
+        <p>Install Claude Code and make sure Node.js is on your path. Then run these commands in your terminal, in this order, to install the Stagekeeper plugin from source.</p>
         {INSTALL_COMMANDS.map((command) => <Command key={command} text={command} installCommand />)}
       </section>
       <section>

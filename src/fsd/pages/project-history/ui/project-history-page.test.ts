@@ -56,7 +56,7 @@ it("preserves view only for pagination and resets before on both view links", ()
   }
 });
 
-const summary = { id: "item1", key: "K-1", title: "Improve practice history", status: "done", discardedAt: null, at };
+const summary = { id: "item1", key: "K-1", title: "Improve practice history", status: "done", accepted: false, discardedAt: null, at };
 const itemBase: Extract<ComponentProps<typeof ProjectHistoryPage>, { mode: "items" }> = {
   slug: "sample", mode: "items", items: [], before: null, expanded: null, repo: base.repo,
   nextCursor: null, hasBefore: false, historyTruncated: false,
@@ -76,7 +76,8 @@ it("shows each item once with its title, latest status and UTC activity; retains
   ] });
   assert.equal(html.split('id="history-item-K-1"').length - 1, 1);
   assert.match(html, /Improve practice history/);
-  assert.match(html, />Done</);
+  assert.match(html, />Implemented</);
+  assert.match(renderItems({ items: [{ ...summary, accepted: true }] }), />Accepted</);
   assert.match(html, />Discarded</);
   assert.match(html, />On hold</);
   assert.match(html, /Last activity · 2026-09-30 00:00/);

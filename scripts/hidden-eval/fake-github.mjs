@@ -21,7 +21,8 @@ export function fakeGitHub({ files = {}, routes = {} } = {}) {
         const listed = [...store.keys()].filter(name => name.startsWith(`${key}/`)).map(name => ({ name: name.slice(key.length + 1) }));
         return listed.length ? listed : null;
       }
-      if ((current === undefined && body.sha) || (current !== undefined && body.sha !== blob(current))) return { conflict: true };
+      if (current !== undefined && !body.sha) return { conflict: true, status: 422 };
+      if ((current === undefined && body.sha) || (current !== undefined && body.sha !== blob(current))) return { conflict: true, status: 409 };
       store.set(key, Buffer.from(body.content, "base64").toString("utf8"));
       return {};
     }

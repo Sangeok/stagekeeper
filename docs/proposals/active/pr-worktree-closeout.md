@@ -15,8 +15,8 @@ owners: []
 related:
   - "AGENTS.md"
   - "docs/architecture/verification.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/ADR/0004-organize-repository-scripts.md"
   - "docs/proposals/active/task-worktree-lifecycle.md"
   - "docs/proposals/completed/2026-11-12-local-branch-cleanup.md"
@@ -755,7 +755,7 @@ static import/npm/CI/문서를 조사했다. 앱 route·barrel·public URL·ambi
 
 ## Verification Plan
 
-기존 VFY-PWC-09 후보 실행은 부분 성공/실패 증거가 있다. 그 밖의 controller 및 이번 개정의 새 동작은 Planned다. 실제 Git·bare remote·파일·프로세스를 fixture에서 사용하고 GitHub 응답은 대역으로 주입한다. 대역의 통과가 실제 GitHub 권한·정책 통과를 증명하지 않는다. [test-writing](../../architecture/test-writing.md)과 [test-organization](../../architecture/test-organization.md)을 따른다.
+기존 VFY-PWC-09 후보 실행은 부분 성공/실패 증거가 있다. 그 밖의 controller 및 이번 개정의 새 동작은 Planned다. 실제 Git·bare remote·파일·프로세스를 fixture에서 사용하고 GitHub 응답은 대역으로 주입한다. 대역의 통과가 실제 GitHub 권한·정책 통과를 증명하지 않는다. [테스트 작성 규칙](../../architecture/testing/writing.md)과 [배치 규칙](../../architecture/testing/organization.md)을 따른다.
 
 ### VFY-PWC-01: 생성과 보호 경계
 

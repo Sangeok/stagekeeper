@@ -24,7 +24,25 @@ it("links restricted members to Account and Plan without project or device navig
 it("links the GitHub login to the Account page", () => {
   const html = renderToStaticMarkup(createElement(AppHeader, { login: "owner" }));
 
-  assert.match(html, /<a[^>]*href="\/settings\/account"[^>]*>owner<\/a>/);
+  assert.match(html, /<a[^>]*href="\/settings\/account"[^>]*><span>Settings<\/span><span[^>]*>owner<\/span><\/a>/);
+});
+
+it("links the four account settings pages and marks only the current tab", () => {
+  const tabs = [
+    ["account", "/settings/account", "Account"],
+    ["devices", "/settings/devices", "Devices"],
+    ["usage", "/settings/usage", "Usage"],
+    ["billing", "/billing", "Billing"],
+  ] as const;
+  for (const [settingsTab, current] of tabs) {
+    const html = renderToStaticMarkup(createElement(AppHeader, { login: "owner", plan: "pro", settingsTab }));
+    const nav = html.match(/<nav aria-label="Settings"[^>]*>(.*?)<\/nav>/)?.[1];
+    assert.ok(nav);
+    const links = [...nav.matchAll(/<a([^>]*?)href="([^"]+)"([^>]*)>([^<]*)<\/a>/g)];
+    assert.deepEqual(links.map(([, , href, , label]) => [href, label]), tabs.map(([, href, label]) => [href, label]));
+    assert.deepEqual(links.filter(([link]) => link.includes('aria-current="page"')).map(([, , href]) => href), [current]);
+    assert.match(html, /href="\/billing"[^>]*>Pro<\/a>/);
+  }
 });
 
 it("marks the current project first in the switcher and keeps each name on one line", () => {
@@ -42,4 +60,17 @@ it("keeps only the name, linked to the projects list, when no account data can b
   const html = renderToStaticMarkup(createElement(BrandHeader));
 
   assert.deepEqual([...html.matchAll(/<a[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, text]) => [href, text]), [["/projects", "Stagekeeper"]]);
+});
+
+it("limits settings tabs to Account and Billing for a restricted member", () => {
+  for (const settingsTab of ["account", "billing"] as const) {
+    const html = renderToStaticMarkup(createElement(AppHeader, { login: "owner", plan: "pro", restricted: true, settingsTab }));
+    const nav = html.match(/<nav aria-label="Settings"[^>]*>(.*?)<\/nav>/)?.[1];
+    assert.ok(nav);
+    const links = [...nav.matchAll(/<a([^>]*?)href="([^"]+)"([^>]*)>([^<]*)<\/a>/g)];
+    assert.deepEqual(links.map(([, , href, , label]) => [href, label]), [["/settings/account", "Account"], ["/billing", "Billing"]]);
+    assert.deepEqual(links.filter(([link]) => link.includes('aria-current="page"')).map(([, , href]) => href),
+      [settingsTab === "account" ? "/settings/account" : "/billing"]);
+    assert.doesNotMatch(html, /href="\/settings\/(?:devices|usage)"/);
+  }
 });

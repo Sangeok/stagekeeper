@@ -52,20 +52,29 @@ it("rejects invalid/duplicate/conflicting/unimplemented phases before side effec
   assert.equal(parseArguments(["--phase", "acceptance", "--root", path.resolve(tmpdir()), "--report", "a"]).mode, "acceptance");
 });
 
+function preparedAcceptanceCheckout(repo: string): string {
+  const root = path.join(repo, "checkout");
+  mkdirSync(path.join(root, "docs/harness"), { recursive: true });
+  writeFileSync(path.join(root, "harness.json"), JSON.stringify({ version: 1, project: { owner: "o", repo: "r", branch: "main", slug: "o-r" }, workspaces: [{ id: "app", path: ".", agent: "dev", verify: ["npm test"] }] }));
+  writeFileSync(path.join(root, "CLAUDE.md"), "<!-- harness:runbook:start -->\nFixture\n");
+  writeFileSync(path.join(root, "docs/harness/codex-package.json"), JSON.stringify({ client: "codex", protocol: "harness-runtime-v1", runbook: "a".repeat(12) }));
+  return root;
+}
+
 it("acceptance refuses missing/same/production DB targets before any external command", async t => {
-  const f = fixture(t), root = path.join(f.repo, "checkout"); mkdirSync(root);
+  const f = fixture(t), root = preparedAcceptanceCheckout(f.repo);
   for (const environment of [{}, { TEST_DATABASE_URL: "postgresql://localhost/production" }, { DATABASE_URL: "postgresql://localhost/stagekeeper_test_x", TEST_DATABASE_URL: "postgresql://127.0.0.1/stagekeeper_test_x" }]) {
     let calls = 0;
-    await assert.rejects(runAcceptance(root, f.repo, async () => { calls++; return { code: 0, stdout: "", stderr: "" }; }, environment));
+    await assert.rejects(runAcceptance(root, f.repo, async () => {
+      calls++;
+      return { code: 0, stdout: calls === 1 ? root : "# tests 6\n# pass 6\n", stderr: "" };
+    }, environment), /Set TEST_DATABASE_URL to a PostgreSQL stagekeeper_test_.*distinct from DATABASE_URL/);
     assert.equal(calls, 0);
   }
 });
 
 it("acceptance runs only protected DB contracts and keeps actual model/browser gates unexecuted", async t => {
-  const f = fixture(t), root = path.join(f.repo, "checkout"); mkdirSync(path.join(root, "docs/harness"), { recursive: true });
-  writeFileSync(path.join(root, "harness.json"), JSON.stringify({ version: 1, project: { owner: "o", repo: "r", branch: "main", slug: "o-r" }, workspaces: [{ id: "app", path: ".", agent: "dev", verify: ["npm test"] }] }));
-  writeFileSync(path.join(root, "CLAUDE.md"), "<!-- harness:runbook:start -->\nFixture\n");
-  writeFileSync(path.join(root, "docs/harness/codex-package.json"), JSON.stringify({ client: "codex", protocol: "harness-runtime-v1", runbook: "a".repeat(12) }));
+  const f = fixture(t), root = preparedAcceptanceCheckout(f.repo);
   const calls: { args: string[]; env: NodeJS.ProcessEnv }[] = [];
   const observations = await runAcceptance(root, f.repo, async (_command, args, options) => {
     calls.push({ args, env: options.env });

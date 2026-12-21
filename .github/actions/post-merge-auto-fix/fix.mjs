@@ -15,6 +15,7 @@ const REPOSITORY_RULES = [".github/", "AGENTS.md", "CLAUDE.md", "vercel.json", "
 const CHECK_SETTINGS = ["package.json", "package-lock.json", "eslint.config.mjs", "tsconfig.json", "next.config.mjs", "prisma.config.ts"];
 export const CHECK_SCRIPTS = Object.freeze([
   "scripts/build.mjs",
+  "scripts/checks/test-writing/cli.mjs",
   "scripts/checks/verify-ci-coverage.mjs",
   "scripts/checks/verify-design-tokens.mjs",
   "scripts/checks/verify-docs.mjs",
@@ -24,6 +25,7 @@ export const CHECK_SCRIPTS = Object.freeze([
   "scripts/checks/verify-server-boundaries.mjs",
   "scripts/checks/verify-shared-boundaries.mjs",
   "scripts/checks/verify-skills.mjs",
+  "scripts/checks/verify-written-language.mjs",
   "scripts/macos/build-runtime.mjs",
   "scripts/macos/probe-coalition-access.mjs",
   "scripts/macos/probe-descendant-ownership.mjs",
@@ -47,6 +49,9 @@ export const CHECK_SCRIPTS = Object.freeze([
   "tests/server/register-server-only.mjs",
 ]);
 export const CHECK_SCRIPT_IMPORTS = Object.freeze([
+  "scripts/checks/test-writing/bindings.mjs",
+  "scripts/checks/test-writing/files.mjs",
+  "scripts/checks/test-writing/rules.mjs",
   "scripts/lib/shared-module-graph.mjs",
   "scripts/lib/test-database.mjs",
 ]);

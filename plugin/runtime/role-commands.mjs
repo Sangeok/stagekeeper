@@ -13,14 +13,45 @@ const helperSources = Object.fromEntries(["role-process.ps1", "RoleProcess.cs"].
 const bundlePath = fileURLToPath(new URL("./windows/node/", import.meta.url));
 const omittedName = name => [".git", ".codex", ".claude", ".next"].includes(name.toLowerCase()) || /^\.env(?:$|\.)/i.test(name) && name.toLowerCase() !== ".env.example";
 const identity = stat => process.platform === "win32" ? String(stat.ino) : `${stat.dev}:${stat.ino}`;
+const ROLE_COMMAND_MAX_LENGTH = 4096;
+const commandInputReasons = new Set([
+  "arguments-type", "unexpected-field", "command-missing", "command-type", "command-empty",
+  "command-too-long", "command-nul", "cwd-format", "cwd-not-directory", "timeout-invalid",
+]);
+const commandInputErrors = new WeakMap();
 
 export class RoleCommandInputError extends Error {
-  constructor(message) { super(message); this.name = "RoleCommandInputError"; }
+  constructor(message, reason) {
+    super(message);
+    this.name = "RoleCommandInputError";
+    if (isRoleCommandInputReason(reason)) commandInputErrors.set(this, reason);
+  }
+}
+
+export function isRoleCommandInputReason(value) {
+  return commandInputReasons.has(value);
+}
+
+export function roleCommandInputReason(error) {
+  return commandInputErrors.get(error) ?? null;
+}
+
+export function roleCommandFieldsReason(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return "arguments-type";
+  if (Object.keys(args).some(key => !["command", "cwd", "timeoutMs"].includes(key))) return "unexpected-field";
+  const { command } = args;
+  if (command === undefined && !Object.hasOwn(args, "command")) return "command-missing";
+  if (typeof command !== "string") return "command-type";
+  if (!command.trim()) return "command-empty";
+  if (command.length > ROLE_COMMAND_MAX_LENGTH) return "command-too-long";
+  if (command.includes("\0")) return "command-nul";
+  return null;
 }
 
 export const ROLE_COMMAND_MIN_TIMEOUT_MS = 100;
 export const ROLE_COMMAND_DEFAULT_TIMEOUT_MS = 60000;
 export const ROLE_COMMAND_MAX_TIMEOUT_MS = 300000;
+export const roleCommandLengthGuidance = `Keep command to at most ${ROLE_COMMAND_MAX_LENGTH} UTF-16 code units. For longer scripts, use role_file_write to save the script under the supplied scratch directory, then run a short Node command using the copy in STAGEKEEPER_ROLE_SCRATCH. Execute using paths in the disposable snapshot. Original absolute repository paths are unavailable to commands.`;
 export const roleCommandTimeGuidance = `timeoutMs defaults to ${ROLE_COMMAND_DEFAULT_TIMEOUT_MS} and may be ${ROLE_COMMAND_MIN_TIMEOUT_MS}..${ROLE_COMMAND_MAX_TIMEOUT_MS}. Ask for more than the default only for a build or test run known to need it: a command that hangs holds this turn until its timeout.`;
 
 export function validRoleCommandTimeout(timeoutMs) {
@@ -29,8 +60,8 @@ export function validRoleCommandTimeout(timeoutMs) {
 
 export const roleCommandTool = {
   name: "role_command_exec",
-  description: "Execute a cmd.exe /d /s /c command in fresh disposable snapshots of permitted repository and role scratch files. Use Node/npm or saved scripts, not PowerShell syntax. Use relative paths; cwd is relative to the repository. STAGEKEEPER_ROLE_SCRATCH points to the copied scratch. Build outputs and edits stay in the snapshots and are discarded. Owner authentication, Git metadata, .env files, foreign workspaces and network access are unavailable. Every result identifies its snapshot; timeout/stopped/truncated results are never success. No original writes occur.",
-  inputSchema: { type: "object", properties: { command: { type: "string", minLength: 1, maxLength: 4096 }, cwd: { type: "string", description: "Repository-relative directory. Omit, use an empty string, or use exactly . for the repository root. Absolute paths and nested . or .. segments are refused." }, timeoutMs: { type: "integer", minimum: ROLE_COMMAND_MIN_TIMEOUT_MS, maximum: ROLE_COMMAND_MAX_TIMEOUT_MS, description: roleCommandTimeGuidance } }, required: ["command"], additionalProperties: false },
+  description: `Execute a cmd.exe /d /s /c command in fresh disposable snapshots of permitted repository and role scratch files. Use Node/npm or saved scripts, not PowerShell syntax. Use relative paths; cwd is relative to the repository. ${roleCommandLengthGuidance} Build outputs and edits stay in the snapshots and are discarded. Owner authentication, Git metadata, .env files, foreign workspaces and network access are unavailable. Every result identifies its snapshot; timeout/stopped/truncated results are never success. No original writes occur.`,
+  inputSchema: { type: "object", properties: { command: { type: "string", minLength: 1, maxLength: ROLE_COMMAND_MAX_LENGTH, description: roleCommandLengthGuidance }, cwd: { type: "string", description: "Repository-relative directory. Omit, use an empty string, or use exactly . for the repository root. Absolute paths and nested . or .. segments are refused." }, timeoutMs: { type: "integer", minimum: ROLE_COMMAND_MIN_TIMEOUT_MS, maximum: ROLE_COMMAND_MAX_TIMEOUT_MS, description: roleCommandTimeGuidance } }, required: ["command"], additionalProperties: false },
 };
 
 export function installedWindowsRuntime(directory = bundlePath) {
@@ -247,11 +278,14 @@ export async function createRoleCommands({ root, scratch, agent, fileBroker, run
   let closed = false, pending = null; const controller = new AbortController();
   async function execute(args, signal) {
     if (closed) throw new Error("Native backend closed");
-    if (!args || Array.isArray(args) || Object.keys(args).some(key => !["command", "cwd", "timeoutMs"].includes(key))
-      || typeof args.command !== "string" || !args.command.trim() || args.command.length > 4096 || args.command.includes("\0")) throw new RoleCommandInputError("Use only command, optional cwd and optional timeoutMs. command must be a nonempty string of at most 4096 characters without null bytes.");
+    const fieldsReason = roleCommandFieldsReason(args);
+    if (fieldsReason) throw new RoleCommandInputError("Use only command, optional cwd and optional timeoutMs. command must be a nonempty string of at most 4096 characters without null bytes.", fieldsReason);
     const cwd = args.cwd === "." ? "" : args.cwd ?? "", timeoutMs = args.timeoutMs ?? ROLE_COMMAND_DEFAULT_TIMEOUT_MS;
-    if (typeof cwd !== "string" || path.isAbsolute(cwd) || /[<>:"|?*\x00-\x1f]/.test(cwd) || cwd.split(/[\\/]/).some(part => [".", ".."].includes(part) || /[. ]$/.test(part))
-      || !validRoleCommandTimeout(timeoutMs)) throw new RoleCommandInputError(`cwd must be repository-relative: omit it, use an empty string, or use exactly . for the root; absolute paths, nested . or .. segments and Windows special path characters are refused. timeoutMs must be an integer from ${ROLE_COMMAND_MIN_TIMEOUT_MS} through ${ROLE_COMMAND_MAX_TIMEOUT_MS}. Correct parameters within these bounds without changing permissions.`);
+    const optionsMessage = `cwd must be repository-relative: omit it, use an empty string, or use exactly . for the root; absolute paths, nested . or .. segments and Windows special path characters are refused. timeoutMs must be an integer from ${ROLE_COMMAND_MIN_TIMEOUT_MS} through ${ROLE_COMMAND_MAX_TIMEOUT_MS}. Correct parameters within these bounds without changing permissions.`;
+    if (typeof cwd !== "string" || path.isAbsolute(cwd) || /[<>:"|?*\x00-\x1f]/.test(cwd) || cwd.split(/[\\/]/).some(part => [".", ".."].includes(part) || /[. ]$/.test(part))) {
+      throw new RoleCommandInputError(optionsMessage, "cwd-format");
+    }
+    if (!validRoleCommandTimeout(timeoutMs)) throw new RoleCommandInputError(optionsMessage, "timeout-invalid");
     const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     combined.throwIfAborted();
     const directory = await mkdtemp(path.join(realpathSync(tmpdir()), "harness-command-"));
@@ -263,7 +297,11 @@ export async function createRoleCommands({ root, scratch, agent, fileBroker, run
       const prepared = await prepareNativeRoot(directory, { ...lifecycle, signal: combined });
       unacknowledged = false; lap("grantMs");
       const snapshot = await snapshotRepository(root, path.join(directory, "repo"), fileBroker, combined); lap("snapshotMs");
-      if (cwd && !lstatSync(fileBroker.resolveRead(path.resolve(root, cwd))).isDirectory()) throw new Error("Command workspace directory required");
+      if (cwd && !lstatSync(fileBroker.resolveRead(path.resolve(root, cwd))).isDirectory()) {
+        const error = new Error("Command workspace directory required");
+        commandInputErrors.set(error, "cwd-not-directory");
+        throw error;
+      }
       const scratchSnapshot = scratch ? await snapshotRepository(scratch, path.join(directory, "scratch"), fileBroker, combined) : null;
       lap("scratchMs");
       await copyRuntime(runtime, path.join(directory, "runtime"), combined); lap("runtimeMs");

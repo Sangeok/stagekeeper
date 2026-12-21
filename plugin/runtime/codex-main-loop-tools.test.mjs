@@ -11,6 +11,7 @@ import { it } from "node:test";
 import path from "node:path";
 import { createMainLoopTools } from "./codex-main-loop-tools.mjs";
 import { createMainLoopBridge } from "./codex-main-loop.mjs";
+import { Ajv } from "@modelcontextprotocol/server/validators/ajv";
 
 const names = ["pipeline_next", "board_get", "backlog_get", "backlog_list", "project_get", "validation_record", "report_submit", "acceptance_fail", "board_transition"];
 
@@ -167,6 +168,122 @@ it("binds resident_git to the plan commit and the item's recorded report commits
   assert.equal(readers[0].planCommit, "a".repeat(40));
   assert.deepEqual(readers[0].reportCommits, [{ commit: report.commit, path: report.path }]);
   assert.ok(f.calls.some(call => call.name === "board_get" && call.args.key === "K-1"));
+});
+
+async function residentBridge(t, tools) {
+  const events = [];
+  let policyRefusals = 0;
+  const bridge = await createMainLoopBridge(tools, new AbortController().signal, event => events.push(event), () => { policyRefusals++; });
+  t.after(() => bridge.close());
+  const rpc = async (method, params) => {
+    const response = await fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+    return response.json();
+  };
+  return { rpc, call: (args, name = "resident_git") => rpc("tools/call", { name, arguments: args }),
+    refusals: () => events.filter(event => event.event === "tool-refused"), policyRefusals: () => policyRefusals };
+}
+
+it("advertises operation-specific resident Git inputs through tools/list", async t => {
+  const f = await fixture();
+  const bridge = await residentBridge(t, f.tools);
+  const { result } = await bridge.rpc("tools/list");
+  const { inputSchema } = result.tools.find(tool => tool.name === "resident_git");
+  assert.equal(inputSchema.type, "object");
+  assert.deepEqual(inputSchema.required, ["key", "operation"]);
+  assert.equal(inputSchema.additionalProperties, false);
+  const validate = new Ajv({ strict: true }).compile(inputSchema);
+  const file = path.resolve("file.txt");
+  const files = Array.from({ length: 51 }, (_, index) => path.resolve(`file-${index}.txt`));
+  const head = { key: "K-1", operation: "head" };
+  const show = { ...head, operation: "show", paths: [file] };
+  const diff = { ...head, operation: "diff", paths: [file] };
+  const status = { ...head, operation: "status", paths: [file] };
+  for (const args of [head, show, { ...show, ref: "HEAD" }, { ...show, ref: "a".repeat(40) }, diff,
+    { ...diff, paths: files.slice(0, 50), ref: "b".repeat(64) }, status, { ...status, paths: files.slice(0, 50) }]) {
+    assert.equal(validate(args), true, JSON.stringify(args));
+  }
+  for (const args of [{ ...head, paths: [file] }, { ...head, ref: "HEAD" }, { ...head, operation: "show" },
+    { ...show, paths: files.slice(0, 2) }, { ...head, operation: "diff" }, { ...head, operation: "status" }, { ...status, ref: "HEAD" },
+    { ...head, paths: [] }, { ...head, paths: null }, { ...show, paths: [] }, { ...diff, paths: files }, { ...status, paths: files },
+    { ...status, paths: [] }, { ...show, paths: file }, { ...show, paths: [1] }, { ...show, ref: null },
+    { operation: "head" }, { key: "K-1" }, { ...head, operation: "log" }, { ...head, extra: true }]) {
+    assert.equal(validate(args), false, JSON.stringify(args));
+  }
+});
+
+const gitParameters = "Invalid scoped Git parameters. head accepts no paths or ref; show requires exactly one absolute file; diff/status require 1 through 50 absolute files; only show/diff accept ref. Correct the parameters within the existing scope.";
+
+it("records the first resident Git input violation with a bounded reason and keeps the cycle usable", async t => {
+  const f = await reviewFixture(t);
+  const bridge = await residentBridge(t, f.tools);
+  const marker = "PRIVATE_GIT_INPUT_CANARY";
+  const head = { key: marker, operation: "head" };
+  const file = path.join(f.root, marker);
+  const files = Array(51).fill(file);
+  const index = readFileSync(path.join(f.root, ".git/index"));
+  const plan = path.join(f.root, f.state.board.planPath);
+  const content = readFileSync(plan);
+  const cases = [
+    [{ operation: marker, paths: marker, ref: marker }, "invalid-operation"],
+    [{ operation: "status", paths: marker, ref: marker }, "paths-type"],
+    [{ paths: [file], ref: marker }, "head-path-count"],
+    [{ ref: null }, "head-ref"],
+    [{ operation: "show", paths: null, ref: marker }, "show-path-count"],
+    [{ operation: "show", paths: [file, file] }, "show-path-count"],
+    [{ operation: "diff" }, "diff-path-count"],
+    [{ operation: "diff", paths: files }, "diff-path-count"],
+    [{ operation: "status", paths: [], ref: marker }, "status-path-count"],
+    [{ operation: "status", paths: files, ref: marker }, "status-path-count"],
+    [{ operation: "status", paths: [file], ref: marker }, "status-ref"],
+  ];
+  for (const [args, gitInputReason] of cases) {
+    assert.deepEqual((await bridge.call({ ...head, ...args })).error, { code: -32602, message: gitParameters });
+    assert.deepEqual(bridge.refusals().at(-1), { event: "tool-refused", name: "resident_git", rpcCode: -32602, reason: gitParameters, gitInputReason });
+  }
+  assert.equal(bridge.refusals().length, cases.length);
+  assert.doesNotMatch(JSON.stringify(bridge.refusals()), new RegExp(marker));
+  assert.equal(bridge.policyRefusals(), 0);
+  for (const args of [head, { ...head, paths: [] }, { ...head, paths: null }]) {
+    const { result } = await bridge.call(args);
+    assert.equal(JSON.parse(result.content[0].text).head, f.state.board.planCommit);
+  }
+  assert.equal(f.git("rev-parse", "HEAD"), f.state.board.planCommit);
+  assert.deepEqual(readFileSync(path.join(f.root, ".git/index")), index);
+  assert.deepEqual(readFileSync(plan), content);
+});
+
+it("adds no resident Git input reason for selection, absence or common argument errors", async t => {
+  const f = await reviewFixture(t, {}, { client: "codex" });
+  const bridge = await residentBridge(t, f.tools);
+  const base = { key: "K-1", operation: "show" };
+  assert.equal((await bridge.call({ ...base, paths: [path.join(f.root, f.state.board.planPath)], ref: "PRIVATE_REF" })).error.code, -32602);
+  assert.equal((await bridge.call({ ...base, paths: [path.join(f.root, "missing.txt")] })).error.code, -32004);
+  assert.equal((await bridge.call({ ...base, PRIVATE_FIELD: "PRIVATE_VALUE" })).error.code, -32000);
+  assert.deepEqual(bridge.refusals().map(({ rpcCode, reason }) => [rpcCode, reason]), [
+    [-32602, "Use HEAD, the approved plan commit, or the recorded report commit with its recorded path."],
+    [-32004, new RoleGitPathMissingError().message],
+    [-32000, "Unexpected main-loop arguments"],
+  ]);
+  assert.equal(bridge.refusals().every(event => !Object.hasOwn(event, "gitInputReason")), true);
+  assert.doesNotMatch(JSON.stringify(bridge.refusals()), /PRIVATE_REF|PRIVATE_FIELD|PRIVATE_VALUE|missing\.txt/);
+  assert.equal(bridge.policyRefusals(), 1);
+  assert.equal((await bridge.call({ key: "K-1", operation: "head" })).error.code, -32000);
+  assert.equal(bridge.refusals().length, 3);
+});
+
+it("trusts Git input reasons only from the runtime and only for resident_git", async t => {
+  const f = await reviewFixture(t);
+  let genuine;
+  await assert.rejects(f.tools.call("resident_git", { key: "K-1", operation: "show" }), error => {
+    genuine = error;
+    return error instanceof RoleGitInputError;
+  });
+  const forged = Object.assign(new RoleGitInputError(genuine.message), { gitInputReason: "show-path-count" });
+  const bridge = await residentBridge(t, { tools: [], call: async name => { throw name === "resident_git" ? forged : genuine; } });
+  for (const name of ["resident_git", "role_git_read"]) {
+    assert.deepEqual((await bridge.call({}, name)).error, { code: -32602, message: gitParameters });
+  }
+  assert.deepEqual(bridge.refusals(), ["resident_git", "role_git_read"].map(name => ({ event: "tool-refused", name, rpcCode: -32602, reason: gitParameters })));
 });
 
 it("reads a managed acceptance report from its recorded commit after HEAD advances", async t => {
@@ -419,10 +536,131 @@ it("commits a blocked verifier report and resumes only that same report run", { 
   assert.equal(git(["diff", "--name-only", baseline, "HEAD"]), artifact); assert.equal(git(["status", "--porcelain"]), "");
 });
 
+async function qaReportHandoffFixture(t, { managed = false, commitFailed = false, changed } = {}) {
+  const root = mkdtempSync(path.join(realpathSync(tmpdir()), "resident-qa-handoff-"));
+  t.after(() => rmSync(root, { recursive: true }));
+  const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.name=Test", "-c", "user.email=test@test.invalid", ...args], { encoding: "utf8", stdio: "pipe" }).trim();
+  git("init", "-q", "-b", "fixture"); writeFileSync(path.join(root, "code.txt"), "unchanged"); git("add", "."); git("commit", "-qm", "baseline");
+  const baseline = git("rev-parse", "HEAD"), entry = { runId: "pipeline", entryId: "entry", slotId: "qa" }, key = "K-1";
+  const artifact = `docs/agents/qa-verifier/${key}.md`, content = "Existing QA evidence\n";
+  const receipt = { done: false, step: "blocked-report", agentRunId: "same-qa-run", entry, receipt: { runId: "same-qa-run", revision: 1, stepId: "blocked-report" } };
+  const board = { id: "board-item", backlogItem: { key }, agent: "dev", status: "done", planCommit: baseline, planPath: `docs/plans/${key}.md`,
+    reports: [{ actor: "dev", agentRunId: "impl-run", boardItemId: "board-item", path: `docs/agents/dev/${key}.md`, commit: baseline }] };
+  const modelTarget = managed ? { service: "fixture" } : undefined;
+  let next = { key, action: "dispatch", agent: "qa-verifier", format: "slots-v1", entry, modelTarget };
+  const roles = [], roleOptions = [], received = [], controller = new AbortController();
+  const files = createRoleFiles({ ":root": "deny", [root]: "read" }, "main-loop");
+  t.after(() => files.close());
+  const tools = await createMainLoopTools({ input: { binding: { root }, config: { project: { slug: "fixture" }, workspaces: [], qa: { baseUrl: "http://127.0.0.1:3000" } } },
+    files: {}, session: "session", branch: "fixture", scratch: root, fileBroker: files, commandBroker: files, lifecycle: {}, signal: controller.signal,
+    guard: async () => ({ policy: { commit: true, propose: false } }),
+    recoverQaHandoff: async evidence => {
+      received.push(evidence);
+      assert.equal(git("show", `${evidence.committed.commit}:${artifact}`), content.trim());
+      controller.abort();
+      return { event: "qa-deferred", done: false };
+    },
+  }, {
+    listTools: async () => names.map(name => ({ name })), callTool: async (_input, name) => name === "pipeline_next" ? next : board,
+    ...(commitFailed ? { commitResidentArtifacts() { throw new Error("Fixture commit failed"); } } : {}),
+    createQaBrowser: async () => ({ call: async () => ({ mcpResult: { content: [{ type: "text", text: `Build ${baseline}` }] } }), close: async () => {} }),
+    verifierTarget: () => ({ targetCommit: baseline, planCommit: baseline }),
+    dispatchFreshRole: async (_input, _files, _session, binding, options) => {
+      roles.push(binding);
+      roleOptions.push(options);
+      if (binding.commitHandoff) return { event: "done", done: true, receipt: { done: true } };
+      mkdirSync(path.dirname(path.join(root, artifact)), { recursive: true }); writeFileSync(path.join(root, artifact), content);
+      next = { action: "wait", on: "handoff", key, note: artifact, resume: { agent: "qa-verifier", key, agentRunId: "same-qa-run", format: "slots-v1", entry, modelTarget, ...changed } };
+      return { event: "paused", done: false, receipt };
+    },
+  });
+  const observe = () => tools.call("resident_qa_environment", { key });
+  const dispatch = () => tools.call("resident_dispatch", { key });
+  return { observe, dispatch, roles, roleOptions, received, board, receipt, artifact, git, baseline, next: () => next };
+}
+
+it("uses the private continuation after committing the original QA role's handoff", async t => {
+  const f = await qaReportHandoffFixture(t);
+  assert.equal((await f.observe()).event, "ready");
+  assert.equal((await f.dispatch()).event, "qa-deferred");
+  assert.equal(f.roles.length, 1);
+  assert.equal(f.received.length, 1);
+  const [evidence] = f.received;
+  assert.strictEqual(evidence.binding, f.roles[0]);
+  assert.strictEqual(evidence.pending, f.next());
+  assert.strictEqual(evidence.board, f.board);
+  assert.strictEqual(evidence.receipt, f.receipt);
+  assert.equal(evidence.committed.commit, f.git("rev-parse", "HEAD"));
+  await assert.rejects(f.dispatch(), { name: "AbortError" });
+  assert.equal(f.roles.length, 1);
+});
+
+it("preserves the existing managed QA continuation and starts no private recovery after a failed commit", async t => {
+  const managed = await qaReportHandoffFixture(t, { managed: true }), failed = await qaReportHandoffFixture(t, { commitFailed: true });
+  assert.equal((await managed.observe()).event, "ready");
+  assert.equal((await managed.dispatch()).done, true);
+  assert.equal(managed.roles.length, 2);
+  assert.deepEqual(managed.roleOptions[0].qaInputs.plan, { path: managed.board.planPath, commit: managed.baseline });
+  assert.deepEqual(managed.roleOptions[0].qaInputs.implementationReport, { path: "docs/agents/dev/K-1.md", commit: managed.baseline });
+  assert.equal(managed.roleOptions[1].qaInputs, undefined);
+  assert.equal(managed.received.length, 0);
+  assert.equal((await failed.observe()).event, "ready");
+  await assert.rejects(failed.dispatch(), /Fixture commit failed/);
+  assert.equal(failed.roles.length, 1);
+  assert.equal(failed.received.length, 0);
+});
+
+it("blocks a generic same-item continuation when the fresh QA role did not hand off the current receipt", async t => {
+  const f = await qaReportHandoffFixture(t, { changed: { agentRunId: "other-qa-run" } });
+  assert.equal((await f.observe()).event, "ready");
+  await assert.rejects(f.dispatch(), /requires the original report binding/);
+  assert.equal(f.git("rev-parse", "HEAD"), f.baseline);
+  f.git("add", f.artifact); f.git("commit", "-qm", "owner committed evidence");
+  await assert.rejects(f.dispatch(), /requires the original report binding/);
+  assert.equal(f.roles.length, 1);
+  assert.equal(f.received.length, 0);
+});
+
+for (const [name, changed] of [
+  ["managed target", { modelTarget: { service: "fixture" } }],
+  ["entry", { entry: { runId: "pipeline", entryId: "other", slotId: "qa" } }],
+  ["role", { agent: "impl-verifier" }],
+  ["template", { templateRelease: { id: "other" } }],
+]) {
+  it(`does not commit or dispatch when the QA handoff changes its ${name}`, async t => {
+    const f = await qaReportHandoffFixture(t, { changed });
+    assert.equal((await f.observe()).event, "ready");
+    await assert.rejects(f.dispatch(), /requires the original report binding/);
+    assert.equal(f.git("rev-parse", "HEAD"), f.baseline);
+    assert.equal(f.received.length, 0);
+    assert.equal(f.roles.length, 1);
+  });
+}
+
+it("reports a controlled QA deferral without a general refusal or a second dispatch", async () => {
+  const controller = new AbortController(), records = [];
+  let calls = 0, refused = 0;
+  const bridge = await createMainLoopBridge({ tools: [], call: async () => {
+    calls++; controller.abort(); throw new Error("Fixture controlled deferral");
+  } }, controller.signal, event => records.push(event), () => { refused++; }, () => controller.signal.aborted);
+  const invoke = () => fetch(bridge.url, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "resident_dispatch", arguments: {} } }) }).then(response => response.json());
+  try {
+    const deferred = await invoke();
+    assert.equal(JSON.parse(deferred.result?.content[0].text ?? "{}").event, "qa-deferred");
+    assert.equal((await invoke()).error.code, -32000);
+    assert.equal(records.some(record => record.event === "tool-refused"), false);
+    assert.equal(refused, 0);
+    assert.equal(calls, 1);
+  } finally { await bridge.close(); }
+});
+
 it("resident QA requires an observed matching build and preserves explicit retry after failure", async () => {
   let text = "wrong build", closes = 0;
   const f = await fixture({ createQaBrowser: async () => ({ call: async () => ({ mcpResult: { content: [{ type: "text", text }] } }), close: async () => { closes++; } }) });
-  f.state.next = { ...f.state.next, agent: "qa-verifier" };
+  f.state.next = { ...f.state.next, agent: "qa-verifier", entry: { ...f.state.next.entry, slotId: "qa" } };
+  f.state.board = { ...f.state.board, id: "item", backlogItem: { key: "K-1" }, agent: "dev", status: "done",
+    reports: [{ actor: "dev", agentRunId: "dev-run", boardItemId: "item", path: "docs/agents/dev/K-1.md", commit: "b".repeat(40) },
+      { actor: "qa-verifier", path: "docs/agents/qa-verifier/K-1.md", qa: { verdict: "private earlier verdict" } }] };
   await assert.rejects(f.tools.call("resident_dispatch", { key: "K-1" }), /resident_qa_environment/);
   await assert.rejects(f.tools.call("resident_qa_environment", { key: "K-1", url: "https://production.invalid" }), /Unexpected/);
   const blocked = await f.tools.call("resident_qa_environment", { key: "K-1" });
@@ -430,9 +668,16 @@ it("resident QA requires an observed matching build and preserves explicit retry
   text = `- Page URL: http://127.0.0.1:3000\nBuild ${"b".repeat(40)}`;
   const observed = await f.tools.call("resident_qa_environment", { key: "K-1" });
   assert.equal(observed.event, "ready"); assert.equal(closes, 2);
+  const priorCalls = f.calls.length;
   await f.tools.call("resident_dispatch", { key: "K-1" });
+  assert.deepEqual(f.calls.slice(priorCalls).map(call => call.name), ["pipeline_next", "board_get"]);
   assert.equal(f.roles[0][3].qaBriefing.targetCommit, "b".repeat(40));
   assert.match(f.roles[0][3].qaBriefing.testBuildIdentity, /Observed.*Browser snapshot SHA-256/);
+  assert.deepEqual(f.roles[0][4].qaInputs, {
+    plan: { path: "docs/plans/K-1.md", commit: "a".repeat(40) },
+    implementationReport: { path: "docs/agents/dev/K-1.md", commit: "b".repeat(40) },
+    scenarioConflict: false,
+  });
   f.state.next = { action: "wait", on: "qa", key: "K-1" };
   assert.equal((await f.tools.call("resident_dispatch", { key: "K-1" })).event, "waiting");
   assert.equal(f.roles.length, 1);
@@ -646,6 +891,12 @@ it("the managed verify handoff sends only the bound key and the selected checks 
 it("gives the acceptance owner distinct calls to submit the committed report or record failed checks", async () => {
   const key = "FEAT-72", commit = "b".repeat(40), checks = [1, 3], note = "Unexpected file and failed test.";
   const guide = managedAcceptanceInstructions("codex", key);
+  assert.match(guide, /confirmed permitted absolute directory/);
+  assert.match(guide, /When preparing to write the acceptance report, skip listing or creating its parent/);
+  assert.match(guide, /On all five passes, read your output report "docs\/agents\/main-loop\/FEAT-72\.md" with role_file_read using its absolute path\./);
+  assert.match(guide, /Write the report only with write permission\. If exists is false, create the new report now with role_file_write and expectedHash:null\./);
+  assert.match(guide, /If exists is true, append your observations to the existing text using its observed hash\./);
+  assert.match(guide, /With commit permission, call resident_commit with the relative report path and the updated hash/);
   const snippets = guide.split("\n").filter(line => line.startsWith("text(await tools."));
   const calls = [];
   for (const code of snippets) await runInNewContext("(async () => {" + code + "})()", { text() {}, commit, checks, note, tools: {
@@ -664,4 +915,8 @@ it("gives the acceptance owner distinct calls to submit the committed report or 
   assert.match(claude, /coversCommittedChanges/);
   assert.ok(claude.includes('backlog_list({includeRemoved:false})') && claude.includes('backlog_get({key:"FEAT-72"})'));
   assert.doesNotMatch(claude, /functions\.exec/);
+  assert.doesNotMatch(claude, /confirmed permitted absolute directory|Write the report only with write permission/);
+  for (const other of [managedPlanInstructions, managedImplementationInstructions, managedVerifyInstructions]) {
+    assert.doesNotMatch(other("codex", key), /confirmed permitted absolute directory/);
+  }
 });

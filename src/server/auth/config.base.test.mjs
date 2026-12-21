@@ -5,6 +5,15 @@ import { AFTER_SIGN_IN, authConfigBase, signInDestination } from "./config.base"
 const call = (pathname, user, method = "GET") =>
   authConfigBase.callbacks.authorized({ auth: user ? { user } : null, request: { method, nextUrl: new URL(`http://h.local${pathname}`) } });
 
+function assertSignInRedirect(response, callbackUrl, status = 307) {
+  assert.ok(response instanceof Response);
+  assert.equal(response.status, status);
+  const location = new URL(response.headers.get("location"));
+  assert.equal(location.origin, "http://h.local");
+  assert.equal(location.pathname, "/login");
+  assert.deepEqual([...location.searchParams], [["callbackUrl", callbackUrl]]);
+}
+
 describe("authorized", () => {
   it("keeps every documentation page public before and after sign-in without opening similar prefixes", () => {
     for (const path of ["/docs", "/docs/getting-started", "/docs/automation", "/docs/approval-gates", "/docs/security"]) {
@@ -12,7 +21,7 @@ describe("authorized", () => {
       assert.equal(call(path, { id: "u1" }), true, path);
     }
     for (const path of ["/docs-private", "/docs/security/private", "/docs/getting-started/private", "/docs/unknown"]) {
-      assert.equal(call(path, null), false, path);
+      assertSignInRedirect(call(path, null), `http://h.local${path}`);
     }
   });
   it("unauthenticated: landing and /login are public", () => {
@@ -20,9 +29,9 @@ describe("authorized", () => {
     assert.equal(call("/login", null), true);
   });
   it("unauthenticated: everything else is protected — including /projects (the '/' rule is exact, not a prefix)", () => {
-    assert.equal(call("/projects", null), false);
-    assert.equal(call("/p/x", null), false);
-    assert.equal(call("/p/new", null), false);
+    for (const path of ["/projects", "/p/x", "/p/new"]) {
+      assertSignInRedirect(call(path, null), `http://h.local${path}`);
+    }
   });
   it("authenticated: protected routes and the landing are allowed", () => {
     assert.equal(call("/p/x", { id: "u1" }), true);
@@ -30,25 +39,40 @@ describe("authorized", () => {
     assert.equal(call("/", { id: "u1" }), true);
   });
   it("unauthenticated: the connect page is protected", () => {
-    const response = call("/connect?code=keep-private&callbackUrl=https://evil.test", null);
-    assert.ok(response instanceof Response);
-    assert.equal(response.status, 307);
-    const location = new URL(response.headers.get("location"));
-    assert.equal(location.pathname, "/login");
-    assert.deepEqual([...location.searchParams], [["callbackUrl", "/connect"]]);
+    for (const method of ["GET", "HEAD"]) {
+      const response = call("/connect?code=private&callbackUrl=https://outside.test", null, method);
+      assertSignInRedirect(response, "/connect");
+    }
     assert.equal(call("/connect", { id: "u1" }), true);
-    assert.equal(call("/connect/other", null), false);
-    assert.equal(call("/settings/devices", null), false);
+    assertSignInRedirect(call("/connect/other", null), "http://h.local/connect/other");
+    assertSignInRedirect(call("/settings/devices", null), "http://h.local/settings/devices");
   });
   it("requires a GET to open sign-in after a guest device POST", () => {
-    const response = call("/connect", null, "POST");
-    assert.ok(response instanceof Response);
-    assert.equal(response.status, 303);
-    assert.equal(new URL(response.headers.get("location")).searchParams.get("callbackUrl"), "/connect");
+    for (const method of ["POST", "PUT", "DELETE", "OPTIONS"]) {
+      assertSignInRedirect(call("/connect?from=terminal", null, method), "/connect", 303);
+    }
+  });
+  it("routes a restricted device request to the account settings without its query", () => {
+    for (const [method, status] of [["GET", 307], ["HEAD", 307], ["POST", 303]]) {
+      const response = call("/connect?code=private", { id: "u1", restricted: true }, method);
+      assert.ok(response instanceof Response);
+      assert.equal(response.status, status);
+      assert.equal(response.headers.get("location"), "http://h.local/settings/account");
+    }
+  });
+  it("unauthenticated: the sign-in redirect keeps the return address but drops the Polar customer session token", () => {
+    const response = call("/billing?checkout_id=ch_1&customer_session_token=fixture-one&customer_session_token=fixture-two", null);
+    assertSignInRedirect(response, "http://h.local/billing?checkout_id=ch_1");
+    const location = response.headers.get("location");
+    assert.ok(!location.includes("fixture-one") && !location.includes("fixture-two"));
+    assertSignInRedirect(call("/projects?view=two%20words&keep=~", null), "http://h.local/projects?view=two%20words&keep=~");
+    assertSignInRedirect(call("/connect?from=terminal", null), "/connect");
   });
   it("leaves the login page to validate the session before redirecting", () => {
     assert.equal(call("/login", { id: "u1" }), true);
+    assert.equal(call("/login", { id: "u1", restricted: true }), true);
     assert.equal(call("/login", null), true);
+    assert.equal(AFTER_SIGN_IN, "/projects");
   });
 });
 

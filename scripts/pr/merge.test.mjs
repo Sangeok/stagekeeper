@@ -60,6 +60,19 @@ test("PR binding, latest check failure, and non-clean readiness all forbid PUT",
   }
 });
 
+test("a screen pull request merges only after its head's judge run succeeded or with the reason the user named", async t => {
+  const f = fixture(t); await f.bootstrap(); const a = await f.create(), head = f.commit(a); f.pr(a, head);
+  f.state.files = [{ filename: "src/fsd/pages/billing/ui/billing-page.tsx", status: "modified" }];
+  const missing = await f.run(f.effect(a, head));
+  assert.deepEqual(missing.reasons, ["screen-judge-missing"], JSON.stringify(missing)); assert.equal(f.state.puts, 0);
+  f.state.judgeRuns = [{ id: 7, display_title: "screen judge #1 " + head, event: "workflow_dispatch", head_branch: "dev",
+    path: ".github/workflows/screen-judge.yml", status: "completed", conclusion: "failure" }];
+  const stopped = await f.run(f.effect(missing, head));
+  assert.deepEqual(stopped.reasons, ["screen-judge-stopped"], JSON.stringify(stopped)); assert.equal(f.state.puts, 0);
+  const passed = await f.run(f.effect(stopped, head, "complete", { screenJudgeOverride: "judge-wrong" }));
+  assert.equal(f.state.puts, 1, JSON.stringify(passed)); assert.equal(passed.screenJudgeOverride, "judge-wrong"); assert.equal(passed.merge.head, head);
+});
+
 test("lost merge response is recovered from exact PR and dev proof without a second PUT", async t => {
   const f = fixture(t); await f.bootstrap(); const a = await f.create(), head = f.commit(a); f.pr(a, head); f.state.mode = "lost";
   const input = f.effect(a, head), result = await f.run(input);
@@ -109,4 +122,39 @@ test("changes between readiness and request cannot merge stale source", async t 
   const result = await f.run(f.effect(a, head));
   assert.equal(f.state.puts, 0, JSON.stringify(result));
   assert.equal(fs.readFileSync(path.join(a.path, "README.md"), "utf8"), "changed during readiness");
+});
+
+test("GraphQL readiness lists the non-required items that do not pass and marks the observational screen statuses", async t => {
+  const f = fixture(t), ctx = await context(f.root);
+  const status = (id, context, state, isRequired = false) => ({ __typename: "StatusContext", id, isRequired, state, context });
+  ctx.ports.github = { request: async () => ({ status: 200, data: { data: { repository: { pullRequest: { number: 1, headRefOid: f.base,
+    mergeable: "MERGEABLE", mergeStateStatus: "UNSTABLE", reviewDecision: null,
+    commits: { nodes: [{ commit: { oid: f.base, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [
+      status("verdict", "stagekeeper/screen-verdict", "FAILURE"),
+      status("rerun", "stagekeeper/screen-rerun-intent", "PENDING"),
+      status("screens", "screens", "FAILURE"),
+      status("language", "language", "SUCCESS"),
+      { __typename: "StatusContext", id: "unnamed", isRequired: false, state: "ERROR" },
+      { __typename: "CheckRun", id: "capture", isRequired: false, status: "IN_PROGRESS", conclusion: null },
+      { __typename: "CheckRun", id: "skipped", isRequired: false, status: "COMPLETED", conclusion: "SKIPPED" },
+      status("required-verdict", "stagekeeper/screen-verdict", "FAILURE", true),
+    ] } } } }] } } } } } }) };
+  const ready = await inspectReadiness(ctx, 1, f.base);
+  assert.deepEqual(ready.required, [{ bucket: "fail" }]);
+  assert.deepEqual(ready.optional, [{ observational: true }, { observational: true }, { observational: false }, { observational: false }, { observational: false }]);
+});
+
+test("an unstable PR merges only when every item that does not pass is an observational screen status", async t => {
+  const f = fixture(t); await f.bootstrap(); const a = await f.create(), head = f.commit(a); f.pr(a, head);
+  f.state.readiness.mergeStateStatus = "UNSTABLE";
+  let previous = a;
+  for (const optional of [undefined, [], [{ observational: false }], [{ observational: true }, { observational: false }]]) {
+    f.state.readiness.optional = optional;
+    const held = await f.run(f.effect(previous, head));
+    assert.deepEqual(held.reasons, ["pr-not-ready"], JSON.stringify(held)); assert.equal(f.state.puts, 0);
+    previous = held;
+  }
+  f.state.readiness.optional = [{ observational: true }, { observational: true }];
+  const merged = await f.run(f.effect(previous, head));
+  assert.equal(f.state.puts, 1, JSON.stringify(merged)); assert.equal(merged.merge.head, head);
 });

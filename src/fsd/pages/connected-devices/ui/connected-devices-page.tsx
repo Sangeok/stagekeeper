@@ -33,7 +33,7 @@ export function ConnectedDevicesPage({ devices, approvals, disconnect, rename, s
 
       <p className="text-sm text-quiet">
         {approvals === "switch"
-          ? "Session approvals let your own Claude Code or Codex session open a gate when you ask it to. New devices start with them on. Turn them off for a device that should not approve."
+          ? `With session approvals on, you can approve a gate by telling Claude Code or Codex on that device, for example "approve implementation for ITEM-01". With them off, Stagekeeper refuses approvals from sessions on that device; approve in the project's Inbox instead. New devices start with them on.`
           : SESSION_APPROVALS_PLAN_NOTE}
       </p>
 

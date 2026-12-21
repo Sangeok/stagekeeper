@@ -18,8 +18,8 @@ related:
   - "docs/architecture/server.md"
   - "docs/architecture/fsd.md"
   - "docs/architecture/verification.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/ADR/0005-organize-core-modules.md"
   - "docs/ADR/0007-share-github-url-modules.md"
 ---

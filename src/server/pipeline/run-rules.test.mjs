@@ -57,6 +57,12 @@ it("slots-v1 dispatches and gates preserve the supplied execution identities", (
   assert.deepEqual(gated.gateEntry, { runId: entry.runId, entryId: entry.entryId });
 });
 
+it("refuses an unregistered step or gate instead of completing, waiting, or dispatching", () => {
+  for (const node of ["normalize-copy", "before-normalize-copy"]) {
+    assert.throws(() => decideNext({ ...base, node, handoff: { note: "unrelated handoff" } }), /Unsupported pipeline step/);
+  }
+});
+
 describe("decideNext (H.4)", () => {
   it("a closed run is done", () => {
     assert.deepEqual(decideNext({ ...base, node: null }), { key: "FEAT-01", node: null, version: 2, action: "done" });

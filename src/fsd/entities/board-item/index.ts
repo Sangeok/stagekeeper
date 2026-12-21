@@ -1,6 +1,6 @@
 export { DOC_LINK_NOTE, blobHref, orderReportActors, reportDocLabel, reportIsAcceptance } from "./model/doc-link";
 export type { RepoRef } from "./model/doc-link";
-export { statusLabel } from "./model/status-label";
+export { itemStateLabel, statusLabel } from "./model/status-label";
 export { FIELD_BUDGET, isOverBudget } from "./model/text-budget";
 export { NotVerifiedChip } from "./ui/not-verified-chip";
 export { OverBudgetChip } from "./ui/over-budget-chip";

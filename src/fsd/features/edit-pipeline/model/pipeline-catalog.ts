@@ -4,14 +4,22 @@ import type { PipelineSnapshot } from "./rail-state";
 
 export type PipelineCatalogEntry = { id: string; name: string; steps: string[]; summary: string };
 
+export type PipelineCatalogSummary = { id: string; name: string; isDefault: boolean; nodes: string[] | null; runnable: boolean };
+
+export function summaryEntries(entries: readonly Pick<PipelineCatalogSummary, "id" | "name" | "nodes">[]): PipelineCatalogEntry[] {
+  return entries.map(({ id, name, nodes }) => {
+    const steps = nodes?.map(nodeLabel) ?? [];
+    const summary = nodes === null ? "Steps unavailable" : steps.slice(0, 4).join(" → ") + (steps.length > 4 ? ` · +${steps.length - 4} more` : "");
+    return { id, name, steps, summary: summary || "No steps yet" };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function catalogEntries(pipelines: PipelineSnapshot[]): PipelineCatalogEntry[] {
   const definitions = Object.fromEntries(pipelines.map(pipeline => [pipeline.id, pipeline.definition]));
-  return pipelines.map(pipeline => {
+  return summaryEntries(pipelines.map(pipeline => {
     const expanded = expand(pipeline.id, definitions);
-    const steps = expanded.ok ? expanded.graph.nodes.map(nodeLabel) : [];
-    const summary = expanded.ok ? steps.slice(0, 4).join(" → ") + (steps.length > 4 ? ` · +${steps.length - 4} more` : "") : "Steps unavailable";
-    return { id: pipeline.id, name: pipeline.name, steps, summary: summary || "No steps yet" };
-  }).sort((a, b) => a.name.localeCompare(b.name));
+    return { id: pipeline.id, name: pipeline.name, nodes: expanded.ok ? expanded.graph.nodes : null };
+  }));
 }
 
 export function filterPipelines(entries: PipelineCatalogEntry[], query: string): PipelineCatalogEntry[] {

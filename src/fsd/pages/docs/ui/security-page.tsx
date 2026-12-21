@@ -18,7 +18,7 @@ export function DocsSecurityPage(): ReactElement {
       <section>
         <DocsHeading>Keep approval permissions separate</DocsHeading>
         <p>Agent tools connect to <Code>/api/mcp</Code>, which has no gate approval or pipeline settings tool. Gate approvals use the separate <Code>/api/mcp/owner</Code> connection, so allowing the agent tools does not allow approvals. For each approval, the server rechecks ownership, project availability, the computer&apos;s session approvals, plan, and the gate&apos;s current entry.</p>
-        <p>Session approvals are a switch on each device in Settings → Connected devices, on Pro and Max. New devices start with them on; turn them off for a computer that should not approve. Your session approves only when you ask it to in that conversation, and your coding client asks for permission each time.</p>
+        <p>Session approvals are a switch on each device in Settings → Connected devices, on Pro and Max. New devices start with them on. With them off, Stagekeeper refuses approvals from sessions on that computer; you can still approve in the project&apos;s Inbox. Your session approves only when you ask it to in that conversation, and your coding client asks for permission each time.</p>
         <p>The background runner and the sessions it starts cannot approve gates. They use a separate credential that cannot approve and ends when you disconnect that computer.</p>
         <p>A connected computer does not get the web&apos;s other actions: send back, hold, reopen, discard, backlog editing, and device management remain on the web.</p>
         <p><DocsLink href={docsPath("approval-gates")}>Read the extra conditions for session approvals</DocsLink>.</p>

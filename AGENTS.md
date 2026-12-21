@@ -38,10 +38,11 @@ For frontend code, follow `docs/architecture/fsd.md`:
   state. Until the existing root `app/` is migrated as one operation, do not create a
   parallel `src/app/`.
 
-Before adding, modifying, or moving tests, read and follow
-`docs/architecture/test-writing.md` for writing criteria and
-`docs/architecture/test-organization.md` for placement. Use
-`docs/architecture/verification.md` for execution commands and CI integration.
+Start with the [common testing criteria](docs/architecture/testing/README.md).
+Before adding, modifying, or moving tests, read and follow the
+[writing criteria](docs/architecture/testing/writing.md) and
+[placement rules](docs/architecture/testing/organization.md). Use
+[verification](docs/architecture/verification.md) for execution commands and CI integration.
 
 For test placement:
 
@@ -69,6 +70,12 @@ test, and build commands before completing a code change. Do not suppress an
 architecture error without documenting and approving the exception in
 `docs/architecture/verification.md`.
 
+## Pipeline step authoring
+
+For new pipeline step contracts or reviewed adaptations of external skills, follow the
+[pipeline step authoring guide](docs/conventions/pipeline-step-authoring.md).
+- For composing, copying, and upgrading project or shared pipelines, use [pipeline recipe authoring](docs/conventions/pipeline-recipe-authoring.md).
+
 ## Code comments
 
 - Do not add explanatory code comments, prose-only JSDoc, or test narration unless
@@ -78,6 +85,31 @@ architecture error without documenting and approving the exception in
   and tool directives, shebangs, generated markers, and license notices. Add such
   metadata only when required by the code or an existing repository contract.
 - Keep removal of existing comments within the user's requested task scope.
+
+## Language of pull requests and issues
+
+Write pull request and issue titles and bodies, comments on both, and commit messages in
+English, whatever language the user speaks with you. Documents under `docs/` keep their own
+language, and you keep talking with the user in the user's language.
+
+- Quote Korean only when the exact words matter, such as a document heading. Put it in
+  backticks or a code block and say in English what it means.
+- Before opening or editing a pull request or an issue, or posting a comment, run
+  `node scripts/checks/verify-written-language.mjs --title="<title>" --body <body file>`.
+  Leave out the option you do not need. It prints the lines that hold Korean outside code.
+- The `pr-language` workflow runs the same check on the title and body of a pull request and
+  sets the commit status `language`; while that status is not successful,
+  `npm run pr -- complete` does not merge. Editing the title or body runs the check again.
+- The `issue-language` workflow checks issues and the comments on issues and pull requests that
+  the repository owner's account wrote. It adds the label `language:needs-english` while one of
+  them holds Korean and removes it after the text is fixed. Nothing stops on that label, so
+  look for it after you write there, and fix your own text when it appears. The job summary of
+  the run names the place. GitHub runs this workflow from `main`.
+- Both checks skip text written before `ENGLISH_SINCE` in that script. Do not translate older
+  pull requests, issues or comments unless the user asks.
+- When you ask the user to allow a merge, say in the user's language what changed, what it can
+  affect and what you did not verify. Do not only point to the English pull request.
+- Why: `docs/ADR/0020-write-pull-requests-and-issues-in-english.md`.
 
 ## Checking screen changes
 
@@ -110,29 +142,64 @@ Evidence Registry.
 - When a screen cannot be captured, write `Not captured: <reason>` in the Screens
   section. When nothing on screen changes, write `No screen change: <reason>`.
 - A pull request that changes a non-test file in `src/fsd` or in `src/app` outside
-  `src/app/api` needs an attachment or one of those two lines in its body. The
+  `src/app/api`, or a scene file in `tests/screens/`, needs an attachment or one of those two lines in its body. The
   `pr-screens` workflow checks it and sets the commit status `screens`; while that
   status is not successful, `npm run pr -- complete` does not merge. Editing the body
   runs the check again. To check a body before opening the pull request, run
   `node scripts/checks/verify-pr-screens.mjs --body <body file> --files <file of changed paths>`.
 - For a pull request that changes those files, the `screen-capture` workflow launches the base and the
-  merge result, captures every page at 375px and 1280px and lists the screens that differ in one pull
-  request comment. Download the pictures with `gh run download <run id> --name screen-capture-<head sha>`,
+  merge result, captures every page and every scene at 375px and 1280px and lists the screens that differ in one pull
+  request comment. Download the pictures with `gh run download <run id> --name screen-capture-<head sha>-attempt-<attempt>`,
   look at them and attach the ones that show the change; fix or explain any other screen in the list.
-  It captures the demo data in the light theme only, so capture interaction states and other states
-  yourself with the verify-stagekeeper skill. It does not set `screens`; the attachment or reason line does.
+  It captures the demo data in the light theme only. To capture a state reached by clicking, typing or
+  changing the demo data, add a scene, `tests/screens/<name>.json` (format in `docs/architecture/verification.md`).
+  Capture the dark theme and states a scene cannot reach yourself with the verify-stagekeeper skill. It does not set `screens`; the attachment or reason line does.
+- After its comment, the capture starts the `screen-judge` workflow on `dev` for the same head (run name
+  `screen judge #<number> <head sha>`). It asks `claude-sonnet-5-5` whether each screen that differs shows what the
+  `## Summary` says and what the bug records and proposals linked in `## Related` expect, and writes one comment that marks
+  each screen 🔴 Mismatch, 🟠 No scene, 🟣 Not checked or 🟢 Match. The run fails on a mismatch, on a Summary statement
+  about a changed screen that no screen answered (no scene), on a basis that changed after a stop, and when the judge
+  fails. In the Summary, say what each changed screen shows; when it says what a screen shows after a click, add a scene.
+  For distinct initial and interaction states, bind each assertion to its page or scene with the optional
+  [Screen checks section](docs/architecture/verification.md#화면별-판정-기준-지정) before opening the pull request.
+  Why: `docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md`.
+- `npm run pr -- complete` merges such a pull request only after the latest judge run of its head succeeded
+  (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`). `SCREEN_JUDGE.enforced` in
+  `scripts/pr/screen-judge-status.mjs` turns this check off.
+  - While the head has no judgment, hold the user's merge approval for that head and wait.
+  - After a stop, fix the screen and push, or add a scene for a no-scene statement. Merging a push made after a stop
+    needs a new merge approval; without a stop, one approval per pull request still holds.
+  - When you think the judge is wrong, show the user the table and the four reasons below. Pass a stop only after the
+    user names the reason for that pull request: write it in a pull request comment, then add
+    `--screen-judge-override <reason>` to `complete`, which reports it as `screenJudgeOverride`.
+    `judge-wrong`: the judgment is wrong. `screen-wrong`: the screen is wrong but merges now; the pull request adds a
+    bug record in `docs/bugs/active/`. `intent-changed`: the intent changed; fix the basis, judge again and have the user
+    confirm the new intent. `not-capturable`: CI cannot show that state.
+  - Rerun a failed judge once. When the head has no judge run, or a fixed basis needs a new judgment, start it:
+    `gh workflow run screen-judge.yml --ref dev -f pr=<number> -f head=<head sha> -f capture_run=<screen-capture run id>`.
+    The capture does not run when only the body changes, so editing the Summary does not judge again by itself.
 - The evidence behind these rules is in
   `docs/ADR/0011-attach-screen-media-to-pull-requests.md` and
   `docs/ADR/0013-check-screen-evidence-with-a-commit-status.md`.
 
 ## Test changes
 
-Do not weaken a test to make a change pass; `docs/architecture/test-writing.md` section 7
-lists what `check` blocks and what is only listed.
+When evaluating, combining, or removing existing tests, use the
+[maintenance criteria](docs/architecture/testing/maintenance.md) to review the evidence for the decision.
+Run `npm run verify:test-writing` after adding or changing tests. It compares the working
+files, including staged edits and non-ignored untracked files, with `HEAD`. Use
+`npm run verify:test-writing -- --base <ref>` to compare against another commit, or
+`npm run verify:test-writing -- --all` to review every candidate file. Fix the errors
+and review the warnings. A warnings-only result passes. See the
+[automated writing rules](docs/architecture/testing/writing.md#작성-자동-검사).
+
+Do not weaken a test to make a change pass.
+[Section 7 of the writing criteria](docs/architecture/testing/writing.md#7-테스트를-약하게-만들지-않는다)
+lists what `check` blocks and what `test-changes` records in its separate commit status.
 
 - A pull request that removes or renames an existing test, deletes a test file, newly skips
   an existing test or removes some of its assertions needs one line per such test file in
-  the `## 테스트 변경` section of its body: `- <path>: <reason>`. The `test-changes`
+  the `## Test changes` section of its body: `- <path>: <reason>`. The `test-changes`
   workflow lists those files and sets the commit status `test-changes`; while a listed file
   has no line, `npm run pr -- complete` does not merge. Editing the body runs the check
   again. To check a body before opening the pull request, run
@@ -166,8 +233,14 @@ lists what `check` blocks and what is only listed.
 - When the status says the daily limit is reached, wait for the next day's run. Do not
   push again or open another pull request to be tested sooner, and do not re-run the
   `hidden-eval-request` job.
-- Do not try to read or reach the other account, its hidden or watch repository, or the
-  `HIDDEN_EVAL_REQUEST_TOKEN` secret.
+- Work that touches the other account (its repositories, the app, the hidden cases,
+  warning decisions, copies into its repositories) happens only in the A environment
+  that the user starts with `scripts/hidden-eval/a-env/start.sh` in a terminal window
+  outside herdr, as [the hidden eval README](scripts/hidden-eval/README.md) describes.
+  Do not start that script yourself, do not log in to the other account with `gh` or
+  git here, and do not try to read or reach the other account, its hidden or watch
+  repository, the A environment's folder or the `HIDDEN_EVAL_REQUEST_TOKEN` secret.
+  Ask the user only for its results and decisions.
 
 ## Branching and pull requests
 
@@ -202,6 +275,10 @@ commits that were already green on `dev`.
   checks run by themselves; a person reads the pull request and merges or closes it.
   Do not merge or close one unless the user asks. A pull request labeled
   `auto-fix:product-code` changes a file other than a test.
+- At the start of each independent task, also list the open issues and pull requests labeled
+  `language:needs-english` (`gh issue list --label language:needs-english` and
+  `gh pr list --label language:needs-english`) and tell the user about each one. Do not
+  rewrite another task's text unless the user asks.
 - Do not close a `[post-merge]` issue whose status block says an automatic fix try is
   running: the same failure then opens a new issue and a second try starts beside the
   first. An issue that stopped as `unfinished` starts again only after the comment with
@@ -238,9 +315,16 @@ commits that were already green on `dev`.
   creating a new `harness/<topic>` branch. If either protected remote branch is
   missing or cannot be verified, stop branch maintenance and report it.
 - Branch from the latest `dev`, named `harness/<topic>`. Never reuse a merged task
-  branch for an independent task. Open the pull request against `dev`:
-  `gh pr create --base dev`. The repository default branch is `main`, so without
-  `--base` the pull request targets the wrong branch.
+  branch for an independent task. After pushing, use
+  `npm run pr:preflight -- create --head harness/<topic> --title "<title>" --body-file <file> --publish`
+  to open a pull request against `dev`. Use
+  `npm run pr:preflight -- edit --pr <number> --body-file <file> --publish` for body-only edits.
+  Omit `--publish` to check without writing. If the remote commits are missing locally, fetch
+  those branches with `git fetch origin dev harness/<topic>` before trying again.
+  The preflight checks language, screen evidence and the base's static test changes; it does
+  not run a model or replace the hosted checks. For local image/video uploads only, use the
+  existing `gh --attach` or browser procedure above, then check the final hosted body.
+  A local attachment path is not hosted screen evidence.
 - Before pushing a follow-up commit to a task branch, confirm with a separate command
   that its pull request is still open (`gh pr view <number> --json state`). When it
   is already merged, start a new branch from the latest `dev` instead: the merged

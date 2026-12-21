@@ -1,10 +1,12 @@
+import { assertSharedRecipeRunIn, sharedRecipeRunIssueIn } from "./shared-recipe-policy";
+import { readProjectPlanIn } from "@/server/projects/api";
 import { assertTemplateInstallationIn, templatePinFrom } from "./template-selection";
 import { holdsRunnerLease } from "@harness/app-core/execution/runner-status.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { dispatcherFor, isGateId } from "@harness/app-core/pipeline/pipeline.mjs";
+import { developmentRunIssue, dispatcherFor, isGateId } from "@harness/app-core/pipeline/pipeline.mjs";
 import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
 import { MODEL_ROUTING_PROTOCOL, resolveModelTarget, isModelId, type ExecutionClient } from "@harness/shared/execution/model-selection.mjs";
 import { checkCatalogChoices, managedModelSnapshot, modelRoutingEnabled } from "./model-routing";
@@ -54,14 +56,14 @@ export function withModelTool<T>(scope: { projectId: string; tokenId: string }, 
 
 async function runTarget(tx: Tx, projectId: string, kind: "work" | "item", runId: string) {
   if (kind === "work") {
-    const work = await tx.pipelineWorkRun.findFirst({ where: { id: runId, projectId, closedAt: null } });
+    const work = await tx.pipelineWorkRun.findFirst({ where: { id: runId, projectId, closedAt: null }, include: { version: { select: { recipePins: true } } } });
     if (!work) return null;
-    return { ...work, key: null, agent: dispatcherFor(work.node, ""), blocked: false };
+    return { ...work, key: null, workspaceAgent: null, agent: dispatcherFor(work.node, ""), blocked: false };
   }
   const run = await tx.pipelineRun.findFirst({ where: { id: runId, closedAt: null, currentFor: { projectId, discardedAt: null } },
-    include: { boardItem: { include: { backlogItem: { select: { key: true } } } } } });
+    include: { version: { select: { recipePins: true } }, boardItem: { include: { backlogItem: { select: { key: true } } } } } });
   if (!run || !run.node) return null;
-  return { ...run, key: run.boardItem.backlogItem.key, agent: dispatcherFor(run.node, run.boardItem.agent), blocked: run.boardItem.status === "on_hold" };
+  return { ...run, key: run.boardItem.backlogItem.key, workspaceAgent: run.boardItem.agent, agent: dispatcherFor(run.node, run.boardItem.agent), blocked: run.boardItem.status === "on_hold" };
 }
 
 export async function readModelAdvice(tx: Tx, projectId: string, key?: string, startingClient: ExecutionClient = "claude", host?: string) {
@@ -73,6 +75,10 @@ export async function readModelAdvice(tx: Tx, projectId: string, key?: string, s
   const run = await runTarget(tx, projectId, kind, active.id);
   const snap = managedModelSnapshot(run?.modelSnapshot);
   if (!run || !snap || !run.entryId || !run.node) return null;
+  if (run.version?.recipePins) {
+    try { await assertSharedRecipeRunIn(tx, projectId, run.version.recipePins, await readProjectPlanIn(tx, projectId), { lock: false, workspaceAgent: run.workspaceAgent }); }
+    catch (error) { if (error instanceof PipelineRejection) return null; throw error; }
+  }
   const ownerClient = run.modelOwnerClient === "claude" || run.modelOwnerClient === "codex" ? run.modelOwnerClient : startingClient;
   let owner = run.modelOwnerClient ? { client: ownerClient, model: run.modelOwnerModel } : resolveModelTarget(ownerClient, snap.defaults, snap.routing?.workflow);
   let role = resolveModelTarget(ownerClient, snap.defaults, snap.routing?.workflow, snap.routing?.roles[run.node]?.target);
@@ -112,6 +118,17 @@ export async function readModelReplayIn(tx: Tx, projectId: string) {
   const attempt = await authorizedAttempt(tx, projectId, call.tokenId, call.proof);
   const receipt = await tx.modelWriteReceipt.findUnique({ where: { attemptId_callId: { attemptId: attempt.id, callId } } });
   if (receipt && (call.projectId !== projectId || receipt.inputHash !== call.inputHash)) refused("Operation identity was reused for different input.");
+  if (receipt && call.name === "agent_next") {
+    const run = attempt.runKind === "work"
+      ? await tx.pipelineWorkRun.findFirst({ where: { id: attempt.runId, projectId }, include: { version: true } })
+      : await tx.pipelineRun.findFirst({ where: { id: attempt.runId, boardItem: { projectId } }, include: { version: true } });
+    const issue = run ? developmentRunIssue(run) : null;
+    if (issue) refused(issue);
+    if (run?.version.recipePins) {
+      const authority = await sharedRecipeRunIssueIn(tx, projectId, run.version.recipePins, await readProjectPlanIn(tx, projectId));
+      if (authority) refused(authority);
+    }
+  }
   return receipt;
 }
 
@@ -124,13 +141,14 @@ export async function recordModelResultIn(tx: Tx, grant: Awaited<ReturnType<type
 
 export async function modelCommand(db: PrismaClient, projectId: string, tokenId: string, input: ModelControl) {
   try {
-    return await withPipelineWrite(db, projectId, undefined, async ({ tx }) => {
+    return await withPipelineWrite(db, projectId, undefined, async ({ tx, plan }) => {
       if (!modelRoutingEnabled() && input.action !== "finish" && input.action !== "receipt") return refused("Managed model execution is paused.");
       const proof = input.proof;
       if (!proof || !input.kind || !input.entry) return refused("Model execution binding is missing.");
       const { kind, entry } = input;
       if (input.action !== "finish" && input.action !== "receipt") await verifyHolder(tx, projectId, input.mode, input.client, input.session, input.host, tokenId);
       const run = await runTarget(tx, projectId, kind, entry.runId);
+      if (run?.version?.recipePins && input.action !== "finish" && input.action !== "receipt") await assertSharedRecipeRunIn(tx, projectId, run.version.recipePins, plan, { workspaceAgent: run.workspaceAgent });
       const current = run && !run.blocked && run.node === entry.slotId && run.entryId === entry.entryId;
       if (input.action !== "reserve") {
         const attempt = await authorizedAttempt(tx, projectId, tokenId, proof);
@@ -250,6 +268,10 @@ export async function requireModelToolIn(tx: Tx, projectId: string, closedTermin
   if (!entry && !run && (!key || call.name === "board_propose")) {
     const work = await tx.pipelineWorkRun.findFirst({ where: { projectId, closedAt: null }, select: { id: true } });
     if (work) run = await runTarget(tx, projectId, "work", work.id);
+  }
+  if (run?.version?.recipePins) {
+    const authority = await sharedRecipeRunIssueIn(tx, projectId, run.version.recipePins, await readProjectPlanIn(tx, projectId), { workspaceAgent: run.workspaceAgent });
+    if (authority) refused(authority);
   }
   if (!call.proof) {
     let snapshot = run?.modelSnapshot;

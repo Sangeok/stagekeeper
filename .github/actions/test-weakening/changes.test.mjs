@@ -29,8 +29,14 @@ describe("compareTests", () => {
 
 describe("declaredReasons", () => {
   it("reads one reason per file from the section and ignores comments and other sections", () => {
-    const body = ["## Summary", "- a.test.mjs: not this one", "## 테스트 변경", "<!-- - b.test.mjs: example -->", "- `lib/x.test.mjs`: the feature was removed", "* lib/y.test.mjs: ", "- lib/z.test.mjs: kept the case in z2", "## Verification", "- lib/w.test.mjs: later section"].join("\n");
+    const body = ["## Summary", "- a.test.mjs: not this one", "## Test changes", "<!-- - b.test.mjs: example -->", "- `lib/x.test.mjs`: the feature was removed", "* lib/y.test.mjs: ", "- lib/z.test.mjs: kept the case in z2", "## Verification", "- lib/w.test.mjs: later section"].join("\n");
     assert.deepEqual([...declaredReasons(body)], [["lib/x.test.mjs", "the feature was removed"], ["lib/z.test.mjs", "kept the case in z2"]]);
+  });
+
+  it("reads the section only under its heading", () => {
+    const body = heading => `## Summary\n\n${heading}\n\n- lib/x.test.mjs: the feature was removed\n\n## Verification\n`;
+    assert.deepEqual([...declaredReasons(body("## Test changes"))], [["lib/x.test.mjs", "the feature was removed"]]);
+    assert.deepEqual([...declaredReasons(body("## 테스트 변경"))], []);
   });
 });
 
@@ -42,14 +48,14 @@ describe("judge", () => {
   ];
 
   it("fails while a listed file has no reason", () => {
-    const verdict = judge({ changes, settings: [], body: "## 테스트 변경\n- lib/x.test.mjs: removed with the feature" });
+    const verdict = judge({ changes, settings: [], body: "## Test changes\n- lib/x.test.mjs: removed with the feature" });
     assert.equal(verdict.state, "failure");
     assert.deepEqual(verdict.missing, ["lib/y.test.mjs"]);
     assert.match(verdict.description, /^1 test file\(s\) need a reason/);
   });
 
   it("passes when every listed file has a reason and reports changed checker settings", () => {
-    const verdict = judge({ changes, settings: [".github/workflows/check.yml"], body: "## 테스트 변경\n- lib/x.test.mjs: removed with the feature\n- lib/y.test.mjs: merged two checks" });
+    const verdict = judge({ changes, settings: [".github/workflows/check.yml"], body: "## Test changes\n- lib/x.test.mjs: removed with the feature\n- lib/y.test.mjs: merged two checks" });
     assert.equal(verdict.state, "success");
     assert.equal(verdict.description, "2 test file(s) weakened, each with a reason; checker settings changed: 1");
     assert.ok(verdict.description.length <= 140);
@@ -80,7 +86,7 @@ describe("judge with the evaluator", () => {
   });
 
   it("passes with a reason and leaves hunks it could not evaluate as a report", () => {
-    const verdict = judge({ changes, settings: [], body: "## 테스트 변경\n- lib/x.test.mjs: accepts the new message format", evaluation });
+    const verdict = judge({ changes, settings: [], body: "## Test changes\n- lib/x.test.mjs: accepts the new message format", evaluation });
     assert.equal(verdict.state, "success");
     assert.equal(verdict.description, "1 test file(s) weakened, each with a reason; not evaluated: 1");
   });
@@ -105,6 +111,14 @@ describe("checker settings", () => {
     const imported = importedFiles(scripts, "run: npm test");
     assert.deepEqual(imported, ["tests/setup.mjs"]);
     assert.deepEqual(settingChanges(["src/a.ts", "tests/setup.mjs", ".github/actions/test-weakening/coverage.mjs", ".github/workflows/check.yml", "tests/unused.mjs", "package.json"], imported), [".github/actions/test-weakening/coverage.mjs", ".github/workflows/check.yml", "tests/setup.mjs"]);
+  });
+
+  it("reports test writing checker changes in the review settings only", () => {
+    const settings = settingChanges(["scripts/checks/test-writing/rules.mjs", "scripts/checks/test-writing-other.mjs", "scripts/checks/verify-docs.mjs"], []);
+    const verdict = judge({ changes: [], settings, body: "" });
+    assert.deepEqual(settings, ["scripts/checks/test-writing/rules.mjs"]);
+    assert.deepEqual([verdict.state, verdict.missing], ["success", []]);
+    assert.match(summary({ changes: [], settings, verdict }), /scripts\/checks\/test-writing\/rules\.mjs/);
   });
 });
 

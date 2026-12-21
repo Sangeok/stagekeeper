@@ -23,7 +23,8 @@
         <div id="static-checks">
           <dt><code>static checks and tool tests</code></dt>
           <dd><code class="command">npm run check</code>
-            <p>플러그인 배포 파일의 동기화, 린트, 문서 링크, CI 검사 범위, TypeScript 타입과 저장소 도구를 검사합니다.</p></dd>
+            <p>플러그인 배포 파일의 동기화, 린트, 문서 링크, CI 검사 범위, TypeScript 타입과 저장소 도구를 검사합니다.</p>
+            <p>기준 커밋에 작성 검사기가 없는 도입 시점에는 별도 단계에서 현재 코드의 작성 검사로 PR 변경분을 확인합니다. 이후 PR의 작성 변경분 검사는 기준 커밋의 코드로 실행합니다. <a href="weakening.html#test-writing">작성 검사 실행 위치</a></p></dd>
         </div>
         <div id="package-tests">
           <dt><code>package and plugin tests</code></dt>

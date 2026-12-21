@@ -17,7 +17,7 @@ related:
   - "docs/architecture/system-overview.md"
   - "docs/architecture/fsd.md"
   - "docs/architecture/verification.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/architecture/invariants.md"
   - "docs/architecture/protocol.md"
   - "docs/architecture/repository-disconnection.md"
@@ -91,7 +91,7 @@ DB 주입형 테스트, 웹·REST·MCP의 외부 동작을 보존한다.
   완료되었다. `pipeline/version-save-query.ts`가 삭제되고 `pipeline/definition-save-query.ts`,
   `pipeline/pipeline-settings-query.ts`, `pipeline/lock-query.ts`가 생겼다.
   `pipeline/board.ts`는 singleton을 묶은 함수 외에 factory 별칭 `createBoardService`도 내보낸다.
-- 2026-10-15에 [테스트 배치 규칙](../../architecture/test-organization.md)과
+- 2026-10-15에 [테스트 배치 규칙](../../architecture/testing/organization.md)과
   [ADR-0002](../../ADR/0002-test-code-organization.md)가 채택되었다. 따라서 `docs/ADR/0002-*` 번호는
   이미 사용 중이다.
 - 최초 작성 때 수정 중이던 서버 테스트 네 개와 다른 작업의 변경은 모두 dev에 커밋되었다.
@@ -120,7 +120,7 @@ DB 주입형 테스트, 웹·REST·MCP의 외부 동작을 보존한다.
 | Observed | 파일 배치, 위 호출 관계, DB singleton 바인딩, 테스트·스크립트 소비자를 실제 소스에서 확인했다. |
 | Contracted | [FSD 규칙](../../architecture/fsd.md)은 프런트엔드에 적용된다. 서버는 별도 application service이며 `src/fsd`를 import할 수 없다. 순수 공유 정책은 `packages/core`에 둔다. |
 | Contracted | [시스템 개요](../../architecture/system-overview.md)와 [연결 해제 계약](../../architecture/repository-disconnection.md)은 소유권, 원장, 트랜잭션, 토큰 보존·폐기 규칙을 정한다. |
-| Contracted | [테스트 배치 규칙](../../architecture/test-organization.md)은 "서버·core·plugin·검사 스크립트의 독립 테스트"를 원본 모듈 옆에 둔다. "`server-only` bootstrap이 필요한 테스트 또는 DB 없는 서버 교차 모듈 테스트"는 `tests/server/`에, 실제 PostgreSQL을 쓰는 서버 통합 테스트는 `tests/server/integration/`에 둔다. [ADR-0002](../../ADR/0002-test-code-organization.md)는 `src/server`에도 적용된다. 결정 기준 중 하나는 "테스트를 위해 운영 API를 넓히거나 운영 코드에 테스트 의존성을 추가하지 않는다"이다. |
+| Contracted | [테스트 배치 규칙](../../architecture/testing/organization.md)은 "서버·core·plugin·검사 스크립트의 독립 테스트"를 원본 모듈 옆에 둔다. "`server-only` bootstrap이 필요한 테스트 또는 DB 없는 서버 교차 모듈 테스트"는 `tests/server/`에, 실제 PostgreSQL을 쓰는 서버 통합 테스트는 `tests/server/integration/`에 둔다. [ADR-0002](../../ADR/0002-test-code-organization.md)는 `src/server`에도 적용된다. 결정 기준 중 하나는 "테스트를 위해 운영 API를 넓히거나 운영 코드에 테스트 의존성을 추가하지 않는다"이다. |
 | Inferred | `runbook.ts`·`user-scope-query.ts`·`project-registration.ts`를 나누지 않고 `agents/steps.ts`를 옮기지 않은 채 파일명대로만 배치하면 모듈 순환이 생긴다. 2026-10-16 모형에서는 `projects`·`tokens`·`usage`·`rest`·`templates`·`agents`·`pipeline`이 하나의 순환으로 묶였다. 아래 책임 분리와 배치를 현재 내부 선언 190건에 대입하면 허용 방향 위반 0건, 모듈 순환 0건이다. 타입 참조도 포함한 결과다. |
 | Limitation | 모형은 현재 정적 참조를 재배치한 설계 검토다. 새 코드의 실행 결과나 새 공개 진입점의 초기화 안전성을 증명하지 않는다. 계산된 dynamic import와 런타임 SDK 동작은 별도 검증 대상이다. |
 
@@ -229,7 +229,7 @@ PR base는 `dev`이며 현재 검토 브랜치를 구현의 자동 기준으로 
 
 인접 테스트와 서버 bootstrap·통합 테스트의 실행 범위를 유지한다. 경로를 옮겨 기존
 테스트 glob에서 빠지는 것을 허용하지 않는다. 테스트 위치·보조 코드·운영 코드 의존은
-[테스트 배치 규칙](../../architecture/test-organization.md)을 따른다. 아키텍처 규칙을
+[테스트 배치 규칙](../../architecture/testing/organization.md)을 따른다. 아키텍처 규칙을
 디렉터리 단위 예외나 검사 비활성화로 통과시키지 않는다.
 
 ## Proposal

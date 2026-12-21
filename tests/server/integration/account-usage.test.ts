@@ -4,8 +4,10 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "../../../src/generated/prisma/client";
 import { agentNext } from "../../../src/server/agents/api";
 import { createNextDeps } from "../../../src/server/agents/api";
+import { grantFirstPaymentPasses } from "../../../src/server/billing/first-payment";
+import { grantUsageResets, redeemUsageReset } from "../../../src/server/usage/api";
 import { readAccountUsage } from "../../../src/server/usage/account-usage-query";
-import { cleanup, connections, fixture, checkpoint } from "./support";
+import { cleanup, connections, fixture, checkpoint, waitForDatabaseLock } from "./support";
 import { setTimeout as delay } from "node:timers/promises";
 
 async function templates(db: PrismaClient, projectIds: string[]): Promise<string> {
@@ -158,4 +160,164 @@ it("keeps Max's stored usage on downgrade and rejects malformed counters at the 
     await assert.rejects(db.user.update({ where: { id: userId }, data: { usageWindowStartedAt: null } }));
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: userId } })).usageRunCount, 150);
   } finally { try { await cleanup(db, userId); } finally { await pool.disconnect(); } }
+});
+
+it("issues once, groups exact expiries, and redeems only the chosen pass once while preserving the window", async () => {
+  const pool = connections();
+  const [a, b] = pool.all;
+  const { userId } = await fixture(a, { plan: "pro" });
+  try {
+    const issued = await a.usageResetPass.findMany({ where: { userId } });
+    assert.equal(issued.length, 1);
+    assert.equal(issued[0].source, "signup");
+    const anchor = new Date();
+    const expiresAt = new Date(anchor.getTime() + 3_600_000).toISOString();
+    const event = { source: "event", requestId: randomUUID(), count: 2, expiresAt };
+    const grants = await Promise.all([grantUsageResets(a, userId, event), grantUsageResets(b, userId, event)]);
+    assert.deepEqual(grants.sort(), ["duplicate", "granted"]);
+    await assert.rejects(grantUsageResets(a, userId, { ...event, count: 5 }), /different grant/);
+    await grantUsageResets(a, userId, { ...event, source: "compensation", requestId: randomUUID(), count: 1 });
+    await grantUsageResets(a, userId, { ...event, requestId: randomUUID(), expiresAt: new Date(Date.parse(expiresAt) + 1).toISOString() });
+    const { webSessionVersion } = await a.user.update({ where: { id: userId }, data: { usageWindowStartedAt: anchor, usageRunCount: 65 } });
+    const before = await readAccountUsage(a, userId);
+    assert.deepEqual(before.passes.map(p => p.count), [3, 2, 1]);
+    assert.equal(before.passes[0].expiresAt, expiresAt);
+    assert.equal(before.passes[2].expiresAt, null);
+    assert.ok(before.usage.kind === "limited");
+    const choice = { passId: before.passes[2].passId, plan: before.plan, percent: 65,
+      resetAt: before.usage.resetAt, resetVersion: before.resetVersion };
+    const results = await Promise.all([redeemUsageReset(a, userId, webSessionVersion, choice), redeemUsageReset(b, userId, webSessionVersion, choice)]);
+    assert.deepEqual(results.sort(), ["changed", "redeemed"]);
+    const after = await readAccountUsage(a, userId);
+    assert.deepEqual(after.usage, { ...before.usage, percent: 0 });
+    assert.deepEqual(after.passes, before.passes.slice(0, 2));
+    assert.equal(after.resetVersion, before.resetVersion + 1);
+    assert.ok((await a.usageResetPass.findUniqueOrThrow({ where: { id: choice.passId } })).usedAt);
+    await a.user.update({ where: { id: userId }, data: { usageRunCount: 65 } });
+    assert.equal(await redeemUsageReset(a, userId, webSessionVersion, { ...choice, passId: before.passes[0].passId }), "changed");
+    assert.equal((await readAccountUsage(a, userId)).usage.kind, "limited");
+    assert.deepEqual((await readAccountUsage(a, userId)).passes, after.passes);
+  } finally {
+    await cleanup(a, userId);
+    await pool.disconnect();
+  }
+});
+
+for (const [condition, change] of [
+  ["the session is revoked", { webSessionVersion: { increment: 1 } }],
+  ["the member is restricted", { restrictedAt: new Date(0) }],
+] as const) {
+  it(`does not redeem a usage pass if ${condition} while waiting on the owner lock`, async () => {
+    const pool = connections(3);
+    const [holder, contender, observer] = pool.all;
+    const locked = checkpoint();
+    let userId: string | undefined;
+    let holding: Promise<void> | undefined;
+    let redeeming: Promise<unknown> | undefined;
+    try {
+      ({ userId } = await fixture(holder));
+      const where = { id: userId };
+      const usageWindowStartedAt = new Date();
+      const { webSessionVersion } = await holder.user.update({
+        where, data: { usageWindowStartedAt, usageRunCount: 20 },
+      });
+      const before = await readAccountUsage(holder, userId);
+      assert.ok(before.usage.kind === "limited" && before.usage.resetAt);
+      const choice = { passId: before.passes[0].passId, resetVersion: before.resetVersion,
+        plan: before.plan, percent: before.usage.percent, resetAt: before.usage.resetAt };
+      const beforePasses = await holder.usageResetPass.findMany({ where: { userId }, orderBy: { id: "asc" } });
+
+      holding = holder.$transaction(async tx => {
+        await tx.user.update({ where, data: change });
+        await locked.hook();
+      });
+      await locked.entered();
+      redeeming = redeemUsageReset(contender, userId, webSessionVersion, choice);
+      await waitForDatabaseLock(observer);
+      locked.release();
+      await holding;
+      assert.equal(await redeeming, "changed");
+      assert.deepEqual(await holder.usageResetPass.findMany({ where: { userId }, orderBy: { id: "asc" } }), beforePasses);
+      assert.deepEqual(await holder.user.findUniqueOrThrow({ where, select: { usageWindowStartedAt: true, usageRunCount: true } }),
+        { usageWindowStartedAt, usageRunCount: 20 });
+      assert.equal((await readAccountUsage(holder, userId)).resetVersion, before.resetVersion);
+    } finally {
+      try {
+        locked.release();
+        await Promise.allSettled([holding, redeeming]);
+        await cleanup(holder, userId);
+      } finally {
+        await pool.disconnect();
+      }
+    }
+  });
+}
+
+it("does not replace an expired, foreign or spent pass, and rolls back a failed reset", async () => {
+  const pool = connections();
+  const [db] = pool.all;
+  const { userId } = await fixture(db);
+  const other = await fixture(db);
+  try {
+    const anchor = new Date();
+    const where = { id: userId };
+    const { webSessionVersion } = await db.user.update({ where, data: { usageWindowStartedAt: anchor, usageRunCount: 20 } });
+    const current = await readAccountUsage(db, userId);
+    assert.ok(current.usage.kind === "limited");
+    const input = { passId: current.passes[0].passId, resetVersion: 0, plan: "free", percent: 100, resetAt: current.usage.resetAt };
+    const foreign = await readAccountUsage(db, other.userId);
+    const expired = await db.usageResetPass.create({ data: {
+      userId, position: 1, source: "event", grantKey: "operator:expired",
+      issuedAt: new Date(anchor.getTime() - 10000), expiresAt: anchor,
+    } });
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, { ...input, passId: expired.id }), "unavailable");
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, { ...input, passId: foreign.passes[0].passId }), "unavailable");
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, { ...input, userId: other.userId }), "invalid");
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, { ...input, resetAt: anchor.toISOString() }), "changed");
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, { ...input, percent: 0 }), "invalid");
+    const broken = db.$extends({ query: { user: { update() { throw new Error("rollback"); } } } }) as unknown as PrismaClient;
+    await assert.rejects(redeemUsageReset(broken, userId, webSessionVersion, input), /rollback/);
+    assert.deepEqual(await readAccountUsage(db, userId), current);
+    assert.deepEqual(await readAccountUsage(db, other.userId), foreign);
+    await db.subscription.create({ data: { userId, plan: "max" } });
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, input), "changed");
+    await db.subscription.update({ where: { userId }, data: { plan: "free" } });
+    await db.user.update({ where, data: { usageWindowStartedAt: new Date(anchor.getTime() - 18_000_000) } });
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, input), "changed");
+    await db.user.update({ where, data: { usageWindowStartedAt: anchor } });
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, input), "redeemed");
+    const reset = await readAccountUsage(db, userId);
+    assert.deepEqual(reset.passes, []);
+    assert.deepEqual(reset.usage, { ...current.usage, percent: 0 });
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, { ...input, resetVersion: 1 }), "changed");
+    await db.user.update({ where, data: { usageRunCount: 20 } });
+    assert.equal(await redeemUsageReset(db, userId, webSessionVersion, { ...input, resetVersion: 1 }), "unavailable");
+    assert.equal((await db.user.findUniqueOrThrow({ where })).usageRunCount, 20);
+  } finally {
+    await cleanup(db, userId);
+    await cleanup(db, other.userId);
+    await pool.disconnect();
+  }
+});
+
+it("keeps the first paid grant unique across concurrent deliveries, renewal and consumption", async () => {
+  const pool = connections();
+  const [a, b] = pool.all;
+  const { userId } = await fixture(a);
+  try {
+    const gateway = { firstPaidOrderId: async () => "order-1" };
+    await Promise.all([grantFirstPaymentPasses(a, gateway, userId), grantFirstPaymentPasses(b, gateway, userId)]);
+    const snapshot = await readAccountUsage(a, userId);
+    assert.deepEqual(snapshot.passes.map(p => [p.count, p.expiresAt]), [[4, null]]);
+    const where = { userId, source: "first_payment" };
+    assert.equal((await a.usageResetPass.updateMany({ where, data: { usedAt: new Date() } })).count, 3);
+    await grantFirstPaymentPasses(b, { firstPaidOrderId: async () => "order-2" }, userId);
+    assert.equal(await a.usageResetPass.count({ where }), 3);
+    assert.equal(await a.usageResetPass.count({ where: { ...where, usedAt: null } }), 0);
+    await cleanup(a, userId);
+    assert.equal(await b.usageResetPass.count({ where: { userId } }), 0);
+  } finally {
+    await a.user.deleteMany({ where: { id: userId } });
+    await pool.disconnect();
+  }
 });

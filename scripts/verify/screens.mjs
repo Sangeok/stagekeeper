@@ -3,9 +3,11 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpat
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { readScreenChecks, screenCheckTargets, ScreenScopeError } from "../../.github/actions/screen-judge/scope.mjs";
 import { screenFiles } from "../checks/verify-pr-screens.mjs";
 import { DEMO } from "./demo.mjs";
 import { pointerFile, readJson, runFiles } from "./run-files.mjs";
+import { captureScene, describeScene, readScenes, sceneDatabase, sceneRoute, sceneShotName } from "./scenes.mjs";
 
 export const WIDTHS = Object.freeze([375, 1280]);
 export const SAMPLES = Object.freeze({ slug: DEMO.slug, key: DEMO.itemKey });
@@ -67,51 +69,76 @@ function runningApp(repository) {
   const pointer = readJson(pointerFile(realpathSync(repository)));
   const state = pointer?.runId ? readJson(runFiles(pointer.runId).state) : null;
   if (state?.phase !== "ready" || !state.app?.url) throw new Error(`No launched app for ${repository}; run npm run app:verify -- launch there first`);
-  return { url: state.app.url, storageState: state.files.storageState };
+  return { url: state.app.url, storageState: state.files.storageState, databaseUrl: state.database?.url };
 }
+
+const firstLine = problem => String(problem?.message ?? problem).split("\n")[0];
 
 export async function capture({ repository, out, repeat = 2 }) {
   const app = runningApp(repository);
   const storage = readJson(app.storageState) ?? { cookies: [], origins: [] };
   const signedInState = { ...storage, cookies: (storage.cookies ?? []).map(cookie => ({ ...cookie, expires: -1 })) };
   const { routes, skipped } = pageRoutes(join(repository, "src", "app"));
+  const { scenes, invalid } = readScenes(repository);
   const fixedAt = Date.parse(process.env.SCREENS_CLOCK_AT ?? "");
+  const shots = new Map();
+  const shotFor = (name, route, width) => {
+    const shot = shots.get(name) ?? { name, route, width, files: [], errors: [] };
+    shots.set(name, shot);
+    return shot;
+  };
+  for (const { name, reason } of invalid) {
+    for (const width of WIDTHS) shotFor(sceneShotName(name, width), sceneRoute(name), width).errors.push(reason);
+  }
+  if (scenes.length && !app.databaseUrl) throw new Error(`The launched app for ${repository} records no database address, so its scenes cannot run`);
   const { chromium } = await import("playwright-core");
   const browser = await chromium.launch();
-  const shots = new Map();
+  let database = null;
+  const newContext = async (signedIn, width) => {
+    const context = await browser.newContext({ storageState: signedIn ? signedInState : undefined, viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce", locale: "en-US", timezoneId: "UTC" });
+    await context.route("**/*", route => (isLocalUrl(route.request().url()) ? route.continue() : route.abort("blockedbyclient")));
+    if (!Number.isNaN(fixedAt)) await context.clock.setFixedTime(fixedAt);
+    return context;
+  };
   try {
+    if (scenes.length) database = await sceneDatabase(app.databaseUrl);
     for (let round = 1; round <= repeat; round += 1) {
       mkdirSync(join(out, String(round)), { recursive: true });
       for (const width of WIDTHS) {
         for (const signedIn of [true, false]) {
           const list = routes.filter(entry => entry.signedIn === signedIn);
-          if (list.length === 0) continue;
-          const context = await browser.newContext({ storageState: signedIn ? signedInState : undefined, viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce", locale: "en-US", timezoneId: "UTC" });
-          await context.route("**/*", route => (isLocalUrl(route.request().url()) ? route.continue() : route.abort("blockedbyclient")));
-          if (!Number.isNaN(fixedAt)) await context.clock.setFixedTime(fixedAt);
-          const page = await context.newPage();
-          for (const { route } of list) {
-            const name = shotName(route, width);
-            const shot = shots.get(name) ?? { name, route, width, files: [], errors: [] };
-            shots.set(name, shot);
-            const file = `${round}/${name}.png`;
-            try {
-              const response = await page.goto(new URL(route, app.url).href, { waitUntil: "networkidle", timeout: 60_000 });
-              shot.status = response?.status() ?? null;
-              shot.final = new URL(page.url()).pathname;
-              await page.evaluate(async () => { await document.fonts.ready; });
-              await page.screenshot({ path: join(out, file), fullPage: true, animations: "disabled" });
-              shot.files.push(file);
-            } catch (problem) {
-              shot.errors.push(String(problem?.message ?? problem).split("\n")[0]);
+          if (list.length) {
+            const context = await newContext(signedIn, width);
+            const page = await context.newPage();
+            for (const { route } of list) {
+              const shot = shotFor(shotName(route, width), route, width);
+              const file = `${round}/${shot.name}.png`;
+              try {
+                const response = await page.goto(new URL(route, app.url).href, { waitUntil: "networkidle", timeout: 60_000 });
+                shot.status = response?.status() ?? null;
+                shot.final = new URL(page.url()).pathname;
+                await page.evaluate(async () => { await document.fonts.ready; });
+                await page.screenshot({ path: join(out, file), fullPage: true, animations: "disabled" });
+                shot.files.push(file);
+              } catch (problem) {
+                shot.errors.push(firstLine(problem));
+              }
             }
+            await context.close();
           }
-          await context.close();
+          for (const scene of scenes.filter(entry => entry.signedIn === signedIn)) {
+            const shot = shotFor(sceneShotName(scene.name, width), sceneRoute(scene.name), width);
+            const file = `${round}/${shot.name}.png`;
+            const problem = await captureScene({ newContext: () => newContext(signedIn, width), baseUrl: app.url, scene, path: join(out, file), database });
+            if (problem) shot.errors.push(problem);
+            else shot.files.push(file);
+          }
         }
       }
     }
   } finally {
     await browser.close();
+    await database?.close().catch(() => {});
   }
   const list = await Promise.all([...shots.values()].map(async shot => {
     const first = shot.files[0] && readFileSync(join(out, shot.files[0]));
@@ -119,7 +146,7 @@ export async function capture({ repository, out, repeat = 2 }) {
       && await allSame(first, shot.files.slice(1).map(file => readFileSync(join(out, file))));
     return { ...shot, stable };
   }));
-  writeFileSync(join(out, "manifest.json"), `${JSON.stringify({ routes, skipped, repeat, shots: list }, null, 2)}\n`);
+  writeFileSync(join(out, "manifest.json"), `${JSON.stringify({ routes, scenes: scenes.map(describeScene), invalidScenes: invalid, skipped, repeat, shots: list }, null, 2)}\n`);
   return { shots: list.length, unstable: list.filter(shot => !shot.stable).length };
 }
 
@@ -135,6 +162,8 @@ let imageTools;
 const loadImageTools = () => (imageTools ??= Promise.all([import("pixelmatch"), import("pngjs")])
   .then(([match, png]) => ({ pixelmatch: match.default, PNG: png.PNG })));
 
+const PIXEL_THRESHOLD = 0.01;
+
 export async function diffImages(before, after) {
   const { pixelmatch, PNG } = await loadImageTools();
   const a = PNG.sync.read(before);
@@ -142,7 +171,7 @@ export async function diffImages(before, after) {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
   const diff = new PNG({ width, height });
-  const pixels = pixelmatch(padded(a, width, height), padded(b, width, height), diff.data, width, height, { threshold: 0.1 });
+  const pixels = pixelmatch(padded(a, width, height), padded(b, width, height), diff.data, width, height, { threshold: PIXEL_THRESHOLD });
   const sizes = a.width === b.width && a.height === b.height ? null : [`${a.width}x${a.height}`, `${b.width}x${b.height}`];
   return { pixels, sizes, diff: PNG.sync.write(diff) };
 }
@@ -194,7 +223,35 @@ function notCaptured(dir, side) {
   return record.log && record.exit !== "0" ? { side, reason, output: record.log.slice(-LAUNCH_OUTPUT_LIMIT) } : { side, reason };
 }
 
-export async function compareCaptures(baseDir, headDir) {
+function sceneSides(base, head, route) {
+  const side = manifest => {
+    const scene = (manifest?.scenes ?? []).find(entry => sceneRoute(entry.name) === route);
+    return scene ? { route: scene.route, steps: scene.steps ?? [] } : null;
+  };
+  const sides = Object.entries({ base: side(base), head: side(head) }).filter(([, scene]) => scene);
+  return sides.length ? { scene: Object.fromEntries(sides) } : {};
+}
+
+function oneSidedResult(entry, shot, side) {
+  const problem = failure(shot, side);
+  if (problem) return { ...entry, result: "failed", ...problem, [side]: shot.files?.[0] };
+  if (!shot.stable) return { ...entry, result: "unstable", side, [side]: shot.files[0], repeats: shot.files };
+  return { ...entry, result: side === "head" ? "added" : "removed", [side]: shot.files[0] };
+}
+
+function captureTargets(eventFile, headSha) {
+  const pull = eventFile && readJson(eventFile)?.pull_request;
+  if (pull?.head?.sha !== headSha) return [];
+  try {
+    return screenCheckTargets(readScreenChecks(pull.body));
+  } catch (error) {
+    if (!(error instanceof ScreenScopeError)) throw error;
+    console.warn("Invalid screen checks: keeping the ordinary comparison for the judge.");
+    return [];
+  }
+}
+
+export async function compareCaptures(baseDir, headDir, retainedHeadTargets = []) {
   const base = readJson(join(baseDir, "manifest.json"));
   const head = readJson(join(headDir, "manifest.json"));
   const errors = [];
@@ -207,10 +264,9 @@ export async function compareCaptures(baseDir, headDir) {
   for (const shot of head.shots) {
     const old = before.get(shot.name);
     before.delete(shot.name);
-    const entry = { name: shot.name, route: shot.route, width: shot.width };
+    const entry = { name: shot.name, route: shot.route, width: shot.width, ...sceneSides(base, head, shot.route) };
     if (!old) {
-      const problem = failure(shot, "head");
-      results.push(problem ? { ...entry, result: "failed", ...problem } : { ...entry, result: "added", head: shot.files[0] });
+      results.push(oneSidedResult(entry, shot, "head"));
       continue;
     }
     const problem = failure(old, "base") ?? failure(shot, "head");
@@ -225,16 +281,13 @@ export async function compareCaptures(baseDir, headDir) {
     }
     const a = readFileSync(join(baseDir, old.files[0]));
     const b = readFileSync(join(headDir, shot.files[0]));
-    if (digestOf(a) === digestOf(b)) {
-      results.push({ ...entry, result: "same" });
-      continue;
-    }
-    const { pixels, sizes, diff } = await diffImages(a, b);
-    if (pixels === 0 && !sizes) results.push({ ...entry, result: "same" });
+    const { pixels, sizes, diff } = digestOf(a) === digestOf(b) ? { pixels: 0 } : await diffImages(a, b);
+    if (pixels === 0 && !sizes) results.push({ ...entry, result: "same", ...(retainedHeadTargets.includes(shot.route) ? { head: shot.files[0] } : {}) });
     else results.push({ ...entry, result: "changed", pixels, ...(sizes ? { sizes } : {}), base: old.files[0], head: shot.files[0], diff });
   }
   for (const old of before.values()) {
-    results.push({ name: old.name, route: old.route, width: old.width, result: "removed", base: old.files?.[0] });
+    const entry = { name: old.name, route: old.route, width: old.width, ...sceneSides(base, null, old.route) };
+    results.push(oneSidedResult(entry, old, "base"));
   }
   return { results: results.sort(byKey("name")), errors, skipped };
 }
@@ -266,7 +319,7 @@ export function renderComment({ baseSha, headSha, runId, runUrl, artifact, resul
     lines.push(`All ${same} captures are the same in both.`);
   }
   for (const entry of skipped) lines.push(`Not captured: \`${entry.file}\` has no sample value for ${entry.missing.map(name => `\`${name}\``).join(", ")}.`);
-  if (listed.length) lines.push("", `Download the pictures: \`gh run download ${runId} --name ${artifact} --dir <folder>\``);
+  if (listed.length || results.some(entry => entry.pictures?.head)) lines.push("", `Download the pictures: \`gh run download ${runId} --name ${artifact} --dir <folder>\``);
   return `${lines.join("\n")}\n`;
 }
 
@@ -281,7 +334,7 @@ export function writeReport({ out, baseDir, headDir, comparison, meta }) {
     return `images/${target}`;
   };
   const results = comparison.results.map(({ diff, base, head, repeats, ...entry }) => {
-    if (entry.result === "same") return entry;
+    if (entry.result === "same" && !head) return entry;
     const pictures = { base: copy(baseDir, base, `${entry.name}.base.png`), head: copy(headDir, head, `${entry.name}.head.png`) };
     if (diff) {
       writeFileSync(join(images, `${entry.name}.diff.png`), diff);
@@ -318,8 +371,10 @@ const COMMANDS = {
     options: Object.fromEntries(["base", "head", "out", "base-sha", "head-sha", "run-id", "run-url", "artifact"].map(name => [name, { type: "string" }])),
     required: ["base", "head", "out", "base-sha", "head-sha", "run-id", "run-url", "artifact"],
     run: async values => {
-      const comparison = await compareCaptures(values.base, values.head);
+      const retainedHeadTargets = captureTargets(process.env.GITHUB_EVENT_PATH, values["head-sha"]);
+      const comparison = await compareCaptures(values.base, values.head, retainedHeadTargets);
       const meta = { baseSha: values["base-sha"], headSha: values["head-sha"], runId: values["run-id"], runUrl: values["run-url"], artifact: values.artifact };
+      if (retainedHeadTargets.length) meta.retainedHeadTargets = retainedHeadTargets;
       const report = writeReport({ out: values.out, baseDir: values.base, headDir: values.head, comparison, meta });
       console.log(JSON.stringify({ errors: report.errors.length, listed: report.results.filter(entry => entry.result !== "same").length, same: report.results.filter(entry => entry.result === "same").length }));
     },

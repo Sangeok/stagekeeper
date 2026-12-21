@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { it } from "node:test";
 import type { BillingConfig } from "./config";
-import { createPolarGateway, parseSubscriptions, secureUrl, webhookUserId } from "./polar";
+import { createPolarGateway, parseSubscriptions, qualifyingOrderId, secureUrl, webhookUserId } from "./polar";
 
 const secret = "polar-webhook-secret-for-tests-0123456789";
 const config: BillingConfig = {
@@ -64,4 +64,15 @@ it("rejects a changed body, another secret, an old timestamp and missing headers
 it("names a signed event of a type it does not know as unknown, not invalid", async () => {
   const body = event("stagekeeper.unknown_event");
   assert.deepEqual(await createPolarGateway(config).verifyWebhook(body, signed(body)), { kind: "unknown" });
+});
+
+it("requires a positive paid order for this account and a recognized subscription product", () => {
+  const paid = { id: "o", product_id: "pro-m", subscription_id: "s", customer: { external_id: "u" }, status: "paid", paid: true, total_amount: 1200 };
+  assert.equal(qualifyingOrderId(paid, "u", config), "o");
+  assert.equal(qualifyingOrderId({ ...paid, product_id: "max-y" }, "u", config), "o");
+  assert.equal(qualifyingOrderId(paid, "other", config), null);
+  for (const invalid of [{ status: "pending" }, { status: "refunded" }, { paid: false }, { total_amount: 0 },
+    { subscription_id: null }, { product_id: "other" }, { customer: null }]) {
+    assert.equal(qualifyingOrderId({ ...paid, ...invalid }, "u", config), null);
+  }
 });

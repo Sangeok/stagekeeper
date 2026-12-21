@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>테스트 작성 | Stagekeeper 핸드북</title>
+  <link rel="stylesheet" href="../handbook.css">
+  <link rel="stylesheet" href="./testing.css">
+</head>
+<body>
+  <main>
+    <header>
+      <nav class="masthead" aria-label="상위 문서"><a href="../index.html">Stagekeeper 핸드북</a><span>테스트</span></nav>
+      <nav class="testing-nav" aria-label="테스트 안내">
+        <a href="index.html">개요</a>
+        <a href="writing.html" aria-current="page">작성</a>
+        <a href="maintenance.html">정리</a>
+        <a href="automation.html">자동 검사</a>
+      </nav>
+      <h1>테스트 작성</h1>
+      <p class="lead">입력, 실행 조건, 관찰할 결과를 정한 뒤 계약이 깨질 때 실패할 단언을 고릅니다. 아래는 <code>node:test</code>와 <code>node:assert/strict</code>를 쓰는 사례입니다. import와 공통 fixture는 생략했습니다.</p>
+    </header>
+
+    <section class="testing-section" id="slug">
+      <h2>길이 제한의 양쪽 경계를 확인합니다</h2>
+      <p>프로젝트 슬러그의 허용 길이는 2~40자입니다. 문자 조건을 만족하는 <code>a</code>만 사용하면 길이 제한만 바뀌었을 때 어떤 단언이 실패하는지 알 수 있습니다.</p>
+      <div class="testing-examples">
+        <figure class="testing-example">
+          <figcaption><strong>허용 범위 안의 값만 검사</strong></figcaption>
+          <pre><code>it("accepts valid slugs", () =&gt; {
+  for (const slug of ["ab", "abc"]) {
+    const accepted = SLUG_RE.test(slug);
+    assert.equal(accepted, true);
+  }
+});</code></pre>
+        </figure>
+        <figure class="testing-example" data-verifies>
+          <figcaption><strong>최소·최대 바로 바깥까지 검사</strong></figcaption>
+          <pre><code>it("checks both length boundaries", () =&gt; {
+  const cases = [
+    [1, false], [2, true],
+    [40, true], [41, false]
+  ];
+  for (const [length, expected] of cases) {
+    const accepted = SLUG_RE.test("a".repeat(length));
+    assert.equal(accepted, expected, String(length));
+  }
+});</code></pre>
+        </figure>
+      </div>
+      <p>41자가 허용되는 결함은 두 번째 예제에서 길이 41의 단언을 실패시킵니다. 기대값은 길이 계약에서 직접 정합니다. <a href="../../../packages/app-core/projects/slug.test.mjs">저장소의 슬러그 테스트</a></p>
+    </section>
+
+    <section class="testing-section" id="empty-list">
+      <h2>검사할 목록이 사라져도 실패하게 합니다</h2>
+      <p>밝은 테마 토큰 예제에서 <code>cssTokens</code>는 <code>globals.css</code>의 <code>:root</code> 선언을 읽은 Map입니다. 목록을 순회하며 값만 대조하면 <code>LIGHT_PALETTE</code>가 비었을 때 모든 단언을 건너뜁니다.</p>
+      <div class="testing-examples">
+        <figure class="testing-example">
+          <figcaption><strong>있어야 하는 항목을 묻지 않음</strong></figcaption>
+          <pre><code>it("matches the CSS declarations", () =&gt; {
+  const tokens = Object.entries(
+    LIGHT_PALETTE
+  );
+  for (const [name, value] of tokens) {
+    assert.equal(
+      cssTokens.get(name), value, name
+    );
+  }
+});</code></pre>
+        </figure>
+        <figure class="testing-example" data-verifies>
+          <figcaption><strong>필수 항목과 값을 함께 검사</strong></figcaption>
+          <pre><code>it("matches the required light tokens", () =&gt; {
+  const required = [
+    "ground", "ink", "mine", "on-mine"
+  ];
+  for (const name of required) {
+    assert.ok(
+      Object.hasOwn(LIGHT_PALETTE, name), name
+    );
+  }
+
+  const tokens = Object.entries(
+    LIGHT_PALETTE
+  );
+  for (const [name, value] of tokens) {
+    assert.equal(
+      cssTokens.get(name), value, name
+    );
+  }
+});</code></pre>
+        </figure>
+      </div>
+      <p>두 번째 예제는 팔레트가 비거나 필수 토큰 하나가 빠지면 실패합니다. 값 대조는 팔레트와 CSS가 같은 값을 제공하는지 확인합니다. <a href="../../../src/fsd/shared/config/light-palette.test.ts">저장소의 토큰 대조 테스트</a></p>
+    </section>
+
+    <section class="testing-section" id="refusal">
+      <h2>거부 응답과 함께 부작용을 확인합니다</h2>
+      <p>승인 권한 테스트의 <code>traced()</code> fixture는 의존성 호출을 <code>seen</code>에 남깁니다. 유료 플랜과 세션 승인이 가능한 조건에서 타인의 프로젝트를 요청해 소유권 검사에서 멈추는지 봅니다.</p>
+      <div class="testing-examples">
+        <figure class="testing-example">
+          <figcaption><strong>오류 여부만 검사</strong></figcaption>
+          <pre><code>it("refuses another owner's project", async () =&gt; {
+  const { h } = traced();
+
+  const input = { ...approve, project: "theirs" };
+  const result = await h.gate_approve(
+    input, ctx
+  );
+
+  assert.equal(result.isError, true);
+});</code></pre>
+        </figure>
+        <figure class="testing-example" data-verifies>
+          <figcaption><strong>소유권 오류와 승인 호출이 없음을 검사</strong></figcaption>
+          <pre><code>it("refuses before calling the gate", async () =&gt; {
+  const { h, seen } = traced();
+
+  const input = { ...approve, project: "theirs" };
+  const result = await h.gate_approve(
+    input, ctx
+  );
+
+  assert.equal(result.isError, true);
+  assert.equal(
+    body(result).error,
+    "not the owner of this project"
+  );
+  const calledGate = seen.some(
+    ([step]) =&gt; step === "gate"
+  );
+  assert.equal(calledGate, false);
+});</code></pre>
+        </figure>
+      </div>
+      <p>승인을 시도한 뒤 오류를 반환하면 오류 여부만 검사하는 예제는 통과할 수 있습니다. 같은 fixture에서 자기 프로젝트의 요청을 성공 대조군으로 실행하면 타인이라는 조건이 결과를 가르는지도 확인할 수 있습니다. <a href="../../../src/server/mcp/owner-tools.test.mjs">저장소의 MCP 승인 테스트</a></p>
+      <p class="testing-source">이 대역이 관찰하는 범위는 승인 단계의 호출 여부입니다. 트랜잭션 실패로 저장이 일부 남는지 확인하려면 격리 PostgreSQL에서 실패 뒤 보드와 감사 기록을 다시 읽습니다. <a href="../../../tests/server/integration/board.test.ts">보드 통합 테스트</a></p>
+    </section>
+
+    <section class="testing-section" id="cancellation">
+      <h2>취소한 작업의 종료를 기다립니다</h2>
+      <p><code>node:events</code>의 <code>once</code>는 이벤트를 기다리는 Promise를 반환합니다. 이 예제는 구독을 등록한 다음 취소하고, 거절과 구독 해제를 관찰합니다.</p>
+      <div class="testing-examples">
+        <figure class="testing-example">
+          <figcaption><strong>신호가 바뀌었는지만 검사</strong></figcaption>
+          <pre><code>it("sends cancellation", () =&gt; {
+  const source = new EventEmitter();
+  const controller = new AbortController();
+
+  const pending = once(source, "result", {
+    signal: controller.signal
+  });
+  pending.catch(() =&gt; {});
+  controller.abort();
+
+  assert.equal(
+    controller.signal.aborted, true
+  );
+});</code></pre>
+        </figure>
+        <figure class="testing-example" data-verifies>
+          <figcaption><strong>취소 뒤 Promise와 정리 상태 확인</strong></figcaption>
+          <pre><code>it("releases the listener on abort", {
+  timeout: 1_000
+}, async () =&gt; {
+  const source = new EventEmitter();
+  const controller = new AbortController();
+
+  const pending = once(source, "result", {
+    signal: controller.signal
+  });
+  controller.abort();
+
+  await assert.rejects(pending, {
+    name: "AbortError"
+  });
+  assert.equal(
+    source.listenerCount("result"), 0
+  );
+});</code></pre>
+        </figure>
+      </div>
+      <p>취소 요청이 들어간 사실만 보면 작업이 끝까지 대기하거나 다른 이유로 거절돼도 지나칠 수 있습니다. 실제 파일·프로세스를 쓰는 테스트에서는 작업이 시작된 지점을 관찰한 다음 취소하고, 종료와 자원 정리를 기다립니다. <a href="../../../plugin/runtime/role-git.test.mjs">저장소의 Git 읽기 취소 테스트</a></p>
+    </section>
+
+    <section class="testing-section" id="run">
+      <h2>배치하고 실제 실행을 확인합니다</h2>
+      <dl class="entries">
+        <div>
+          <dt>대상 옆에 두기</dt>
+          <dd>순수 정책, FSD 화면이나 기능, 서버 로직의 테스트는 소유 코드 옆에 둡니다. <code>src/</code>와 <code>src/app/</code> 바로 아래에는 테스트와 보조 코드를 두지 않습니다. <code>proxy.ts</code>·<code>page.tsx</code> 같은 진입점은 루트 <code>tests/</code> 아래에서 책임과 실행 조건에 맞는 위치를 고릅니다. <a href="../../architecture/testing/organization.md">테스트 배치 규칙</a></dd>
+        </div>
+        <div>
+          <dt>필요한 환경 선택</dt>
+          <dd>순수 정책은 기존 <code>node:test</code>로 시작합니다. 서버 bootstrap은 <code>npm run test:server:bootstrap</code>, 실제 저장은 격리 PostgreSQL의 <code>npm run test:server:integration</code>, Action 등록은 같은 checkout의 새 빌드 뒤 <code>npm run test:build-output</code>에서 확인합니다. 클릭과 포커스는 실제 DOM을 여는 UI 리허설에서 관찰합니다. <a href="../../architecture/verification.md#테스트-배치-규칙의-검증">실행 명령과 CI 연결</a></dd>
+        </div>
+        <div>
+          <dt>실행 결과 확인</dt>
+          <dd>수정 전 코드에서 의도한 단언이 실패하고 수정 후 같은 테스트가 통과하는지 확인합니다. 새 파일이나 옮긴 파일은 담당 명령의 검색 패턴과 실행 결과를 대조합니다. TypeScript 검사와 격리 자원 정리를 유지하고 실제 명령, 실행 결과, 미실행 범위를 PR에 적습니다. 변경분의 빈 본문과 누락된 단언 등은 <code>npm run verify:test-writing</code>으로 먼저 확인하세요. <a href="automation.html#run-title">작성 검사 실행 방법</a> · <a href="../../architecture/testing/writing.md">작성 규칙 원문</a></dd>
+        </div>
+      </dl>
+      <p>예를 들어 슬러그 사례는 대상 파일만 실행한 뒤 <code>npm test</code>의 결과에도 이름이 나타나는지 확인할 수 있습니다.</p>
+      <pre><code>node --test packages/app-core/projects/slug.test.mjs
+npm test</code></pre>
+    </section>
+
+    <footer>
+      <nav aria-label="근거 문서">
+        <a href="../../architecture/testing/writing.md">테스트 작성 규칙</a>
+        <a href="../../architecture/testing/organization.md">테스트 배치 규칙</a>
+        <a href="../../ADR/0021-preserve-regression-detection-when-consolidating-tests.md">ADR 0021</a>
+        <a href="../../investigations/completed/2026-12-15-test-maintenance-investigation.md">테스트 유지보수 조사</a>
+      </nav>
+    </footer>
+  </main>
+</body>
+</html>

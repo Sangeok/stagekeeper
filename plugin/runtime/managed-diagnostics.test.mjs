@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import path from "node:path";
-import { createStepDiagnostics, managedWait } from "./managed-diagnostics.mjs";
+import { createStepDiagnostics, managedWait, writeManagedDiagnostic } from "./managed-diagnostics.mjs";
 import { CodexRoleFilesMoved } from "./template-installation.mjs";
 
 const target = { entry: { runId: "run-1", slotId: "verify" }, role: { client: "claude", model: "opus" }, agent: "plan-verifier" };
+
+test("prints only fixed macOS settlement fields through the managed diagnostic output", t => {
+  const stderr = t.mock.method(process.stderr, "write", () => true);
+  const row = { event: "macos-command-settlement", phase: "settlement", systemCode: "ENOSPC", outcome: "settled" };
+  writeManagedDiagnostic({ ...row, path: "PRIVATE_PATH", error: "PRIVATE_ERROR", session: "PRIVATE_SESSION", nonce: "PRIVATE_NONCE" });
+  writeManagedDiagnostic({ ...row, phase: "monitor", systemCode: "PRIVATE_CODE", outcome: "retained" });
+  writeManagedDiagnostic({ ...row, outcome: "PRIVATE_OUTCOME" });
+  writeManagedDiagnostic({ ...row, phase: "PRIVATE_PHASE" });
+  assert.deepEqual(stderr.mock.calls.map(call => JSON.parse(call.arguments[0])), [row, { ...row, phase: "monitor", systemCode: null, outcome: "retained" }]);
+});
 
 test("represents owner approval as a human wait and a missing model as a client wait", () => {
   const approval = managedWait({ action: "wait", on: "gate", node: "before-implement" });

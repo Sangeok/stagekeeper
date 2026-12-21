@@ -19,7 +19,7 @@ export default async function Page() {
   ]);
   return (
     <>
-      <AppHeader login={user.login} plan={user.plan} restricted={restricted} />
+      <AppHeader login={user.login} plan={user.plan} settingsTab="account" restricted={restricted} />
       <AccountSettingsPage
         login={user.login}
         restricted={restricted}

@@ -58,10 +58,12 @@ Phase 4는 2026-09-04에 완료됐다(제안서:
 **선택되지 않은 상태로 보존된다**. 사용 가능 집합은 `Project.available`이며 소유자는 직접
 `Project.ownerUserId`로 연결된다. 웹 읽기·사용 선택·연결 해제는 유지하고, agent MCP는 `project_get`만
 허용한다. 이력 창은 조회만 자르고 저장은 전부 한다.
-결제는 없다 — `Subscription`은 수동 부여이고 `/billing`은 읽기 전용이다.
+`/billing`은 플랜을 비교하고 결제가 활성화된 경우 구독을 관리하는 화면이다.
 
 2026-10-02부터 신규 AgentRun 사용량은 계정 전체의 첫 커밋부터 5시간 구간으로 집계한다.
-Free 20회·Pro 100회·Max 무제한이며 기존 실행 재개는 허용한다. `/billing`은 퍼센트를 표시한다.
+Free 20회·Pro 100회·Max 무제한이며 기존 실행 재개는 허용한다. `/settings/usage`는 사용률과 현재 구간의 초기화 시각을 표시한다.
+설정에서 초기화권 1장을 쓰면 현재 구간의 실행 횟수만 0이 되고 종료 시각은 유지된다.
+가입 1장과 첫 유료 결제 3장은 무기한이다. 자세한 내용은 [초기화권](./protocol.md#사용량-초기화권)을 따른다.
 보호 API 요청은 별도로 계정 1,200회·프로젝트 300회/10분 DB window를 공유한다.
 토큰은 사용자 토큰 `hu_` 한 종류이고 여러 개 발급할 수 있으며 선택 만료·이름 변경·활성/종료 목록을 제공한다.
 Pro·Max에서는 토큰마다 세션 승인 허용 스위치를 웹에서 켜고 끈다.
@@ -115,10 +117,10 @@ stagekeeper/
 - [fsd.md](./fsd.md): FSD layer·slice·segment, import 방향, public API,
   Next.js Server/Client 경계
 - [server.md](./server.md): 서버 모듈 소유권·공개 API·초기화 경계·시험 내부 참조 목록
-- [test-writing.md](./test-writing.md): 테스트의 동작 계약·위험·검증 환경·거부와
-  부수효과·재현성·실행 근거에 대한 작성 기준
-- [test-organization.md](./test-organization.md): 테스트의 위치·이름·소유권,
-  fixture와 운영 코드의 의존성 경계
+- [테스트 공통 기준](./testing/README.md)에서 테스트 변경에 필요한 문서를 찾는다.
+  - [작성](./testing/writing.md)은 동작 계약·위험·검증 환경·재현성·실행 근거를 다룬다.
+  - [배치](./testing/organization.md)는 위치·이름·소유권과 의존성 경계를 정한다.
+  - [유지보수](./testing/maintenance.md)는 기존 테스트의 평가·통합·삭제 근거를 다룬다.
 - [verification.md](./verification.md): 자동 경계 검사, 저장소 스크립트 목록, 리뷰 체크리스트
 - [ADR-0001](../ADR/0001-adopt-feature-sliced-design.md): 이 구조를 선택한
   이유와 받아들인 trade-off
@@ -178,9 +180,10 @@ stagekeeper/
 
 코드를 작성하기 전에 이 문서와 작업에 관련된 세부 문서를 읽는다. Next.js 파일을
 바꾸기 전에는 `node_modules/next/dist/docs/`의 해당 버전 문서도 읽는다.
-테스트를 추가·수정·이동할 때는 [test-writing.md](./test-writing.md)의 작성 기준과
-[test-organization.md](./test-organization.md)의 배치 규칙을 읽고, 실행 명령과 자동
-검사 범위는 [verification.md](./verification.md)를 확인한다.
+테스트를 추가·수정·이동할 때는 [작성 기준](./testing/writing.md)과
+[배치 규칙](./testing/organization.md)을 읽고, 실행 명령과 자동 검사 범위는
+[verification.md](./verification.md)를 확인한다. 기존 테스트를 평가·통합·삭제할 때는
+[유지보수 기준](./testing/maintenance.md)에 따라 판단 근거를 확인한다.
 
 ```powershell
 npm run check      # CI와 같은 게이트 — 복사본 동기화 검사 · lint · 타입 · 아키텍처 테스트

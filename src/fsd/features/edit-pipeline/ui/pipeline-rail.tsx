@@ -66,12 +66,14 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   const validation = check(draftDefinition, plan, context);
   const ungated = hasUngatedRunnable(draftComposition);
   const draftDefinitions = Object.assign(Object.create(null), definitions, { [id]: draftDefinition });
-  const expandedDraft = expand(id, draftDefinitions);
+  const expandedDraft = expanded ? expand(id, draftDefinitions) : null;
   const savedDefinitions = Object.assign(Object.create(null), definitions, { [id]: definition });
   const savedGraph = expand(id, savedDefinitions);
   const names = (target: string): string => pipelines.find(pipeline => pipeline.id === target)?.name ?? target;
   const affected = usersOf(id, draftDefinitions);
   const canEdit = editable && !busy && !pending;
+  const hasTwoTailSteps = !expanded && draftDefinition.steps.filter(step => TAIL_NODES.includes(step)).length === 2;
+  const swapStep = canEdit && hasTwoTailSteps ? swapTail(draftDefinition, plan, context) : null;
   const missing = STEP_KINDS.filter(kind => !isProjectSlot(kind) && !draftDefinition.steps.includes(kind));
   const movesFor = (before: string | null): Move[] => [
     ...(before === null ? [] : [{ label: "Add gate", step: insertGate(draftDefinition, gateId(before), plan, context) }]),
@@ -137,12 +139,8 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
     });
   };
   const labelForGate = (gate: string): string => gateLabel(gate, names);
-  const tooltipForGate = (step: string): string => {
-    const target = refId(step);
-    if (target === null) return gateTooltip(gateId(step));
-    const block = expand(target, draftDefinitions);
-    return block.ok ? gateTooltip(gateId(block.graph.nodes[0])) : block.reason;
-  };
+  const tooltipForGate = (gate: string, block: ReturnType<typeof expand> | null): string =>
+    block === null ? gateTooltip(gate) : block.ok ? gateTooltip(gateId(block.graph.nodes[0])) : block.reason;
   const insertPanel = edgeMenu.kind === "open" && !expanded ? <div className="flex w-72 max-w-full flex-col gap-1 rounded-md border border-edge bg-paper p-2">
     <p className="px-1.5 pb-1 text-xs text-quiet">{edgeMenu.before === null ? "At end" : labelForGate(gateId(edgeMenu.before))}</p>
     {([false, true] as const).map(references => <section key={String(references)} className="flex flex-col gap-1" aria-label={references ? "Insert pipeline" : "Add step"}>
@@ -173,25 +171,29 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
             className={cn("flex flex-col gap-2 rounded-lg border border-edge p-3", hasConflict && "border-risk bg-risk-soft")}
             role="group" aria-label={target === null ? nodeLabel(kind) : names(target)} aria-describedby={hasConflict ? conflictDescriptionId : undefined}>
             {target !== null ? <span className="text-xs text-quiet">{names(target)}</span> : null}
-            {nodes.map(node => <div key={node} className={cn("flex flex-wrap items-center gap-2 text-sm", conflictingNodes.has(node) && "text-risk")}>{expandedDraft.ok && expandedDraft.graph.gates.includes(gateId(node)) ? <Chip tone="mine">{gateLabel(gateId(node))}</Chip> : null}<span>{nodeLabel(node)}</span>{conflictingNodes.has(node) ? <span className="text-xs">Already used</span> : null}</div>)}
+            {nodes.map(node => <div key={node} className={cn("flex flex-wrap items-center gap-2 text-sm", conflictingNodes.has(node) && "text-risk")}>{expandedDraft?.ok && expandedDraft.graph.gates.includes(gateId(node)) ? <Chip tone="mine">{gateLabel(gateId(node))}</Chip> : null}<span>{nodeLabel(node)}</span>{conflictingNodes.has(node) ? <span className="text-xs">Already used</span> : null}</div>)}
             {block && !block.ok ? <span className="text-xs text-risk">{block.reason}</span> : null}
           </div></li>;
         }
+        const before = gateId(kind);
+        const gate = draftDefinition.gates.includes(before) ? before : null;
+        const removable = target !== null || !context.mustRun.includes(id) || !REQUIRED_NODES.includes(kind);
+        const swappable = hasTwoTailSteps && TAIL_NODES.includes(kind);
+        const removeStep = canEdit && removable ? removeNode(draftDefinition, kind, plan, context) : null;
         return <li key={kind} className="flex flex-col">
-          <EdgeSlot gate={draftDefinition.gates.includes(gateId(kind)) ? gateId(kind) : null} autoLabel={target === null ? autoEdgeLabel(kind) : null}
-            label={labelForGate(gateId(kind))} tooltip={tooltipForGate(kind)} editable={canEdit} open={edgeMenu.kind === "open" && edgeMenu.before === kind}
+          <EdgeSlot gate={gate} autoLabel={target === null ? autoEdgeLabel(kind) : null}
+            label={labelForGate(before)} tooltip={gate === null ? undefined : tooltipForGate(gate, block)} editable={canEdit} open={edgeMenu.kind === "open" && edgeMenu.before === kind}
             onToggle={() => { if (canEdit && !saving.current) setEdgeMenu(edgeMenu.kind === "open" && edgeMenu.before === kind ? { kind: "closed" } : { kind: "open", before: kind }); }}
-            removeGateStep={removeGate(draftDefinition, gateId(kind), plan, context)} onApply={applyIfValid} />
+            removeGateStep={canEdit && gate !== null ? removeGate(draftDefinition, gate, plan, context) : null} onApply={applyIfValid} />
           {edgeMenu.kind === "open" && edgeMenu.before === kind ? <div className="ml-4 border-l border-rule pb-2 pl-4">{insertPanel}</div> : null}
           <div ref={element => registerStep(kind, element)} role="group" aria-label={target === null ? nodeLabel(kind) : names(target)}
             aria-describedby={hasConflict ? conflictDescriptionId : undefined}
             className={cn("flex flex-col gap-1 rounded-lg", hasConflict && "outline-2 outline-offset-2 outline-risk")}>
-          {target === null ? <NodeCard kind={kind} roster={roster} editable={canEdit}
-            removable={!context.mustRun.includes(id) || !REQUIRED_NODES.includes(kind)}
-            swappable={TAIL_NODES.includes(kind) && draftDefinition.steps.filter(step => TAIL_NODES.includes(step)).length === 2}
-            removeStep={removeNode(draftDefinition, kind, plan, context)} swapStep={swapTail(draftDefinition, plan, context)} onApply={applyIfValid} />
-            : <ReferencedPipelineCard name={names(target)} block={block} editable={canEdit} busy={busy || pending}
-              removeStep={removeNode(draftDefinition, kind, plan, context)} onOpen={() => onSelect?.(target)} onApply={applyIfValid} />}
+          {target === null ? <NodeCard kind={kind} roster={roster} required={!removable && !swappable}
+            removeStep={removeStep}
+            swapStep={swappable ? swapStep : null} onApply={applyIfValid} />
+            : <ReferencedPipelineCard name={names(target)} block={block} busy={busy || pending}
+              removeStep={removeStep} onOpen={() => onSelect?.(target)} onApply={applyIfValid} />}
           {hasConflict ? <span className="px-1 text-xs text-risk">Already used{target !== null && block?.ok ? `: ${block.graph.nodes.filter(node => conflictingNodes.has(node)).map(nodeLabel).join(", ")}` : ""}</span> : null}
           </div>
         </li>;
@@ -228,12 +230,11 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   </div>;
 }
 
-function ReferencedPipelineCard({ name, block, editable, busy, removeStep, onOpen, onApply }: {
+function ReferencedPipelineCard({ name, block, busy, removeStep, onOpen, onApply }: {
   name: string;
   block: ReturnType<typeof expand> | null;
-  editable: boolean;
   busy: boolean;
-  removeStep: Step;
+  removeStep: Step | null;
   onOpen: () => void;
   onApply: (step: Step) => void;
 }) {
@@ -242,7 +243,7 @@ function ReferencedPipelineCard({ name, block, editable, busy, removeStep, onOpe
       <span className="text-sm font-medium">{name}</span>
       <div className="flex items-center gap-3">
         <Button size="sm" disabled={busy} onClick={onOpen}>Open pipeline</Button>
-        {editable ? <Button size="sm" disabled={!removeStep.ok} onClick={() => onApply(removeStep)}>Remove</Button> : null}
+        {removeStep !== null ? <Button size="sm" disabled={!removeStep.ok} onClick={() => onApply(removeStep)}>Remove</Button> : null}
       </div>
     </div>
     <details><summary className="cursor-pointer text-xs text-quiet">{block?.ok ? block.graph.nodes.length : "?"} steps</summary>
@@ -269,7 +270,7 @@ function EdgeSlot({
   editable: boolean;
   open: boolean;
   onToggle: () => void;
-  removeGateStep: Step;
+  removeGateStep: Step | null;
   onApply: (step: Step) => void;
 }) {
   const insert = editable ? <button
@@ -292,7 +293,7 @@ function EdgeSlot({
             <Chip tone="mine">Gate · you</Chip>
             <span className="text-sm font-medium">{label ?? gateLabel(gate)}</span>
           </div>
-          {editable ? <div className="flex items-center gap-3"><Button
+          {removeGateStep !== null ? <div className="flex items-center gap-3"><Button
             size="sm"
             disabled={!removeGateStep.ok}
             title={removeGateStep.ok ? undefined : removeGateStep.reason}
@@ -315,20 +316,16 @@ function EdgeSlot({
 function NodeCard({
   kind,
   roster,
-  editable,
-  removable,
-  swappable,
+  required,
   removeStep,
   swapStep,
   onApply,
 }: {
   kind: string;
   roster: string[];
-  editable: boolean;
-  removable: boolean;
-  swappable: boolean;
-  removeStep: Step;
-  swapStep: Step;
+  required: boolean;
+  removeStep: Step | null;
+  swapStep: Step | null;
   onApply: (step: Step) => void;
 }) {
   const agent = nodeAgentLabel(kind, roster);
@@ -339,9 +336,9 @@ function NodeCard({
         <span className="text-sm font-medium">{nodeLabel(kind)}</span>
         <span className="text-xs text-quiet">{description ?? (kind === "accept" ? "the main loop" : agent === "" ? "nobody yet" : agent)}</span>
       </div>
-      {editable && (removable || swappable) ? (
+      {removeStep !== null || swapStep !== null ? (
         <div className="flex gap-2">
-          {removable ? (
+          {removeStep !== null ? (
             <Button
               size="sm"
               disabled={!removeStep.ok}
@@ -351,7 +348,7 @@ function NodeCard({
               Remove
             </Button>
           ) : null}
-          {swappable ? (
+          {swapStep !== null ? (
             <Button
               size="sm"
               disabled={!swapStep.ok}
@@ -363,7 +360,7 @@ function NodeCard({
           ) : null}
         </div>
       ) : null}
-      {!removable && !swappable ? <span className="text-xs text-quiet">required</span> : null}
+      {required ? <span className="text-xs text-quiet">required</span> : null}
     </div>
   );
 }

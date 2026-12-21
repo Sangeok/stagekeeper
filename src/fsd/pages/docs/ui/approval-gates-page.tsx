@@ -12,6 +12,11 @@ export function DocsApprovalGatesPage(): ReactElement {
   return (
     <DocsFrame id="approval-gates">
       <section>
+        <DocsHeading>Can a coding agent approve its own changes?</DocsHeading>
+        <p>No. When an approval gate is configured, work agents cannot open it. The project owner opens it in the Inbox or explicitly approves from their own authorized session on Pro or Max. Removing a gate removes that approval step, not the acceptance checks.</p>
+        <p><DocsLink href={docsPath("security")}>See why agents and approvals use separate connections</DocsLink>.</p>
+      </section>
+      <section>
         <DocsHeading>The two default gates</DocsHeading>
         <p className="mb-4">A gate is a place where the pipeline waits for your approval. The default pipeline has these two gates, using the same buttons and hints as the Inbox:</p>
         <dl className="space-y-4">{DEFAULT_GATE_FACTS.map((gate) => <div key={gate.id} className="rounded-md border border-rule bg-paper p-4"><dt className="text-xs font-medium text-quiet">{gate.name}</dt><dd className="mt-2"><p className="font-medium">{gate.action}</p><p className="mt-1 text-sm text-quiet">{gate.hint}</p></dd></div>)}</dl>

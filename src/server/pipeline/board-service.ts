@@ -2,7 +2,8 @@ import { readModelReplayIn, recordModelResultIn, requireModelToolIn } from "./mo
 import { pinModels, projectModels } from "./model-routing";
 import { selectTemplateReleaseForRunIn, TemplateInstallationRequired, type TemplateRunContext } from "./template-selection";
 import { randomUUID } from "node:crypto";
-import { allowsSessionApprovals, capError } from "@harness/app-core/plans/entitlement.mjs";
+import { isDeepStrictEqual } from "node:util";
+import { allowsSessionApprovals, capError, historyCutoff } from "@harness/app-core/plans/entitlement.mjs";
 import { nextItemKey, SCOUT_ITEMS_PER_RUN, toItemType } from "@harness/app-core/pipeline/backlog.mjs";
 import { readProjectAccessIn, readProjectPlanIn } from "@/server/projects/api";
 import { advance, sequence, itemGraph, routePipeline, cursorForStatus, gateId, SLOT_FORMAT, AUTO_SCOUT_DISABLED_REASON } from "@harness/app-core/pipeline/pipeline.mjs";
@@ -19,17 +20,21 @@ import { afterCursor, eventWhere, mergeHistoryPage, type HistoryCursor, type His
 import { historyItemsQuery, type HistoryItemRecord, type HistoryItemsOptions } from "./history-items";
 import { parseQaReport } from "./qa-report";
 import { implementationReport } from "./qa-query";
+import { readPlanHandoffIn, type PlanHandoff } from "./plan-handoff-query";
 import { IMPL_VERIFIER, IMPL_VERIFY_PENDING, implVerifierReportPath } from "./impl-verify-query";
 import { ensureExecutionVersion, loadPipelinesViewIn } from "./run-service";
 import { pipelineInputReason } from "./input-validation";
 import { executionKey, readExecutionGraph, type StartPipelineInput } from "./run-request";
 
 import { PipelineRejection, rethrowPipelineConflict } from "./lock-pipeline";
+import { assertSharedRecipeRunIn } from "./shared-recipe-policy";
+import { assertDevelopmentRun } from "./run-rules";
 
 export type { ServerResult } from "@/server/result";
 const fail = (reason: string): ServerResult<never> => ({ ok: false, reason });
 type Db = PrismaClient | Prisma.TransactionClient;
 const BOARD_TRANSACTION_TIMEOUT_MS = 15_000;
+const STALE_PLAN_HANDOFF = "Plan handoff is stale.";
 class BoardRejection extends Error {}
 function reportFailure<Args extends unknown[], Result>(action: (...args: Args) => Promise<Result>) {
   return async (...args: Args): Promise<Result | ServerResult<never>> => {
@@ -54,7 +59,9 @@ export const PIPELINE_CHANGE_UNAVAILABLE = "The pipeline can change only while t
 
 
 export function createBoardQueries(prisma: PrismaClient, context: TemplateRunContext = {}) {
-async function inProjectTransaction<Result>(projectId: string, work: (tx: Prisma.TransactionClient) => Promise<Result>, options?: { isolationLevel: "Serializable" }) {
+async function inProjectTransaction<Result>(projectId: string, work: (tx: Prisma.TransactionClient) => Promise<Result>, {
+  isolationLevel, guardedPlanHandoff,
+}: { isolationLevel?: "Serializable"; guardedPlanHandoff?: PlanHandoff } = {}) {
   return prisma.$transaction(async (tx) => {
     const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerUserId: true } });
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${project.ownerUserId} FOR UPDATE`;
@@ -62,13 +69,18 @@ async function inProjectTransaction<Result>(projectId: string, work: (tx: Prisma
     const access = await readProjectAccessIn(tx, projectId);
     if (!access.available) throw new BoardRejection(access.reason);
     const replay = await readModelReplayIn(tx, projectId);
+    if (replay && guardedPlanHandoff) throw new BoardRejection(STALE_PLAN_HANDOFF);
     if (replay) return replay.result as Result;
     const authorized = await requireModelToolIn(tx, projectId);
+    if (authorized && guardedPlanHandoff && (authorized.attempt.actor !== guardedPlanHandoff.agent
+      || authorized.attempt.runId !== guardedPlanHandoff.entry.runId || authorized.attempt.entryId !== guardedPlanHandoff.entry.entryId)) {
+      throw new BoardRejection(STALE_PLAN_HANDOFF);
+    }
     const result = await work(tx);
     if (isRejection(result)) throw new BoardRejection(result.reason);
     await recordModelResultIn(tx, authorized, result);
     return result;
-  }, { timeout: BOARD_TRANSACTION_TIMEOUT_MS, ...options }).catch(rethrowPipelineConflict);
+  }, { timeout: BOARD_TRANSACTION_TIMEOUT_MS, isolationLevel }).catch(rethrowPipelineConflict);
 }
 async function addBacklog(projectId: string, input: {
   title: string; area: string; source: string; type: string | null;
@@ -420,6 +432,9 @@ async function startPipeline(projectId: string, userId: string, input: StartPipe
     }
     const target = await tx.boardItem.findFirst({ where: { id: input.targetId, projectId, discardedAt: null }, include: { backlogItem: true, run: true } });
     if (!target) throw new BoardRejection("This work is no longer available.");
+    if (graph.recipePins && !await tx.workspace.findFirst({ where: { projectId, agent: target.agent }, select: { id: true } })) {
+      throw new BoardRejection("Connect a workspace for this work in the current project.");
+    }
     const latest = await latestRow(tx, projectId, target.backlogItem.key);
     if (latest?.id !== target.id || target.updatedAt.toISOString() !== input.expectedUpdatedAt) throw new BoardRejection("This work changed. Reopen Run to check its current state.");
     const report = await tx.report.findFirst({ where: { boardItemId: target.id, actor: target.agent,
@@ -442,7 +457,9 @@ async function runnableReason(tx: Prisma.TransactionClient, projectId: string, p
   const view = await loadPipelinesViewIn(tx, projectId);
   const pipeline = view.pipelines.find(candidate => candidate.id === pipelineId);
   if (!pipeline) return PIPELINE_NOT_FOUND;
-  return pipeline.runnable ? null : PIPELINE_CANNOT_RUN_ITEMS;
+  if (!pipeline.runnable) return PIPELINE_CANNOT_RUN_ITEMS;
+  const graph = await readExecutionGraph(tx, projectId, pipelineId, await readProjectPlanIn(tx, projectId));
+  return graph.recipePins ? "A linked shared recipe must be started explicitly on work in Run." : null;
 }
 
 async function transitionIn(
@@ -563,9 +580,18 @@ async function recordValidation(projectId: string, input: { key: string; text: s
   });
 }
 
-async function submitPlan(projectId: string, input: { key: string; path: string; commit: string; type?: string }, actorRef: string) {
+async function submitPlan(projectId: string, input: {
+  key: string; path: string; commit: string; type?: string; planHandoff?: PlanHandoff & { stamp: string };
+}, actorRef: string) {
   return inProjectTransaction(projectId, async (tx) => {
     const row = await latestRow(tx, projectId, input.key);
+    if (input.planHandoff) {
+      const since = historyCutoff(await readProjectPlanIn(tx, projectId), new Date());
+      const target = await readPlanHandoffIn(tx, projectId, input.key, input.planHandoff, since);
+      if (!target || target.boardItemId !== row?.id || target.path !== input.path || target.stamp !== input.planHandoff.stamp) {
+        throw new BoardRejection(STALE_PLAN_HANDOFF);
+      }
+    }
     if (!row) return fail(`no such board item: ${input.key}`);
     const d = decidePlanSubmit(row.status);
     if (!d.ok) throw new BoardRejection(d.reason);
@@ -590,7 +616,7 @@ async function submitPlan(projectId: string, input: { key: string; path: string;
       return { ok: true as const, item: { ...t.item, ...(typeKept ? { typeKept } : {}) } };
     }
     return { ok: true as const, item: { ...item, ...(typeKept ? { typeKept } : {}) } };
-  });
+  }, { guardedPlanHandoff: input.planHandoff });
 }
 
 async function submitReport(projectId: string, input: { key: string; actor: string; path: string; commit: string; runId?: string; qa?: unknown }, actorRef: string) {
@@ -637,6 +663,18 @@ async function submitReport(projectId: string, input: { key: string; actor: stri
     if (input.runId) {
       const agentRun = await tx.agentRun.findUnique({ where: { id: input.runId }, include: { pipelineRun: true } });
       if (!agentRun || agentRun.projectId !== projectId || agentRun.agent !== input.actor || agentRun.key !== input.key || agentRun.closedAt || (agentRun.pipelineRun && (agentRun.pipelineRun.boardItemId !== row.id || (pipeline.templateReleaseId && (agentRun.pipelineRunId !== pipeline.id || (pipeline.version.format === null && agentRun.pipelineNode !== pipeline.node))) || agentRun.pipelineRun.closedAt || agentRun.pipelineRun.entryId !== agentRun.pipelineEntryId))) throw new BoardRejection("stale report run");
+    }
+    if (qa && input.runId) {
+      const reports = await tx.report.findMany({ where: { agentRunId: input.runId }, take: 2 });
+      if (reports.length > 1) throw new BoardRejection("Multiple QA reports exist for this AgentRun");
+      const existing = reports[0];
+      if (existing) {
+        if (existing.boardItemId !== row.id || existing.actor !== input.actor || existing.isAcceptance !== false
+          || existing.path !== input.path || existing.commit !== input.commit || !isDeepStrictEqual(existing.qa, qa)) {
+          throw new BoardRejection("Conflicting QA submission for this AgentRun");
+        }
+        return { ok: true as const, item: existing };
+      }
     }
     await claim(tx, row, {});
     const report = await tx.report.create({ data: { boardItemId: row.id, actor: input.actor, path: input.path, commit: input.commit, agentRunId: input.runId, isAcceptance: d.value.accepts, ...(qa ? { qa } : {}) } });
@@ -754,13 +792,20 @@ async function resetRun(tx: Db, projectId: string, key: string, status: string) 
     const version = node !== null && sequence(graph).includes(node) ? run.version : previous?.version ?? await ensureRunnableVersion(tx, projectId);
     const nextNode = cursorForStatus(version, status);
     if (nextNode === null || !sequence(version).includes(nextNode)) throw new BoardRejection("Choose a pipeline that supports reopening this work.");
+    const entryId = version.format === SLOT_FORMAT ? randomUUID() : null;
+    assertDevelopmentRun({ node: nextNode, entryId, version });
+    if (version.recipePins) await assertSharedRecipeRunIn(tx, projectId, version.recipePins, await readProjectPlanIn(tx, projectId));
     await closeRun(tx, row.id);
-    const resumed = await tx.pipelineRun.create({ data: { ...selection, ...await pinModels(tx, projectId, version, stored.modelSnapshot), modelWorkRunId: stored.modelWorkRunId, modelOwnerClient: stored.modelOwnerClient, modelOwnerModel: stored.modelOwnerModel, ...(selection && !historicalRestart ? { continuedFromRunId: run.id } : {}), boardItemId: row.id, versionId: version.id, node: nextNode, entryId: version.format === SLOT_FORMAT ? randomUUID() : null } });
+    const resumed = await tx.pipelineRun.create({ data: { ...selection, ...await pinModels(tx, projectId, version, stored.modelSnapshot), modelWorkRunId: stored.modelWorkRunId, modelOwnerClient: stored.modelOwnerClient, modelOwnerModel: stored.modelOwnerModel, ...(selection && !historicalRestart ? { continuedFromRunId: run.id } : {}), boardItemId: row.id, versionId: version.id, node: nextNode, entryId } });
     await tx.boardItem.update({ where: { id: row.id }, data: { currentRunId: resumed.id, updatedAt: row.updatedAt } });
     if (historicalRestart) await tx.transitionEvent.create({ data: { boardItemId: row.id, from: row.status, to: row.status, actor: "pipeline", note: `template-restart:${run.id}:${resumed.id}` } });
     return;
   }
-  await tx.pipelineRun.update({ where: { id: run.id }, data: { node: node ?? run.node, entryId: run.version.format === SLOT_FORMAT ? randomUUID() : null, enteredAt: new Date(), closedAt: null } });
+  const entryId = run.version.format === SLOT_FORMAT ? randomUUID() : null;
+  const nextNode = node ?? run.node;
+  assertDevelopmentRun({ node: nextNode, entryId, version: run.version });
+  if (run.version.recipePins) await assertSharedRecipeRunIn(tx, projectId, run.version.recipePins, await readProjectPlanIn(tx, projectId));
+  await tx.pipelineRun.update({ where: { id: run.id }, data: { node: nextNode, entryId, enteredAt: new Date(), closedAt: null } });
 }
 
 function advancePipeline(projectId: string, key: string) {

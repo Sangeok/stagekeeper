@@ -42,12 +42,19 @@ jobs:
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: Sangeok
           repositories: stagekeeper
+          permission-statuses: write
+          permission-pull-requests: read
+          permission-contents: read
+          permission-actions: read
       - uses: actions/create-github-app-token@v2
         id: own
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }},${{ vars.HIDDEN_REPO_NAME }}
+          permission-contents: write
+          permission-issues: write
+          permission-actions: write
       - name: Watch
         env:
           INPUT_MODE: ${{ inputs.mode }}

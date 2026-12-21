@@ -7,6 +7,7 @@ import type { BillingRedirect, BillingView } from "./contracts";
 import { createPolarGateway, PolarUnavailable, type PolarGateway } from "./polar";
 import { isPaidSubscriptionStatus, syncSubscription, type SyncResult } from "./sync";
 import { billingViewOf, type SubscriptionFacts } from "./view";
+import { grantFirstPaymentPasses } from "./first-payment";
 import { processPolarWebhook, purgeWebhookDeliveries, type WebhookOutcome } from "./webhook";
 
 export { reconcileBillingEvidence } from "./evidence-store";
@@ -66,6 +67,7 @@ export async function syncUserSubscription(userId: string): Promise<boolean> {
   const active = billing();
   if (!active) return false;
   await sync(active, userId);
+  await grantFirstPaymentPasses(prisma, active.gateway, userId);
   return true;
 }
 
@@ -112,7 +114,7 @@ export async function openPortal(userId: string): Promise<BillingRedirect> {
 export async function handlePolarWebhook(input: { body: string; headers: Record<string, string> }): Promise<WebhookOutcome | "closed"> {
   const active = billing();
   if (!active) return "closed";
-  return processPolarWebhook({ db: prisma, gateway: active.gateway, sync: (userId) => sync(active, userId) }, { ...input, now: new Date() });
+  return processPolarWebhook({ db: prisma, gateway: active.gateway, sync: syncUserSubscription }, { ...input, now: new Date() });
 }
 
 export async function endPolarCustomer(userId: string): Promise<void> {
@@ -133,7 +135,7 @@ export async function reconcilePolarSubscriptions(): Promise<{ checked: number; 
   let checked = 0, failed = 0;
   for (const row of rows) {
     if (Date.now() - started > RECONCILE_BUDGET_MS) break;
-    try { await sync(active, row.userId); checked += 1; } catch { failed += 1; }
+    try { await syncUserSubscription(row.userId); checked += 1; } catch { failed += 1; }
   }
   return { checked, failed, purged: await purgeWebhookDeliveries(prisma, new Date()) };
 }

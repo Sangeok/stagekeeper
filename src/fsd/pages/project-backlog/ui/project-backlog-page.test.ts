@@ -7,7 +7,7 @@ import type { BacklogRow } from "./backlog-table";
 import { ProjectBacklogPage } from "./project-backlog-page";
 
 const untouched = async () => assert.fail("rendering must not write");
-const row = (key: string, status: string | null): BacklogRow => ({ key, title: "title", type: null, addedBy: "owner", removedReason: null, area: "", source: "", status, removedAt: null });
+const row = (key: string, status: string | null): BacklogRow => ({ key, title: "title", type: null, addedBy: "owner", removedReason: null, accepted: false, area: "", source: "", status, removedAt: null });
 const render = (rows: BacklogRow[], editing?: string, includeRemoved = false) => renderToStaticMarkup(withAppRouterTestContext(createElement(ProjectBacklogPage, {
   canWrite: true, slug: "sample", rows, includeRemoved, add: untouched, remove: untouched, propose: untouched, roster: ["dev"], pipelines: [], preselected: {},
   editing: editing === undefined ? undefined : { item: { key: editing, title: "title", area: "", source: "", type: null }, update: untouched },

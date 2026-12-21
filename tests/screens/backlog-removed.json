@@ -1,0 +1,11 @@
+{
+  "route": "/p/demo/backlog?removed=1",
+  "steps": [
+    {
+      "wait": {
+        "role": "link",
+        "name": "Hide removed"
+      }
+    }
+  ]
+}

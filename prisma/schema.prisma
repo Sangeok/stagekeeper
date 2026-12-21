@@ -21,6 +21,7 @@ model User {
   projectAvailabilityVersion Int @default(0)
   usageWindowStartedAt DateTime?
   usageRunCount Int @default(0)
+  usageResetPasses UsageResetPass[]
   ownedProjects Project[] @relation("ProjectOwner")
   projectAvailabilityEvents ProjectAvailabilityEvent[]
   requestRateWindows RequestRateWindow[]
@@ -31,6 +32,22 @@ model User {
   usagePlanChanges UsagePlanChange[]
   adminChangeTickets AdminChangeTicket[]
   accountDeletionGrant AccountDeletionGrant?
+}
+
+model UsageResetPass {
+  id          String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  userId      String
+  source      String
+  grantKey    String
+  position    Int
+  orderId     String?
+  issuedAt    DateTime  @default(now())
+  expiresAt   DateTime?
+  usedAt      DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, grantKey, position])
+  @@index([userId, usedAt, expiresAt])
 }
 
 model Subscription {
@@ -489,6 +506,7 @@ model PipelineVersion {
   format     String?
   selectionPolicy String?
   modelRouting Json?
+  recipePins Json?
   createdAt  DateTime  @default(now())
   createdBy  String
   project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -595,6 +613,7 @@ model Pipeline {
   project     Project   @relation("ProjectPipelines", fields: [projectId], references: [id], onDelete: Cascade)
   defaultOf   Project[] @relation("ProjectDefaultPipeline")
   definitions PipelineDefinition[]
+  recipeBinding PipelineRecipeBinding?
   versions    PipelineVersion[]
   rules       PipelineRule[]
   modelSlots  PipelineModelSlot[]
@@ -1018,4 +1037,28 @@ model OpsReceipt {
   noticeId   String    @id @db.Uuid
   receivedAt DateTime
   notice     OpsNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+}
+
+model SharedPipelineRecipe {
+  recipeId    String
+  revision    Int
+  title       String
+  purpose     String
+  tags        String[]
+  slots       Json
+  publishedAt DateTime @default(now())
+  hiddenAt    DateTime?
+  revokedAt   DateTime?
+  bindings    PipelineRecipeBinding[]
+
+  @@id([recipeId, revision])
+}
+
+model PipelineRecipeBinding {
+  pipelineId String @id
+  recipeId   String
+  revision   Int
+  revokedAt  DateTime?
+  pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  recipe     SharedPipelineRecipe @relation(fields: [recipeId, revision], references: [recipeId, revision], onDelete: Restrict)
 }

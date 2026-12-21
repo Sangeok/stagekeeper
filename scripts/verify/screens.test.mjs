@@ -20,7 +20,7 @@ const picture = (width, height, rgba) => {
 const WHITE = [255, 255, 255, 255];
 const BLACK = [0, 0, 0, 255];
 
-function side(dir, shots) {
+function side(dir, shots, scenes = []) {
   mkdirSync(join(dir, "1"), { recursive: true });
   mkdirSync(join(dir, "2"), { recursive: true });
   const manifest = [];
@@ -32,7 +32,7 @@ function side(dir, shots) {
     });
     manifest.push({ name, route, width, files, errors, stable: errors.length === 0 && files.length === 2 && pictures[0].equals(pictures[1]) });
   }
-  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ routes: [], skipped: [], repeat: 2, shots: manifest }));
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ routes: [], scenes, skipped: [], repeat: 2, shots: manifest }));
 }
 
 test("page files map to routes with the demo samples, and only (app) pages are signed in", () => {
@@ -112,6 +112,74 @@ test("captures are sorted into same, changed, resized, new, removed, unstable an
   assert.deepEqual([byName["broken.375"].result, byName["broken.375"].side, byName["broken.375"].reason], ["failed", "head", "page.goto: Timeout 60000ms exceeded."]);
 });
 
+for (const present of ["base", "head"]) {
+  test(`screens only in the ${present} must have reliable captures before counting as added or removed`, async t => {
+    const root = mkdtempSync(join(tmpdir(), "screens-one-side-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const baseDir = join(root, "base");
+    const headDir = join(root, "head");
+    const out = join(root, "out");
+    const first = picture(2, 2, WHITE);
+    const second = picture(2, 2, BLACK);
+    const shots = [
+      { name: "empty.375", route: "/empty" },
+      { name: "partial.375", route: "/partial", pictures: [first], errors: ["wait timed out"] },
+      { name: "flaky.375", route: "/flaky", pictures: [first, second] },
+    ];
+    side(baseDir, present === "base" ? shots : []);
+    side(headDir, present === "head" ? shots : []);
+
+    const comparison = await compareCaptures(baseDir, headDir);
+    writeReport({ out, baseDir, headDir, comparison, meta: { runId: "42", artifact: "screens" } });
+    const { results } = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
+    assert.deepEqual(results.map(({ route, result, side: source, reason }) => [route, result, source, reason]), [
+      ["/empty", "failed", present, "no picture was taken"],
+      ["/flaky", "unstable", present, undefined],
+      ["/partial", "failed", present, "wait timed out"],
+    ]);
+    const { pictures } = results.find(entry => entry.route === "/flaky");
+    assert.deepEqual(readFileSync(join(out, pictures[present])), first);
+    assert.deepEqual(readFileSync(join(out, pictures.repeat)), second);
+    assert.equal(pictures[present === "base" ? "head" : "base"], undefined);
+    assert.ok(readFileSync(join(out, "comment.md"), "utf8").includes(`unstable: two captures of the ${present} differ`));
+  });
+}
+
+test("a scene's result carries the address and steps of each side that has the scene, and a page's result carries none", async t => {
+  const root = mkdtempSync(join(tmpdir(), "screens-scenes-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const white = picture(4, 4, WHITE);
+  const black = picture(4, 4, BLACK);
+  const open = 'click button "Remove K-7"';
+  side(join(root, "base"), [
+    { name: "page.375", route: "/page", pictures: [white, white] },
+    { name: "scene-remove.375", route: "scene:remove", pictures: [white, white] },
+    { name: "scene-gone.375", route: "scene:gone", pictures: [white, white] },
+  ], [
+    { name: "remove", signedIn: true, route: "/p/demo/backlog", steps: [open] },
+    { name: "gone", signedIn: true, route: "/settings", steps: [] },
+  ]);
+  side(join(root, "head"), [
+    { name: "page.375", route: "/page", pictures: [black, black] },
+    { name: "scene-remove.375", route: "scene:remove", pictures: [black, black] },
+    { name: "scene-fresh.375", route: "scene:fresh", pictures: [white, white] },
+  ], [
+    { name: "remove", signedIn: true, route: "/p/demo/backlog", steps: [open, 'click button "Cancel"'] },
+    { name: "fresh", signedIn: false, route: "/pricing", steps: [] },
+  ]);
+
+  const { results } = await compareCaptures(join(root, "base"), join(root, "head"));
+  const byName = Object.fromEntries(results.map(entry => [entry.name, entry]));
+
+  assert.deepEqual(byName["scene-remove.375"].scene, {
+    base: { route: "/p/demo/backlog", steps: [open] },
+    head: { route: "/p/demo/backlog", steps: [open, 'click button "Cancel"'] },
+  });
+  assert.deepEqual(byName["scene-gone.375"].scene, { base: { route: "/settings", steps: [] } });
+  assert.deepEqual(byName["scene-fresh.375"].scene, { head: { route: "/pricing", steps: [] } });
+  assert.equal("scene" in byName["page.375"], false);
+});
+
 test("two captures are the same picture when no pixel differs beyond the threshold, even if their bytes differ", async () => {
   const white = picture(2, 2, WHITE);
   const nearlyWhite = PNG.sync.read(white);
@@ -120,6 +188,25 @@ test("two captures are the same picture when no pixel differs beyond the thresho
   assert.equal(await sameImage(white, PNG.sync.write(nearlyWhite)), true);
   assert.equal(await sameImage(white, picture(2, 2, BLACK)), false);
   assert.equal(await sameImage(white, picture(2, 3, WHITE)), false);
+});
+
+test("a picture whose color changes from one design color to another is never the same picture", async () => {
+  const css = readFileSync(join(repository, "src/app/globals.css"), "utf8");
+  const colors = [...new Set([...css.matchAll(/#([0-9a-f]{6})\b/gi)].map(match => match[1].toLowerCase()))];
+  const rgba = hex => [0, 2, 4].map(start => Number.parseInt(hex.slice(start, start + 2), 16)).concat(255);
+  assert.ok(colors.length > 10);
+  const missed = [];
+  for (const [index, first] of colors.entries()) {
+    for (const second of colors.slice(index + 1)) {
+      if (await sameImage(picture(4, 4, rgba(first)), picture(4, 4, rgba(second)))) missed.push(`#${first} and #${second}`);
+    }
+  }
+  assert.deepEqual(missed, []);
+});
+
+test("a one-step rounding difference in every channel, as one screen showed between two runs, is the same picture", async () => {
+  assert.equal(await sameImage(picture(4, 4, [237, 235, 233, 255]), picture(4, 4, [238, 236, 234, 255])), true);
+  assert.equal(await sameImage(picture(4, 4, [233, 231, 228, 255]), picture(4, 4, [232, 230, 227, 255])), true);
 });
 
 test("a side without captures is reported instead of compared", async t => {
@@ -293,7 +380,7 @@ test("targets and skip run before the image and browser packages are installed",
     const block = join(dir, "block.mjs");
     writeFileSync(block, [
       "import { registerHooks } from 'node:module';",
-      "const missing = new Set(['pixelmatch', 'pngjs', 'playwright-core']);",
+      "const missing = new Set(['pixelmatch', 'pngjs', 'playwright-core', 'pg']);",
       "registerHooks({ resolve(specifier, context, next) { if (missing.has(specifier)) throw new Error(`Cannot find package '${specifier}'`); return next(specifier, context); } });",
     ].join("\n"));
     const files = join(dir, "files.txt");

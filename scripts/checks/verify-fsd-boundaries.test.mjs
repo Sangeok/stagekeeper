@@ -89,6 +89,62 @@ describe("verifyProject", () => {
     assert.ok(codes(root).includes("fsd/no-deep-import"));
   });
 
+  it("ignores import examples in comments and documentation strings", () => {
+    const root = project();
+    write(root, "src/app/page.tsx", [
+      '// import { item } from "@/fsd/entities/board-item/model/item";',
+      '/* export * from "@/fsd/features/review-gate/model/gate"; */',
+      'const example = `import("@/fsd/widgets/inbox/ui/list")`;',
+      'export default () => <p>{example}</p>;',
+    ].join("\n"));
+
+    assert.deepEqual(verifyProject(root), []);
+  });
+
+  it("reports the first real literal import once, even after an identical example", () => {
+    const root = project();
+    const path = "src/app/page.tsx";
+    write(root, path, [
+      'const example = "@/fsd/entities/board-item/model/item";',
+      'const load = () => import(/* lazy */ `@/fsd/entities/board-item/model/item`);',
+      'const again = () => import("@/fsd/entities/board-item/model/item");',
+    ].join("\n"));
+
+    assert.deepEqual(
+      verifyProject(root).map(({ file, line, code }) => ({ file, line, code })),
+      [{ file: path, line: 2, code: "fsd/no-deep-import" }],
+    );
+  });
+
+  it("checks .mts implementations but skips .d.mts declarations", () => {
+    const root = project();
+    const path = "src/fsd/entities/board-item/model/item.mts";
+    const source = 'export type { Review } from "@/fsd/features/review-gate";';
+    write(root, "src/fsd/entities/board-item/index.ts");
+    write(root, path, source);
+    write(root, "src/fsd/entities/board-item/model/other.d.mts", source);
+
+    assert.deepEqual(
+      verifyProject(root).map(({ file, code }) => ({ file, code })),
+      [{ file: path, code: "fsd/layers-import" }],
+    );
+  });
+
+  it("checks type imports, re-exports and require calls", () => {
+    const root = project();
+    write(root, "src/app/page.ts", [
+      'import type { A } from "@/fsd/entities/board-item/model/a";',
+      'type B = import("@/fsd/entities/board-item/model/b").B;',
+      'export * from "@/fsd/entities/board-item/model/c";',
+      'const d = require("@/fsd/entities/board-item/model/d");',
+    ].join("\n"));
+
+    assert.deepEqual(
+      verifyProject(root).map(({ line, code }) => [line, code]),
+      [[1, "fsd/no-deep-import"], [2, "fsd/no-deep-import"], [3, "fsd/no-deep-import"], [4, "fsd/no-deep-import"]],
+    );
+  });
+
   it("accepts relative imports within one slice", () => {
     const root = project();
     write(root, "src/fsd/features/review-gate/index.ts");

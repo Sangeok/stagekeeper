@@ -16,17 +16,8 @@ import { modelCaller, runnerCall, runnerCallWithin, runnerHost } from "../runtim
 import { isExplicitLoopbackServer, pluginVersionHeader } from "../runtime/plugin-version-header.mjs";
 
 const REASONS = {
-  "invalid-arguments": "Invalid watch arguments. Check the mode, required values, and positive timing limits.",
-  "invalid-config": "Watch configuration is invalid. Run /harness:init and start again.",
-  "invalid-token": "This device is not connected to Stagekeeper. Run /harness:init or $harness-init to connect it.",
-  "missing-project": "A user token requires harness.json project.slug. Run /harness:init.",
-  "identity-mismatch": "This token does not match the configured repository. Stop and reconnect with /harness:init.",
-  "binding-changed": "The checkout, server, or configuration changed. Stop and start a new watch.",
   "corrupt-state": "Watch state is unreadable or inconsistent. Stop all related tasks before removing it.",
-  "guard-busy": "Watch state is busy. Stop related tasks before recovering an abandoned guard.",
-  "poller-active": "A watcher is already running for this session.",
   "protocol-error": "Unexpected MCP response. Update the compatible plugin and server before restarting.",
-  "request-failed": "Five consecutive watch requests failed. Resolve the server or connection error before restarting.",
 };
 const BODY_LIMIT = 1024 * 1024;
 const EMPTY_STATE = { lastSignature: null, repeats: 0, stuck: false };

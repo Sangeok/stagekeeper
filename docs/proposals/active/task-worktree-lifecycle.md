@@ -15,8 +15,8 @@ owners: []
 related:
   - "AGENTS.md"
   - "docs/architecture/verification.md"
-  - "docs/architecture/test-writing.md"
-  - "docs/architecture/test-organization.md"
+  - "docs/architecture/testing/writing.md"
+  - "docs/architecture/testing/organization.md"
   - "docs/proposals/completed/2026-11-12-local-branch-cleanup.md"
   - "docs/proposals/completed/2026-11-17-ci-os-coverage.md"
 ---
@@ -336,7 +336,7 @@ batch retry는 항목별 결과를 보존한다. 저장소 공통 정체성·기
 | `scripts/cleanup-task-branches.test.mjs` | 수정 | 증거 조회와 실제 삭제 조건이 분리돼도 기존 보호가 유지되는지 검증 |
 | `package.json` | 수정 | `worktrees` 명령만 추가. 기존 테스트 glob은 신규 시험 발견 가능 |
 | `AGENTS.md` | 수정 | 생성·종료·재시도·사용 종료 선언·보류 보고 규칙. 다른 작업·승격 지침 보존 |
-| `docs/architecture/test-organization.md` | 수정 | 임시 경로 준비를 `realpathSync.native(tmpdir())`로 명확히 하고 Windows 8.3 경로 근거 추가. 시험 배치·소유권 규칙은 유지 |
+| `docs/architecture/testing/organization.md` | 수정 | 임시 경로 준비를 `realpathSync.native(tmpdir())`로 명확히 하고 Windows 8.3 경로 근거 추가. 시험 배치·소유권 규칙은 유지 |
 | `docs/architecture/verification.md` | 수정 | 새 명령·guard 복구·자료 정책·CI 행. Windows junction 경고 유지 |
 | `.github/workflows/check.yml` | 수정 | worktree·브랜치 정리 두 시험을 실행하는 Windows·macOS matrix job 추가 |
 | `docs/proposals/completed/2026-11-12-local-branch-cleanup.md` | 읽기 전용 | 구현·승인 이력. 관계 설명은 현재 아키텍처 문서와 이 제안서에만 반영 |
@@ -399,7 +399,7 @@ worktree 제거 이후에만 기존 브랜치 정리 함수를 정확한 대상 
 
 `AGENTS.md`와 `verification.md`의 소유자 정상 종료 허용 및 다른 작업·dirty·사용 종료 불명 대상 보호는 이미 구현됐다. 이를 다시 허용하는 작업으로 쓰지 않고 관리 대상에 새 명령을 연결한다. branch 정리를 위한 강제 제거 금지, ancestor/merged-pr 두 보존 경로, 공통 PR·원격 보호와 merged-pr의 CI 조건을 유지한다. 문서·코드·검증이 함께 반영되기 전에는 관리 명령 절차를 적용하지 않는다.
 
-`test-organization.md`의 임시 경로 준비 표현은 native API와 Windows 짧은 경로 근거로 보완한다. 이 작업의 두 테스트 fixture와 CLI 시험의 cwd도 같은 방식으로 준비하되, 무관한 테스트를 일괄 수정하거나 배치를 바꾸지 않는다.
+`docs/architecture/testing/organization.md`의 임시 경로 준비 표현은 native API와 Windows 짧은 경로 근거로 보완한다. 이 작업의 두 테스트 fixture와 CLI 시험의 cwd도 같은 방식으로 준비하되, 무관한 테스트를 일괄 수정하거나 배치를 바꾸지 않는다.
 
 #### TASK-WTL-05: 양 OS 검증과 적용 준비
 
@@ -417,7 +417,7 @@ npm exec --call "node --test scripts/cleanup-task-branches.test.mjs"
 
 ## Verification Plan
 
-새 테스트는 [test-writing.md](../../architecture/test-writing.md)와 [test-organization.md](../../architecture/test-organization.md)를 따른다. 실제 임시 Git 저장소·bare origin·worktree·파일·child process를 사용하고, GitHub 응답만 기존 브랜치 정리기의 주입 경계로 대체한다. 임시 경로는 `realpathSync.native(tmpdir())` 아래에 두고 Git이 반환한 root도 같은 방식으로 정규화한다. 이는 기존 격리 임시 경로 원칙을 유지하면서 Windows 8.3 이름을 처리하기 위한 구체화다. 개인 Git 설정·hook·credential과 실제 사용자 자료를 fixture에 사용하지 않는다.
+새 테스트는 [테스트 작성 규칙](../../architecture/testing/writing.md)과 [테스트 배치 규칙](../../architecture/testing/organization.md)을 따른다. 실제 임시 Git 저장소·bare origin·worktree·파일·child process를 사용하고, GitHub 응답만 기존 브랜치 정리기의 주입 경계로 대체한다. 임시 경로는 `realpathSync.native(tmpdir())` 아래에 두고 Git이 반환한 root도 같은 방식으로 정규화한다. 이는 기존 격리 임시 경로 원칙을 유지하면서 Windows 8.3 이름을 처리하기 위한 구체화다. 개인 Git 설정·hook·credential과 실제 사용자 자료를 fixture에 사용하지 않는다.
 
 ### VFY-WTL-01: 기록·관찰·생성의 부수효과 경계
 

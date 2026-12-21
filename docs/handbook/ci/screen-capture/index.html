@@ -3,116 +3,337 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PR 화면 촬영(screen-capture) · Stagekeeper 핸드북</title>
+  <title>PR 화면 촬영과 판정 · Stagekeeper 핸드북</title>
   <link rel="stylesheet" href="../../handbook.css">
+  <link rel="stylesheet" href="screen-capture.css">
 </head>
 <body>
   <main>
     <header>
       <nav class="masthead" aria-label="상위 문서">
-        <a href="../../index.html">Stagekeeper 핸드북</a>
+        <a href="../../index.html">Stagekeeper 핸드북</a><span>지속적 통합(CI)</span>
       </nav>
-      <h1>PR 화면 촬영</h1>
-      <p class="lead">화면 파일을 바꾼 PR이면 CI가 <strong>PR 전(base)과 후(head)</strong>의 앱을 띄워 모든 화면을 찍고 비교합니다. 바뀐 화면의 사진은 실행의 artifact에, 바뀐 화면 목록은 PR 댓글 하나에 남습니다. 에이전트는 그 사진을 받아 PR 본문의 Screens 칸에 붙입니다. 이 실행은 병합을 막지 않습니다.</p>
+      <h1>PR 화면 촬영과 판정</h1>
+      <p class="lead">화면을 바꾼 PR이면 CI가 바뀌기 전과 후의 화면을 찍어 비교하고, 모델이 바뀐 화면이 PR 설명대로인지 판정합니다. 촬영은 병합을 막지 않습니다. 판정이 멈추면 병합도 멈춥니다.</p>
+      <nav class="toc" aria-label="이 문서의 차례">
+        <ol>
+          <li><a href="#scope">대상과 병합 조건</a></li>
+          <li><a href="#before-opening">PR을 열기 전에</a></li>
+          <li><a href="#after-capture">촬영이 끝난 뒤</a></li>
+          <li><a href="#reading">댓글 읽는 법</a></li>
+          <li><a href="#screen-checks">판정 대상 지정</a></li>
+          <li><a href="#when-stopped">병합이 멈췄을 때</a></li>
+          <li><a href="#examples">실제 예와 한계</a></li>
+          <li><a href="#details">동작 상세</a></li>
+        </ol>
+      </nav>
     </header>
 
-    <section class="chapter">
-      <h2>언제 돌고 무엇을 찍나</h2>
-      <div class="table-wrap">
-        <table>
-          <tbody>
-            <tr><th scope="row">대상 PR</th><td><code>src/fsd</code>나 <code>src/app</code>(<code>src/app/api</code> 밖)의 테스트가 아닌 파일을 바꾼 PR입니다. <code>screens</code> 검사와 같은 기준입니다. draft, 봇이 연 PR, 다른 저장소에서 온 PR에서는 돌지 않습니다.</td></tr>
-            <tr><th scope="row">화면 파일이 없을 때</th><td>앱을 띄우지 않고 30초 안팎에 끝납니다. 앞선 커밋이 남긴 댓글이 있을 때만 그 댓글을 &ldquo;화면 파일을 바꾸지 않아 찍지 않았다&rdquo;로 고칩니다.</td></tr>
-            <tr><th scope="row">두 쪽</th><td>base는 PR이 합쳐질 dev 커밋, head는 PR을 dev에 합친 결과입니다. 둘 다 Linux에서 <code>npm run app:verify -- launch</code>로 띄웁니다.</td></tr>
-            <tr><th scope="row">화면</th><td><code>src/app</code>의 모든 <code>page</code> 파일 주소입니다(지금 18개). <code>/p/[slug]</code> 같은 동적 주소는 데모 값(<code>demo</code>, <code>K-4</code>)으로 채우고, <code>(app)</code> 아래 화면은 데모 계정으로 로그인해 찍습니다.</td></tr>
-            <tr><th scope="row">폭</th><td>375px와 1280px, 페이지 전체를 찍습니다. 밝은 테마만 찍습니다.</td></tr>
-            <tr><th scope="row">고정한 것</th><td>데모 데이터, 시계(2030-01-15 09:00 UTC), 외부 접속 차단. 같은 코드면 언제 찍어도 같은 사진이 나오게 하려는 것입니다.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="chapter">
-      <h2>판정</h2>
-      <p>각 쪽에서 모든 화면을 두 번 찍습니다. 두 사진이 다르면 그 화면은 &ldquo;불안정&rdquo;이고 base와 비교하지 않습니다. base와 head는 먼저 파일 내용으로 비교하고, 다르면 다른 픽셀을 셉니다(<code>pixelmatch</code>, threshold 0.1). 다른 픽셀이 0이면 같음입니다.</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">결과</th><th scope="col">뜻과 댓글 표기</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">같음</th><td>base와 head의 사진이 같습니다. 댓글에는 개수만 적습니다</td></tr>
-            <tr><th scope="row">바뀜</th><td>다른 픽셀 수를 적습니다. 예: <code>changed, 26532 px</code>. 크기가 달라지면 <code>(375x900 to 375x956)</code>처럼 크기도 적습니다</td></tr>
-            <tr><th scope="row">새 화면</th><td>head에만 있는 화면입니다. <code>new screen</code></td></tr>
-            <tr><th scope="row">없어진 화면</th><td>base에만 있는 화면입니다. <code>removed screen</code></td></tr>
-            <tr><th scope="row">불안정</th><td>같은 쪽을 두 번 찍은 사진이 다릅니다. 시간이나 애니메이션에 따라 바뀌는 화면입니다. <code>unstable</code></td></tr>
-            <tr><th scope="row">찍지 못함</th><td>앱이 뜨지 않았거나 화면을 열지 못했습니다. 한쪽 전체를 찍지 못하면 원인 한 줄을 적습니다. 설치 실패, <code>Launch failed at &lt;단계&gt;: …</code>, 시간 제한 초과, 띄운 뒤 촬영 중단 가운데 하나입니다. 앱을 띄우지 못했으면 띄우기 출력의 끝부분(6,000자까지)을 접힌 블록 <code>Launch output of the &lt;base 또는 head&gt;</code>에 넣습니다. 화면 하나만 열지 못하면 <code>not captured</code>와 그 오류를 적습니다</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="chapter">
-      <h2>결과가 남는 곳</h2>
-      <dl class="entries">
-        <div><dt>PR 댓글</dt><dd><p>PR마다 하나입니다. base·head 커밋, 실행 링크, 같지 않은 화면의 표, 같은 화면의 개수, 사진을 받는 명령이 들어갑니다. push할 때마다 같은 댓글을 고쳐 씁니다.</p><p>쓰기 직전에 PR의 현재 head를 확인해, 찍은 커밋이 아니면 쓰지 않습니다. 늦게 끝난 옛 실행이 새 결과를 덮지 않습니다.</p></dd></div>
-        <div><dt>artifact</dt><dd><p><code>screen-capture-&lt;head SHA&gt;</code>. 같지 않은 화면의 base·head·차이 사진과 <code>report.json</code>, <code>comment.md</code>가 들어갑니다. 30일 동안 남습니다.</p></dd></div>
-        <div><dt>job 요약</dt><dd><p>실행 페이지에 댓글과 같은 글이 나옵니다.</p></dd></div>
-      </dl>
-      <p class="note">댓글에는 사진을 넣지 않습니다. 사진을 저장소나 따로 둔 보관 장소에 올리지 않는다는 결정(<a href="../../../ADR/0011-attach-screen-media-to-pull-requests.md">ADR-0011</a>)을 지키기 위해서입니다.</p>
-    </section>
-
-    <section class="chapter">
-      <h2>PR을 연 쪽이 할 일</h2>
-      <ol class="sequence">
-        <li><strong>실행을 기다립니다.</strong> <code>gh run list --workflow screen-capture.yml --commit &lt;head SHA&gt;</code>로 찾습니다. 전체 촬영은 5~6분 걸립니다.</li>
-        <li><strong>사진을 받습니다.</strong> 댓글에 적힌 <code>gh run download &lt;run id&gt; --name screen-capture-&lt;head SHA&gt; --dir &lt;폴더&gt;</code>를 실행합니다. 폴더는 저장소 밖에 둡니다.</li>
-        <li><strong>사진을 보고 붙입니다.</strong> 변경을 보여 주는 사진을 고릅니다. 본문 파일의 Screens 칸에 <code>![before](./before.png)</code>처럼 적고 <code>gh pr edit &lt;번호&gt; --body-file &lt;파일&gt; --attach &lt;사진&gt;</code>으로 올립니다. 저장소 밖 폴더에서 실행하면 <code>-R Sangeok/stagekeeper</code>를 붙입니다.</li>
-        <li><strong>목록을 확인합니다.</strong> 바꾸려던 화면 말고 다른 화면이 목록에 있으면 원인을 찾아 고치거나, 그대로 두는 이유를 본문에 적습니다.</li>
-        <li><strong>CI가 찍지 않는 상태는 직접 찍습니다.</strong> 클릭한 뒤의 상태, 데모 데이터에 없는 상태, 어두운 테마는 <a href="../../../../.claude/skills/verify-stagekeeper/SKILL.md">verify-stagekeeper 스킬</a>로 찍습니다.</li>
+    <figure class="flow pipeline" aria-labelledby="pipeline-title">
+      <figcaption><h2 id="pipeline-title">한눈에 보기</h2></figcaption>
+      <ol class="pipeline-steps">
+        <li><strong>PR 열기·push</strong><p>화면 파일을 바꾼 커밋마다 시작합니다. 본문만 고치면 시작하지 않습니다.</p></li>
+        <li><strong>촬영</strong><p>base와 head를 띄워 모든 화면과 장면을 375px·1280px에서 두 번씩 찍습니다.</p></li>
+        <li><strong>비교</strong><p>바뀐 화면 목록은 PR 댓글에, 사진은 artifact에 남습니다.</p></li>
+        <li><strong>판정</strong><p>모델이 바뀐 화면마다 PR 설명대로인지 보고 댓글을 답니다.</p></li>
+        <li><strong>병합</strong><p><code>complete</code>가 최신 판정의 성공을 확인하고 병합합니다.</p></li>
       </ol>
-      <p class="note">병합 조건인 <code>screens</code> 검사는 이 실행의 결과가 아니라 본문의 첨부(또는 <code>Not captured:</code>, <code>No screen change:</code> 줄)로 성공합니다. 본문을 고치면 다시 검사합니다.</p>
-    </section>
+      <dl class="pipeline-terms">
+        <div><dt>base</dt><dd>PR이 합쳐질 <code>dev</code> 커밋</dd></div>
+        <div><dt>head</dt><dd>PR을 <code>dev</code>에 합친 결과</dd></div>
+        <div><dt>장면</dt><dd>주소를 연 뒤 클릭이나 입력을 거친 화면</dd></div>
+      </dl>
+    </figure>
 
     <section class="chapter">
-      <h2>병합과의 관계</h2>
-      <ul class="sequence">
-        <li>두 job(<code>capture screens</code>, <code>write screen capture comment</code>)은 결과와 관계없이 성공으로 끝납니다. 촬영이나 띄우기에 실패하면 그 사실과 원인을 댓글과 요약에 적습니다. <code>check (required)</code>에도 들어 있지 않습니다.</li>
-        <li>PR 코드를 실행하는 <code>capture screens</code>는 읽기 권한만 갖고 비밀 값을 쓰지 않습니다. <code>write screen capture comment</code>는 PR 코드를 실행하지 않고 댓글만 씁니다.</li>
-        <li>runner가 죽어 job 자체가 실패하면 그 커밋은 <code>UNSTABLE</code>이 되어 <code>npm run pr -- complete</code>가 멈춥니다. 그 job을 다시 돌리면 풀립니다.</li>
-        <li>끄려면 <code>gh workflow disable screen-capture.yml</code>을 실행합니다. 그러면 예전처럼 사진을 직접 찍는 방식으로 돌아갈 뿐입니다.</li>
-      </ul>
-    </section>
-
-    <section class="chapter">
-      <h2>실제 예</h2>
+      <h2 id="scope">대상과 병합 조건</h2>
+      <dl class="entries">
+        <div><dt>도는 PR</dt><dd><p><code>src/fsd</code>나 <code>src/app</code>(<code>src/app/api</code> 밖)의 테스트가 아닌 파일, 또는 <code>tests/screens/</code>의 장면 파일을 바꾼 PR입니다. <code>screens</code> 검사와 같은 기준입니다.</p></dd></div>
+        <div><dt>돌지 않는 PR</dt><dd><p>draft PR, 봇이 연 PR, 다른 저장소에서 온 PR입니다.</p></dd></div>
+        <div><dt>화면 파일이 없는 커밋</dt><dd><p>앱을 띄우지 않고 30초 안팎에 끝납니다. 앞선 커밋이 남긴 댓글이 있으면 그 댓글만 &ldquo;화면 파일을 바꾸지 않아 찍지 않았다&rdquo;로 고칩니다.</p></dd></div>
+      </dl>
+      <h3>이름이 비슷한 장치</h3>
       <div class="table-wrap">
-        <table>
+        <table class="stack">
+          <thead><tr><th scope="col">이름</th><th scope="col">무엇인가</th><th scope="col">병합</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>screen-capture</code></th><td data-label="무엇인가">화면을 찍고 비교해 댓글을 쓰는 워크플로입니다. 두 작업은 결과와 관계없이 성공으로 끝나고, <code>check (required)</code>에 들어 있지 않습니다.</td><td class="hit" data-label="병합">막지 않음</td></tr>
+            <tr><th scope="row"><code>screen-judge</code></th><td data-label="무엇인가">바뀐 화면이 PR 설명대로인지 모델이 판정하는 워크플로입니다.</td><td class="miss" data-label="병합">멈추면 막음</td></tr>
+            <tr><th scope="row"><code>screens</code></th><td data-label="무엇인가">PR 본문을 보는 커밋 상태입니다. 올라간 사진이나 <code>Not captured:</code>, <code>No screen change:</code> 줄이 있으면 성공합니다. 본문을 고치면 다시 검사합니다.</td><td class="miss" data-label="병합">실패하면 막음</td></tr>
+            <tr><th scope="row"><code>stagekeeper/screen-verdict</code></th><td data-label="무엇인가">판정 결과를 커밋 상태로 옮겨 보는 관찰용 상태입니다. 필수 검사는 아니고, 화면 파일이 없는 PR이면 성공입니다. 실패나 대기로 남아도 <code>complete</code>는 이 상태 때문에 멈추지 않습니다.</td><td class="hit" data-label="병합">막지 않음</td></tr>
+            <tr><th scope="row"><code>## Screens</code></th><td data-label="무엇인가">사진을 붙이는 PR 본문 절입니다. <code>screens</code>가 이 절을 봅니다.</td><td data-label="병합"></td></tr>
+            <tr><th scope="row"><code>## Screen checks</code></th><td data-label="무엇인가">문장마다 판정할 화면을 정하는 PR 본문 절입니다. 넣지 않아도 됩니다. <a href="#screen-checks">판정 대상 지정</a></td><td data-label="병합"></td></tr>
+            <tr><th scope="row"><code>tests/screens/</code></th><td data-label="무엇인가">장면 파일을 두는 폴더입니다.</td><td data-label="병합"></td></tr>
+            <tr><th scope="row">artifact</th><td data-label="무엇인가">촬영 사진은 <code>screen-capture-&lt;head SHA&gt;-attempt-&lt;회차&gt;</code>에, 판정 결과는 <code>screen-judge-&lt;PR 번호&gt;-&lt;head SHA&gt;</code>에 30일 동안 남습니다.</td><td data-label="병합"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <p>직접 찍은 사진은 <code>screens</code>를 통과시키지만 판정을 대신하지 못합니다. 최신 커밋의 판정 실행이 없으면 <code>complete</code>는 <code>screen-judge-missing</code>으로 멈춥니다. <code>screen-capture</code>를 꺼도 판정 확인은 꺼지지 않습니다.</p>
+      </div>
+    </section>
+
+    <section class="chapter">
+      <h2 id="before-opening">PR을 열기 전에</h2>
+      <p>본문만 고치면 촬영이 다시 돌지 않고, 판정은 촬영 직후 그때의 본문으로 돕니다. 그래서 아래 네 가지를 PR을 열 때 끝내 둡니다. 판정이 멈춘 뒤에 Summary를 고치면 &ldquo;기준 글 바뀜&rdquo;으로 다시 멈춥니다.</p>
+      <ol class="sequence">
+        <li><strong>Summary에 바뀐 화면마다 무엇이 보이는지 적습니다.</strong> 판정은 이 문장을 사진과 비교합니다. 고치는 이유로 바뀌기 전 화면을 설명한 문장은 base 사진과 비교합니다. <a href="../../../../.github/pull_request_template.md">PR 템플릿</a>의 Summary 안내와 같습니다.</li>
+        <li><strong>클릭이나 입력 뒤의 상태를 말했다면 장면 파일을 커밋합니다.</strong> <code>tests/screens/&lt;이름&gt;.json</code>은 커밋된 뒤의 촬영부터 찍힙니다. 형식은 <a href="../../../architecture/verification.md#화면-촬영의-장면">verification.md</a>에 있습니다.</li>
+        <li><strong>처음 연 화면과 조작 뒤 화면이 서로 다른 조건을 만족해야 하면 <code>## Screen checks</code>를 넣습니다.</strong> 촬영 대상이 달라지므로 PR을 열 때 넣습니다. <a href="#screen-checks">판정 대상 지정</a></li>
+        <li><strong>Screens 칸을 채워 PR을 엽니다.</strong> 기본 명령 <code>npm run pr:preflight -- create … --publish</code>는 화면 PR의 본문에 올라간 사진이나 <code>Not captured:</code>, <code>No screen change:</code> 줄이 없으면 PR을 만들지 않습니다. CI 사진은 PR을 연 뒤에 생기므로, 처음에는 <a href="../../../../.claude/skills/verify-stagekeeper/SKILL.md">verify-stagekeeper 스킬</a>로 찍은 전후 사진을 올립니다. 찍을 수 없으면 <code>Not captured: &lt;이유&gt;</code>를 적습니다.
+          <pre><code>gh pr create --base dev --title "&lt;제목&gt;" --body-file &lt;본문 파일&gt; --attach &lt;전 사진&gt; --attach &lt;후 사진&gt;</code></pre></li>
+      </ol>
+    </section>
+
+    <section class="chapter">
+      <h2 id="after-capture">촬영이 끝난 뒤</h2>
+      <ol class="sequence">
+        <li><strong>실행을 기다립니다.</strong> 전체 촬영은 5~6분 걸립니다.
+          <pre><code>gh run list --workflow screen-capture.yml --commit &lt;head SHA&gt;</code></pre></li>
+        <li><strong>사진을 받습니다.</strong> 촬영 댓글 끝에 있는 명령을 실행합니다. 회차는 촬영 실행을 다시 돌릴 때마다 늘어나고, 댓글의 명령에 실제 이름이 들어 있습니다. 폴더는 저장소 밖에 둡니다.
+          <pre><code>gh run download &lt;run id&gt; --name screen-capture-&lt;head SHA&gt;-attempt-&lt;회차&gt; --dir &lt;폴더&gt;</code></pre></li>
+        <li><strong>변경을 보여 주는 사진을 붙입니다.</strong> 본문 파일의 Screens 칸에 <code>![before](./before.png)</code>처럼 적고 올립니다. gh 2.99.0 이상이 필요합니다. 저장소 밖 폴더에서 실행하면 <code>-R Sangeok/stagekeeper</code>를 붙입니다.
+          <pre><code>gh pr edit &lt;번호&gt; --body-file &lt;파일&gt; --attach &lt;사진&gt;</code></pre></li>
+        <li><strong>목록을 확인합니다.</strong> 바꾸려던 화면 말고 다른 화면이 목록에 있으면 원인을 찾아 고치거나, 그대로 두는 이유를 본문에 적습니다.</li>
+        <li><strong>판정 댓글을 확인합니다.</strong> 판정은 촬영 댓글이 쓰인 뒤 시작합니다. 멈췄으면 <a href="#when-stopped">병합이 멈췄을 때</a>를 따릅니다.</li>
+      </ol>
+    </section>
+
+    <section class="chapter">
+      <h2 id="reading">댓글 읽는 법</h2>
+      <p>PR마다 촬영 댓글과 판정 댓글이 하나씩 달립니다. push할 때마다 같은 댓글을 고쳐 쓰고, 실행 페이지의 job 요약에도 같은 글이 나옵니다. 댓글에는 사진을 넣지 않습니다(<a href="../../../ADR/0011-attach-screen-media-to-pull-requests.md">ADR-0011</a>).</p>
+
+      <h3>촬영 댓글</h3>
+      <figure class="comment-sample">
+        <figcaption><a href="https://github.com/Sangeok/stagekeeper/pull/702#issuecomment-7701876315">PR #702의 촬영 댓글</a></figcaption>
+        <p class="comment-title">Screen capture</p>
+        <p class="comment-meta">Base <code>c1c062a</code> · head <code>ae8c3f2</code> · widths 375 and 1280 px · run</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Screen</th><th scope="col">Width</th><th scope="col">Result</th></tr></thead>
+            <tbody>
+              <tr><td><code>scene:backlog-practice-1</code></td><td>1280</td><td>new screen</td></tr>
+              <tr><td><code>scene:backlog-remove-confirm</code></td><td>375</td><td>changed, 32263 px</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="comment-meta">50 other captures are the same in both.<br>Download the pictures: <code>gh run download …</code></p>
+      </figure>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead><tr><th scope="col">댓글의 Result</th><th scope="col">뜻</th><th scope="col">판정에서</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">표에 없음<br><span class="cell-note">(<code>… are the same in both</code>)</span></th><td data-label="뜻">같음. base와 head의 사진이 같습니다.</td><td data-label="판정에서">묻지 않습니다. <a href="#screen-checks">Screen checks</a>로 지정한 대상은 묻습니다.</td></tr>
+            <tr><th scope="row"><code>changed, &lt;수&gt; px</code></th><td data-label="뜻">다른 픽셀 수입니다. 크기가 달라지면 <code>(375x900 to 375x956)</code>처럼 크기도 적습니다.</td><td data-label="판정에서">묻습니다.</td></tr>
+            <tr><th scope="row"><code>new screen</code></th><td data-label="뜻">head에만 있는 화면입니다.</td><td data-label="판정에서">묻습니다.</td></tr>
+            <tr><th scope="row"><code>removed screen</code></th><td data-label="뜻">base에만 있는 화면입니다.</td><td data-label="판정에서">묻습니다.</td></tr>
+            <tr><th scope="row"><code>unstable: …</code></th><td data-label="뜻">base나 head에서 같은 화면을 두 번 찍은 사진이 서로 다릅니다. 시간이나 애니메이션에 따라 바뀌는 화면입니다.</td><td data-label="판정에서">묻지 않고 Not checked로 둡니다. Screen checks로 지정한 대상이면 판정 실패로 멈춥니다.</td></tr>
+            <tr><th scope="row"><code>not captured in the …</code></th><td data-label="뜻">화면 하나를 열지 못했습니다. 뒤에 오류가 붙습니다.</td><td data-label="판정에서">위와 같습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">base나 head 전체를 찍지 못하면 표 위에 <code>The &lt;base 또는 head&gt; could not be captured: &lt;이유&gt;</code> 줄이 나옵니다. 이유는 설치 실패, <code>Launch failed at &lt;단계&gt;: …</code>, 시간 제한 초과, 띄운 뒤 촬영 중단 가운데 하나입니다. 앱을 띄우지 못했으면 띄우기 출력의 끝부분(6,000자까지)이 접힌 블록 <code>Launch output of the &lt;base 또는 head&gt;</code>에 들어갑니다.</p>
+
+      <h3>판정 댓글</h3>
+      <figure class="comment-sample">
+        <figcaption><a href="https://github.com/Sangeok/stagekeeper/pull/702#issuecomment-7701919170">PR #702의 판정 댓글</a> (일부를 줄임)</figcaption>
+        <p class="comment-title">Screen judge</p>
+        <p class="comment-meta">Head <code>ae8c3f2</code> · capture run · judge run</p>
+        <p><strong>🔴 Stop</strong>: 1 screen does not match the description.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Result</th><th scope="col">Screen</th><th scope="col">Width</th><th scope="col">Statement</th><th scope="col">What the picture shows</th></tr></thead>
+            <tbody>
+              <tr><td>🔴 Mismatch</td><td><code>scene:backlog-remove-confirm</code></td><td>375</td><td>4. &ldquo;확인 패널은 옅은 빨간색 배경으로 보여, 주변의 흰 배경과 구분된다.&rdquo;</td><td>4: … the surrounding page is off-white (not white) …</td></tr>
+              <tr><td>🟢 Match</td><td><code>scene:backlog-practice-1</code></td><td>1280</td><td>3. &ldquo;In the backlog, choosing Remove on K-7 and then Cancel closes the confirm panel, …&rdquo;</td><td>3: After Cancel, no confirm panel is visible …</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </figure>
+      <p>표 위의 줄이 전체 결과입니다. <code>🔴 Stop</code>이면 멈춘 이유가 이어서 나오고, <code>🟣 Pass</code>는 통과했지만 Incomplete나 Not checked인 화면이 있다는 뜻입니다. <code>🟢 Pass</code>는 그런 화면도 없이 통과한 것입니다.</p>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead><tr><th scope="col">화면 표시</th><th scope="col">뜻</th><th scope="col">병합</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">🔴 Mismatch</th><td data-label="뜻">이 화면에 대한 문장 하나라도 사진과 다릅니다.</td><td class="miss" data-label="병합">멈춤</td></tr>
+            <tr><th scope="row">🟠 No scene</th><td data-label="뜻">Summary가 바뀐다고 한 문장에 답한 화면이 없습니다. Screen checks로 지정한 문장은 두 폭 가운데 하나라도 답이 없을 때입니다. 표 아래 목록으로 나옵니다.</td><td class="miss" data-label="병합">멈춤</td></tr>
+            <tr><th scope="row">🟣 Incomplete</th><td data-label="뜻">모델이 일부 문장에 유효한 답을 주지 않았습니다. 같은 화면에 맞지 않는 문장이 있으면 Mismatch로 표시합니다.</td><td data-label="병합">통과. 답을 받지 못한 문장이 No scene에 해당하면 멈춤</td></tr>
+            <tr><th scope="row">🟣 Not checked</th><td data-label="뜻">이 화면에 대한 문장이 없거나, 불안정하거나 찍지 못해서 묻지 않았습니다.</td><td class="hit" data-label="병합">통과</td></tr>
+            <tr><th scope="row">🟢 Match</th><td data-label="뜻">이 화면에 대한 문장이 모두 사진대로입니다.</td><td class="hit" data-label="병합">통과</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">화면 표 밖의 이유로도 멈춥니다. 멈춘 뒤 Summary나 연결 문서만 고치면 <code>the description or a linked document changed after a stop</code>(기준 글 바뀜)으로, 판정 자체가 실패하면 <code>the judge failed: …</code>로 멈춥니다. 판정 실패에는 모델 한도, 촬영 결과 없음, Screen checks 형식 오류가 있습니다.</p>
+    </section>
+
+    <section class="chapter">
+      <h2 id="screen-checks">판정 대상 지정: <code>## Screen checks</code></h2>
+      <p>지정하지 않은 문장은 바뀐 화면마다 모델에 묻고, 모델이 그 화면과 무관한지도 답합니다. 처음 연 화면과 조작 뒤 화면이 서로 다른 조건을 만족해야 하면, PR을 열 때 본문에 <code>## Screen checks</code>를 한 번 넣어 문장마다 판정할 화면을 정합니다. 예를 들어 처음에는 K-7의 Remove 버튼이 보이고, 누른 뒤에만 확인 패널이 보이는 경우입니다.</p>
+      <pre><code>## Screen checks
+
+```json
+{
+  "version": 1,
+  "checks": [
+    { "source": "summary", "target": "/p/demo/backlog",
+      "statement": "The backlog shows a Remove button for K-7." },
+    { "source": "summary", "target": "scene:backlog-remove-confirm",
+      "statement": "After clicking Remove for K-7, a confirmation panel shows Remove item and Cancel." }
+  ]
+}
+```</code></pre>
+      <ul class="sequence">
+        <li><code>source</code>는 <code>summary</code> 또는 <code>## Related</code>에 연결한 bug·proposal의 저장소 경로입니다.</li>
+        <li><code>statement</code>는 그 원문의 한 줄 전체를 글머리표 없이 그대로 옮깁니다. 같은 문장을 두 상태에 쓰지 않습니다.</li>
+        <li><code>target</code>은 촬영 목록에 있는 페이지 주소나 <code>scene:&lt;이름&gt;</code>입니다. 새 주소나 새 장면을 만들지 않습니다. 한 블록에 1~20개를 적습니다.</li>
+        <li>지정한 문장은 그 대상의 375px·1280px head 사진으로만 판정합니다. base와 같은 화면이어도 판정합니다.</li>
+        <li>한 폭이라도 사진이 없거나 불안정하면 판정 실패로, 답을 얻지 못하면 No scene으로 멈춥니다.</li>
+        <li>촬영은 지정한 대상의 사진을 따로 보관합니다. 대상을 바꾸면 새 커밋으로 다시 촬영해야 하고, 본문만 고쳐서는 다시 찍지 않습니다.</li>
+        <li>Screens 칸의 첨부나 사유 줄을 대신하지 않습니다.</li>
+      </ul>
+      <p class="note">전체 규칙은 <a href="../../../architecture/verification.md#화면별-판정-기준-지정">verification.md의 화면별 판정 기준 지정</a>에 있습니다.</p>
+    </section>
+
+    <section class="chapter">
+      <h2 id="when-stopped">병합이 멈췄을 때</h2>
+      <p><code>npm run pr -- complete</code>는 GitHub의 병합 가능 상태를 먼저 보고, 그다음 화면 판정을 봅니다. 출력된 코드로 아래 표에서 찾습니다.</p>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead><tr><th scope="col">코드</th><th scope="col">뜻</th><th scope="col">할 일</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>pr-not-ready</code></th><td data-label="뜻">GitHub가 병합 준비가 안 됐다고 봅니다. 이 문서와 관련된 원인은 <code>screens</code> 실패와, 러너가 시작하지 못하는 등 촬영 작업 자체의 실패입니다. 충돌, 리뷰, 다른 검사의 실패도 같은 코드입니다.</td><td data-label="할 일">PR의 Checks에서 실패한 항목을 확인합니다.</td></tr>
+            <tr><th scope="row"><code>screen-judge-running</code></th><td data-label="뜻">최신 head의 판정이 아직 돌고 있습니다.</td><td data-label="할 일">끝날 때까지 기다립니다.</td></tr>
+            <tr><th scope="row"><code>screen-judge-missing</code></th><td data-label="뜻">최신 head의 판정 실행이 없습니다.</td><td data-label="할 일">아래 명령으로 판정을 시작합니다.</td></tr>
+            <tr><th scope="row"><code>screen-judge-stopped</code></th><td data-label="뜻">판정이 멈춤으로 끝났습니다.</td><td data-label="할 일">아래 멈춘 이유별 대응을 따릅니다.</td></tr>
+            <tr><th scope="row"><code>screen-judge-bug-missing</code></th><td data-label="뜻"><code>screen-wrong</code>으로 넘기려는데, 이 PR이 <code>docs/bugs/active/</code>에 bug 기록을 새로 더하지 않았습니다.</td><td data-label="할 일">bug 기록을 더합니다.</td></tr>
+            <tr><th scope="row"><code>screen-judge-unverified</code></th><td data-label="뜻">바뀐 파일이나 판정 실행을 GitHub에서 읽지 못했습니다.</td><td data-label="할 일">잠시 뒤 다시 실행합니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>멈춘 이유별 대응</h3>
+      <div class="table-wrap">
+        <table class="stack">
+          <thead><tr><th scope="col">판정 댓글의 이유</th><th scope="col">할 일</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">🔴 Mismatch</th><td data-label="할 일">화면을 고쳐 push합니다. 판정이 틀렸다고 보면 아래 &ldquo;판정을 넘길 때&rdquo;를 따릅니다.</td></tr>
+            <tr><th scope="row">🟠 No scene</th><td data-label="할 일">그 상태를 찍는 장면을 더해 push합니다. Screen checks로 지정한 문장이면 대상과 문장이 맞는지 확인합니다.</td></tr>
+            <tr><th scope="row">기준 글 바뀜</th><td data-label="할 일">화면 대신 설명을 바꿔 통과시키지 못하게 하는 장치입니다. 의도가 바뀌었으면 <code>intent-changed</code>로 넘깁니다.</td></tr>
+            <tr><th scope="row">판정 실패</th><td data-label="할 일">판정 실행을 한 번 다시 돌립니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>판정 실행이 없거나, 기준 글을 고쳐 새 판정이 필요하면 직접 시작합니다.</p>
+      <pre><code>gh workflow run screen-judge.yml --ref dev -f pr=&lt;번호&gt; -f head=&lt;head SHA&gt; -f capture_run=&lt;촬영 실행 id&gt;</code></pre>
+      <div class="callout">
+        <p><strong>판정을 넘길 때</strong><span class="tag">사용자 결정</span></p>
+        <p>판정이 틀렸다고 보면, 에이전트는 판정 표와 아래 네 이유를 사용자에게 보입니다. 사용자가 그 PR의 이유를 정한 뒤에만 넘깁니다. 이유를 PR 댓글에 쓰고, <code>complete</code>에 <code>--screen-judge-override &lt;이유&gt;</code>를 붙입니다.</p>
+        <dl class="override-reasons">
+          <div><dt><code>judge-wrong</code></dt><dd>판정이 틀렸습니다.</dd></div>
+          <div><dt><code>screen-wrong</code></dt><dd>화면이 틀렸지만 지금 병합합니다. PR이 <code>docs/bugs/active/</code>에 bug 기록을 더합니다.</dd></div>
+          <div><dt><code>intent-changed</code></dt><dd>의도가 바뀌었습니다. 기준 글을 고치고 다시 판정한 뒤, 사용자가 새 의도를 확인합니다.</dd></div>
+          <div><dt><code>not-capturable</code></dt><dd>CI가 그 상태를 보여 줄 수 없습니다.</dd></div>
+        </dl>
+        <p>멈춘 뒤 push한 커밋을 병합하려면 새 병합 허락이 필요합니다. 멈춤이 없었다면 PR 하나에 허락 한 번이면 됩니다.</p>
+      </div>
+    </section>
+
+    <section class="chapter">
+      <h2 id="examples">실제 예와 한계</h2>
+      <div class="table-wrap">
+        <table class="stack">
           <thead><tr><th scope="col">PR</th><th scope="col">무엇을 볼 수 있나</th></tr></thead>
           <tbody>
-            <tr><th scope="row"><a href="https://github.com/Sangeok/stagekeeper/pull/645">#645</a></th><td>첫 실제 화면 PR. <a href="https://github.com/Sangeok/stagekeeper/pull/645#issuecomment-7572858751">촬영 댓글</a>에는 <code>/p/demo/history</code>만 두 폭에서 바뀌었고 나머지 34장은 같다고 나옵니다. 본문 Screens 칸에 에이전트가 받아 붙인 사진 세 장이 있습니다</td></tr>
-            <tr><th scope="row"><a href="https://github.com/Sangeok/stagekeeper/pull/640">#640</a></th><td>병합하지 않은 연습 PR. 다시 돌려도 같은 결과, 빠른 두 번 push는 마지막 커밋의 댓글만, 앱이 뜨지 못한 커밋에서도 두 job 성공을 확인했습니다</td></tr>
+            <tr><th scope="row"><a href="https://github.com/Sangeok/stagekeeper/pull/645">#645</a></th><td data-label="무엇을 볼 수 있나">첫 실제 화면 PR입니다. <a href="https://github.com/Sangeok/stagekeeper/pull/645#issuecomment-7572858751">촬영 댓글</a>에는 <code>/p/demo/history</code>만 두 폭에서 바뀌었고 나머지 34장은 같다고 나옵니다. 본문 Screens 칸에 촬영 사진 세 장이 붙어 있습니다.</td></tr>
+            <tr><th scope="row"><a href="https://github.com/Sangeok/stagekeeper/pull/702">#702</a></th><td data-label="무엇을 볼 수 있나">병합하지 않은 판정 연습 PR입니다. 장면 두 개를 찍었고, 연결한 bug 기록의 문장 하나가 375px에서 Mismatch로 멈췄습니다. 바뀌기 전을 설명한 문장을 base 사진으로 판정한 줄도 있습니다.</td></tr>
+            <tr><th scope="row"><a href="https://github.com/Sangeok/stagekeeper/pull/640">#640</a></th><td data-label="무엇을 볼 수 있나">병합하지 않은 촬영 연습 PR입니다. 다음을 확인했습니다.
+              <ul>
+                <li>다시 돌려도 결과가 같습니다.</li>
+                <li>빠르게 두 번 push하면 마지막 커밋의 댓글만 남습니다.</li>
+                <li>앱이 뜨지 못한 커밋에서도 두 작업이 성공으로 끝납니다.</li>
+              </ul></td></tr>
           </tbody>
         </table>
       </div>
-    </section>
-
-    <section class="chapter">
-      <h2>알려진 한계</h2>
+      <h3>알려진 한계</h3>
       <ul class="sequence">
-        <li>데모 데이터의 상태만 찍습니다. 다른 데이터에서만 보이는 차이는 잡지 못합니다.</li>
+        <li>데모 데이터와 장면이 만든 상태만 찍습니다. 장면이 없는 상태에서만 보이는 차이는 잡지 못합니다.</li>
+        <li>밝은 테마만 찍습니다. 어두운 테마와 장면으로 닿지 않는 상태는 <a href="../../../../.claude/skills/verify-stagekeeper/SKILL.md">verify-stagekeeper 스킬</a>로 직접 찍습니다.</li>
         <li>시계가 고정되어 있어, 경과 시간처럼 시각에 따라 달라지는 화면은 늘 같은 시각의 모습으로 찍힙니다.</li>
         <li>설치 단계가 실패하면 댓글에는 실패했다는 사실만 적힙니다. npm 오류는 실행 기록의 설치 단계에서 봅니다.</li>
         <li>macOS에서 직접 돌리면 기본 선택 상자의 화살표가 실행마다 조금 다르게 그려질 수 있습니다. CI(Linux)에서는 같았습니다.</li>
       </ul>
     </section>
 
+    <section class="chapter">
+      <h2 id="details">동작 상세</h2>
+      <p>CI를 고치거나 결과를 깊이 볼 때 필요한 내용입니다. 제목을 누르면 펼쳐집니다.</p>
+      <div class="jobs">
+        <details class="job">
+          <summary><h3>화면을 찾는 방법</h3></summary>
+          <div class="job-body">
+            <p><a href="../../../../scripts/verify/screens.mjs">촬영 스크립트</a>가 <code>src/app</code>의 <code>page</code> 파일에서 대상을 찾습니다. API 경로와 <code>_</code>로 시작하는 폴더는 제외합니다. 동적 주소에는 데모 값을 넣고, 대응하는 값이 없으면 건너뛰고 댓글에 <code>Not captured: … has no sample value …</code>를 적습니다. 각 촬영의 <code>manifest.json</code>에 대상과 건너뛴 경로가 기록됩니다. <code>(app)</code> 아래 화면은 데모 계정으로 로그인해 찍습니다.</p>
+            <p>장면은 <code>tests/screens/</code>의 파일마다 한 화면을 더 찍고, 결과에 <code>scene:&lt;이름&gt;</code>으로 나옵니다. 장면마다 데모 데이터를 처음 상태로 되돌립니다. 예: <code>backlog-remove-confirm</code>은 백로그에서 K-7의 Remove를 눌러 뜬 확인 패널을 찍습니다.</p>
+          </div>
+        </details>
+        <details class="job">
+          <summary><h3>고정한 것</h3></summary>
+          <div class="job-body">
+            <p>데모 데이터, 시계(2030-01-15 09:00 UTC), 외부 접속 차단을 고정합니다. 같은 코드면 언제 찍어도 같은 사진이 나오게 하려는 것입니다.</p>
+          </div>
+        </details>
+        <details class="job">
+          <summary><h3>비교 규칙</h3></summary>
+          <div class="job-body">
+            <p>base와 head에서 각각 모든 화면을 두 번 찍습니다. 두 사진이 다르면 불안정으로 두고 base와 head를 비교하지 않습니다.</p>
+            <p>base와 head는 먼저 파일 내용으로 비교하고, 다르면 다른 픽셀을 셉니다. 옅은 색끼리 바뀐 것도 바뀜으로 셉니다. 실행마다 생기는 한 단계 반올림 차이는 세지 않습니다(<code>pixelmatch</code> threshold 0.01, <a href="../../../bugs/completed/2026-12-14-screen-capture-misses-pale-color-changes.md">정한 이유</a>). 다른 픽셀이 0이면 같음입니다.</p>
+          </div>
+        </details>
+        <details class="job">
+          <summary><h3>판정 순서</h3></summary>
+          <div class="job-body">
+            <p>촬영 댓글을 쓴 작업이 같은 head로 <code>screen-judge</code> 워크플로를 <code>dev</code>에서 시작합니다. 실행 이름은 <code>screen judge #&lt;PR 번호&gt; &lt;head SHA&gt;</code>입니다. 판정 코드는 늘 <code>dev</code>의 것이 돌기 때문에 PR이 자기 판정을 바꿀 수 없습니다.</p>
+            <ol class="sequence">
+              <li><strong>기준 글을 읽습니다.</strong> PR 본문의 <code>## Summary</code>와, <code>## Related</code>에 연결된 bug 기록의 <code>- Expected:</code> 줄, proposal의 <code>## Goal</code>·<code>## Verification Plan</code>입니다. 연결 문서는 base 커밋에서 읽고, PR이 그 문서를 바꿨으면 head에서 읽은 뒤 댓글에 표시합니다.</li>
+              <li><strong>문장을 뽑습니다.</strong> 모델이 화면에 대한 문장을 원문 그대로 뽑고, 원문에서 찾지 못한 문장은 버립니다. Summary에서 바뀌기 전 화면을 설명한 문장에는 &ldquo;바뀌기 전&rdquo; 표시를 붙입니다. 코드와 diff는 모델에 주지 않습니다.</li>
+              <li><strong>화면마다 묻습니다.</strong> base·head·차이 사진과 문장 목록을 주고, 문장마다 맞음, 안 맞음, 이 화면과 무관 가운데 하나로 답하게 합니다. 장면이면 연 주소와 찍기 전에 거친 단계도 글로 줍니다. &ldquo;바뀌기 전&rdquo; 문장은 base 사진과, 나머지는 head 사진과 맞춥니다. 2,000px보다 긴 사진은 100px씩 겹쳐 잘라 줍니다.</li>
+            </ol>
+          </div>
+        </details>
+        <details class="job">
+          <summary><h3>댓글과 결과 보관</h3></summary>
+          <div class="job-body">
+            <p>촬영 댓글에는 base·head 커밋, 실행 링크, 같지 않은 화면의 표, 같은 화면의 개수, 사진을 받는 명령이 들어갑니다. 쓰기 직전에 PR의 현재 head를 확인해, 찍은 커밋이 아니면 쓰지 않습니다. 늦게 끝난 옛 실행이 새 결과를 덮지 않습니다.</p>
+            <p>촬영 artifact에는 같지 않은 화면의 base·head·차이 사진과 <code>report.json</code>, <code>comment.md</code>가 들어갑니다. 판정 artifact에는 <code>judge.json</code>이 들어가고, 관찰용 상태가 읽는 <code>receipt.json</code>은 <code>screen-verdict-&lt;PR 번호&gt;-&lt;head SHA&gt;-attempt-&lt;회차&gt;</code>에 따로 남습니다.</p>
+          </div>
+        </details>
+        <details class="job">
+          <summary><h3>작업 권한과 끄는 방법</h3></summary>
+          <div class="job-body">
+            <p>PR 코드를 실행하는 <code>capture screens</code>는 읽기 권한만 갖고 비밀 값을 쓰지 않습니다. <code>write screen capture comment</code>는 PR 코드를 실행하지 않고 댓글만 씁니다.</p>
+            <p><a href="../../../../scripts/pr/screen-judge-status.mjs"><code>scripts/pr/screen-judge-status.mjs</code></a>의 <code>SCREEN_JUDGE.enforced</code>를 끄면 <code>complete</code>가 판정을 확인하지 않습니다.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
     <footer>
-      <nav aria-label="근거 파일">
-        <a href="../../../ADR/0017-capture-changed-screens-in-ci.md">ADR-0017</a>
-        <a href="../../../proposals/completed/2026-12-10-ci-screen-capture.md">proposal과 검증 기록</a>
-        <a href="../../../../.github/workflows/screen-capture.yml">screen-capture.yml</a>
-        <a href="../../../../scripts/verify/screens.mjs">screens.mjs</a>
-        <a href="../../../architecture/verification.md">verification.md</a>
-        <a href="../../../ADR/0013-check-screen-evidence-with-a-commit-status.md">ADR-0013(screens 검사)</a>
+      <nav class="sources" aria-label="근거 파일">
+        <p><strong>촬영</strong>
+          <a href="../../../ADR/0017-capture-changed-screens-in-ci.md">ADR-0017</a>
+          <a href="../../../proposals/completed/2026-12-10-ci-screen-capture.md">proposal과 검증 기록</a>
+          <a href="../../../../.github/workflows/screen-capture.yml">screen-capture.yml</a>
+          <a href="../../../../scripts/verify/screens.mjs">screens.mjs</a>
+          <a href="../../../../scripts/verify/scenes.mjs">scenes.mjs</a></p>
+        <p><strong>판정</strong>
+          <a href="../../../ADR/0019-judge-captured-screens-against-the-pr-summary.md">ADR-0019</a>
+          <a href="../../../proposals/completed/2026-12-14-ci-screen-judge.md">화면 판정 proposal</a>
+          <a href="../../../../.github/workflows/screen-judge.yml">screen-judge.yml</a>
+          <a href="../../../../.github/actions/screen-judge/judge.mjs">judge.mjs</a>
+          <a href="../../../../scripts/pr/screen-judge-status.mjs">병합 전 판정 규칙</a></p>
+        <p><strong>규칙</strong>
+          <a href="../../../architecture/verification.md">verification.md</a>
+          <a href="../../../ADR/0013-check-screen-evidence-with-a-commit-status.md">ADR-0013(screens 검사)</a>
+          <a href="../../../ADR/0011-attach-screen-media-to-pull-requests.md">ADR-0011(사진 첨부)</a></p>
       </nav>
       <a href="../../index.html">핸드북으로 돌아가기</a>
     </footer>

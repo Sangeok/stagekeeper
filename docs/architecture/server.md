@@ -17,13 +17,13 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | --- | --- | --- |
 | admin | 운영자 인증·세션·감사, 격리 운영자 설정과 보호 변경, 회원 요약·주요 단계와 소유 프로젝트·실행 조회, 권한별 격리 집계·운영 신호·지원 조치와 정리 | usage, projects, pipeline, runners, operations, account |
 | github | 선택형 저장소 목록·승인·credential 수명주기 | 없음 |
-| billing | Polar 결제 설정·구독 맞추기·웹훅·결제 화면과 포털 주소, 합성 결제 자료 대조 | projects |
+| billing | Polar 결제 설정·구독 맞추기·웹훅·결제 화면과 포털 주소·첫 결제 초기화권 지급, 합성 결제 자료 대조 | projects |
 | account | 계정 삭제·회원 및 프로젝트 감사 연결 정리, 삭제 기록과 그 보관 기한 | github, billing, projects |
 | projects | 접근·등록·가용성·연결·워크스페이스 | 없음 |
 | tokens | 조회·이름·승인 허용·실행기 위임 자격 발급·기기 연결 요청·최근 사용 기록 | projects |
 | measurement | 합성 환경의 익명 웹 일별 합계와 회원의 백로그 수정 근거 | 없음 |
 | operations | 합성 루프백 요청의 분별 합계와 장애 판정, DB의 시험 수신함, 고객용 안내와 표시 설정 읽기 | 없음 |
-| usage | 실행 사용량·요청 예산 | projects |
+| usage | 실행 사용량·초기화권 보유량과 사용·운영자 지급·요청 예산 | projects |
 | templates | 단계 파서·번들·런북 판정 | projects |
 | pipeline | 보드·게이트·실행·정의·설정 | projects, usage, templates |
 | agents | 단계 커서·결과·원장 | projects, usage, templates, pipeline |
@@ -75,7 +75,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 
 | 공개 import 경로 | symbol | 구현 소유자와 제품 소비자 |
 | --- | --- | --- |
-| `admin/api.server.ts` | `handleAdmin` | [운영자 인증·회원 조회](../ADR/0019-operator-read-api.md)의 전용 경로. 본체에서 환경별 검증키, 현재 운영자와 권한, 사유, 감사 저장을 확인한다. 설정 누락 시 기본 거부한다. `settings/operators`는 `operators.manage`, `settings/audit`와 `settings/retention`은 `audit.read`를 요구한다. `operations/notices`와 `operations/settings`는 고정 격리에서 `operations.notices`와 `operations.settings` 각각을 검사한다. `operations.read`는 집계만 허용한다. `members/controls`, `members/history`는 회원 조회에 조치 또는 이력 권한을 더한 경우에만 제공한다. `changes/*`는 [담당 업무와 대상별 권한](../ADR/0024-member-access-and-plan.md)을 요구하며 [보호된 변경](../proposals/active/admin-protected-changes.md)의 고정 루프백 환경을 검증한다. 변경 적용은 로그인과 인증 단계·시도 한도를 공유하고 대상·업무 결과·감사를 한 트랜잭션에서 확정한다. 회원 프로젝트 요약 외 개별 조회에는 `projects.read`와 회원별 소유 확인이 필요하다. `POST /api/admin/v1/members/runs`는 기존 개별 프로젝트 권한에 `members.milestones`, `pipelines.read`와 허용된 조회 사유를 추가로 요구한다. 기간별 `metrics/pipelines`는 `pipelines.metrics`로, `metrics/analytics`와 `metrics/projects`는 `analytics.read`로 [격리 집계](../ADR/0020-isolated-usage-measurement.md)를 조회한다. `metrics/dashboard`는 `analytics.read`를 기본으로 [승인된 종합 집계](../ADR/0028-period-dashboard.md)를 제공하며 `pipelines.metrics`, `billing.metrics`, `operations.read`마다 허용된 영역만 같은 고정 합성 DB 읽기 스냅샷에서 읽는다. 개별 조회 권한으로 확대하지 않는다. `metrics/billing`은 `billing.metrics`를, `members/billing`은 `members.list`, `members.read`, `members.billing`과 구조화된 조회 사유를 요구한다. 두 결제 경로는 실제 DB 이름이 일치한 고정 합성 대상에서 [결제 관측 근거](../ADR/0021-billing-observation.md)를 읽는다. |
+| `admin/api.server.ts` | `handleAdmin` | [운영자 인증·회원 조회](../ADR/0031-operator-read-api.md)의 전용 경로. 본체에서 환경별 검증키, 현재 운영자와 권한, 사유, 감사 저장을 확인한다. 설정 누락 시 기본 거부한다. `settings/operators`는 `operators.manage`, `settings/audit`와 `settings/retention`은 `audit.read`를 요구한다. `operations/notices`와 `operations/settings`는 고정 격리에서 `operations.notices`와 `operations.settings` 각각을 검사한다. `operations.read`는 집계만 허용한다. `members/controls`, `members/history`는 회원 조회에 조치 또는 이력 권한을 더한 경우에만 제공한다. `changes/*`는 [담당 업무와 대상별 권한](../ADR/0024-member-access-and-plan.md)을 요구하며 [보호된 변경](../proposals/active/admin-protected-changes.md)의 고정 루프백 환경을 검증한다. 변경 적용은 로그인과 인증 단계·시도 한도를 공유하고 대상·업무 결과·감사를 한 트랜잭션에서 확정한다. 회원 프로젝트 요약 외 개별 조회에는 `projects.read`와 회원별 소유 확인이 필요하다. `POST /api/admin/v1/members/runs`는 기존 개별 프로젝트 권한에 `members.milestones`, `pipelines.read`와 허용된 조회 사유를 추가로 요구한다. 기간별 `metrics/pipelines`는 `pipelines.metrics`로, `metrics/analytics`와 `metrics/projects`는 `analytics.read`로 [격리 집계](../ADR/0032-isolated-usage-measurement.md)를 조회한다. `metrics/dashboard`는 `analytics.read`를 기본으로 [승인된 종합 집계](../ADR/0028-period-dashboard.md)를 제공하며 `pipelines.metrics`, `billing.metrics`, `operations.read`마다 허용된 영역만 같은 고정 합성 DB 읽기 스냅샷에서 읽는다. 개별 조회 권한으로 확대하지 않는다. `metrics/billing`은 `billing.metrics`를, `members/billing`은 `members.list`, `members.read`, `members.billing`과 구조화된 조회 사유를 요구한다. 두 결제 경로는 실제 DB 이름이 일치한 고정 합성 대상에서 [결제 관측 근거](../ADR/0033-billing-observation.md)를 읽는다. |
 | `admin/api.ts` | `runLocalRetention` | [격리 계정 처리](../ADR/0025-restricted-account-and-erasure.md)와 감사·승인 보관 상태를 조회한다. 별도 스위치와 옵션이 있는 시험용 단발 명령에서만 기한이 지난 대상을 정리한다. 90일을 넘긴 [안내](../ADR/0026-local-service-guidance.md)는 CLI에서만 별도 건수로 확인한다. |
 | `measurement/api.server.ts` | `handleUsageEvent`, `localUsageEnabled`, `recordBacklogEdit` | 익명 수집 route와 웹 계측, 성공한 소유자 백로그 수정의 하루 첫 근거 저장. 지정 루프백 합성 환경에서만 활성화되며 관측 실패가 본래 작업에 전파되지 않는다. |
 | `operations/api.ts` | `markMcpOutcome`, `localOperationsEnabled` | MCP 도구 결과의 요청별 표식과 운영자 조회의 정적 활성 조건. DB와 서버 초기화를 불러오지 않는다. |
@@ -102,8 +102,9 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `tokens/contracts.ts` | `TokenUsageRecorder`, `UserCredential`, `UserTokenRecord` | `usage-recorder`, `user-credential`; REST/MCP의 주입 계약 |
 | `tokens/contracts.ts` | `ConnectDecision`, `ConnectedDevice`, `ConnectReceipt`, `ConnectRequestView`, `ConnectTicket`, `DeviceOs` | `device-connect`; 기기 연결 REST handler와 연결 페이지의 타입 참조 |
 | `usage/api.ts` | `readAccountUsageIn`, `readProjectUsageCapIn`, `usageLimitFailure`, `consumeProjectRequestBudget`, `usageSnapshot`, `USAGE_WINDOW_MS` | `account-usage-query`, `request-rate-service`, `usage-window`; pipeline·agents·MCP·admin |
-| `usage/api.server.ts` | `accountUsage`, `limitAccountRequest`, `limitProjectRequest`, `limitConnectCode` | 기존 사용량/요청 제한 바인딩; billing·REST/MCP 조립부. `limitConnectCode`(사용자당 10분 10회 연결 코드 확인)는 연결 페이지 서버 Action |
-| `usage/contracts.ts` | `AccountUsage` | `account-usage-query`; billing의 타입 참조 |
+| `usage/api.ts` | `grantUsageResets`, `redeemUsageReset` | `reset-pass`에서 운영 명령 `scripts/grant-usage-resets.ts`와 `features/reset-usage`의 서버 Action에 제공. 사용 시 소유자 잠금 뒤 현재 회원 제한과 서버가 전달한 웹 세션 버전을 확인 |
+| `usage/api.server.ts` | `accountUsage`, `limitAccountRequest`, `limitProjectRequest`, `limitConnectCode` | 계정 사용량은 `/settings/usage`에서 조회하고 요청 제한은 REST/MCP에서 적용한다. `limitConnectCode`(사용자당 10분 10회 연결 코드 확인)는 연결 페이지 서버 Action |
+| `usage/contracts.ts` | `AccountUsage` | `account-usage-query`; `/settings/usage`의 계정 사용량 표시 계약 |
 | `templates/api.ts` | `releaseDeliverable`, `installationFor`, `selectTemplateLanguage` | `release-preparation`; REST 응답·pipeline template-selection. templates → pipeline 역의존 없음 |
 | `templates/api.ts` | `DONE`, `findStep`, `splitTemplate`, `TemplateFormatError`, `readCodexBundle`, `checkCodexRunbook`, `resolveCodexBundle`, `runbookStale` | `steps`, `client-bundle-query`, `bundle-query`, `runbook-query`; agents·REST·MCP·seed. `resolveCodexBundle`·`runbookStale`에는 DB를 명시적으로 전달 |
 | `templates/contracts.ts` | `Step`, `ParsedTemplate` | `steps`; agents 타입 소비자. 제품 소비자가 없는 `templates/api.server.ts`는 만들지 않음 |
@@ -112,6 +113,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `pipeline/api.ts` | `loadExecutionFacts` | `current-execution-query`의 DB 주입형 읽기; Board·Turn banner api adapter가 각 표시 기준을 소비 |
 | `pipeline/api.ts` | `handoffIsLive`, `qaEntryHasIssue`, `implVerifyEntryHasIssue` | `run-rules`, `qa-query`, `impl-verify-query`의 판정 및 읽기. 운영자 진단은 확보한 현재 실행·진입의 대기 원인을 정규화한다. |
 | `pipeline/api.ts` | `MODEL_ATTEMPT_REASON_MESSAGES` | 관리형 실행이 저장하는 고정 사유의 읽기 전용 목록. 운영자 집계는 정확히 일치하는 문구에서 원인 코드만 반환한다. |
+| `pipeline/api.ts` | `qaSubmissionFor` | `qa-submission-query`의 DB 주입형 읽기; `mcp/deps.ts`가 `board_get`의 QA 제출 상태 조회에 연결 |
 | `pipeline/api.server.ts` | `addBacklog`, `updateBacklog`, `removeBacklog`, `backlogWithStatus`, `latestBoard`, `latestBoardWithEvents`, `latestRowFor`, `getWithHistory`, `hasHistoryBefore`, `projectHistory`, `projectHistoryItems`, `hasProjectHistoryBefore`, `currentRoundIds`, `propose`, `changePipeline`, `transition`, `discard`, `gate`, `retryAcceptance` | `board.ts`의 singleton 바인딩; 기존 app/FSD·owner MCP 소비. agents의 `latestBoard` 사용은 주입형 factory 호출로 바뀜 |
 | `pipeline/contracts.ts` | `Caller`, `PipelineEntry`, `PipelineNext`, `HistoryEventRecord`, `ExecutionItem`, `ExecutionFacts` | `board-service`, `run-service`, `run-rules`, `history-page` 및 이 파일에서 정의한 실행 조회 DTO; agents·MCP·FSD의 타입 참조 |
 | `agents/api.ts`, `agents/contracts.ts` | 값: `agentNext`, `createNextDeps`, `NOTE_MAX`, `OUTCOMES`, `receiptSchema`; 타입: `NextInput`, `NextOutput` | 기존 next·runs 구현; MCP. 파서는 templates 소유이며 agents에서 재수출하지 않음 |
@@ -143,7 +145,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 자기 모듈 옆 시험은 내부를 상대 경로로 검사한다. 다른 모듈의 비공개 구현을 읽는 시험은
 파일과 모듈 단위로 아래에 등록한다. VM mock 키·소스 파일 읽기도 소비 관계다.
 목록은 경계 검사의 입력이며 실제로 쓰이지 않는 항목도 실패한다. 디렉터리 면제는 없다.
-배치와 실행 환경 규칙은 [test-organization.md](./test-organization.md)를 따른다.
+테스트의 배치와 실행 환경은 [테스트 배치 규칙](./testing/organization.md)을 따른다.
 
 <!-- server-internal-tests:start -->
 | 시험 파일 | 내부 모듈 | 이유 |
@@ -175,6 +177,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `src/server/rest/project-identity-handler.test.ts` | projects | 공개하지 않는 정책·조회·원장 구현의 회귀 검증 (access-query) |
 | `tests/server/account-usage-bindings.test.ts` | usage | VM/IO 주입으로 실제 adapter·서비스 연결 검증 (account-usage-query) |
 | `tests/server/integration/acceptance-failure.test.ts` | mcp | 격리 DB에서 실제 저장·경합·원자성 검증 (deps) |
+| `tests/server/integration/account-usage.test.ts` | billing | 첫 결제 초기화권의 동시 지급과 재전송을 실제 PostgreSQL로 검증 (first-payment) |
 | `tests/server/integration/account-usage.test.ts` | usage | 격리 DB에서 실제 저장·경합·원자성 검증 (account-usage-query) |
 | `tests/server/integration/admin-pipeline-templates.test.ts` | admin | 별도 합성 릴리스 스키마의 클라이언트를 주입해 봉인된 실행판 집계와 서비스 응답의 비노출 확인 |
 | `tests/server/integration/agent-runs.test.ts` | agents | 격리 DB에서 실제 저장·경합·원자성 검증 (next) |
@@ -237,6 +240,8 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `tests/server/integration/admin-acceptance-link.test.ts` | mcp | 실제 MCP 도구 입력과 본체 서비스로 인수 저장·완료·재전송·실패 격리를 검증 |
 | `tests/server/integration/service-guidance.test.ts` | operations | 실제 본체 안내 조회의 화면·일정 경계와 제한 회원 거부, 관리 메타데이터 비노출을 검증 |
 | `tests/server/member-web-session.test.ts` | auth | Auth.js 세션 조회·갱신과 로그인 페이지에서 웹 세션 버전 무효화를 검증 |
+| `tests/server/integration/pipeline-shared-recipes.test.ts` | `pipeline` | 읽기 전용 카탈로그, 게시 리비전 불변과 하위 조각 철회를 실제 DB에서 검증 |
+| `tests/server/integration/pipeline-shared-recipe-binding.test.ts` | `pipeline` | 로컬 큐레이션과 실제 프로젝트 권한·시작·리비전 고정을 연결해 증명 |
 <!-- server-internal-tests:end -->
 
 ## 검증

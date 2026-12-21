@@ -62,7 +62,7 @@ standard. 저장된 근거의 연결을 검증한다. 새로운 서비스 공개
 
 ## Verification Plan
 
-공식 단위·PostgreSQL·경계 검증, 동일 원장의 독립 쿼리와 서명된 응답, 프로덕션 빌드의 격리 화면을 대조한다. 기존 [시험 작성 기준](../../architecture/test-writing.md)과 [검증 지침](../../architecture/verification.md)을 따른다. 실제 계정 동작 및 원격 비용 검증과 분리한다.
+공식 단위·PostgreSQL·경계 검증, 동일 원장의 독립 쿼리와 서명된 응답, 프로덕션 빌드의 격리 화면을 대조한다. 기존 [시험 작성 기준](../../architecture/testing/writing.md)과 [검증 지침](../../architecture/verification.md)을 따른다. 실제 계정 동작 및 원격 비용 검증과 분리한다.
 
 ## 90일 집계 시간 초과 보완
 

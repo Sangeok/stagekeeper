@@ -3,7 +3,7 @@ import { ITEM_TYPES } from "@harness/app-core/pipeline/backlog.mjs";
 import { refStep } from "@harness/app-core/pipeline/pipeline.mjs";
 import type { ServerResult } from "@/server/result";
 import { PipelineRejection, requirePipelineEdit, withPipelineWrite, type PipelineWriteContext } from "./lock-pipeline";
-import { ensureRunnableVersion, loadPipelinesViewIn, PIPELINE_CANNOT_RUN_ITEMS, PIPELINE_NOT_FOUND, type PipelineView, type PipelinesView } from "./run-service";
+import { ensureRunnableVersion, loadPipelineDefinitionIn, loadPipelinesViewIn, PIPELINE_CANNOT_RUN_ITEMS, PIPELINE_NOT_FOUND, type PipelineView, type PipelinesView } from "./run-service";
 
 type Identity = { projectId: string; userId: string };
 type Target = Identity & { pipelineId: string };
@@ -59,8 +59,9 @@ export async function renamePipeline(client: PrismaClient, input: Target & { nam
 
 export async function setDefaultPipeline(client: PrismaClient, input: Target): Promise<ServerResult<null>> {
   if (!validIdentity(input) || typeof input.pipelineId !== "string") return invalid();
-  return change(client, input, async ({ tx }, view) => {
+  return change(client, input, async ({ tx, plan }, view) => {
     if (!targetOf(view, input.pipelineId).runnable) throw new PipelineRejection(PIPELINE_CANNOT_RUN_ITEMS);
+    if ((await loadPipelineDefinitionIn(tx, input.projectId, input.pipelineId, plan)).pins.length) throw new PipelineRejection("A linked shared recipe must be started explicitly in Run.");
     await tx.project.update({ where: { id: input.projectId }, data: { defaultPipelineId: input.pipelineId } });
   });
 }
@@ -68,12 +69,13 @@ export async function setDefaultPipeline(client: PrismaClient, input: Target): P
 export async function setPipelineRule(client: PrismaClient, input: Identity & { type: string; pipelineId: string | null }): Promise<ServerResult<null>> {
   if (!validIdentity(input) || typeof input.type !== "string" || !ITEM_TYPES.some(type => type === input.type)
     || (input.pipelineId !== null && typeof input.pipelineId !== "string")) return invalid();
-  return change(client, input, async ({ tx }, view) => {
+  return change(client, input, async ({ tx, plan }, view) => {
     if (input.pipelineId === null) {
       await tx.pipelineRule.deleteMany({ where: { projectId: input.projectId, type: input.type } });
       return;
     }
     if (!targetOf(view, input.pipelineId).runnable) throw new PipelineRejection(PIPELINE_CANNOT_RUN_ITEMS);
+    if ((await loadPipelineDefinitionIn(tx, input.projectId, input.pipelineId, plan)).pins.length) throw new PipelineRejection("A linked shared recipe must be started explicitly in Run.");
     await tx.pipelineRule.upsert({ where: { projectId_type: { projectId: input.projectId, type: input.type } },
       create: { projectId: input.projectId, type: input.type, pipelineId: input.pipelineId }, update: { pipelineId: input.pipelineId } });
   });

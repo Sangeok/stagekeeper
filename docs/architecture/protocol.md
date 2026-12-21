@@ -252,7 +252,9 @@ JSON을 `isError:true`의 text content에 담는다. init은 자동 재시도하
 Free 20회·Pro 100회·Max 무제한이며 Max도 저장 counter를 유지한다. User 잠금과 생성 transaction
 안에서 DB UTC 시각을 읽고 counter·anchor·run을 함께 저장한다. 기존 run 재개·완료는 소진 후에도
 가능하다. rollback은 집계되지 않고 커밋 뒤 실패·종료·삭제는 환급하지 않는다. 만료된 구간은 읽기에서
-0%로 해석하고 다음 신규 run에서 다시 시작한다. `/billing`은 plan과 퍼센트를 같은 snapshot으로 읽는다.
+0%로 해석하고 다음 신규 run에서 다시 시작한다. `/settings/usage`는 plan과 퍼센트, 현재 구간의
+종료 시각을 같은 snapshot으로 읽는다. 초기화 시각은 사용 구간이 있을 때만 표시한다.
+`/billing`은 계정 사용량을 조회하지 않는다.
 `USAGE_LIMIT_REACHED`에는 `resetAt`을 전달하며 30일 History 조회 정책은 그대로 유지한다.
 
 hu_는 선택적 `expiresAt`이 null이면 무기한이고 `at >= expiresAt`이면 인증 거부한다. 실행기 위임 자격은 24시간 뒤 만료되고,
@@ -269,11 +271,11 @@ MCP `AuthInfo.expiresAt`의 초 단위 재검사는 사용하지 않는다. 다�
 | `backlog_add` | `{runId, title, area, source, type, project?}` | 서버가 ITEM-NN 발급. 열린 feature-scout run만, run당 누적 3건·플랜의 live 상한. 반환 `{key}` | feature-scout | 1 |
 | `backlog_get` | `{key, project?}` | 항목 1건(`source` 전문) | dev·impl-verifier·qa-verifier | 1 |
 | `board_list` | `{open?, project?}` | 항목별 **최신** 보드 행 | pm·dev·main-loop·plan-verifier | 1 |
-| `board_get` | `{key, project?}` | 최신 보드 행 + 전이 이벤트 + 보고. 이벤트에 `channel` 포함(사람 행: web \| session, 나머지 null) | dev·plan-verifier·impl-verifier·qa-verifier·main-loop | 1 |
+| `board_get` | `{key, project?, qaSubmission?}` | 최신 보드 행 + 전이 이벤트 + 보고. 이벤트에 `channel` 포함(사람 행: web \| session, 나머지 null). `qaSubmission:{agentRunId, entry:{runId, entryId, slotId:"qa"}}`가 있으면 제출·종료 상태 `{qaSubmission:{state}}`만 읽는다. [QA 조회 계약](./qa-verifier.md#보고서-재전송과-제출-상태) | dev·plan-verifier·impl-verifier·qa-verifier·main-loop | 1 |
 | `board_propose` | `{key, agent, reason, project?}` | `proposed` 행 생성. **거부**: 미결 ≥ 2, agent가 roster 밖, reason > 150자, 이미 미결인 key, 최신 행이 `on_hold`인 key | pm | 1 |
 | `board_transition` | `{key, to, result?, project?}` | 에이전트는 planning·in_review·implementing에서 on_hold만 요청한다(§ `transitions.mjs`). in_review의 보류는 메인 루프가 계획 검증 정지 규칙을 적용할 때만 쓴다. `result` ≤ 150, 누적. `in_review`는 `plan_submit`으로 전이하며 `done`은 구현 구간 완료 증거를 확인한 pipeline이 기록한다 | dev · main loop | 1 |
 | `plan_submit` | `{key, path, commit, type?, project?}` | 계획서 위치 기록 — **`planning`·`in_review`에서만**. 검증 라운드가 계획서를 고치면 재호출해 승인 대상 커밋을 갱신한다. **게이트②가 승인하는 것은 이 커밋이다** — 소유자 편집도 커밋·재제출로 기록에 올린다 | dev·main-loop | 1 |
-| `report_submit` | `{key, actor, path, commit, runId?, project?}` | 행위자 기록 위치 — **`in_review`·`implementing`·`done`에서만**(검증 라운드·구현 보고·인수 기록). `main-loop`의 보고는 `in_review`와 `done`에서만 받는다 — `validation_record`가 항목을 넘긴 뒤 `implementing`에서는 거부한다. `done`에서 `main-loop`의 보고가 **인수 기록**이다 — 서버가 그 시각을 `BoardItem.acceptedAt`에 적는다 | dev·impl-verifier·qa-verifier·main-loop | 1 |
+| `report_submit` | `{key, actor, path, commit, runId?, qa?, project?}` | 행위자 기록 위치 — **`in_review`·`implementing`·`done`에서만**(검증 라운드·구현 보고·인수 기록). `main-loop`의 보고는 `in_review`와 `done`에서만 받는다 — `validation_record`가 항목을 넘긴 뒤 `implementing`에서는 거부한다. `done`에서 `main-loop`의 보고가 **인수 기록**이다 — 서버가 그 시각을 `BoardItem.acceptedAt`에 적는다. `qa`는 현재 열린 QA 역할의 구조화 보고이며 같은 보고의 재전송은 원본을 반환한다 | dev·impl-verifier·qa-verifier·main-loop | 1 |
 | `acceptance_fail` | `{key, checks, note, path?, commit?, project?}` | 최신 done·미인수·열린 accept 노드에 실패 조건 1–5(각각 한 번)와 150자 이하 note를 기록한다. path/commit은 함께 선택 입력. Failure는 Report와 별개이며 같은 상태 이벤트 `acceptance-failed`를 남긴다. 중복 실패는 거부하고 cursor·acceptedAt·backlog는 보존한다 | main-loop | 1 |
 | `validation_record` | `{key, text, verifierRunId?, project?}` | `validation` — **`in_review`일 때만**. 되돌리기 시 서버가 지움. **마지막 `plan_submit` 뒤에 `plan-verifier`의 `verify` ok 원장이 없으면 거부**(`no plan-verifier pass recorded after the last plan_submit — …`) | main-loop | 1 |
 | `agent_next` | `{agent, key?, outcome?, note?, entry?, agentRunId?, stepId?, receipt?, project?}` | 에이전트 템플릿의 **다음 단계 하나**(`{step, instruction, finish, receipt:{runId,revision,stepId}, done:false}` / `{done:true}`). 단계 본문은 이 도구로만 나간다 — 파일(`.claude/agents/*.md`)은 스텁이다. 모든 단계 응답의 `finish`에는 결과를 `agent_next`로 보내고 `done:true`까지 따른 뒤에 보고하라는 서버의 한 문장([제품 문구](../conventions/product-copy.md) 13절)이 들어간다. 결과를 보내지 않고 돌아간 역할의 단계는 보드에 남지 않기 때문이다. `instruction`은 run의 템플릿 릴리스에 고정된 내용이라 서버가 덧붙이지 않는다. **새 run은 `requires`가 맞는 첫 단계로 열린다**(실패 분기 전용 단계는 진입 후보가 아니다) — 그래서 보드 상태로 갈리는 에이전트도 스스로 분기하는 단계를 둘 필요가 없다. 열리는 단계가 하나도 없으면 run을 만들지 않고 거부한다. 보드 상태가 단계의 `requires`와 다르면 **거부**하며 그 단계를 여는 상태를 말한다(``not open: step `implement` opens when the item is `implementing` (now `proposed`)``). `key`가 있으면 그 항목에 배정된 에이전트만 부를 수 있다(``item FEAT-1 belongs to `api-dev`, not `web-dev```). 플랜 밖 에이전트·선택되지 않은 프로젝트도 거부. **`outcome: "handoff"`는 커밋 핸드오프다** — 원장(`AgentRunStep`)에 남기고 같은 단계를 돌려준다(전진·분기·거부 카운트 없음). 재개는 outcome 없는 호출 | 전부 | 4 |
@@ -427,6 +429,166 @@ workspace·관리 파일 판정은 대소문자를 구분하지 않고 실제 �
 교정 가능한 입력·누락 경로 오류를 제외한 도구 거부는 bridge를 닫고 현재 turn을
 중단한다. 거부 전에 함께 요청된 대기열의 dispatch도 실행하지 않는다. policy 거부 뒤
 늦은 completed 응답이 와도 실패를 성공으로 분류하지 않는다.
+
+상주 실행과 단계별 모델을 지정한 실행에서 Codex 메인 루프는 `role_file_read`에 절대 경로를 보낸다.
+런북은 시작할 때 받은 절대 경로를 그대로 쓴다. 일반적인 상대 파일명이 들어오면 파일을 열거나
+기준 폴더를 추측하지 않고 `-32602`를 반환한다. 같은 턴에서 올바른 절대 경로를 다시 제출할 수 있다.
+교정은 읽기에만 적용한다. 상위 폴더 이동과 모호한 장치 경로, 제어문자, 과도한 길이, 권한·소유권·별칭
+거부는 기존 중단 규칙을 따른다. Claude 메인과 개별 역할의 입력 규칙, `resident_commit`의 상대 경로 계약은 유지한다.
+
+### Codex가 새 보고서와 이전 탐색 로그를 읽을 때
+
+파일이 아직 없는 것이 정상인 경우가 있다. 아래 조회에서만 Codex에 `exists:false`, `hash:null`,
+빈 본문과 전체 행 수 0을 반환한다. 파일이나 폴더를 자동으로 만들지 않는다.
+
+| 조회 주체 | 해당 단계와 정확한 대상 |
+| --- | --- |
+| 작업 영역의 개발 담당, 독립 구현 검증, QA | 서버에서 확인한 `report` 단계에서 현재 항목의 자기 보고서 `docs/agents/<담당>/<항목>.md`를 처음 작성할 때 |
+| 일반 상주 메인 | 한 항목의 `accept` 안내를 받은 뒤 해당 항목의 `docs/agents/main-loop/<항목>.md`가 없고 서버에 같은 항목의 인수 단계가 계속 유효함을 확인했을 때 |
+| 후속 탐색 | `feature-scout`의 `start` 단계에서 기존 `docs/agents/feature-scout/scouting-log.md`를 조회할 때 |
+
+기존 파일 도구가 허용한 정확한 절대 경로의 첫 페이지 조회에만 적용한다. 신규 보고서는 기존 쓰기 권한이 있어야 하며,
+같은 파일 도구에서 이미 읽거나 쓴 파일이 사라졌다면 계속 오류로 알린다. 기존 파일에는 읽은 해시를 사용하고,
+신규 파일만 `expectedHash:null`로 작성한다. 고정된 탐색 로그는 역할 종료 후 도우미가 작성한다.
+보고서를 이미 커밋하고 제출을 재개한 경우, 다른 항목의 보고서, 설정된 QA 시나리오와 작업 영역의 지식 문서는 제외한다.
+상주 메인은 현재 항목의 계획이나 등록된 보고서로 확인한 파일을 새 출력으로 간주하지 않는다.
+관리형 인수의 기존 조회 계약은 유지한다.
+
+Codex의 로컬 `file-read-diagnostic`은 아래 필드만 남긴다. 상주 실행의 로그와 관리형 실행의
+표준 오류 출력에서 확인한다. 파일 읽기·쓰기 거부 사유도 고정 분류로 표시한다.
+
+| 필드 | 의미 |
+| --- | --- |
+| `role` · `stage` | 메인 또는 역할과 서버 응답에서 확인한 단계. 확인할 수 없는 값은 `unknown` |
+| `pathForm` | 필드 누락, 비문자열, 길이 초과, 제어문자, 절대 경로, 일반 상대 경로, 모호한 입력을 각각 `missing`, `non-string`, `too-long`, `control`, `absolute`, `relative`, `ambiguous`로 구분 |
+| `target` | `runbook`, `configuration`, `qa-scenarios`, `plan`, `implementation-report`, `role-report`, `scouting-log`, `scratch` 중 확인된 대상. 나머지는 `other` |
+| `outcome` · `rpcCode` | 읽기 실패는 `failed`와 반환 코드, 정상 부재는 `expected-absence`와 `null`, 이후 신규 쓰기가 성공한 경우는 `created-after-missing`과 `null`, QA의 확인된 입력 첫 페이지 읽기는 `first-page-read`와 `null` |
+| `area` | 정규 절대 경로에서 확인한 부재와 그 후속 생성에만 표시한다. 고정된 문서 영역과 인수·구현 검증·QA 보고서 등을 구분하며 실제 폴더명은 기록하지 않는다. |
+| `missingReads` | 같은 경로에서 해소되지 않은 부재를 1부터 256까지 누적한다. 이전 버전의 기록에는 이 필드와 `area`가 없다. |
+| `qaLookup` | QA 조회에서 확인된 입력은 `required-input`, 기준 경로 중복은 `repeated-root` 또는 `repeated-docs`, 관례적인 문서 후보는 `conventional-document`, 판별할 수 없으면 `unknown` |
+| `qaInput` | 확인한 입력의 종류만 표시한다. `configuration`, `runbook`, `scenarios`, `plan`, `implementation-report` 중 하나다. |
+| `hasMorePages` | QA가 실제로 읽은 첫 페이지의 뒤에 추가 페이지가 있는지 표시한다. 첫 페이지 기록만으로 전체 검토를 판정하지 않는다. |
+
+경로는 같은 브리지의 메모리에서만 대조한다. 정상 부재 또는 `-32004` 뒤 같은 경로에 `expectedHash:null`로 새 파일을 썼을 때
+앞선 조회의 분류를 한 번 더 기록한다. 그사이 읽기에 성공하거나 기존 파일을 갱신하면 연결을 끝낸다.
+같은 보고서를 두 번 조회한 다음 생성하면 두 부재 행의 횟수는 1과 2이고 생성 행의 횟수는 2다.
+이 숫자는 한 파일의 조회 이력이므로 각 행의 값을 합산하지 않는다.
+다른 역할 또는 다음 턴까지 연결하지 않는다. 파일명·본문·요청 인자·식별자·해시를 새 진단에 넣지 않는다.
+정상 부재는 도구 실패로 집계하지 않는다. 실제로 거부된 호출은 이후 파일을 만들더라도 기존 검토 대상으로 남는다.
+QA의 분류는 확인된 입력과 요청 경로를 메모리에서 대조한다. 관례적인 문서로 분류해도 실제 선택 입력인지
+단정하지 않는다. 분류를 위해 새로 파일을 읽거나 목록을 가져오지 않고, 경로를 자동으로 다시 조합하지 않는다.
+QA 조회 실패와 정상 읽기 기록은 별개다. 성공 행과 신규 생성 행은 검토 집계에 더하지 않는다.
+
+### Codex 메인이 Git 근거를 조회할 때
+
+`resident_git`의 도구 목록은 작업 항목 `key`와 `operation`을 요구한다.
+파일은 해당 작업에서 읽을 수 있는 구체적인 절대 경로로 지정한다.
+
+| 연산 | `paths` | `ref` |
+| --- | --- | --- |
+| `head` | 생략 | 생략 |
+| `show` | 파일 1개 | 허용된 참조를 지정하거나 생략 |
+| `diff` | 파일 1~50개 | 허용된 참조를 지정하거나 생략 |
+| `status` | 파일 1~50개 | 생략 |
+
+`show`와 `diff`에서 참조를 생략하면 현재 HEAD를 사용한다.
+실제 커밋과 보고서 경로는 [기존 Git 접근 범위](./macos-runtime.md)에 따라 조회할 때 확인한다.
+도구 목록의 조건을 적용하지 않는 클라이언트도 같은 실행기 검사를 거친다.
+
+초기 Git 입력 검사에서 거부하면 로컬 메인 루프의 기존 `tool-refused` 행에
+`gitInputReason`으로 처음 위반한 규칙 하나를 기록한다.
+
+| 값 | 판정 |
+| --- | --- |
+| `invalid-operation` | 제공된 연산값을 지원하지 않음 |
+| `paths-type` | 기존 누락값 처리 뒤에도 경로 목록이 배열이 아님 |
+| `head-path-count`, `show-path-count`, `diff-path-count`, `status-path-count` | 해당 연산에서 허용하는 경로 개수를 벗어남 |
+| `head-ref`, `status-ref` | 참조값을 받지 않는 연산에 `ref`가 있음 |
+
+기존 실행기는 누락된 `paths`와 `null`을 빈 목록으로 취급한다. 경로 개수와 참조 조건을
+함께 위반하면 개수를 먼저 판정한다. 공통 필수 키 누락, 권한·파일 접근 거부와 관리형 참조 거부에는
+이 필드를 붙이지 않는다. 입력 원문, 임의의 필드명, 경로, 참조값이나 키를 분류값에 넣지 않는다.
+후속 조회가 성공해도 앞선 거부는 검토 집계에 남는다.
+
+### 계획 인계에서 누락된 Git 조회 필드를 교정할 때
+
+기본 Codex 상주 실행에서 한 주기에 한 번만 교정할 수 있다. 먼저 키 없는 `pipeline_next`가
+현재 진행할 수 있는 항목으로 계획 인계 하나를 가리켜야 한다. 이때 열린 역할 실행과
+단계가 확인되고, 커밋 권한이 있으며, 해당 계획 파일이 로컬에 있어야 한다.
+단계별 모델을 지정한 실행과 다른 도구는 이 교정에 참여하지 않는다.
+
+프로젝트와 클라이언트, 세션 소유권을 검사한 뒤 다음 두 경우에만 잘못된 요청을 실행하지 않고
+`-32602`와 고정된 교정 안내를 보낼 수 있다.
+
+| 남은 입력 | 새 요청에 필요한 값 |
+| --- | --- |
+| `operation`이 `head`이고 다른 필드가 없음 | 확인한 항목의 `key`와 `operation: "head"` |
+| 확인한 항목의 `key`만 있음 | 같은 `key`와 `operation: "head"` |
+
+메인이 누락값을 대신 채우거나 호출을 재생하지 않는다. 추가 필드와 두 필드 동시 누락은
+그대로 중단한다. 일반적인 Git 읽기는 커밋 권한을 추가로 요구하지 않는다.
+
+공통 필드 검사에서 거부한 경우 로컬 `tool-refused`의 `gitShapeReason`은 `missing-key`,
+`missing-operation`, `missing-both`, `extra-field`, `mixed` 중 하나다.
+연산별 검사에서 나오는 `gitInputReason`과 구분한다. 원래 키·경로·임의 필드명은
+분류에 넣지 않는다. 교정 이후에도 최초 거부는 검토 대상이다.
+
+브리지는 본문을 읽기 전 각 요청의 접수 시점에 교정 상태를 확인한다. 교정 전이나 교정 중에
+들어온 요청이 나중에 실행되지 않게 막는다. 기존 요청은 `stale-request`, 교정 대기 중인 다른
+도구는 `correction-pending`으로 구분해 `resident-git-request-blocked`에 기록한다.
+이 요청들은 도구를 실행하지 않는다. 기존 요청 수·대기열·시간 제한을 초기화하지 않는다.
+새 교정이 잘못되거나 실행 권한을 잃으면 주기를 종료한다.
+
+교정된 HEAD 확인 후에는 계획 파일을 다시 읽고 해시와 저장소 상대 경로를 명시해
+`resident_commit`을 호출한다. 이어서 같은 항목의 `resident_dispatch`로 원래 역할을 재개한다.
+교정된 조회 또는 로컬 커밋만으로 주기를 성공 처리할 수 없다. 같은 실행에서 계획 제출이
+확인되고 원래 역할이 완료돼야 한다.
+
+#### 인계 상태 조회와 조건부 계획 제출
+
+도우미는 `board_get`에 선택적 `planHandoff`를 넣어 상태를 전진시키지 않고 인계를 확인한다.
+`qaSubmission`과 함께 사용할 수 없다. 역할·역할 실행 ID, 파이프라인 실행과 계획 단계 ID,
+버전, 템플릿 릴리스 ID와 공백을 제거한 인계 안내의 해시를 대조한다.
+유효한 응답은 `planHandoff.state`가 `current`이고 같은 인계를 구별하는 `stamp`가 있다.
+이미 바뀐 대상, 구형 서버의 일반 보드 응답과 확인할 수 없는 결과로는 교정하지 않는다.
+
+모델은 기존 `plan_submit`에 커밋 문자열을 지정한다. 교정된 인계의 도우미만 검증된 커밋을
+`commit: {sha, planHandoff}`로 묶어 전송한다. 이때 `planHandoff`에는 조회 때 받은
+`stamp`를 포함한다. 기존 문자열만 받는 서버는 이 형식을 거부한다. 서버는 프로젝트의
+쓰기 트랜잭션에서 대상과 인계 기록을 다시 대조한 뒤 일치할 때만 계획을 제출한다.
+다른 실행으로 재배정되거나 이미 제출된 인계에는 같은 제출을 반복하지 않는다.
+
+서버 트랜잭션과 로컬 Git 커밋은 별개다. 커밋 이후에 대상이 바뀌거나 서버 응답이 끊기면
+로컬 커밋을 보존한다. 이전 커밋을 다른 역할 실행에 자동 제출하거나 파일을 초기화하지 않는다.
+
+### Codex 메인이 디렉터리를 탐색할 때
+
+작업 트리에서 경로를 알고 있는 파일은 정확한 절대 경로로 직접 읽는다. 특정 커밋의 근거는
+기존 `resident_git` 계약에 따라 확인한다. 인수 보고서를 작성할 때 상위 폴더를 미리 조회하거나
+만들 필요가 없다. 인수 조건과 쓰기 권한을 충족하면 새 보고서를 쓰는 도구가 필요한 상위 폴더를 만든다.
+
+디렉터리 탐색은 확인한 허용 폴더의 절대 경로에서 시작한다. 하위 폴더는 `role_file_list` 응답 중
+`type`이 `directory`인 항목의 `path`를 그대로 쓴다. 한 페이지에 최대 200개가 반환된다.
+`nextOffset`이 숫자이면 그 값으로 다음 페이지를 확인한다. `incomplete`가 참이거나 `skipped`가
+양수인 결과만으로 필요한 자료가 없다고 단정하지 않는다. 확인할 수 없는 필수 자료는 보고한다.
+
+허용된 경로의 목록 조회에서 대상이나 그 상위 경로가 없으면 `-32004`를 반환한다. 같은 턴에서
+경로를 교정해도 앞선 거부는 검토 대상이다. 권한·소유권·별칭 거부는 기존 중단 규칙을 따른다.
+메인 브리지는 목록 거부 사유를 고정값으로 기록한다. Codex에서 목록 부재와 실행 문맥을 확인하면
+기존 로컬 `tool-refused` 행에 아래 필드를 추가한다.
+
+| 필드 | 의미 |
+| --- | --- |
+| `directoryStage` | 마지막으로 관찰한 메인 단계. 식별할 수 없으면 `unknown` |
+| `directoryArea` | 현재 인수 보고서의 상위 폴더와 정확히 일치하면 `acceptance-parent`, 같은 폴더지만 현재 보고서를 확인하지 못하면 `main-loop-reports`. 그 밖에는 `docs-agents`, `docs`, `scratch`, `repository`, `other`로 구분 |
+| `directoryPage` | 첫 페이지는 `first`, 양의 시작 위치를 지정한 요청은 `continuation` |
+
+영역은 요청한 디렉터리를 가리킨다. 어느 상위 경로가 실제로 없었는지, 모델이 어떤 목적으로
+조회했는지는 이 값으로 판단할 수 없다. `acceptance-parent`는 상주 메인이 확인해 둔 인수 출력이나
+관리형 인수에 배정된 보고서가 현재 단계·항목에 일치할 때만 쓴다. 상주 메인에서 이미 필수 자료로
+확인됐거나 다음 단계 조회로 출력의 연결이 끊긴 경우는 제외한다. 진단은 권한을 부여하거나 서버에
+추가로 확인하지 않는다. 경로·항목 식별자·예외 원문은 남기지 않는다.
+
 실제 설치·native 인수와 OS별 지원 판정은 [C4 후속 인수](../proposals/completed/2026-11-12-codex-dual-client-runtime-follow-ups.md)에 별도로 기록한다.
 
 구 서버는 client를 검사하지 않고 session만으로 행을 삭제할 수 있다. 따라서 schema
@@ -712,6 +874,10 @@ wait-on-QA로 멈추고, 오래된 보고나 닫힌 실패 run은 완료 근거�
 루프만 한다. 기존 그래프·기본값은 보존한다. 계약과 배포 순서는
 [qa-verifier.md](./qa-verifier.md)를 따른다.
 
+QA 역할이 결과 없이 `agent_next`에 `agentRunId`를 명시하면 채널과 관계없이 현재 열린 역할
+실행에만 연결한다. ID가 다르면 새 역할을 만들거나 사용량을 기록하기 전에 거부한다.
+명시적으로 새 QA를 시작하는 기존 경로는 계속 사용할 수 있다.
+
 선택적 `impl-verify` 노드는 implement와 accept 사이(`qa`가 있으면 그 앞)에서 항목 key를 가진
 `impl-verifier`를 호출한다(Pro/Max). 진입 시 구현 완료 `done`을 기록하며, 현재 entry에서
 verify/ok·정상 report/ok로 닫힌 run과 그 run에 묶인 보고가 있어야 다음 노드로 간다. 보고는
@@ -977,6 +1143,41 @@ helper는 full SHA·파일 경로·LF 정규화 내용 hash·agent/key·기존 r
 내용이 바뀌면 이전 커밋으로 제출하지 못한다. board의 planCommit과 인계 커밋은 별도 증거다.
 승인 이후에는 저장된 next 조언 대신 현재 client/hash의 최신 pipeline 응답과 board 증거를 다시 읽는다.
 
+0.6.35부터 확인된 QA 보고서의 인계를 재개한 Codex 역할에는 `report_submit`의 `qa` 입력만
+제시한다. 역할은 준비한 판정과 증거를 그대로 전달하고 `qa.targetCommit`은 검증한 구현 커밋으로
+유지한다. 도우미는 현재 배정과 보고 단계의 receipt, 인계를 대조해 항목·역할·보고서 상대 경로·
+보고서 전체 커밋·실행을 붙인다. 기존 호출이 이 값을 명시하면 모두 일치해야 한다. 인계 없는 역할,
+다른 보고서와 서버의 QA 판정 검사는 그대로다. 거부 시 접근, 입력, 인계 대조, 도구 호출 중
+어느 단계에서 실패했는지와 분류만 진단에 남긴다.
+
+0.6.36부터 상주 Codex가 직접 확인한 QA 보고서 인계는 같은 실행기 프로세스와 세션에서
+이어갈 수 있다. 배정, 기존 AgentRun과 인계 후 receipt, 구현·계획 커밋, 보고서 커밋과
+파일 해시를 함께 보관한다. 보고 전용 턴을 시작하려면 부모 실행 시간과 인계를 처음 확인한
+뒤 300초인 복구 시간에 각각 150초 이상 남아 있어야 한다. 역할 준비 뒤에도 시간을 다시
+확인한다. 부모의 시간이 부족하면 이전 실행의 자식·통신·등록을 정리한 뒤 같은 세션의
+다음 실행으로 한 번 넘긴다.
+
+복구는 현재 세션·배정·브랜치·파일을 대조하고 `board_get`의 `qaSubmission`을 조회한다.
+시작하지 않은 보고 턴은 `unsubmitted`에서만 열 수 있다. 보고 전송 결과가 불명확하면
+조회를 사용한다. `submitted`는 이번 요청과 같은 경로·커밋·판정이 저장됐다는 근거가 있을
+때만 기존 receipt로 종료한다. 부모의 시간 한도가 먼저 끝났다면 이전 실행이 정리된 뒤 같은
+세션의 다음 실행에서 소유권·권한·배정·receipt·파일·저장된 판정을 다시 대조한다. 보고가
+`submitted`이고 종료를 보내기 전이었음이 확실할 때 복구 시간 300초 안에서 기존 receipt로
+한 번 종료할 수 있다. 이미 종료를 보냈거나 전송 여부가 불명확하면 상태만 조회한다. `closed`는 추가 쓰기 없이
+끝낸다. 불일치, 충돌, 미확정 상태는 중단한다. 인계 기록은 메모리에 있으며 실행기 재시작
+뒤의 인계와 관리형 모델의 보고 절차는 각자의 기존 경로를 사용한다.
+
+0.6.37부터 확인된 상주 Codex QA 인계의 보고 전용 턴은 `agent_next({})`로 이미 열린
+보고 단계를 읽는다. `report_submit` 성공 뒤 `agent_next({outcome:"ok", receipt})`로 같은
+단계를 종료한다. `receipt`는 조회 응답의 현재 값이고 `note`는 기존 길이 한도 안에서
+종료에만 쓸 수 있다. 도우미가 프로젝트·역할·항목·실행·배정·클라이언트와 설치 정보를 붙인다.
+이전 형식에 적힌 식별자는 현재 값과 일치할 때 허용하며 `entry`와 `agentRunId`의 `null`은
+미지정으로 처리한다. `installation`을 명시하려면 도우미가 확인한 동일한 설치 정보가 있어야 한다.
+알 수 없는 필드, 조회와 종료 입력의 혼합, 현재 단계와 다른 receipt, 새 인계 요청은 요청을
+서버로 전송하기 전에 거부한다. 거부 진단은 조회·종료의 입력 검사, 소유권 확인, 전송 시도,
+응답 검증을 구분한다. 전송 시도는 역할의 `agent_next` 동작을 기준으로 하며 서버의 수신 여부는
+확인하지 못한다. 진단은 고정된 분류만 기록한다.
+
 로컬 실행은 canonical common Git의 `harness/watch.json`, `watch.lock.json`, `watch.guard`를 공유한다.
 기존 binding 다섯 key는 그대로이고 새 metadata는 top-level `client`, `mode`, `lifecycle`, `children`이다.
 `poller`와 `children` 항목은 `{pid, nonce}`에 선택 key `at`(등록 시각)을 더할 수 있다. 옛 판은 이 key를 무시하고
@@ -1058,8 +1259,9 @@ root deny, 외부/인증 경로 차단, 다른 workspace deny, Git·관리 파�
 `-32005`로 구분한다. 파일을 다시 읽고 현재 내용을 검토한 뒤 정확한 hash로 재시도할 수
 있으며 해당 실패는 파일을 변경하지 않는다. 쓰기 중 파일 identity·내용 변경과 실제
 권한·소유권 거부는 계속 일반 거부로 처리한다.
-허용된 파일의 최초 읽기 또는 디렉터리 조회·검색에서 대상이 없으면 bridge는
-`-32004`로 경로 부재를 알린다.
+허용된 파일의 최초 읽기 또는 디렉터리 조회·검색에서 대상이 없으면 브리지는
+`-32004`로 경로 부재를 알린다. [새 보고서와 이전 탐색 로그](#codex가-새-보고서와-이전-탐색-로그를-읽을-때)에 한해
+현재 단계에 따라 파일 읽기가 정상 부재를 반환할 수 있다.
 이 응답은 쓰기 권한을 부여하지 않는다. 현재 단계가 신규 파일 생성을 요구할 때만
 `expectedHash:null`로 생성하며, 금지된 경로는 존재 여부와 관계없이 일반 거부로 남긴다.
 읽기·검색·요청 크기는 제한되고 불완전한 검색은 명시하며 검증 성공으로 취급하지 않는다.
@@ -1076,6 +1278,66 @@ generation과 함께 background log에, foreground는 stderr에 남긴다. nativ
 검증된 stage·exit·출력 크기 진단을 포함한다. 도구 인자·경로·파일 본문·요청 ID·토큰과
 임의 exception 문구는 남기지 않는다. 이 기록은 실패 원인 관찰이며 실행 권한이나 재시도
 허용 범위를 바꾸지 않는다.
+
+macOS에서 Codex가 명령을 실행하거나 등록 해제를 처리할 때 오류가 발생하면 로컬
+`macos-command-settlement` 행을 남긴다. `phase`는 처음 관찰한 오류 지점인
+`registration`, `activation`, `monitor`, `supervisor`, `quiescence`, `settlement` 중 하나다.
+`systemCode`는 허용 목록에 있는 시스템 오류 코드이며 알 수 없으면 `null`이다.
+`outcome`은 자식 등록을 확인하지 못한 경우 `not-confirmed`, 정산하지 못한 경우 `retained`,
+세션이나 자식이 달라진 경우 `replaced`, 등록 해제를 마친 경우 `settled`다.
+여기서 `settled`는 명령 자체의 성공을 뜻하지 않는다. 이 진단을 도구 거부로 중복 집계하지 않는다.
+저장 공간이 부족한 동안에는 진단도 기록되지 않을 수 있다.
+
+플러그인 0.6.43부터 기본 Codex 역할의 App Server 통신과 소유권 확인에서 실패가 관측되면
+역할 호출마다 최대 한 번 `role-transport-diagnostic`을 로컬에 기록한다. 상주 실행은 백그라운드
+로그, 일반 포그라운드 실행은 표준 오류를 사용한다. 호스트 정책 사전 점검과 메인 턴,
+별도 관리형 모델 전송에는 이 역할 진단을 추가하지 않는다.
+
+| 필드 | 의미 |
+| --- | --- |
+| `role` | 고정 역할명. 사용자 워크스페이스의 개발자 이름은 `dev`로 표시한다. |
+| `firstCause` | 부모가 첫 오류에서 관측한 분류다. `stdin-error`, `response-parse`, `response-handler`, `process-error`, `process-exit`, `process-close`, `transport-notification`, `ownership-check` 중 하나다. |
+| `systemCode` | 입력 파이프 또는 자식 프로세스 오류의 허용된 시스템 코드다. 모르면 `null`이다. |
+| `ownership` | 소유권 확인 예외에서 확인할 수 있는 `phase`, `target`, `systemCode`만 담는다. 확인할 근거가 없으면 `null`이다. |
+| `monitorTerminationRequested` | 소유권 확인을 담당하는 감시기가 자식에게 종료 신호를 요청했는지 나타낸다. |
+| `exitCode`, `exitSignal` | 부모가 관측한 프로세스의 종료 코드와 허용된 신호다. 확인하지 못한 값은 `null`이다. |
+| `turnStartRequested`, `turnStarted`, `matchingTerminal` | 턴 시작 요청 시도, 턴 식별자 수신, 같은 턴의 종료 알림 확인을 각각 나타낸다. |
+
+첫 관측은 메모리에 보관하고 정리 단계에서 종료 정보를 덧붙인다. `process-exit`은 종료가 먼저
+관측된 뒤 통신 실패가 확인된 경우다. 별도 종료 이벤트 없이 닫힘이 먼저 오면 `process-close`로
+분류한다. 정상 종료 뒤 발생한 연결 닫힘은
+실패로 세지 않는다. 응답을 해석하지 못한 경우와 해석한 응답을 처리하다 실패한 경우를 구분한다.
+자식이 보낸 `transport/error` 본문의 임의 필드는 신뢰하지 않는다. 감시기의 종료 요청은 자식이 실제로
+그 신호 때문에 종료됐다는 증거가 아니다. `matchingTerminal`이 참이어도 역할 판정 성공을 뜻하지 않는다.
+통신 거부 응답, 사용량, 자식 등록 해제와 잠금 보존 조건을 변경하지 않으며 기존 도구 거부 수와
+중복 집계하지 않는다. 원문, 표준 오류 내용, 파일 경로와 실행 식별자는 기록하지 않는다.
+정리 때에도 저장이 불가능하거나 부모 프로세스가 그 전에 끝나면 이 행이 남지 않을 수 있다.
+
+소유권 확인 중 보호 디렉터리의 `owner.json` 쓰기에 실패한 경우에는 정리 과정의 읽기 오류가
+호출자에게 전달돼도 먼저 포착한 `state-write`와 `guard-owner`, 허용된 시스템 코드를 역할 진단에
+사용한다. 이 정보는 해당 예외 객체에 연결된 메모리에만 남는다. 기존 예외, 파일 내용과 잠금
+보존 규칙은 그대로다. 자식 내부의 실패가 프로세스 종료로만 관찰되면 부모는 종료 정보만 기록한다.
+
+`role_command_exec` 입력 거부는 역할의 `role-tool-failed`와 메인의 `tool-refused`에
+`commandInputReason`을 추가한다. 실행기가 해당 입력을 검사하면서 판정한 경우에만 첫 거부 조건을 남긴다.
+
+| 사유 | 거부 조건 |
+| --- | --- |
+| `arguments-type` · `unexpected-field` | 인자가 객체가 아니거나 도구가 받지 않는 필드가 있다. |
+| `command-missing` · `command-type` | 명령이 누락됐거나 문자열이 아니다. |
+| `command-empty` · `command-too-long` · `command-nul` | 공백을 제외하면 비어 있거나 원래 문자열이 4,096 UTF-16 코드 단위를 넘거나 널 문자를 포함한다. |
+| `cwd-format` · `cwd-not-directory` | 작업 폴더 형식이 잘못됐거나 허용된 위치에 디렉터리 대신 파일이 있다. |
+| `timeout-invalid` | 제한 시간이 허용된 정수 범위를 벗어난다. |
+
+도구 인자를 검사하기 전에 브리지가 프로젝트를 확인하고 일치하는 `project` 필드를 제거한다. 프로젝트·소유권·권한
+거부는 명령 형식 오류로 분류하지 않는다. 디렉터리가 아닌 작업 위치의 기존 거부 코드는 Windows `-32000`,
+macOS `-32602`다. 명령 원문, 임의 필드명과 작업 폴더명은 세부 사유에 넣지 않는다.
+
+4,096단위는 스크립트 파일의 바이트 수와 다르다. 길이가 긴 검증 코드는 실행할 역할의 허용된 임시 폴더에
+`role_file_write`로 준비하고 짧은 Node 명령으로 실행한다. 명령이 참조할 위치는 복사본의
+`STAGEKEEPER_ROLE_SCRATCH`다. 파일을 준비할 때도 기존 쓰기 권한과 해시 검사가 적용된다.
+입력 거부를 받은 도구는 자동으로 파일을 쓰거나 명령을 다시 실행하지 않는다.
+
 `view_image`와 `request_permissions_tool`도 모든 역할에서 비활성화하며 effective config로
 확인한다. 기존 named filesystem/network policy와 승인 거부는 유지한다.
 
@@ -1253,3 +1515,21 @@ an unconfirmed external revoke remains explicitly unconfirmed and never removes 
 Signed raw-body webhooks stop authorization or invalidate scope and deduplicate delivery IDs in the same DB transaction.
 
 See [ADR-0006](../ADR/0006-optional-github-repository-list.md) and the README's optional-list setup for keyring, maintenance and activation/rollback contracts.
+
+## 사용량 초기화권
+
+- 사용자 생성 트랜잭션의 DB 트리거가 가입분 1장을 지급한다. 도입 시 기존 계정도 1장씩 받는다.
+  재로그인은 지급하지 않는다. 삭제된 계정의 초기화권과 사용 기록은 함께 삭제된다.
+- Polar에서 해당 계정의 Pro 또는 Max 구독 상품에 대해 실제로 결제된 양수 주문을 확인하면
+  계정별 첫 결제분 3장을 지급한다. 주문을 오래된 순으로 확인하므로 기존 결제자도 동기화 시 대상이다.
+  지급 키와 순번의 고유 제약은 소비 후에도 유지한다. 갱신·플랜 변경·재구독·중복 전송은 추가 지급하지 않는다.
+  가입과 결제 지급분은 무기한이다. 수동 플랜 변경이나 체험 상태만으로 지급하지 않는다.
+- 운영자는 이벤트와 보상에 대해 무기한이나 미래 UTC 만료 시각을 정한다. 계정별 요청 UUID로 중복 지급을 막는다.
+  유효 기간은 만료 시각 직전까지다. 같은 만료 시각은 수량을 묶고 무기한은 마지막에 둔다.
+  서버는 사용 가능한 묶음별 대표 ID·만료 시각·수량만 공개한다. 개별 지급 사유와 사용 시각은 DB에 보존한다.
+- 웹 세션의 계정만 초기화할 수 있다. Free와 Pro에서 현재 사용률이 양수이면 직접 선택한 1장을 쓴다.
+  Max는 보유만 가능하다. 사용 직전 계정 잠금 후 가입자의 현재 제한 상태와 서버가 검증한 웹 세션 버전을 확인하고,
+  DB 시각으로 구간과 유효성을 확인한다. 잠금 대기 중 회원이 제한되거나 세션이 회수되면 초기화권과 사용량은 그대로다.
+  화면을 연 뒤 한도 구간·플랜·사용률·초기화 버전이 변하거나 선택한 권이 만료·소진되면 변경 없이 다시 조회한다.
+- 사용 시각 기록과 사용 횟수 0 설정, 초기화 버전 증가를 한 트랜잭션에 넣는다.
+  현재 구간 시작과 종료 시각, 진행 중인 실행, 요청 제한은 유지한다. 같은 구간의 재전송도 추가 차감하지 않는다.
