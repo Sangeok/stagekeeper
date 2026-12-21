@@ -28,11 +28,10 @@ async function fixture(t: TestContext) {
     ADMIN_REALM: "local", ADMIN_SERVICE_ORIGIN: origin, ADMIN_LOCAL_FIRST_OPERATOR_ID: String(target),
     ADMIN_LOCAL_OPERATOR_IDS: String(target), ADMIN_LOCAL_ACTIONS: "operator_register,operator_role",
     ADMIN_VERIFY_KEY: pair.publicKey.export({ format: "der", type: "spki" }).toString("base64"),
-    ADMIN_OTP_KEYS: "{}",
+    ADMIN_OTP_KEYS: "{}", NODE_ENV: "test",
   };
   delete process.env.VERCEL;
   delete process.env.VERCEL_ENV;
-  delete process.env.NODE_ENV;
   t.after(async () => {
     process.env = previous;
     try {
@@ -176,6 +175,16 @@ it("rejects wrong scopes, members, existing operators, stale revisions and concu
   assert.deepEqual(await f.apply("register", null), { status: "conflict" });
   assert.deepEqual(await f.apply("activate", 1), { status: "conflict" });
   assert.equal((await f.audit()).length, 1);
+  const registration = await f.db.adminAccessLog.findFirstOrThrow({ where: { targetOperatorId: f.target, action: prefix + "register" } });
+  f.readyOtp();
+  await f.db.adminAccessLog.update({ where: { requestId: registration.requestId }, data: { after: "active" } });
+  assert.deepEqual(await f.apply("activate", 0), { status: "conflict" });
+  assert.deepEqual(await f.apply("revoke", 0), { status: "conflict" });
+  await f.db.adminAccessLog.update({ where: { requestId: registration.requestId }, data: { after: "inactive" } });
+  await f.db.adminOperator.update({ where: { githubId: f.target }, data: { permissions: [...permissions, "operators.manage"] } });
+  assert.deepEqual(await f.apply("activate", 0), { status: "conflict" });
+  assert.deepEqual(await f.apply("revoke", 0), { status: "conflict" });
+  await f.db.adminOperator.update({ where: { githubId: f.target }, data: { permissions } });
   assert.deepEqual(await f.apply("revoke", 0), { status: "applied", state: "revoked", revision: 1, sessions: 0 });
   f.readyOtp();
   assert.deepEqual(await f.apply("activate", 1), { status: "conflict" });

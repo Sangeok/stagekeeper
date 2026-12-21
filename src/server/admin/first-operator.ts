@@ -31,13 +31,16 @@ async function ownRegistration(tx: DB, targetId: number) {
       action: { in: Object.values(auditActions) }, targetKind: "operator", targetOperatorId: targetId,
       reason: auditReason, operatorId: null, status: 200,
     },
-    select: { action: true },
+    select: { action: true, before: true, after: true, affected: true },
   });
-  return {
-    registrations: events.filter(event => event.action === auditActions.register).length,
-    activations: events.filter(event => event.action === auditActions.activate).length,
-    revocations: events.filter(event => event.action === auditActions.revoke).length,
-  };
+  const registrations = events.filter(event => event.action === auditActions.register
+    && event.before === "absent" && event.after === "inactive" && event.affected === 0).length;
+  const activations = events.filter(event => event.action === auditActions.activate
+    && event.before === "inactive" && event.after === "active" && event.affected === 0).length;
+  const revocations = events.filter(event => event.action === auditActions.revoke
+    && (event.before === "active" || event.before === "inactive") && event.after === "revoked"
+    && event.affected !== null && event.affected >= 0).length;
+  return { registrations, activations, revocations, valid: registrations + activations + revocations === events.length };
 }
 
 async function firstOperatorIn(tx: DB, request: FirstOperatorRequest): Promise<Result> {
@@ -49,6 +52,7 @@ async function firstOperatorIn(tx: DB, request: FirstOperatorRequest): Promise<R
   const state = operator ? operator.active ? "active" : "inactive" : "absent";
   const sessions = await tx.adminSession.count({ where: { operatorId } });
   const history = await ownRegistration(tx, operatorId);
+  if (!history.valid) return { status: "conflict" };
   if (action === "register") {
     if (operator || history.registrations || history.activations || history.revocations
       || await tx.adminOperator.count() || await tx.adminSession.count()) return { status: "conflict" };
@@ -57,7 +61,8 @@ async function firstOperatorIn(tx: DB, request: FirstOperatorRequest): Promise<R
       || !(operator.active && revision === 1 && history.activations === 1
         || !operator.active && revision === 0 && history.activations === 0)) return { status: "conflict" };
     if (action === "activate") {
-      if (operator.active || sessions || await tx.adminOperator.count() !== 1) return { status: "conflict" };
+      if (operator.active || sessions || operator.lastStep !== -1 || operator.failures !== 0 || operator.retryAt !== null
+        || await tx.adminOperator.count() !== 1) return { status: "conflict" };
       if (!otpReady(otpCredentials(), operatorId)) return { status: "denied" };
     }
   }
@@ -96,7 +101,7 @@ export async function runLocalFirstOperator(db: PrismaClient, input: unknown): P
         SELECT current_database()::text AS name, host(inet_server_addr()) AS host,
           inet_server_port() AS port, current_user::text AS role
       `;
-      if (!matchesSettingsDatabase(target.name, target.url, database, target.githubActions)
+      if (!matchesSettingsDatabase(current.name, current.url, database, current.githubActions)
         || database?.role !== target.role) return { status: "denied" };
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('stagekeeper.admin.operators'))`;
       return firstOperatorIn(tx, parsed.data);

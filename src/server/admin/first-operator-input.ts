@@ -35,7 +35,7 @@ export function parseFirstOperatorArgs(args: string[]): FirstOperatorRequest | n
   return parsed && confirmedFirstOperator(parsed) ? parsed : null;
 }
 
-export function firstOperatorTarget(targetId: number, env = process.env) {
+export function firstOperatorTarget(targetId: number, env: Readonly<Record<string, string | undefined>> = process.env) {
   if (!operatorId.safeParse(targetId).success || env.ADMIN_LOCAL_FIRST_OPERATOR_ID !== String(targetId)
     || env.ADMIN_REALM !== "local" || env.VERCEL || env.VERCEL_ENV || env.NODE_ENV === "production"
     || env.AWS_LAMBDA_FUNCTION_NAME || env.NETLIFY || env.RENDER || env.K_SERVICE)
