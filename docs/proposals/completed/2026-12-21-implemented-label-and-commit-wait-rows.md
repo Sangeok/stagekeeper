@@ -1,19 +1,19 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-21"
 approved-by: "user"
 approved-at: "2026-12-21"
 approval-scope: "Show done items as Implemented until the acceptance record and Accepted after it on the Board, item page, History and Backlog; show commit waits in Board Activity and Team rows; update copy docs, demo data and add a K-5 scene. Keep stored status values and the server pipeline unchanged."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-21"
+verification-summary: "check·test:fsd·test:server·test:architecture·build와 실제 앱 확인을 통과했고, #754의 CI(check, screen-capture)가 녹색이었다. 화면 판정은 Board 1280 한 행의 판정 오류로 멈춰 judge-wrong으로 병합했다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: ["user:Sangeok"]
 related:
-  - "docs/bugs/active/board-rows-hide-commit-wait.md"
+  - "docs/bugs/completed/2026-12-21-board-rows-hide-commit-wait.md"
 ---
 
 # 완료 상태 이름을 Implemented·Accepted로 나누고 커밋 대기를 Board 줄에 보인다
@@ -22,7 +22,7 @@ related:
 
 `done` 상태는 구현 구간이 끝났다는 뜻인데 화면은 "Done"이라고 써서, impl-verify·qa·accept 단계가 남았거나 커밋을 기다리는
 항목도 다 끝난 것처럼 읽힌다. 표시 이름을 acceptance record 전에는 **Implemented**, 뒤에는 **Accepted**로 나누고,
-Board의 Activity·Team 줄이 커밋 대기를 보이게 한다([결함 기록](../../bugs/active/board-rows-hide-commit-wait.md)).
+Board의 Activity·Team 줄이 커밋 대기를 보이게 한다([결함 기록](../../bugs/completed/2026-12-21-board-rows-hide-commit-wait.md)).
 저장된 상태 값과 서버 파이프라인은 바꾸지 않는다.
 
 ## Goal
@@ -154,13 +154,15 @@ npm run app:verify -- launch
 | `npm run test:architecture` | 통과 | 1026개 통과, 7개 건너뜀 |
 | `npm run build` | 통과 | — |
 | `npm run app:verify -- launch` | 확인 | Board·항목 상세(K-4·K-5·K-8)·History·Backlog·Pipeline. Backlog의 열린 항목은 3개 그대로 |
+| PR #754 CI | 통과 | `check (required)`, screen-capture, pr-screens, pr-language, test-changes(이름 바꾼 테스트 1개, 판정 모델 18개 hunk 중 느슨해짐 0개) |
+| 화면 판정 | 멈춤 뒤 병합 | 4번 돌렸다. 문장과 Backlog 제거 표시를 고친 뒤 마지막 판정은 `/p/demo` 1280 한 행에서 "Board에 배너가 없다"고 멈췄다. product-copy §5가 Board의 "Waiting on you" 줄을 배너로 정하고 앞선 3번은 같은 사진이 통과해, 사용자가 `judge-wrong`을 정했다(PR 댓글) |
 | 통합 테스트 | 실행 안 함 | 로컬 Postgres가 없어 CI에서 확인한다. 바뀐 문구와 로더 모양을 `tests/server/integration`에서 찾아 충돌이 없음을 확인했다 |
 
 ## Risks and Rollback
 
 잔여 리스크:
 
-- 데모에 파이프라인이 하나 늘어 Pipeline 탭 목록과 Backlog의 파이프라인 선택지가 달라진다. 배너는 모든 프로젝트 탭에서 K-8을 함께 말한다.
+- 데모에 파이프라인이 하나 늘어 Pipeline 탭 목록과 Backlog의 파이프라인 선택지가 달라진다. 배너(Board에서는 "Waiting on you" 줄)는 Inbox를 뺀 프로젝트 탭과 항목 상세에서 K-8을 함께 말하고, Board와 Inbox의 Next 상자는 K-8 커밋 줄을 먼저 보인다. Projects 화면은 "1 open agent run"을 보인다.
 
 롤백 방법:
 
@@ -168,21 +170,15 @@ npm run app:verify -- launch
 
 ## Completion or Closure Notes
 
-완료 기록(`status: "completed"`일 때 작성):
+- completed-at: 2026-12-21
+- verification-summary: front matter와 같다.
+- implementation PR/commit: [#754](https://github.com/Sangeok/stagekeeper/pull/754), `dev` 병합 커밋 `2b665a74`
+- changed files summary: 엔티티 상태 이름 함수(`itemStateLabel`), Board briefing과 로더, 항목 상세·History·Backlog 화면과 로더,
+  앱 안 문서 페이지, `CONTEXT.md`·`README.md`·`product-copy.md`·`pipeline-execution.md`, verify-stagekeeper 스킬,
+  데모 데이터(K-8과 두 번째 파이프라인), 장면 2개(accepted-item, backlog-removed), 테스트
+- remaining follow-up: 없음. 운영 화면에는 다음 `main` 승격 때 반영된다.
 
-- completed-at: TBD
-- verification-summary: TBD
-- implementation PR/commit: TBD
-- changed files summary: TBD
-- remaining follow-up: TBD
-
-닫힘 기록(`status: "closed"`일 때 작성):
-
-- closed-at: TBD
-- closed-by: TBD
-- closed-reason: TBD
-- close summary: TBD
-- remaining follow-up: TBD
+닫힘 기록: 해당 없음
 
 ## Review Checklist
 
@@ -199,5 +195,5 @@ npm run app:verify -- launch
 - [x] 검증 명령과 성공 기준이 적혀 있다.
 - [x] 검증 실패가 있다면 기존 실패와 신규 실패를 구분했다.
 - [x] 잔여 리스크를 명시했다. 없으면 "없음"이라고 적었다.
-- [ ] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 실제 수행 결과로 갱신되어 있다.
+- [x] 완료 문서라면 `completed-at`, `verification-summary`, Completion or Closure Notes가 실제 수행 결과로 갱신되어 있다.
 - [ ] 닫힌 문서라면 `closed-at`, `closed-by`, `closed-reason`, Completion or Closure Notes가 닫힘 결정과 일치한다.

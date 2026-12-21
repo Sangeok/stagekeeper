@@ -1,20 +1,20 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "low"
 created-at: "2026-12-21"
-completed-at: null
+completed-at: "2026-12-21"
 found-in: "dev `c8f16535`"
 owners: ["user:Sangeok"]
 related:
-  - "docs/proposals/active/implemented-label-and-commit-wait-rows.md"
+  - "docs/proposals/completed/2026-12-21-implemented-label-and-commit-wait-rows.md"
 primary-area: "web/board"
 observed-environments:
   - "사용자 프로젝트 | Board 화면 | 클라이언트 미상 | impl-verifier"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/754"
-conclusion-summary: null
+conclusion-summary: "Board의 Activity·Team 줄이 커밋 대기를 주인의 차례로 보이게 고쳤고, 단위 테스트와 #754 화면 촬영의 데모 K-8로 세 완료 기준을 확인했다."
 follow-up: []
 ---
 
@@ -25,7 +25,7 @@ follow-up: []
 에이전트가 커밋을 넘긴 뒤(`agent_next` outcome `handoff`) 배너는 "ITEM-05 is waiting for your commit"이라고 하지만,
 같은 화면의 Activity 줄은 "waiting for impl-verifier · impl-verify"(최근 60분 안이면 "working: impl-verifier · impl-verify"),
 Team 줄은 "impl-verifier Ready for ITEM-05"라고 한다. Board 로더가 실행 사실의 `handoff`를 줄에 넘기지 않아서다.
-모든 단계의 핸드오프에 같은 일이 생긴다. 원인을 확인했고 수정은 [제안서](../../proposals/active/implemented-label-and-commit-wait-rows.md)와 함께 진행한다.
+모든 단계의 핸드오프에 같은 일이 생긴다. 원인을 확인했고 [제안서](../../proposals/completed/2026-12-21-implemented-label-and-commit-wait-rows.md)와 함께 #754에서 고쳤다.
 
 ## Symptom
 
@@ -65,7 +65,7 @@ Team 줄은 "impl-verifier Ready for ITEM-05"라고 한다. Board 로더가 실�
 - Alternatives: 줄을 배너 문구로 통째로 바꾸는 안은 Activity의 짧은 줄 형식과 맞지 않아 고르지 않았다.
 - Affected files: 제안서의 Affected Files 참고
 - Out of scope: 서버 파이프라인과 저장 상태 값
-- Design change: [implemented-label-and-commit-wait-rows.md](../../proposals/active/implemented-label-and-commit-wait-rows.md)
+- Design change: [2026-12-21-implemented-label-and-commit-wait-rows.md](../../proposals/completed/2026-12-21-implemented-label-and-commit-wait-rows.md)
 
 ## Verification
 
@@ -79,11 +79,12 @@ Team 줄은 "impl-verifier Ready for ITEM-05"라고 한다. Board 로더가 실�
 
 ## Resolution
 
-아직 닫지 않음
+[#754](https://github.com/Sangeok/stagekeeper/pull/754)가 `dev`에 병합됐다(병합 커밋 `2b665a74`). Verification의 세 완료 기준을 모두 확인했다.
 
-- Outcome: 아직 닫지 않음
-- Fix: 아직 닫지 않음
-- Remaining risk: 아직 닫지 않음
+- Outcome: `fixed`
+- Fix: Board 로더가 실행 사실의 `handoff` 유무를 줄에 넘기고, Activity 줄은 `waiting for your commit · <node>`, Team 줄은
+  `Waiting for your commit on <KEY>`로 쓴다. 같은 에이전트에 일하거나 준비된 항목이 있으면 그것을 먼저 보인다.
+- Remaining risk: `main` 승격 전까지 운영 화면에는 반영되지 않는다. 실제 프로젝트의 핸드오프 화면은 데모 데이터와 단위 테스트로만 확인했다.
 
 ## Review Checklist
 
