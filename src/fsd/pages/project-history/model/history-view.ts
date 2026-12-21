@@ -2,7 +2,7 @@ import type { RepoRef } from "@/fsd/entities/board-item";
 import type { HistoryEventInput, HistoryReportInput } from "@/fsd/widgets/history-feed";
 
 export type ItemHistorySummary = {
-  id: string; key: string; title: string; status: string; discardedAt: Date | null; at: Date;
+  id: string; key: string; title: string; status: string; accepted: boolean; discardedAt: Date | null; at: Date;
 };
 export type ExpandedItemHistory = {
   key: string; events: readonly HistoryEventInput[]; reports: readonly HistoryReportInput[];

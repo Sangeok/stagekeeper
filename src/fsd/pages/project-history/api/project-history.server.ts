@@ -22,6 +22,7 @@ export async function loadProjectHistory({ slug, projectId, searchParams, now }:
       cutoff === null ? false : hasProjectHistoryBefore(projectId, "all", cutoff),
       loadProjectRepository(projectId),
     ]);
+    const accepted = await acceptedItemIds(projectId, page.rows.map(row => row.id));
     const item = typeof query.item === "string" ? page.rows.find(row => row.key === query.item) : undefined;
     let expanded = null;
     if (item) {
@@ -34,7 +35,7 @@ export async function loadProjectHistory({ slug, projectId, searchParams, now }:
         reports: history.rows.filter(row => row.source === "report"), currentRounds,
         nextCursor: history.next === null ? null : formatHistoryCursor(history.next), hasBefore: itemBefore !== null };
     }
-    return { slug, mode: "items", items: page.rows, repo, expanded,
+    return { slug, mode: "items", items: page.rows.map(row => ({ ...row, accepted: accepted.has(row.id) })), repo, expanded,
       before: before === null ? null : formatHistoryItemCursor(before), hasBefore: before !== null,
       nextCursor: page.next === null ? null : formatHistoryItemCursor(page.next), historyTruncated: truncated };
   }
@@ -53,4 +54,15 @@ export async function loadProjectHistory({ slug, projectId, searchParams, now }:
 async function withPipelineNames(projectId: string, events: HistoryEventRecord[]): Promise<HistoryEventRecord[]> {
   const changes = await loadPipelineChanges(prisma, projectId, events.map(event => event.note));
   return events.map(event => ({ ...event, pipelineChange: event.note ? changes[event.note] ?? null : null }));
+}
+
+async function acceptedItemIds(projectId: string, backlogItemIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (backlogItemIds.length === 0) return new Set();
+  const rounds = await prisma.boardItem.findMany({
+    where: { projectId, backlogItemId: { in: [...backlogItemIds] } },
+    orderBy: [{ proposedOn: "desc" }, { id: "desc" }],
+    distinct: ["backlogItemId"],
+    select: { backlogItemId: true, acceptedAt: true },
+  });
+  return new Set(rounds.filter(round => round.acceptedAt !== null).map(round => round.backlogItemId));
 }

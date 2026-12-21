@@ -17,8 +17,8 @@ The Backlog project tab, `/p/<slug>/backlog`, or **Open backlog** from an empty 
 Preconditions: none beyond the baseline. Step 4 needs its own launch, or do it before step 5.
 
 1. Open `<url>/p/demo/backlog`. Expect rows K-1, K-2, K-3, K-6 and K-7; only K-7 is not on the board
-   (§8 second line) and has `button "Put on the board"`. Press `link "Show removed"`; K-4 and K-5
-   appear with the §8 Done mark.
+   (§8 second line) and has `button "Put on the board"`. Press `link "Show removed"`; K-4, K-5 and K-8
+   appear with the §8 Implemented mark; K-4 and K-8 read "On board: Implemented" and K-5 "On board: Accepted".
 2. In the Add backlog item form, fill `textbox "Title"` and press `button "Add"`. Expect a new row with
    the key the server assigns (`ITEM-01`; the seeded `K-` keys do not affect it). Re-read: reload;
    the row is still there.

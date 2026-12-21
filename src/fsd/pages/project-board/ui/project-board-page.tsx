@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { OverBudgetChip, statusLabel } from "@/fsd/entities/board-item";
+import { OverBudgetChip, itemStateLabel } from "@/fsd/entities/board-item";
 import { cn } from "@/fsd/shared/lib/class-name";
 import { Chip } from "@/fsd/shared/ui/chip";
 import { itemPath } from "@/fsd/shared/routes/project";
@@ -45,7 +45,7 @@ function ActivityRow({ slug, item }: { slug: string; item: ActivityItem }) {
       </span>
       <span className="flex items-center gap-1.5">
         {item.overBudget ? <OverBudgetChip /> : null}
-        <Chip tone="done">{statusLabel(item.status)}</Chip>
+        <Chip tone="done">{itemStateLabel(item.status, item.accepted)}</Chip>
       </span>
     </Link>
   );

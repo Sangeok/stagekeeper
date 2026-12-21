@@ -44,10 +44,11 @@ Demo data (fixture only — no real accounts or tokens):
 | K-1 | On hold — Inbox card with resume buttons |
 | K-2 | In review at the implementation gate — Inbox card with **Approve implementation** |
 | K-3 | Implementing |
-| K-4 | Done, acceptance failed — item page with **Run acceptance again** |
-| K-5 | Done and accepted |
+| K-4 | Implemented, acceptance failed — item page with **Run acceptance again** |
+| K-5 | Accepted |
 | K-6 | Proposed |
 | K-7 | Backlog only, not on the board |
+| K-8 | Implemented on the **Implementation check** pipeline, waiting at impl-verify for your commit of `docs/agents/impl-verifier/K-8.md` |
 
 Actions change this data. To start again from it, run cleanup and launch.
 

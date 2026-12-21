@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { statusLabel } from "@/fsd/entities/board-item";
+import { itemStateLabel, statusLabel } from "@/fsd/entities/board-item";
 import { cn } from "@/fsd/shared/lib/class-name";
 import { Chip } from "@/fsd/shared/ui/chip";
 
@@ -13,6 +13,7 @@ export type BacklogRow = {
   area: string;
   source: string;
   status: string | null;
+  accepted: boolean;
   removedAt: Date | null;
 };
 
@@ -43,12 +44,12 @@ export function BacklogTable({ rows, renderRowActions, renderRowPanel, canWrite 
             <p className="text-xs text-quiet">
               Added by {row.addedBy === "feature-scout" ? "feature-scout" : "You"}
               {row.area ? <> · <span className="font-mono">{row.area}</span></> : null}
-              {" · "}{row.status ? `On board: ${statusLabel(row.status)}` : statusLabel(null)}
+              {" · "}{row.status ? `On board: ${itemStateLabel(row.status, row.accepted)}` : statusLabel(null)}
             </p>
           </div>
           <div className="ml-auto flex justify-end">
             {row.removedAt ? (
-              <span className="text-xs">{row.removedReason === "done" ? "Done" : row.removedReason === "discarded" ? "Discarded" : "Removed"}</span>
+              <span className="text-xs">{row.removedReason === "done" ? statusLabel("done") : row.removedReason === "discarded" ? "Discarded" : "Removed"}</span>
             ) : canWrite && renderRowActions ? (
               renderRowActions(row)
             ) : null}
