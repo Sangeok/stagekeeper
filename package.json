@@ -18,6 +18,8 @@
     "find:green-dev": "node scripts/checks/find-green-dev-commit.mjs",
     "pr": "node scripts/pr/index.mjs",
     "app:verify": "node --import tsx scripts/verify/stagekeeper.ts",
+    "ops:check:local": "node --conditions=react-server --import tsx scripts/check-local-operations.ts",
+    "admin:retention:local": "node --conditions=react-server --import tsx scripts/admin-retention-local.ts",
     "github:maintenance": "node --conditions=react-server --import tsx scripts/maintain-github-connections.ts",
     "test:architecture": "node --test \"scripts/**/*.test.mjs\" \".github/actions/gate-record/record.test.mjs\" \".github/actions/post-merge-failure-record/record.test.mjs\" \".github/actions/post-merge-auto-fix/fix.test.mjs\" \".github/actions/test-weakening/weakening.test.mjs\" \".github/actions/test-weakening/changes.test.mjs\" \".github/actions/test-weakening/evaluate.test.mjs\"",
     "test:scripts": "node --import tsx --test \"scripts/**/*.test.mjs\" \"scripts/**/*.test.ts\" \".github/actions/gate-record/record.test.mjs\" \".github/actions/post-merge-failure-record/record.test.mjs\" \".github/actions/post-merge-auto-fix/fix.test.mjs\" \".github/actions/test-weakening/weakening.test.mjs\" \".github/actions/test-weakening/changes.test.mjs\" \".github/actions/test-weakening/evaluate.test.mjs\"",

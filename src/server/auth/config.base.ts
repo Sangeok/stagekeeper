@@ -13,7 +13,10 @@ export const PUBLIC_EXACT = new Set([
   "/account-deleted",
 ]);
 export const PUBLIC_PREFIXES = ["/login"];
-export const AFTER_SIGN_IN = "/projects";const DEVICE_CONNECT_PATH = "/connect";
+export const AFTER_SIGN_IN = "/projects";
+export const ACCOUNT_SETTINGS_PATH = "/settings/account";
+export const DEVICE_CONNECT_PATH = "/connect";
+export const DEVICE_CONNECT_SIGN_IN_PATH = `/login?callbackUrl=${encodeURIComponent(DEVICE_CONNECT_PATH)}`;
 
 export function signInDestination(callbackUrl: string | string[] | undefined, origin: string): string {
   if (typeof callbackUrl !== "string") return AFTER_SIGN_IN;
@@ -30,14 +33,15 @@ export const authConfigBase = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 8 },
   pages: { signIn: "/login" },
   callbacks: {
-    authorized({ auth, request: { nextUrl } }) {
-      const isLoggedIn = !!auth?.user;
+    authorized({ auth, request: { method, nextUrl } }) {
       const { pathname } = nextUrl;
-      if (PUBLIC_EXACT.has(pathname)) return true;
-      if (PUBLIC_PREFIXES.some((r) => pathname.startsWith(r))) {
-        return isLoggedIn ? Response.redirect(new URL(AFTER_SIGN_IN, nextUrl)) : true;
+      if (PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((r) => pathname.startsWith(r))) return true;
+      if (pathname === DEVICE_CONNECT_PATH && (!auth?.user || auth.user.restricted)) {
+        const status = method === "GET" || method === "HEAD" ? 307 : 303;
+        const destination = auth?.user?.restricted ? ACCOUNT_SETTINGS_PATH : DEVICE_CONNECT_SIGN_IN_PATH;
+        return Response.redirect(new URL(destination, nextUrl), status);
       }
-      return isLoggedIn;
+      return !!auth?.user;
     },
   },
 } satisfies NextAuthConfig;

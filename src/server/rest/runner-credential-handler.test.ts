@@ -17,10 +17,12 @@ const runnerRow: UserTokenRecord = {
 function setup(row: UserTokenRecord | null, limited = false) {
   const order: string[] = [];
   const writes: string[] = [];
-  const db = { userToken: {
+  const tx = { $queryRaw: async (sql: TemplateStringsArray) => sql.join("").includes("clock_timestamp") ? [{ now: new Date() }] : [], userToken: {
+    findFirst: async () => row,
     deleteMany: async () => { writes.push("deleteMany"); return { count: 0 }; },
     create: async () => { writes.push("create"); return { id: "child" }; },
   } };
+  const db = { $transaction: (work: (db: typeof tx) => unknown) => work(tx) } as unknown as Parameters<typeof issueRunnerCredential>[0];
   const deps: RunnerCredentialDeps = {
     findUserTokenByHash: async (hash) => { order.push("token"); return hash === user.hash ? row : null; },
     recordTokenUsage: async (tokenId) => { order.push(`usage:${tokenId}`); },

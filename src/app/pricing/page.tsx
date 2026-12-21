@@ -18,6 +18,7 @@ export default async function Page(): Promise<ReactElement> {
   return (
     <PricingPage
       signedIn={!!session?.user?.id}
+      restricted={session?.user?.restricted}
       checkoutOpen={checkoutOpenedOn() !== null}
       signInAction={async () => {
         "use server";

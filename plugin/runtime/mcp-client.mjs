@@ -12,6 +12,7 @@ import { validateCodexBundle } from "../lib/templates/codex-bundle.mjs";
 import { installationFromMetadata, readInstalledTemplate } from "./template-installation.mjs";
 import { WatchFailure } from "./local-session.mjs";
 import { TEMPLATE_PROTOCOL, compatibleInstallation } from "../lib/templates/release-contract.mjs";
+import { isExplicitLoopbackServer, pluginVersionHeader } from "./plugin-version-header.mjs";
 
 const hash = value => createHash("sha256").update(value).digest("hex");
 
@@ -34,6 +35,7 @@ export function connectionInput(root, options = {}) {
   }
   const { installation } = readInstalledTemplate(root, client);
   return { config, token, server, client, runbook, installation,
+    explicitLoopbackServer: options.explicitLoopbackServer !== false && isExplicitLoopbackServer(target),
     binding: { root, server, project: config.project.slug, configHash: hash(configText), tokenHash: bindingTokenHash(token) } };
 }
 
@@ -41,7 +43,7 @@ export async function mcpRequest(input, method, params, signal) {
   const id = randomUUID();
   const timeout = AbortSignal.timeout(20000), combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const response = await fetch(`${input.server}/api/mcp`, { method: "POST", redirect: "manual", signal: combined,
-    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${input.token}` },
+    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${input.token}`, ...pluginVersionHeader(input.server, input.client, input.explicitLoopbackServer) },
     body: JSON.stringify({ jsonrpc: "2.0", id, method, params }) });
   if (!response.ok) { await response.body?.cancel(); throw new Error(`MCP request refused (HTTP ${response.status}); stop and resolve authentication, cap or server error`); }
   const reader = response.body?.getReader();

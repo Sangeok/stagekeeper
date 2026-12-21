@@ -23,7 +23,9 @@ function loadActions(result: DomainResult, { signedIn = true } = {}) {
     return result;
   };
   const deps: Record<string, unknown> = {
-    "@/server/auth/guard": { requireUser: async () => { if (!signedIn) throw new Error("NEXT_REDIRECT"); return { userId: "u" }; } },
+    "next/navigation": { redirect: (path: string) => { throw new Error(`NEXT_REDIRECT ${path}`); } },
+    "@/server/auth/config.base": { DEVICE_CONNECT_SIGN_IN_PATH: "/login?callbackUrl=%2Fconnect", ACCOUNT_SETTINGS_PATH: "/settings/account" },
+    "@/server/auth/guard": { requireUser: async () => { if (!signedIn) throw new Error("NEXT_REDIRECT"); return { userId: "u", webSessionVersion: 7 }; } },
     "@/server/db": { prisma },
     "@/server/usage/api.server": { limitConnectCode },
     "@/server/tokens/api": { findConnectRequest: domain("find"), decideConnectRequest: domain("decide") },
@@ -54,8 +56,19 @@ it("answers allow and deny for the signed-in user", async () => {
     const result = await actions.decideConnectRequest("KXRT4821", decision);
 
     assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: true, decision });
-    assert.deepEqual(calls.map(call => call.input), [{ kind: "decide", userId: "u", code: "KXRT4821", decision }]);
+    assert.deepEqual(calls.map(call => call.input), [{ kind: "decide", userId: "u", webSessionVersion: 7, code: "KXRT4821", decision }]);
   }
+});
+
+it("returns to sign-in when a concurrent session termination blocks approval", async () => {
+  const { actions, calls } = loadActions({ ok: false, reason: "session-ended" });
+  await assert.rejects(actions.decideConnectRequest("KXRT4821", "allow"), { message: "NEXT_REDIRECT /login?callbackUrl=%2Fconnect" });
+  assert.equal(calls[0]?.input.webSessionVersion, 7);
+});
+
+it("returns to account settings when the member was restricted during approval", async () => {
+  const { actions } = loadActions({ ok: false, reason: "account-restricted" });
+  await assert.rejects(actions.decideConnectRequest("KXRT4821", "allow"), { message: "NEXT_REDIRECT /settings/account" });
 });
 
 it("turns no-match, expired and the request limit into the connect page's sentences", async () => {

@@ -5,6 +5,7 @@ import { AppHeader } from "@/fsd/widgets/app-header";
 import { loadHeaderUser } from "@/fsd/widgets/app-header/index.server";
 import { requireUser } from "@/server/auth/guard";
 import { prisma } from "@/server/db";
+import { ServiceGuidanceSlot } from "../../../_service-guidance";
 
 export default async function Page() {
   const { userId } = await requireUser();
@@ -25,6 +26,7 @@ export default async function Page() {
         disconnect={disconnectDevice}
         rename={renameDevice}
         setSessionApprovals={setSessionApprovals}
+        serviceGuidance={<ServiceGuidanceSlot surface="devices" />}
       />
     </>
   );

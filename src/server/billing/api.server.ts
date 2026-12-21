@@ -5,14 +5,16 @@ import { siteUrl } from "@/server/public-url";
 import { readBillingSetup, type BillingConfig, type PaidPlan } from "./config";
 import type { BillingRedirect, BillingView } from "./contracts";
 import { createPolarGateway, PolarUnavailable, type PolarGateway } from "./polar";
-import { syncSubscription, type SyncResult } from "./sync";
-import { billingViewOf } from "./view";
+import { isPaidSubscriptionStatus, syncSubscription, type SyncResult } from "./sync";
+import { billingViewOf, type SubscriptionFacts } from "./view";
 import { processPolarWebhook, purgeWebhookDeliveries, type WebhookOutcome } from "./webhook";
+
+export { reconcileBillingEvidence } from "./evidence-store";
 
 const BILLING_RETURN_PATH = "/billing";
 const RECONCILE_BATCH = 200;
 const RECONCILE_BUDGET_MS = 120_000;
-const FACTS = { plan: true, source: true, polarStatus: true, currentPeriodEnd: true, cancelAtPeriodEnd: true } as const;
+const FACTS = { plan: true, source: true, polarSubscriptionId: true, polarStatus: true, currentPeriodEnd: true, cancelAtPeriodEnd: true } as const;
 
 type Billing = { config: BillingConfig; gateway: PolarGateway };
 let cached: { key: string; billing: Billing } | null = null;
@@ -39,8 +41,14 @@ function sync(active: Billing, userId: string): Promise<SyncResult> {
   });
 }
 
-async function viewFor(open: boolean, userId: string): Promise<BillingView> {
-  return billingViewOf(open, await prisma.subscription.findUnique({ where: { userId }, select: FACTS }));
+function hasExistingContract(row: (SubscriptionFacts & { polarSubscriptionId: string | null }) | null): boolean {
+  return !!row && row.source === "polar" && (row.plan === "pro" || row.plan === "max") &&
+    !!row.polarSubscriptionId && isPaidSubscriptionStatus(row.polarStatus);
+}
+
+async function viewFor(open: boolean, userId: string, existingOnly = false): Promise<BillingView> {
+  const row = await prisma.subscription.findUnique({ where: { userId }, select: FACTS });
+  return billingViewOf(open && (!existingOnly || hasExistingContract(row)), row);
 }
 
 const billingUrl = (suffix = ""): string => new URL(BILLING_RETURN_PATH + suffix, siteUrl()).toString();
@@ -50,8 +58,8 @@ export function checkoutOpenedOn(): string | null {
   return setup.open ? setup.config.openedOn : null;
 }
 
-export function billingView(userId: string): Promise<BillingView> {
-  return viewFor(billing() !== null, userId);
+export function billingView(userId: string, existingOnly = false): Promise<BillingView> {
+  return viewFor(billing() !== null, userId, existingOnly);
 }
 
 export async function syncUserSubscription(userId: string): Promise<boolean> {
@@ -65,9 +73,11 @@ export async function startCheckout(input: { userId: string; plan: PaidPlan; ip:
   const active = billing();
   if (!active) return { ok: false, code: "closed" };
   try {
+    if (!await checkoutAllowed(input.userId)) return { ok: false, code: "closed" };
     await sync(active, input.userId);
     const view = await viewFor(true, input.userId);
     if (view.kind === "manual") return { ok: false, code: "manual" };
+    if (!await checkoutAllowed(input.userId)) return { ok: false, code: "closed" };
     if (view.kind === "subscribed") {
       return { ok: true, url: await active.gateway.createPortalSession({ userId: input.userId, returnUrl: billingUrl() }) };
     }
@@ -82,10 +92,17 @@ export async function startCheckout(input: { userId: string; plan: PaidPlan; ip:
   }
 }
 
+async function checkoutAllowed(userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { restrictedAt: true } });
+  return user?.restrictedAt === null;
+}
+
 export async function openPortal(userId: string): Promise<BillingRedirect> {
   const active = billing();
   if (!active) return { ok: false, code: "closed" };
   try {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { restrictedAt: true, subscription: { select: FACTS } } });
+    if (!user || (user.restrictedAt && !hasExistingContract(user.subscription))) return { ok: false, code: "closed" };
     return { ok: true, url: await active.gateway.createPortalSession({ userId, returnUrl: billingUrl() }) };
   } catch {
     return { ok: false, code: "unavailable" };

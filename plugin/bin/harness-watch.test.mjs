@@ -27,6 +27,7 @@ const READY = { ...EMPTY, items: [{ key: "ITEM-01", node: "plan", version: 1, ac
 const GENEROUS_REQUEST_TIMEOUT = "5";
 const BASE_ENV = { ...process.env };
 for (const key of Object.keys(BASE_ENV)) if (key.startsWith("HARNESS_") || key.startsWith("DOTENV_CONFIG_") || key === "NODE_OPTIONS" || key === "CLAUDE_PLUGIN_ROOT") delete BASE_ENV[key];
+delete BASE_ENV.STAGEKEEPER_LOCAL_OPERATIONS;
 Object.assign(BASE_ENV, isolatedHome());
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
@@ -544,10 +545,10 @@ const LEASE_OK = runnerReply(200, { ok: true, paused: false });
 const byOp = (replies) => (request, res) => (replies[request.op] ?? runnerReply(404, {}))(request, res);
 const ops = (f) => f.runnerCalls.map((call) => call.body.op === "beat" ? `beat:${call.body.state ?? "-"}` : call.body.op);
 
-function runSession(f, args, checkout = f.root) {
+function runSession(f, args, checkout = f.root, env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SESSION_BIN, "--root", checkout, ...args], {
-      env: { ...BASE_ENV, HARNESS_TOKEN: TOKEN, HARNESS_SERVER: f.url }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+      env: { ...BASE_ENV, HARNESS_TOKEN: TOKEN, HARNESS_SERVER: f.url, ...env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let stdout = "", stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
@@ -806,5 +807,39 @@ it("with a lease, waits as long as the server says before the next check, paused
     assert.ok(beats.length >= 1 && beats.length <= 2 && beats.every((op) => op === "beat:idle"),
       `paused ${paused}: the server's 60 s allows one beat, plus at most one where the sleep meets the deadline; the 20 ms interval alone would give dozens (${beats})`);
     assert.ok(paused ? lookups === 0 : lookups >= 1 && lookups <= beats.length, `paused ${paused}: ${lookups} pipeline_next`);
+  }
+});
+
+it("reports the installed Claude version only for explicitly configured loopback watch and lease calls", async t => {
+  const expected = JSON.parse(readFileSync(new URL("../.claude-plugin/plugin.json", import.meta.url), "utf8")).version;
+  for (const [enabled, host, version] of [["0", "127.0.0.1", undefined], ["1", "127.0.0.1", expected], ["1", "127.1", undefined]]) {
+    const f = await fixture(t);
+    f.setRunnerHandler(byOp({ start: LEASE_OK, beat: LEASE_OK, stop: LEASE_OK }));
+    const env = { HARNESS_SERVER: f.url.replace("127.0.0.1", host), STAGEKEEPER_LOCAL_OPERATIONS: enabled };
+    const { event, code } = await f.start(["--managed"], env);
+
+    assert.equal(code, 0);
+    assert.equal(event.event, "started");
+    assert.equal(f.calls.length, 1);
+    const [mcp] = f.calls;
+    assert.equal(mcp.url, "/api/mcp");
+    assert.equal(mcp.headers.authorization, `Bearer ${TOKEN}`);
+    assert.equal(mcp.headers["x-stagekeeper-plugin-version"], version);
+    assert.deepEqual(mcp.request.params, { name: "project_get", arguments: { project: "owner-repo" } });
+    assert.equal(f.runnerCalls.length, 1);
+    const [runner] = f.runnerCalls;
+    assert.equal(runner.headers.authorization, `Bearer ${TOKEN}`);
+    assert.equal(runner.headers["x-stagekeeper-plugin-version"], version);
+    assert.deepEqual(runner.body, { op: "start", session: event.session, mode: "session", host: runnerHost(), project: "owner-repo" });
+
+    const checked = await runSession(f, ["--check", "--client", "claude", "--session", event.session], f.root, env);
+    assert.equal(checked.event.event, "owned");
+    assert.equal(f.runnerCalls.at(-1).headers["x-stagekeeper-plugin-version"], version);
+    assert.deepEqual(f.runnerCalls.at(-1).body, { op: "beat", session: event.session, project: "owner-repo" });
+
+    assert.equal((await runSession(f, ["--stop", "--session", event.session], f.root, env)).event.event, "stopping");
+    assert.equal((await runSession(f, ["--release", "--session", event.session], f.root, env)).event.event, "released");
+    assert.equal(f.runnerCalls.at(-1).headers["x-stagekeeper-plugin-version"], undefined);
+    assert.deepEqual(f.runnerCalls.at(-1).body, { op: "stop", session: event.session, reason: "owner", project: "owner-repo" });
   }
 });

@@ -16,10 +16,14 @@ export type SyncResult = { plan: Plan | null; changed: boolean; paidCount: numbe
 
 const periodEnd = (subscription: PolarSubscription): number => subscription.currentPeriodEnd?.getTime() ?? 0;
 
+export function isPaidSubscriptionStatus(status: string | null): boolean {
+  return status !== null && PAID_STATUSES.has(status);
+}
+
 export function paidChoices(subscriptions: readonly PolarSubscription[], config: BillingConfig): PaidChoice[] {
   const choices: PaidChoice[] = [];
   for (const subscription of subscriptions) {
-    if (!PAID_STATUSES.has(subscription.status)) continue;
+    if (!isPaidSubscriptionStatus(subscription.status)) continue;
     const product = productPlan(config, subscription.productId);
     if (product) choices.push({ ...product, subscription });
   }

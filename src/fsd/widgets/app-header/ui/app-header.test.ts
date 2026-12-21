@@ -12,6 +12,15 @@ it("links Devices to the Connected devices page", () => {
   assert.doesNotMatch(html, /settings\/tokens|>Tokens</);
 });
 
+it("links restricted members to Account and Plan without project or device navigation", () => {
+  const html = renderToStaticMarkup(createElement(AppHeader, {
+    login: "owner", restricted: true, plan: "pro", project: { slug: "demo", name: "Demo shop" },
+  }));
+  assert.match(html, /href="\/settings\/account"[^>]*>Stagekeeper<\/a>/);
+  assert.match(html, /href="\/billing"[^>]*>Pro<\/a>/);
+  assert.doesNotMatch(html, /Demo shop|href="\/(?:projects|settings\/devices)"/);
+});
+
 it("links the GitHub login to the Account page", () => {
   const html = renderToStaticMarkup(createElement(AppHeader, { login: "owner" }));
 

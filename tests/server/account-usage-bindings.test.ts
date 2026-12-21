@@ -7,17 +7,25 @@ import { loadModule } from "./fixtures/load-module";
 
 type View = { kind: "closed" | "available" | "manual" } | { kind: "subscribed"; plan: "pro"; state: "renews"; date: null };
 
-function loadPage(options: { userId?: string; authFailure?: boolean; headerFailure?: boolean; snapshotFailure?: boolean; view?: View; syncFailure?: boolean; query?: Record<string, string> }) {
+function loadPage(options: { userId?: string; authFailure?: boolean; headerFailure?: boolean; snapshotFailure?: boolean; view?: View; viewFailure?: boolean; syncFailure?: boolean; query?: Record<string, string>; restricted?: boolean }) {
   const calls: string[] = [], diagnostics: unknown[] = [], syncs: string[] = [];
+  const billingQueries: unknown[][] = [];
   const imports: Record<string, unknown> = {
     "@/fsd/pages/billing": { BillingPage: () => null }, "@/fsd/widgets/app-header": { AppHeader: () => null },
     "@/fsd/features/subscription/index.server": { getPro: async () => undefined, getMax: async () => undefined, manageSubscription: async () => undefined },
     "@/fsd/shared/routes/billing": billingRoutes,
     "@/server/billing/api.server": {
-      billingView: async (): Promise<View> => options.view ?? { kind: "closed" },
+      billingView: async (...args: unknown[]): Promise<View> => {
+        billingQueries.push(args);
+        if (options.viewFailure) throw new Error("private payment diagnostics");
+        return options.view ?? { kind: "closed" };
+      },
       syncUserSubscription: async (userId: string) => { syncs.push(userId); if (options.syncFailure) throw new Error("Polar details"); return true; },
     },
-    "@/server/auth/guard": { requireUser: async () => { if (options.authFailure) throw new Error("Login redirect"); return { userId: options.userId ?? "first" }; } },
+    "@/server/auth/guard": { requireAccount: async () => {
+      if (options.authFailure) throw new Error("Login redirect");
+      return { userId: options.userId ?? "first", restricted: options.restricted ?? false };
+    } },
     "@/fsd/widgets/app-header/index.server": { loadHeaderUser: async () => { if (options.headerFailure) throw new Error("Header unavailable"); return { login: "fixture", plan: "pro" }; } },
     "@/server/usage/api.server": { accountUsage: async (userId: string): Promise<AccountUsageSnapshot> => {
       calls.push(userId); if (options.snapshotFailure) throw new Error("Private storage details");
@@ -26,7 +34,7 @@ function loadPage(options: { userId?: string; authFailure?: boolean; headerFailu
   };
   const exported = loadModule<{ default?: (props: { searchParams: Promise<Record<string, string>> }) => Promise<ReactElement<{ children: ReactElement[] }>> }>("src/app/(app)/billing/page.tsx", imports, { console: { error: (...args: unknown[]) => diagnostics.push(args) } });
   const page = exported.default; assert.ok(page);
-  return { page: () => page({ searchParams: Promise.resolve(options.query ?? {}) }), calls, diagnostics, syncs };
+  return { page: () => page({ searchParams: Promise.resolve(options.query ?? {}) }), calls, diagnostics, syncs, billingQueries };
 }
 
 it("billing binds the current session and uses one snapshot plan for header, matrix and percentage", async () => {
@@ -64,4 +72,23 @@ it("re-reads Polar once on the way back from checkout and never trusts the check
     { notice: "confirming", kind: "available", syncs: ["first"], diagnostics: [["Could not read the subscription after checkout"]] });
   assert.equal((await noticeOf({ view: { kind: "available" }, query: { notice: "unavailable" } })).notice, "unavailable");
   assert.equal((await noticeOf({ view: { kind: "available" }, query: { notice: "other" } })).notice, null);
+});
+
+it("renders a restricted member's contract view without syncing a forged checkout return or reading activity", async () => {
+  const f = loadPage({ restricted: true, query: { checkout_id: "untrusted" }, view: { kind: "subscribed", plan: "pro", state: "renews", date: null } });
+  const [header, page] = (await f.page()).props.children;
+  assert.equal((header.props as { restricted: boolean }).restricted, true);
+  assert.equal((page.props as { restricted: boolean }).restricted, true);
+  assert.deepEqual(f.billingQueries, [["first", true]]);
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.syncs, []);
+});
+
+it("keeps the restricted Plan reachable when its subscription is unavailable", async () => {
+  const f = loadPage({ restricted: true, viewFailure: true });
+  const props = (await f.page()).props.children[1].props as { notice: string; billing: View };
+  assert.deepEqual(JSON.parse(JSON.stringify(props.billing)), { kind: "closed" });
+  assert.equal(props.notice, "unavailable");
+  assert.deepEqual(f.diagnostics, [["Could not read the subscription"]]);
+  assert.deepEqual(f.syncs, []);
 });

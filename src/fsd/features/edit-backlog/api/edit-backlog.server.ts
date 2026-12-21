@@ -1,12 +1,24 @@
 "use server";
 import { toItemType } from "@harness/app-core/pipeline/backlog.mjs";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { projectPath } from "@/fsd/shared/routes/project";
 import { requireProjectWrite } from "@/server/auth/guard";
+import { localUsageEnabled, recordBacklogEdit } from "@/server/measurement/api.server";
 import { addBacklog, updateBacklog, removeBacklog } from "@/server/pipeline/api.server";
 import type { BacklogFormState } from "../model/backlog-form-state";
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+
+function observeBacklogEdit(userId: string) {
+  try {
+    if (localUsageEnabled()) after(async () => {
+      try { await recordBacklogEdit(userId); } catch { return; }
+    });
+  } catch {
+    return;
+  }
+}
 
 export async function addBacklogItem(slug: string, _prev: BacklogFormState, form: FormData): Promise<BacklogFormState> {
   const access = await requireProjectWrite(slug);
@@ -29,6 +41,7 @@ export async function updateBacklogItem(slug: string, key: string, _prev: Backlo
     type: field(form, "type"), typeBefore: field(form, "typeBefore"),
   });
   if (!updated.ok) return { status: "error", error: updated.reason };
+  observeBacklogEdit(access.userId);
   revalidatePath(projectPath(slug, "/backlog"));
   return { status: "saved" };
 }

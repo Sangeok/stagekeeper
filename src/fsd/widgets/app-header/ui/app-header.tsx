@@ -15,20 +15,22 @@ export function AppHeader({
   project,
   projects = [],
   plan,
+  restricted = false,
 }: {
   login: string;
   project?: HeaderProject;
   projects?: HeaderProject[];
   plan?: Plan;
+  restricted?: boolean;
 }) {
   return (
     <header className="border-b border-rule">
       <div className="mx-auto flex w-full max-w-app flex-wrap items-center gap-x-2.5 gap-y-1.5 px-5 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Link href={projectsPath()} className="font-semibold">
+          <Link href={restricted ? accountPath() : projectsPath()} className="font-semibold">
             Stagekeeper
           </Link>
-          {project !== undefined ? (
+          {!restricted && project !== undefined ? (
             <>
               <span aria-hidden="true" className="text-edge">
                 /
@@ -38,9 +40,11 @@ export function AppHeader({
           ) : null}
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-2.5">
-          <Link href={devicesPath()} className="text-xs text-quiet hover:text-ink">
-            Devices
-          </Link>
+          {restricted ? null : (
+            <Link href={devicesPath()} className="text-xs text-quiet hover:text-ink">
+              Devices
+            </Link>
+          )}
           {plan !== undefined ? (
             <Link
               href={billingPath()}
@@ -87,7 +91,7 @@ function ProjectSwitcher({ current, projects }: { current: HeaderProject; projec
           </Link>
         </li>
         <li>
-          <Link href={newProjectPath()} className="block px-3 py-1.5 hover:bg-field">
+          <Link href={newProjectPath()} data-usage-action="new_project" className="block px-3 py-1.5 hover:bg-field">
             New project
           </Link>
         </li>

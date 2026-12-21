@@ -6,6 +6,7 @@ import { statusLabel } from "@/fsd/entities/board-item";
 import { ACCEPTANCE_CHECK_LABELS, gateActionLabel, gateActionHint, nodeLabel } from "@/fsd/entities/pipeline";
 import { PROJECT_TABS } from "@/fsd/shared/routes/project";
 import { cn } from "@/fsd/shared/lib/class-name";
+import { accountPath } from "@/fsd/shared/routes/account";
 import { docsPath } from "@/fsd/shared/routes/docs";
 import { projectsPath } from "@/fsd/shared/routes/projects";
 import { ButtonLink, buttonClass } from "@/fsd/shared/ui/button";
@@ -59,18 +60,18 @@ const ACCEPTANCE_CHECK_MEANINGS: Readonly<Record<string, string>> = {
 
 const START_REQUIREMENT = "Connect a GitHub repository and install the Claude Code plugin to start.";
 
-type SignInProps = { signedIn: boolean; signInAction: () => Promise<void> };
+type SignInProps = { signedIn: boolean; signInAction: () => Promise<void>; restricted?: boolean };
 
-export function LandingPage({ signedIn, signInAction }: SignInProps) {
+export function LandingPage({ signedIn, signInAction, restricted = false }: SignInProps) {
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <SiteHeader width="marketing">
         {signedIn ? (
-          <Link href={projectsPath()} className="text-sm text-quiet hover:text-ink">
-            Open projects
+          <Link href={restricted ? accountPath() : projectsPath()} className="text-sm text-quiet hover:text-ink">
+            {restricted ? "Open account" : "Open projects"}
           </Link>
         ) : (
-          <form action={signInAction}>
+          <form action={signInAction} data-usage-action="sign_in">
             <button type="submit" className="text-sm text-quiet hover:text-ink">
               Sign in
             </button>
@@ -90,7 +91,7 @@ export function LandingPage({ signedIn, signInAction }: SignInProps) {
             <p className="mt-[22px] max-w-[52ch] text-title text-quiet">
               {LANDING_INTRO}
             </p>
-            <StartActions signedIn={signedIn} signInAction={signInAction} className="mt-[30px]" />
+            <StartActions signedIn={signedIn} signInAction={signInAction} restricted={restricted} className="mt-[30px]" />
             <p className="mt-3 max-w-[52ch] text-xs leading-5 text-quiet">{START_REQUIREMENT}</p>
           </div>
           <div className="min-w-0">
@@ -168,7 +169,7 @@ export function LandingPage({ signedIn, signInAction }: SignInProps) {
 
         <section className="border-t border-rule pt-11">
           <h2 className="max-w-[36ch] text-heading">{START_REQUIREMENT}</h2>
-          <StartActions signedIn={signedIn} signInAction={signInAction} className="mt-[22px]" />
+          <StartActions signedIn={signedIn} signInAction={signInAction} restricted={restricted} className="mt-[22px]" />
         </section>
 
       </main>
@@ -177,15 +178,15 @@ export function LandingPage({ signedIn, signInAction }: SignInProps) {
   );
 }
 
-function StartActions({ signedIn, signInAction, className }: SignInProps & { className: string }) {
+function StartActions({ signedIn, signInAction, restricted, className }: SignInProps & { className: string }) {
   return (
     <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-3", className)}>
       {signedIn ? (
-        <ButtonLink variant="mine" href={projectsPath()} className="px-4 py-[9px] text-lead">
-          Open projects
+        <ButtonLink variant="mine" href={restricted ? accountPath() : projectsPath()} className="px-4 py-[9px] text-lead">
+          {restricted ? "Open account" : "Open projects"}
         </ButtonLink>
       ) : (
-        <form action={signInAction}>
+        <form action={signInAction} data-usage-action="sign_in">
           <button type="submit" className={buttonClass("mine", "md", "px-4 py-[9px] text-lead")}>
             Continue with GitHub
           </button>

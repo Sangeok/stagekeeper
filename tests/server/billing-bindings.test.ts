@@ -14,17 +14,22 @@ type Listed = { id: string; status: string; productId: string; interval: string;
 
 class PolarUnavailable extends Error {}
 
-function billing(options: { env?: Record<string, string>; row?: Row | null; listed?: Listed[]; deleteFails?: boolean; polarRows?: string[] } = {}) {
+function billing(options: { env?: Record<string, string>; row?: Row | null; listed?: Listed[]; deleteFails?: boolean; polarRows?: string[]; restricted?: boolean; restrictOnList?: boolean } = {}) {
   const calls: unknown[] = [];
   let row = options.row ?? null;
+  let restrictedAt = options.restricted ? new Date(0) : null;
   const gateway = {
-    listSubscriptions: async (userId: string) => { calls.push(["list", userId]); return options.listed ?? []; },
+    listSubscriptions: async (userId: string) => {
+      calls.push(["list", userId]);
+      if (options.restrictOnList) restrictedAt = new Date(0);
+      return options.listed ?? [];
+    },
     createCheckout: async (input: unknown) => { calls.push(["checkout", input]); return "https://sandbox.polar.sh/checkout/abc"; },
     createPortalSession: async (input: unknown) => { calls.push(["portal", input]); return "https://sandbox.polar.sh/portal/xyz"; },
     deleteCustomer: async (userId: string) => { calls.push(["delete", userId]); if (options.deleteFails) throw new PolarUnavailable(); },
   };
   const loaded = loadModule<typeof import("../../src/server/billing/api.server")>("src/server/billing/api.server.ts", {
-    "@/server/db": { prisma: { subscription: {
+    "@/server/db": { prisma: { user: { findUnique: async () => ({ restrictedAt, subscription: row }) }, subscription: {
       findUnique: async () => row,
       findMany: async (query: { where: { source: string }; take: number }) => { calls.push(["rows", query.where, query.take]); return (options.polarRows ?? []).map((userId) => ({ userId })); },
     }, polarWebhookDelivery: { deleteMany: async () => ({ count: 3 }) } } },
@@ -74,6 +79,29 @@ it("sells nothing over a hand-set paid plan", async () => {
   const fixture = billing({ row: manualRow });
   assert.deepEqual(plain(await fixture.startCheckout({ userId: "u", plan: "pro", ip: null })), { ok: false, code: "manual" });
   assert.deepEqual(plain(fixture.calls), [["list", "u"]]);
+});
+
+it("blocks checkout for a restricted account before any provider call and rechecks after subscription sync", async () => {
+  const input = { userId: "u", plan: "pro", ip: null } as const;
+  const restricted = billing({ restricted: true });
+  assert.deepEqual(plain(await restricted.startCheckout(input)), { ok: false, code: "closed" });
+  assert.deepEqual(restricted.calls, []);
+  const becameRestricted = billing({ restrictOnList: true });
+  assert.deepEqual(plain(await becameRestricted.startCheckout(input)), { ok: false, code: "closed" });
+  assert.deepEqual(plain(becameRestricted.calls), [["list", "u"]]);
+});
+
+it("allows restricted members to manage only their existing paid Polar contract", async () => {
+  for (const row of [null, manualRow, { ...polarRow, polarSubscriptionId: null }, { ...polarRow, polarStatus: "revoked" }]) {
+    const fixture = billing({ restricted: true, row });
+    assert.deepEqual(plain(await fixture.billingView("u", true)), { kind: "closed" });
+    assert.deepEqual(plain(await fixture.openPortal("u")), { ok: false, code: "closed" });
+    assert.deepEqual(fixture.calls, []);
+  }
+  const subscribed = billing({ restricted: true, row: polarRow });
+  assert.equal((await subscribed.billingView("u", true)).kind, "subscribed");
+  assert.deepEqual(plain(await subscribed.openPortal("u")), { ok: true, url: "https://sandbox.polar.sh/portal/xyz" });
+  assert.deepEqual(plain(subscribed.calls), [["portal", { userId: "u", returnUrl: "https://stagekeeper.test/billing" }]]);
 });
 
 it("asks Polar to delete the customer only for an account with Polar facts", async () => {

@@ -1,4 +1,6 @@
 "use server";
+import { redirect } from "next/navigation";
+import { ACCOUNT_SETTINGS_PATH, DEVICE_CONNECT_SIGN_IN_PATH } from "@/server/auth/config.base";
 import { requireUser } from "@/server/auth/guard";
 import { prisma } from "@/server/db";
 import { decideConnectRequest as decideIn, findConnectRequest as findIn } from "@/server/tokens/api";
@@ -13,8 +15,10 @@ export async function findConnectRequest(code: string): Promise<ConnectLookup> {
 }
 
 export async function decideConnectRequest(code: string, decision: ConnectDecision): Promise<ConnectAnswer> {
-  const { userId } = await requireUser();
+  const { userId, webSessionVersion } = await requireUser();
   if (typeof code !== "string") return connectFailure({ reason: "no-match" });
-  const result = await decideIn(prisma, limitConnectCode, { userId, code, decision }, new Date());
+  const result = await decideIn(prisma, limitConnectCode, { userId, webSessionVersion, code, decision }, new Date());
+  if (!result.ok && result.reason === "session-ended") redirect(DEVICE_CONNECT_SIGN_IN_PATH);
+  if (!result.ok && result.reason === "account-restricted") redirect(ACCOUNT_SETTINGS_PATH);
   return result.ok ? { ok: true, decision } : connectFailure(result);
 }

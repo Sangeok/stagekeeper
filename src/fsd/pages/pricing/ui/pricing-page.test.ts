@@ -12,6 +12,14 @@ import { PricingPage } from "./pricing-page";
 const render = (signedIn: boolean, checkoutOpen = false) =>
   renderToStaticMarkup(createElement(PricingPage, { signedIn, checkoutOpen, signInAction: async () => {} }));
 
+it("preserves public prices while restricted members only see account links in place of product and purchase links", () => {
+  const html = renderToStaticMarkup(createElement(PricingPage, { signedIn: true, checkoutOpen: true, restricted: true, signInAction: async () => {} }));
+  assert.match(html, /href="\/settings\/account"[^>]*>Open account<\/a>/);
+  assert.doesNotMatch(html, /href="\/(?:billing|projects)"|>Get (?:Pro|Max)</);
+  assert.match(visibleText(html), /Pricing/);
+  assert.match(visibleText(html), /What each plan includes/);
+});
+
 it("the document title and description are the lines product-copy.md locks", () => {
   assert.deepEqual([PRICING_TITLE, PRICING_DESCRIPTION], copyLock("pricing-meta"));
 });

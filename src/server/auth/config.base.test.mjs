@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AFTER_SIGN_IN, authConfigBase, signInDestination } from "./config.base";
 
-const call = (pathname, user) =>
-  authConfigBase.callbacks.authorized({ auth: user ? { user } : null, request: { nextUrl: new URL(`http://h.local${pathname}`) } });
+const call = (pathname, user, method = "GET") =>
+  authConfigBase.callbacks.authorized({ auth: user ? { user } : null, request: { method, nextUrl: new URL(`http://h.local${pathname}`) } });
 
 describe("authorized", () => {
   it("keeps every documentation page public before and after sign-in without opening similar prefixes", () => {
@@ -30,14 +30,25 @@ describe("authorized", () => {
     assert.equal(call("/", { id: "u1" }), true);
   });
   it("unauthenticated: the connect page is protected", () => {
-    assert.equal(call("/connect", null), false);
+    const response = call("/connect?code=keep-private&callbackUrl=https://evil.test", null);
+    assert.ok(response instanceof Response);
+    assert.equal(response.status, 307);
+    const location = new URL(response.headers.get("location"));
+    assert.equal(location.pathname, "/login");
+    assert.deepEqual([...location.searchParams], [["callbackUrl", "/connect"]]);
+    assert.equal(call("/connect", { id: "u1" }), true);
+    assert.equal(call("/connect/other", null), false);
     assert.equal(call("/settings/devices", null), false);
   });
-  it("authenticated: /login redirects to the project list", () => {
-    const r = call("/login", { id: "u1" });
-    assert.ok(r instanceof Response);
-    assert.equal(new URL(r.headers.get("location")).pathname, AFTER_SIGN_IN);
-    assert.equal(AFTER_SIGN_IN, "/projects");
+  it("requires a GET to open sign-in after a guest device POST", () => {
+    const response = call("/connect", null, "POST");
+    assert.ok(response instanceof Response);
+    assert.equal(response.status, 303);
+    assert.equal(new URL(response.headers.get("location")).searchParams.get("callbackUrl"), "/connect");
+  });
+  it("leaves the login page to validate the session before redirecting", () => {
+    assert.equal(call("/login", { id: "u1" }), true);
+    assert.equal(call("/login", null), true);
   });
 });
 

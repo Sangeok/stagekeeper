@@ -8,13 +8,16 @@ const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 type Redirect = { ok: true; url: string } | { ok: false; code: "closed" | "manual" | "unavailable" };
 
-function actions(result: Redirect, forwardedFor: string | null = "203.0.113.7, 10.0.0.1") {
+function actions(result: Redirect, forwardedFor: string | null = "203.0.113.7, 10.0.0.1", restricted = false) {
   const calls: unknown[] = [];
   const loaded = loadModule<typeof import("@/fsd/features/subscription/index.server")>("src/fsd/features/subscription/api/subscription-actions.server.ts", {
     "next/navigation": { redirect },
     "next/headers": { headers: async () => new Headers(forwardedFor ? { "x-forwarded-for": forwardedFor } : {}) },
     "@/fsd/shared/routes/billing": routes,
-    "@/server/auth/guard": { requireUser: async () => ({ userId: "viewer" }) },
+    "@/server/auth/guard": {
+      requireUser: async () => { if (restricted) redirect("/settings/account"); return { userId: "viewer" }; },
+      requireAccount: async () => ({ userId: "viewer", restricted }),
+    },
     "@/server/billing/api.server": {
       startCheckout: async (input: unknown) => { calls.push(["checkout", input]); return result; },
       openPortal: async (userId: string) => { calls.push(["portal", userId]); return result; },
@@ -37,6 +40,15 @@ it("starts checkout for the signed-in user and the chosen plan with the caller's
 
 it("opens the portal for the signed-in user only", async () => {
   const fixture = actions({ ok: true, url: "https://sandbox.polar.sh/portal/xyz" });
+  await assert.rejects(fixture.manageSubscription(), redirectsTo("https://sandbox.polar.sh/portal/xyz"));
+  assert.deepEqual(plain(fixture.calls), [["portal", "viewer"]]);
+});
+
+it("keeps the account management action reachable and blocks forged restricted checkout actions", async () => {
+  const fixture = actions({ ok: true, url: "https://sandbox.polar.sh/portal/xyz" }, null, true);
+  await assert.rejects(fixture.getPro(), redirectsTo("/settings/account"));
+  await assert.rejects(fixture.getMax(), redirectsTo("/settings/account"));
+  assert.deepEqual(fixture.calls, []);
   await assert.rejects(fixture.manageSubscription(), redirectsTo("https://sandbox.polar.sh/portal/xyz"));
   assert.deepEqual(plain(fixture.calls), [["portal", "viewer"]]);
 });
