@@ -664,6 +664,8 @@ from the shared plugin-install config (`installCommands`, `codexInstallCommands`
 
 ## 10. Projects
 
+- Each project row, including a disconnected repository, has a **Support ID** disclosure. It shows the project ID with **Copy** and **Copied** on success.
+
 - Summary: one line under the title counts **connected** repositories against the plan, because that number
   decides whether a new repository can be connected: `1 of 1 repository connected on the Free plan.` ·
   `3 of 5 repositories connected on the Pro plan.` · `7 repositories connected on the Max plan.` · after a
@@ -2073,6 +2075,27 @@ One dialog shows the percentage change to 0%, time until the automatic reset, an
 and **No expiry** last. Mark the nearest expiry **Recommended**. When there are several groups,
 select none initially. When only one remains, show its terms and ask for confirmation without a radio.
 Keep the source and the order ID internal. An expired choice does not authorize a replacement.
+
+## 25. Restricted access — Account and Plan
+
+[격리 회원 상태 검증](../ADR/0025-restricted-account-and-erasure.md)에 쓰는 문구다. 일반 계정의 §21·23·24는 유지한다. 제한 계정의 설정 탐색은 **Account**와 **Billing**만 표시한다.
+제한 사유 원문과 운영자 정보는 내보내지 않는다. 계정의 지원 주소는 기존 설정에서 가져온다.
+
+- 계정 안내 제목은 “Account access restricted”다. “You can still manage your plan, sign out, or delete your account. For help, contact {support address}.”를 표시한다. 프로젝트·기기 작업을 계속할 수 있다는 인상을 주지 않는다.
+- 제한 중 로그아웃 설명은 “Ends the session in this browser.”다. 기기가 계속 동작한다는 일반 안내는 이 경우 생략한다.
+- Plan 안내는 “You can’t start a new subscription while your account is restricted.”다. 기존 유료 계약의 “Manage subscription”과 해당 계약 안내는 유지한다. 새 구매로 연결하지 않는다.
+- 제한 상태의 머리글에서 프로젝트와 기기 메뉴를 숨기고 계정과 플랜 이동을 유지한다. 지원 이메일은 자동 발송하지 않는다.
+- 제한된 회원에게 공개 페이지에서 제공하는 계정 이동은 “Open account”다. GitHub API에서 유효하나 제한된 회원은 “Your account is restricted.”로 안내한다.
+- 구독 관리에 실패하면 기존 오류 문구 “Couldn't reach the payment service. Try again.”를 유지한다. 제한된 Plan 화면에서 도움을 받을 경로는 “For help with an existing subscription, contact {support address}.”다. 미제공 상태로 계약이 없다고 단정하지 않는다.
+
+## 26. Service notices — Projects and Connected devices
+
+[운영 안내](../ADR/0026-local-service-guidance.md)의 로컬 표시 시험에 한정한다. 기존 프로젝트 가용성·결제·회원 정보와 섞지 않는다. 제목과 본문은 담당자가 확인한 일반 텍스트다.
+
+- 일반 안내는 “Service update”, 표시 기한은 “Until {end} UTC”다.
+- 점검 시작 전에는 “Scheduled maintenance”, 시작 후에는 “Maintenance in progress”다. 점검 구간은 “{start} to {end} UTC”로 표시한다. 두 시각에 날짜와 시간을 모두 쓴다.
+- 프로젝트 목록에 표시할 수 있는 기존 시작 문서 링크는 “Read the getting started guide”다. 임의 주소나 CTA를 받지 않는다.
+- 표시할 내용이 없거나 확인할 수 없는 경우 새 문구를 표시하지 않는다. 고객 화면에는 동작 키, 담당자와 내부 승인 상태를 표시하지 않는다.
 
 ## Codex 연결·재개 안내
 

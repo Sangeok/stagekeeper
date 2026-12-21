@@ -154,7 +154,7 @@ function NewProjectFormContents({ action, defaultOwner, repos, repoLoadFailed, p
   if (state.status === "created" || state.status === "existing" || state.status === "disconnected") return <ProjectRegistrationResult state={state} />;
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form action={formAction} data-usage-action="register" className="flex flex-col gap-4">
       <input type="hidden" name="expectedUserId" value={picker.userKey} />
       <input type="hidden" name="repositorySource" value={selection.source === "authorized" ? "authorized" : selection.source === "picker" ? "public" : "manual"} />
       {effectiveSelection.source === "authorized" ? <>

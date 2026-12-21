@@ -335,8 +335,15 @@ async function startChecks(location, files, options) {
   return { input, tree, identity, previous };
 }
 
-const runnerTarget = input => ({ server: input.server, token: input.token, project: input.config.project.slug, client: input.client });
-const credentialTarget = input => ({ server: input.server, token: input.token });
+const runnerTarget = input => ({ server: input.server, token: input.token, project: input.config.project.slug, client: input.client,
+  explicitLoopbackServer: input.explicitLoopbackServer });
+const credentialTarget = input => ({ server: input.server, token: input.token, explicitLoopbackServer: input.explicitLoopbackServer });
+
+function launchEnvironment(input, overrides = {}) {
+  const env = pushBlockedEnv({ ...process.env, HARNESS_SERVER: input.server, ...overrides });
+  if (!input.explicitLoopbackServer) delete env.STAGEKEEPER_LOCAL_OPERATIONS;
+  return env;
+}
 
 async function probeEnvironment(input, env) {
   let credential;
@@ -361,7 +368,7 @@ async function start(location, files, options) {
   mkdirSync(runsDirectory(directory), { recursive: true });
   const settings = settingsFile(directory);
   if (input.client === "claude") writeFileSync(settings, JSON.stringify(backgroundSettings(input.config), null, 2) + "\n");
-  const env = pushBlockedEnv({ ...process.env, HARNESS_SERVER: input.server });
+  const env = launchEnvironment(input);
   const permission = input.client === "codex" ? "scoped" : await probePermission(location.root, settings, await probeEnvironment(input, env), directory);
   const session = randomUUID();
   const host = runnerHost();
@@ -452,7 +459,7 @@ async function stop(files) {
 async function stopRunnerLease(lock) {
   const { token } = resolveConnection({ server: lock.binding.server });
   if (!nonempty(token)) return;
-  await reportStop({ server: lock.binding.server, token, project: lock.binding.project, client: lock.client },
+  await reportStop({ server: lock.binding.server, token, project: lock.binding.project, client: lock.client, explicitLoopbackServer: false },
     lock.id, "owner");
 }
 
@@ -606,7 +613,7 @@ async function resident(location, files, options) {
     state.lock.seenAt = now();
     atomicWrite(files.lock, state.lock);
   });
-  const env = pushBlockedEnv({ ...process.env, HARNESS_SERVER: input.server, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "0" });
+  const env = launchEnvironment(input, { CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: "0" });
   const credential = credentialKeeper(credentialTarget(input), { runLimit: options.runLimit, log });
   let childEnv = null;
   const prepareRun = async () => {

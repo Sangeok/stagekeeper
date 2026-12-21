@@ -51,6 +51,18 @@ ADR은 결정이 *왜* 내려졌는지, 어떤 대안을 비교했는지, 어떤
 | [0020](0020-write-pull-requests-and-issues-in-english.md) | PR과 이슈는 영어로 쓰고, PR은 커밋 상태로, 이슈와 댓글은 라벨로 확인한다 | accepted |
 | [0021](0021-preserve-regression-detection-when-consolidating-tests.md) | 기존 테스트를 정리할 때는 폐기된 계약과 남은 검증을 구분한다 | accepted |
 | [0022](0022-check-test-writing-in-ci.md) | 새 테스트의 명확한 작성 오류는 차단하고 검토가 필요한 경우는 경고한다 | accepted |
+| [0023](0023-operator-change-authorization.md) | 운영자 변경의 의도·승인·실행 결과를 한 경계에 둔다 | proposed |
+| [0024](0024-member-access-and-plan.md) | 회원의 세션 무효화와 수동 플랜 조정을 본체에서 확정한다 | proposed |
+| [0025](0025-restricted-account-and-erasure.md) | 계정별 작업 중지와 지원 삭제의 적용·보관 경계를 나눈다 | proposed |
+| [0026](0026-local-service-guidance.md) | 공지와 표시 설정의 승인, 회원용 읽기와 서비스 이용을 분리한다 | proposed |
+| [0027](0027-aggregate-pipeline-evidence.md) | 기존 작업·전환 증거를 확장 조회에서 별도로 집계한다 | proposed |
+| [0028](0028-period-dashboard.md) | 종합 집계에서 시각과 원천을 고정하고 허용한 항목만 보낸다 | proposed |
+| [0029](0029-transition-lookup-index.md) | 보드별 전환 조회에 단일 비고유 인덱스를 둔다 | proposed |
+| [0030](0030-acceptance-report-run-link.md) | 실제 인수 트랜잭션에서 보고와 종료 실행을 연결한다 | proposed |
+| [0031](0031-operator-read-api.md) | 운영자와 서비스 신원을 분리한 회원 조회 경계 | proposed |
+| [0032](0032-isolated-usage-measurement.md) | 화면 합계와 계정 기반 서비스 사용을 구분하는 격리 측정 | proposed |
+| [0033](0033-billing-observation.md) | 구독 이용 권한과 결제 사실을 분리해 대조한다 | proposed |
+| [0034](0034-aggregated-service-signals.md) | 응답 후 최소 지표와 본체의 독립 경보를 사용한다 | proposed |
 
 0008은 MIGRATE에서 활성화한 현재 경계다. 0005·0007은 역사로 보존하며 0008이 대체한다.
 

@@ -1,6 +1,7 @@
 import { MODEL_ROUTING_PROTOCOL } from "../lib/execution/model-selection.mjs";
 import os from "node:os";
 import { RUNNER_HOST_MAX } from "../lib/execution/runner-contract.mjs";
+import { pluginVersionHeader } from "./plugin-version-header.mjs";
 
 const BODY_LIMIT = 64 * 1024;
 export const NEXT_BEAT_MIN_MS = 60_000;
@@ -32,7 +33,7 @@ async function readJson(response) {
 }
 
 /**
- * @param {{ server: string, token: string, project: string | null, client?: string }} target
+ * @param {{ server: string, token: string, project: string | null, client?: string, explicitLoopbackServer?: boolean }} target
  * @param {Record<string, unknown>} payload op·session과 op별 필드
  * @param {{ signal?: AbortSignal }} [options]
  * @returns {Promise<
@@ -49,7 +50,7 @@ export async function runnerCall(target, payload, { signal } = {}) {
   let response;
   try {
     response = await fetch(`${target.server}/api/runner`, { method: "POST", redirect: "manual", signal,
-      headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${target.token}` },
+      headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${target.token}`, ...pluginVersionHeader(target.server, target.client, target.explicitLoopbackServer) },
       body: JSON.stringify({ ...payload, ...(target.project ? { project: target.project } : {}) }) });
   } catch {
     if (signal?.aborted) throw signal.reason;

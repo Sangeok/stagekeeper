@@ -24,8 +24,13 @@ export async function requestIdentity(request: Request, mutation = false): Promi
   if (mutation && (request.headers.get("origin") !== new URL(siteUrl()).origin || request.headers.get("x-stagekeeper-request") !== "repository-picker")) {
     return Response.json({ ok: false, code: "INVALID_INPUT", message: "Check the repository connection request." }, { status: 400, headers: PRIVATE_HEADERS });
   }
-  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { githubId: true } });
-  if (!user) return Response.json({ ok: false, code: "UNAUTHENTICATED", message: "Sign in again to continue." }, { status: 401, headers: PRIVATE_HEADERS });
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { githubId: true, webSessionVersion: true, restrictedAt: true } });
+  if (!user || user.webSessionVersion !== session.user.webSessionVersion) {
+    return Response.json({ ok: false, code: "UNAUTHENTICATED", message: "Sign in again to continue." }, { status: 401, headers: PRIVATE_HEADERS });
+  }
+  if (user.restrictedAt != null) {
+    return Response.json({ ok: false, code: "PERMISSION_REQUIRED", message: "Your account is restricted." }, { status: 403, headers: PRIVATE_HEADERS });
+  }
   const budget = await limitAccountRequest(session.user.id);
   if (budget) return Response.json({ ok: false, code: "RATE_LIMITED", message: "Wait before trying again." }, { status: 429, headers: { ...PRIVATE_HEADERS, "Retry-After": String(budget.retryAfterSec) } });
   return { userId: session.user.id, githubId: String(user.githubId) };

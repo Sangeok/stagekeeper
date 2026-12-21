@@ -27,6 +27,7 @@ status: "active"
 테스트·타입 선언·README·배포 명세는 개발 자료이며 lib 복사 대상이 아니다.
 FSD의 `src/fsd/shared`는 프런트엔드 기반 layer다. 두 shared는 역할과 의존 방향이 다르다.
 `project-slug`처럼 웹·서버만 공유하는 정책은 `app-core/projects/slug.mjs`가 소유한다.
+[고객 안내](../ADR/0026-local-service-guidance.md)의 일반 문구 검사는 `packages/app-core/service-guidance/notice-text.mjs`에 둔다. 본체 웹과 서버가 이 정책을 공유한다. 시각·환경·DB와 승인 판정은 서버가 소유한다.
 GitHub의 저장소 주소 해석은 `shared/github/repo-url.mjs`, 보드 파일 링크 생성은
 기존 FSD `entities/board-item/model/doc-link.ts`가 소유한다.
 

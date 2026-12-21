@@ -178,7 +178,7 @@ export function cursorTransaction(client: PrismaClient, base: NextDeps, readsFor
             if (cap) return cap;
             await tx.user.update({ where: { id: owner.ownerUserId }, data: {
               usageWindowStartedAt: usage.startedAt ?? at, usageRunCount: usage.used + 1,
-            } });
+            }, select: { id: true } });
             const item = await tx.agentRun.create({ data: { projectId, tokenId, agent, key: itemKey, stepId, openedAt: at, ...binding, ...pin } });
             selectedId = item.id;
             return { ok: true, item };

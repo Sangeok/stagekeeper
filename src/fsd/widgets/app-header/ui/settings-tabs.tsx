@@ -14,11 +14,12 @@ const tabs = [
 
 export type SettingsTab = (typeof tabs)[number]["id"];
 
-export function SettingsTabs({ active }: { active: SettingsTab }) {
+export function SettingsTabs({ active, restricted }: { active: SettingsTab; restricted: boolean }) {
+  const visibleTabs = restricted ? tabs.filter(({ id }) => id === "account" || id === "billing") : tabs;
   return (
     <nav aria-label="Settings" className="border-t border-rule">
       <div className="mx-auto flex w-full max-w-app gap-5 overflow-x-auto px-5 scrollbar-none">
-        {tabs.map(({ id, label, href }) => (
+        {visibleTabs.map(({ id, label, href }) => (
           <Link
             key={id}
             href={href}

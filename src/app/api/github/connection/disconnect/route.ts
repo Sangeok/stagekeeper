@@ -1,6 +1,7 @@
 import { disconnectRepositoryList } from "@/server/github/api.server";
 import { connectionMutation } from "../../request";
+import { observeOperation } from "@/server/operations/api.server";
 
-export async function POST(request: Request): Promise<Response> {
-  return connectionMutation(request, ({ identity, body }) => disconnectRepositoryList(identity.userId, body), { requireBinding: false });
+export function POST(request: Request): Promise<Response> {
+  return observeOperation("github", request, () => connectionMutation(request, ({ identity, body }) => disconnectRepositoryList(identity.userId, body), { requireBinding: false }));
 }

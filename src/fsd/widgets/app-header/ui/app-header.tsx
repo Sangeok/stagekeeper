@@ -17,18 +17,20 @@ export function AppHeader({
   projects = [],
   plan,
   settingsTab,
+  restricted = false,
 }: {
   login: string;
   project?: HeaderProject;
   projects?: HeaderProject[];
   plan?: Plan;
   settingsTab?: SettingsTab;
+  restricted?: boolean;
 }) {
   return (
     <header className="border-b border-rule">
       <div className="mx-auto flex w-full max-w-app flex-wrap items-center gap-x-2.5 gap-y-1.5 px-5 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Link href={projectsPath()} className="font-semibold">
+          <Link href={restricted ? accountPath() : projectsPath()} className="font-semibold">
             Stagekeeper
           </Link>
           {settingsTab && (
@@ -37,7 +39,7 @@ export function AppHeader({
               Settings
             </>
           )}
-          {project !== undefined ? (
+          {!restricted && project !== undefined ? (
             <>
               <span aria-hidden="true" className="text-edge">
                 /
@@ -47,7 +49,7 @@ export function AppHeader({
           ) : null}
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-2.5">
-          {!settingsTab && (
+          {!restricted && !settingsTab && (
             <Link href={devicesPath()} className="text-xs text-quiet hover:text-ink">
               Devices
             </Link>
@@ -66,7 +68,7 @@ export function AppHeader({
           </Link>
         </div>
       </div>
-      {settingsTab && <SettingsTabs active={settingsTab} />}
+      {settingsTab && <SettingsTabs active={settingsTab} restricted={restricted} />}
     </header>
   );
 }
@@ -100,7 +102,7 @@ function ProjectSwitcher({ current, projects }: { current: HeaderProject; projec
           </Link>
         </li>
         <li>
-          <Link href={newProjectPath()} className="block px-3 py-1.5 hover:bg-field">
+          <Link href={newProjectPath()} data-usage-action="new_project" className="block px-3 py-1.5 hover:bg-field">
             New project
           </Link>
         </li>

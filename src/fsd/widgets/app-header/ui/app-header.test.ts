@@ -12,6 +12,15 @@ it("links Devices to the Connected devices page", () => {
   assert.doesNotMatch(html, /settings\/tokens|>Tokens</);
 });
 
+it("links restricted members to Account and Plan without project or device navigation", () => {
+  const html = renderToStaticMarkup(createElement(AppHeader, {
+    login: "owner", restricted: true, plan: "pro", project: { slug: "demo", name: "Demo shop" },
+  }));
+  assert.match(html, /href="\/settings\/account"[^>]*>Stagekeeper<\/a>/);
+  assert.match(html, /href="\/billing"[^>]*>Pro<\/a>/);
+  assert.doesNotMatch(html, /Demo shop|href="\/(?:projects|settings\/devices)"/);
+});
+
 it("links the GitHub login to the Account page", () => {
   const html = renderToStaticMarkup(createElement(AppHeader, { login: "owner" }));
 
@@ -51,4 +60,17 @@ it("keeps only the name, linked to the projects list, when no account data can b
   const html = renderToStaticMarkup(createElement(BrandHeader));
 
   assert.deepEqual([...html.matchAll(/<a[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, text]) => [href, text]), [["/projects", "Stagekeeper"]]);
+});
+
+it("limits settings tabs to Account and Billing for a restricted member", () => {
+  for (const settingsTab of ["account", "billing"] as const) {
+    const html = renderToStaticMarkup(createElement(AppHeader, { login: "owner", plan: "pro", restricted: true, settingsTab }));
+    const nav = html.match(/<nav aria-label="Settings"[^>]*>(.*?)<\/nav>/)?.[1];
+    assert.ok(nav);
+    const links = [...nav.matchAll(/<a([^>]*?)href="([^"]+)"([^>]*)>([^<]*)<\/a>/g)];
+    assert.deepEqual(links.map(([, , href, , label]) => [href, label]), [["/settings/account", "Account"], ["/billing", "Billing"]]);
+    assert.deepEqual(links.filter(([link]) => link.includes('aria-current="page"')).map(([, , href]) => href),
+      [settingsTab === "account" ? "/settings/account" : "/billing"]);
+    assert.doesNotMatch(html, /href="\/settings\/(?:devices|usage)"/);
+  }
 });

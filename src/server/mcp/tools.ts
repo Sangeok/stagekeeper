@@ -8,14 +8,14 @@ import { NOTE_MAX, OUTCOMES, receiptSchema } from "@/server/agents/api";
 import { type NextInput, type NextOutput } from "@/server/agents/contracts";
 import type { Client } from "@harness/shared/execution/client-runtime.mjs";
 import type { ProjectAccess } from "@/server/projects/contracts";
-import type { ServerResult, ServerFailure, RequestRateFailure } from "@/server/result";
-import { failureBody } from "@/server/result";
+import type { ServerResult, RequestRateFailure } from "@/server/result";
 import { NOT_YOURS, PROJECT_REQUIRED } from "@/server/projects/api";
 import { ITEM_TYPES } from "@harness/app-core/pipeline/backlog.mjs";
 import { validateWorkspaceSemantics } from "@harness/shared/configuration/workspaces.mjs";
 import type { BacklogView, BacklogWithStatusView } from "./views";
 import type { SelectionContext, SelectionDecision } from "@harness/app-core/pipeline/work-selection.mjs";
 import { z } from "zod";
+import { toolFailure as fail, toolText as text } from "./tool-result";
 
 const qaSubmissionSchema = z.object({
   agentRunId: z.string().min(1),
@@ -83,10 +83,6 @@ export type ToolDeps = {
 };
 
 type Ctx = { http?: { authInfo?: { extra?: Record<string, unknown> } } };
-const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v) }] });
-const fail = (failure: string | ServerFailure) => ({ content: [{ type: "text" as const, text: JSON.stringify(
-  typeof failure === "string" ? { error: failure } : failureBody(failure),
-) }], isError: true });
 const unwrap = <T,>(r: ServerResult<T>) => (r.ok ? text(r.item) : fail(r));
 
 const guardUnavailable = async (deps: ToolDeps, projectId: string) => {

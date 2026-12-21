@@ -114,3 +114,37 @@ it("a runner credential records usage on its parent and stops with it", async ()
     assert.equal(await db.userToken.count({ where: { id: child.id } }), 0);
   } finally { try { await cleanup(db, userId); } finally { await disconnect(); } }
 });
+
+it("restricted users cannot authenticate, record use or delegate with otherwise active credentials", async () => {
+  const { all: [db], disconnect } = connections(1);
+  let userId: string | undefined, otherId: string | undefined;
+  try {
+    const member = await db.user.create({ data: { login: randomUUID(), githubId: -Math.floor(Math.random() * 2_000_000_000), restrictedAt: new Date() } });
+    userId = member.id;
+    const other = await db.user.create({ data: { login: randomUUID(), githubId: -Math.floor(Math.random() * 2_000_000_000) } });
+    otherId = other.id;
+    const root = newToken(), runner = newToken(), unrelated = newToken();
+    const parent = await db.userToken.create({ data: { userId: member.id, hash: root.hash, label: "restricted device" } });
+    const child = await db.userToken.create({ data: { userId: member.id, parentTokenId: parent.id, hash: runner.hash, label: "restricted runner" } });
+    const control = await db.userToken.create({ data: { userId: other.id, hash: unrelated.hash, label: "another member" } });
+    const at = new Date();
+    const record = makeRecordTokenUsage(db);
+    const verify = makeVerifyToken((hash) => findUserTokenByHash(hash, db), record);
+    const request = new Request("http://example.test/api/mcp");
+    assert.equal(await verify(request, root.plain), undefined);
+    assert.equal(await verify(request, runner.plain), undefined);
+    assert.equal((await verify(request, unrelated.plain))?.extra?.tokenId, control.id);
+    await record(parent.id, at);
+    for (const token of [parent, child]) {
+      assert.equal((await db.userToken.findUniqueOrThrow({ where: { id: token.id } })).lastUsedAt, null);
+    }
+    const result = await issueRunnerCredential(db, {
+      userId: member.id, tokenId: parent.id, credentialId: parent.id, delegated: false, sessionApprovals: true,
+    }, at);
+    assert.equal(result.ok, false);
+    assert.equal(await db.userToken.count({ where: { userId: member.id } }), 2);
+  } finally {
+    try { await cleanup(db, userId); await cleanup(db, otherId); }
+    finally { await disconnect(); }
+  }
+});

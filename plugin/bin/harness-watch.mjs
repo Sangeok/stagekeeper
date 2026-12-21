@@ -13,6 +13,7 @@ import { actionableWork, hasWork, nextWatchState, parseToolResponse, workSignatu
 import { WatchFailure, Interrupted, NewerState, gitRoot, stateFiles, readState, atomicWrite, isAlive, withGuard, replaced, matchesBinding, requireOwnership, clearState,
   checkoutRunbookVersion, writeStopRequest } from "../runtime/local-session.mjs";
 import { modelCaller, runnerCall, runnerCallWithin, runnerHost } from "../runtime/runner-client.mjs";
+import { isExplicitLoopbackServer, pluginVersionHeader } from "../runtime/plugin-version-header.mjs";
 
 const REASONS = {
   "corrupt-state": "Watch state is unreadable or inconsistent. Stop all related tasks before removing it.",
@@ -76,7 +77,7 @@ function localInput(location, options) {
     configHash: hash(configText), tokenHash: bindingTokenHash(token) };
   try { readInstalledTemplate(location.root, "claude"); }
   catch (error) { fail(error instanceof TemplateConfigurationChanged ? "binding-changed" : "invalid-config"); }
-  return { config, runbook, token, server, binding };
+  return { config, runbook, token, server, binding, explicitLoopbackServer: isExplicitLoopbackServer(target) };
 }
 
 function cleanReason(value, token, fallback) {
@@ -129,7 +130,7 @@ async function callTool(input, name, signal) {
   let response;
   try {
     response = await fetch(`${input.server}/api/mcp`, { method: "POST", redirect: "manual", signal,
-      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${input.token}` },
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${input.token}`, ...pluginVersionHeader(input.server, "claude", input.explicitLoopbackServer) },
       body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }) });
   } catch {
     if (signal.aborted) throw signal.reason;
@@ -193,7 +194,8 @@ function verifyIdentity(value, config, token) {
   if (!value.available) fail("access-refused", cleanReason(value.reason, token, "This project is not available for use."));
 }
 
-const runnerTarget = (input) => ({ server: input.server, token: input.token, project: input.config.project.slug });
+const runnerTarget = (input) => ({ server: input.server, token: input.token, project: input.config.project.slug, client: "claude",
+  explicitLoopbackServer: input.explicitLoopbackServer });
 
 async function dropStartedLock(files, session) {
   await withGuard(files, () => {

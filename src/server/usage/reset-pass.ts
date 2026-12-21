@@ -12,12 +12,16 @@ const selection = z.strictObject({
   plan: z.enum(["free", "pro"]),
 });
 
-export async function redeemUsageReset(client: TransactionHost, userId: string, input: unknown) {
+export async function redeemUsageReset(client: TransactionHost, userId: string, webSessionVersion: number, input: unknown) {
   const parsed = selection.safeParse(input);
   if (!parsed.success) return "invalid";
   const choice = parsed.data;
   return client.$transaction(async tx => {
     await lockProjectOwnerIn(tx, userId);
+    const account = await tx.user.findUnique({
+      where: { id: userId }, select: { restrictedAt: true, webSessionVersion: true },
+    });
+    if (!account || account.restrictedAt !== null || account.webSessionVersion !== webSessionVersion) return "changed" as const;
     const now = await readDatabaseClockIn(tx);
     const usage = await readAccountUsageIn(tx, userId, now);
     if (usage.resetAt?.toISOString() !== choice.resetAt || usage.plan !== choice.plan ||

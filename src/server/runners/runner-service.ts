@@ -30,7 +30,7 @@ type RunnerRow = Prisma.RunnerGetPayload<{ select: typeof RUNNER_SELECT }>;
 
 const toRecord = (row: RunnerRow): RunnerRecord => row as RunnerRecord;
 
-async function readLastAgentActivityIn(tx: Tx, projectId: string): Promise<Date | null> {
+export async function readLastAgentActivityIn(tx: Tx, projectId: string): Promise<Date | null> {
   const run = await tx.agentRun.aggregate({ where: { projectId }, _max: { openedAt: true } });
   const step = await tx.agentRunStep.aggregate({ where: { run: { projectId } }, _max: { at: true } });
   const opened = run._max.openedAt, at = step._max.at;

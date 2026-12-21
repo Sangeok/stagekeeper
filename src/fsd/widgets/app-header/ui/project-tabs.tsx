@@ -17,6 +17,7 @@ export function ProjectTabs({ slug, pendingCount }: { slug: string; pendingCount
             <Link
               key={tab.id}
               href={projectPath(slug, tab.segment)}
+              data-usage-action={tab.id === "pipeline" ? "open_pipeline" : undefined}
               aria-current={isActive ? "page" : undefined}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1.5 border-b-2 border-transparent pt-2.5 pb-[9px] text-sm whitespace-nowrap text-quiet hover:text-ink",

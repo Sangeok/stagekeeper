@@ -1059,6 +1059,9 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | --- | --- | --- | --- |
 | `pr/index.mjs` | `npm run pr -- <status/inspect/create/sweep/complete/cleanup/recover/resume/retire/acknowledge-removal/migrate/recover-guard>` | 작업 생성·인계·완료·복구 | 활성화된 task 하나의 병합·조건부 정리와, 새 작업 생성·sweep 때 병합이 확인된 등록 작업의 조건부 정리. 실제 사용자 이관은 명시적 ADOPT, 무지원 환경은 보존. 위 계약과 JSON/exit code를 따른다 |
 | `maintain-github-connections.ts`, `maintain-github-connections.test.ts` | `npm run github:maintenance -- --apply [--rotate]`; 테스트는 `test:scripts` | 운영자는 하루 한 번 이상 실행하며 rotation은 명시적으로 요청; 테스트는 CI마다 | 만료된 GitHub 시도·초안·delivery를 삭제하고 만료 credential을 중지한다. 회전은 current key로 재봉인하며 revision/tokenVersion과 기존 envelope의 CAS로 새 grant를 덮어쓰지 않는다. 실제 운영 실행·키 공급은 배포 승인 범위다. 테스트는 DB 없이 의존성을 대체해 잘못된 인자·`DATABASE_URL` 누락의 무실행 거부, 성공 요약과 `--rotate` 전달, 작업·연결 해제 실패의 오류 비노출과 종료 코드를 확인한다 |
+| `check-local-operations.ts` | `npm run ops:check:local [-- --prune]` | 격리 합성 DB에서 수동 | 지정한 루프백과 실제 DB가 일치할 때만 완료 창의 판정과 시험 수신을 실행한다. 명시적 `--prune`으로 90일 지난 분별 합계 및 발령·복구 모두 전달 후 종료 90일 지난 사건을 정리한다. |
+| `admin-retention-local.ts` | `npm run admin:retention:local [-- --prune]` | 지정한 격리 합성 DB에서 수동 | 기본은 [보관 현황](../ADR/0025-restricted-account-and-erasure.md) 조회다. 실제 DB·포트·역할을 대조한 단발 시험에서만 `ADMIN_LOCAL_RETENTION=1`과 `--prune`을 함께 지정한다. 90일이 지난 감사·변경, 기한이 끝난 회원 확인 자료와 365일이 지난 삭제 증빙의 경계값, 반복·실패 및 외부 거부를 검증한다. |
+| `admin-first-operator-local.ts` | `npm run --silent admin:operator:local -- <register\|activate\|revoke> --target <합성 ID>` | 별도 격리 합성 DB에서 수동 리허설 | `ADMIN_REALM=local`, 루프백 `ADMIN_SERVICE_ORIGIN`, 서로 같은 `DATABASE_URL`과 `TEST_DATABASE_URL`(명시 포트, `stagekeeper_test_suite` 또는 `stagekeeper_test_ci`), 예약 범위 2100000000–2100000999의 단일 `ADMIN_LOCAL_FIRST_OPERATOR_ID`를 지정한다. npm의 명령 인자 재출력을 막기 위해 --silent를 사용한다. 기본 미리보기로 상태·버전을 확인한다. 적용에는 `--apply --expect <absent 또는 정수 버전> --confirm <작업>:<합성 ID>:<absent 또는 버전>`을 함께 넘긴다. 첫 등록은 비활성 버전 0이고 두 읽기 권한만 갖는다. 활성화는 자체 등록 감사와 OTP 준비가 필요하며, 회수는 OTP 없이도 모든 세션을 폐기한다. 기존 운영자·대상 회원의 등록/활성화, 변경된 권한/버전, 소실된 등록 감사 근거는 거부한다. 근거가 사라진 상태의 회수는 로컬 CLI에서 중단하고 격리 DB의 이전 상태·원장과 세션을 대조해 소유자에게 별도 복구 판단을 넘긴다. 실제 운영자는 적용 대상에서 제외한다. |
 | `windows/build-windows-role-node.ps1` | Windows 운영자 build/`windows-role-runtime` CI | native 명령 backend 검증 시 캐시가 없을 때 | SHA-256으로 고정한 공식 Node 22.23.3 source에 libuv #5181의 AppContainer pipe 수정을 backport하고 x64 runtime·원본 npm·license·출처/hash·빌드 스크립트 지문을 artifact로 만든다. 사용자의 compiler/Node 설치나 패키지 공개는 수행하지 않는다. 실제 LPAC 인수와 배포물 전달 완료를 대신하지 않는다 |
 | `windows/windows-role-runtime-cache.mjs`, `windows/windows-role-runtime-cache.test.mjs` | `node scripts/windows/windows-role-runtime-cache.mjs key` / `verify --runtime <절대 경로>`; `test:architecture` | Windows CI 런타임 준비 시 | 빌드 스크립트·캐시 검증 계약의 SHA-256으로 정확한 캐시 키를 만들고, runner Node로 고정 출처·빌드 옵션·스크립트 지문·실행 파일 및 전체 패키지 해시를 실행 전에 검사한다. alias/hardlink·파일 종류·크기·개수·깊이를 제한하며 검증 실패는 재사용이나 실행으로 넘어가지 않는다 |
 | `windows/package-windows-plugin.mjs`, `windows/package-windows-plugin.test.mjs` | `node scripts/windows/package-windows-plugin.mjs --output <새 저장소 밖 절대 경로> --runtime <검증된 runtime artifact>`; 테스트는 `test:architecture`·`test:scripts` | Windows private 배포물 검토 시; 테스트는 CI마다 | 추적된 plugin source(검증 스킬 포함)·runtime을 복사하고, 검증 스킬을 Codex skill 경로에 같은 checksum으로 복사해 inventory/hash를 남긴다. auth/private templates 복사·업로드·공개는 없다. source-only checkout과 install bundle을 구분한다. 작업 중인 checkout이 아니라 묶을 커밋만 꺼낸 깨끗한 checkout에서 실행한다. 추적된 파일의 목록은 Git에서 받지만 내용은 작업 폴더의 파일을 그대로 복사하므로, 줄바꿈만 달라진 파일도 다른 파일로 들어간다(2026-11-09에 inventory가 Git의 출하 변경보다 3개 많았던 원인이다). inventory 차이가 `git diff --name-status <이전 커밋> <새 커밋> -- plugin`과 다르면 줄바꿈을 뺀 내용부터 비교한다. 테스트는 Windows 없이 가짜 runtime fixture로 검증 스킬 원본이 INV-1~7을 모두 갖췄는지, Claude Code·Codex 두 경로에 같은 checksum으로 들어가는지 확인한다 |
@@ -1678,3 +1681,18 @@ STAGEKEEPER_RELEASED_READERS=required는 해당 Git 이력이 없을 때 검사�
 [template-releases.md](./template-releases.md)를 따른다.
 
 Shadow mode only: the new [screen verdict signal](../proposals/active/2026-12-18-shadow-screen-verdict.md) is distinct from required CI and the legacy screen-attachment status.
+
+## 로컬 운영 관측
+
+`STAGEKEEPER_LOCAL_OPERATIONS=1`, `ADMIN_REALM=local`, 명시적 HTTP 루프백의
+`ADMIN_SERVICE_ORIGIN`과 쿼리·조각 없는 합성 루프백 PostgreSQL의 `DATABASE_URL`을 설정한다.
+Next 서버와 클라이언트의 접속 주소는 같은 origin을 사용한다. 응답 후 요청을 집계하고, 자동 판정은
+프로세스와 대상 DB마다 분 단위로 합친다. 어드민 없이 같은 설정에서 `npm run ops:check:local`로
+즉시 점검할 수 있다. 판정 종료점은 현재 시각에서 1분을 뺀 5분 정렬 경계다. 점검 한 번에 발령이
+확인된 복구 건과 미전달 발령을 합해 최대 50건 시도한다. `batchFull`은 상한까지 시도한 상태이며,
+전달 실패는 종료 코드와 실패 건수로 보고된다. 명령을 반복하면 미전달 건을 이어서 처리한다.
+
+`node --import tsx --test src/server/operations/*.test.ts`로 분류, 응답 보존, 자동 점검의 분 경계와 재시도를 확인한다.
+검증한 `TEST_DATABASE_URL`에서
+`node --import ./tests/server/register-server-only.mjs --import tsx --test tests/server/integration/operations.test.ts`를
+실행하면 자기 격리 schema에서 집계, 경보, 복구, 재전달과 만료를 검산한다.

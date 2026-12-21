@@ -1,8 +1,10 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { cn } from "@/fsd/shared/lib/class-name";
 import { projectPath } from "@/fsd/shared/routes/project";
 import { newProjectPath } from "@/fsd/shared/routes/projects";
+import { CopyButton } from "@/fsd/shared/ui/copy-button";
 import { ButtonLink } from "@/fsd/shared/ui/button";
 import { RepositoryCapNote } from "@/fsd/entities/account-plan";
 import { UseProjectControl, selectionControlKey, type ProjectSelectionModel, type SelectProjectAction } from "@/fsd/features/select-project-for-use";
@@ -17,9 +19,15 @@ export type ProjectListModel = Omit<ProjectSelectionModel, "projects"> & {
   notice: { basis: string | null; availableProjectIds: string[]; at: string } | null;
 };
 type ProjectRow = ProjectListModel["projects"][number];
-type Props = { model: ProjectListModel; action: SelectProjectAction; disconnect: ProjectConnectionAction; reconnect: ProjectConnectionAction };
+type Props = {
+  model: ProjectListModel;
+  action: SelectProjectAction;
+  disconnect: ProjectConnectionAction;
+  reconnect: ProjectConnectionAction;
+  serviceGuidance?: ReactNode;
+};
 
-export function ProjectListPage({ model, action, disconnect, reconnect }: Props) {
+export function ProjectListPage({ model, action, disconnect, reconnect, serviceGuidance }: Props) {
   const { projects } = model;
   const connected = projects.filter((p) => p.disconnectedAt === null);
   const inUse = connected.filter((p) => p.available);
@@ -51,6 +59,13 @@ export function ProjectListPage({ model, action, disconnect, reconnect }: Props)
           {p.runner ? <span><RunnerShort facts={p.runner} now={Date.parse(p.runner.renderedAt)} /></span> : null}
         </span> : null}
         {!isDisconnected && p.available && notSelected.length > 0 ? <span className="w-30 text-xs text-quiet sm:text-center">In use</span> : null}
+        <details className="min-w-0 max-w-full text-xs text-quiet">
+          <summary className="cursor-pointer rounded-sm py-1 hover:text-ink">Support ID</summary>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <code className="select-all font-mono text-ink [overflow-wrap:anywhere]">{p.id}</code>
+            <CopyButton text={p.id} />
+          </div>
+        </details>
         {!isDisconnected ? <UseProjectControl key={selectionControlKey(p.id, selection)} targetId={p.id} model={selection} action={action} /> : null}
         <ProjectConnectionControl key={connectionControlKey(p.id, connection)} target={{ id: p.id, name: p.name, repoOwner: p.repoOwner, repo: p.repo, disconnectedAt: p.disconnectedAt }} summary={connection} disconnect={disconnect} reconnect={reconnect} />
       </li>
@@ -65,10 +80,11 @@ export function ProjectListPage({ model, action, disconnect, reconnect }: Props)
           <p>{summary.line}</p>
           {summary.full && !summary.over ? <RepositoryCapNote /> : null}
         </div>
-        <ButtonLink variant={summary.full ? "quiet" : "mine"} href={newProjectPath()}>
+        <ButtonLink variant={summary.full ? "quiet" : "mine"} href={newProjectPath()} data-usage-action="new_project">
           New project
         </ButtonLink>
       </div>
+      {serviceGuidance}
       {notice ? <div className="flex max-w-[68ch] flex-col gap-1.5 rounded-lg bg-field px-4 py-3 text-sm">
         {notice.map((line, index) => <p key={line} className={cn(index === notice.length - 1 && "text-quiet")}>{line}</p>)}
       </div> : null}

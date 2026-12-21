@@ -1,0 +1,7 @@
+BEGIN;
+
+ALTER TABLE "User"
+    ADD COLUMN "webSessionVersion" INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN "memberActionVersion" INTEGER NOT NULL DEFAULT 0;
+
+COMMIT;

@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { BillingPage } from "./billing-page";
 import { planMatrix } from "@/fsd/entities/account-plan";
 import { copyLock, lockFailure, missingUnits, visibleText } from "@/fsd/shared/lib/copy-lock";
-import { BILLING_NOTE } from "../model/billing-note";
+import { SUPPORT_EMAIL } from "@/fsd/shared/config/operator";
+import { BILLING_NOTE, UNAVAILABLE_NOTICE } from "../model/billing-note";
 
 type PageProps = Parameters<typeof BillingPage>[0];
 const actions = {
@@ -16,6 +17,21 @@ const actions = {
 const render = (billing: PageProps["billing"], notice: PageProps["notice"] = null, plan: PageProps["plan"] = "free") =>
   renderToStaticMarkup(createElement(BillingPage, { plan, billing, notice, actions }));
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)</g)].map(([, label]) => label);
+
+it("shows only existing subscription management and keeps help visible in restricted Plan error states", () => {
+  const subscribed: PageProps["billing"] = { kind: "subscribed", plan: "pro", state: "renews", date: "2027-01-21T00:00:00.000Z" };
+  for (const [billing, notice] of [[subscribed, "unavailable"], [{ kind: "closed" }, "unavailable"], [{ kind: "closed" }, null], [{ kind: "available" }, null]] as const) {
+    const html = renderToStaticMarkup(createElement(BillingPage, {
+      plan: "pro", billing, notice, actions, restricted: true,
+    }));
+    const text = visibleText(html);
+    assert.ok(text.includes("You can’t start a new subscription while your account is restricted."));
+    assert.ok(text.includes(`For help with an existing subscription, contact ${SUPPORT_EMAIL}.`));
+    assert.equal(text.includes(UNAVAILABLE_NOTICE), notice === "unavailable");
+    assert.deepEqual(buttons(html), billing.kind === "subscribed" ? ["Manage subscription"] : []);
+    assert.doesNotMatch(text, /Account usage|Get Pro|Get Max/);
+  }
+});
 
 it("renders the Billing-owned matrix in order with its existing note", () => {
   const html = render({ kind: "closed" }, null, "pro");

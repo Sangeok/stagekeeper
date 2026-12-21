@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Prisma } from "@/generated/prisma/client";
-import { changeUserPlan, withAvailabilityTransaction, AvailabilityConflict } from "./availability-service";
+import { changeUserPlan, prepareUserPlanChangeIn, withAvailabilityTransaction, AvailabilityConflict } from "./availability-service";
 import { loadProjectAvailability, loadProjectConnection, selectProjectForUse } from "./availability-service";
 import { ProjectIntegrityError, READ_OPTIONS } from "./access-query";
 import { type TransactionHost } from "./access-query";
@@ -108,8 +108,11 @@ function fixture(plan: string, projects = [project("a"), project("b", false)]) {
           update: async ({ where, data }: { where: { id: string }; data: Partial<ReturnType<typeof project>> }) => {
             Object.assign(state.projects.find((p) => p.id === where.id)!, data);
           },
-          updateMany: async ({ where, data }: { where: { id: { in: string[] } }; data: { available: boolean } }) => {
-            for (const p of state.projects) if (where.id.in.includes(p.id)) p.available = data.available;
+          updateMany: async ({ where, data }: { where: { ownerUserId: string; available?: boolean; id: { in: string[] } }; data: { available: boolean } }) => {
+            const updated = state.projects.filter((p) => p.ownerUserId === where.ownerUserId && where.id.in.includes(p.id) &&
+              (where.available === undefined || p.available === where.available));
+            for (const p of updated) p.available = data.available;
+            return { count: updated.length };
           },
         },
         subscription: { upsert: async ({ update }: { update: { plan: string } }) => { state.plan = update.plan; state.writes.push(update); } },
@@ -198,6 +201,33 @@ describe("project availability transactions", () => {
     assert.deepEqual(result.availableProjectIds, ["a"]); assert.equal(result.version, 8);
     assert.equal(f.state().events[0].reason, "plan-downgrade"); assert.equal(f.state().projects[2].available, false);
     assert.deepEqual(f.state().projects[0].lastSelectedAt, a.lastSelectedAt);
+  });
+  it("prepares the exact downgrade without writing and applies it within the caller transaction", async () => {
+    const available = project("b");
+    available.lastSelectedAt = new Date("2026-01-10");
+    const f = fixture("pro", [project("a"), available, project("c", false)]);
+    await f.client.$transaction(async (tx) => {
+      const before = structuredClone(f.state());
+      const { applyIn, ...prepared } = await prepareUserPlanChangeIn(tx, { userId: "u", plan: "free", note: "existing note" });
+      assert.deepEqual(prepared, {
+        fromPlan: "pro", version: 7, currentProjectIds: ["a", "b"], availableProjectIds: ["b"], removedProjectIds: ["a"],
+      });
+      assert.deepEqual(f.state(), before);
+      assert.deepEqual(await applyIn(), { plan: "free", version: 8, availableProjectIds: ["b"] });
+    });
+    assert.deepEqual(f.state().writes, [{ plan: "free", source: "manual", note: "existing note" }]);
+    assert.deepEqual(f.state().projects.map((p) => [p.id, p.available]), [["a", false], ["b", true], ["c", false]]);
+    assert.deepEqual(f.state().events[0].removedProjectIds, ["a"]);
+  });
+  it("leaves no plan write or event when the prepared removal no longer has the same owner", async () => {
+    const f = fixture("pro", [project("a"), project("b")]);
+    const before = structuredClone(f.state());
+    await assert.rejects(f.client.$transaction(async (tx) => {
+      const { applyIn, removedProjectIds } = await prepareUserPlanChangeIn(tx, { userId: "u", plan: "free", note: null });
+      f.state().projects.find(({ id }) => id === removedProjectIds[0])!.ownerUserId = "another-user";
+      await applyIn();
+    }), AvailabilityConflict);
+    assert.deepEqual(f.state(), before);
   });
   it("allows an empty selection but rejects an over-cap state instead of repairing it", async () => {
     const empty = fixture("free", [project("a", false)]);

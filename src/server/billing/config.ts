@@ -41,7 +41,7 @@ export function readBillingSetup(env: Record<string, string | undefined>): Billi
   };
 }
 
-export function productPlan(config: BillingConfig, productId: string): { plan: PaidPlan; interval: BillingInterval } | null {
+export function productPlan(config: Pick<BillingConfig, "products">, productId: string): { plan: PaidPlan; interval: BillingInterval } | null {
   for (const plan of ["pro", "max"] as const) {
     for (const interval of ["month", "year"] as const) {
       if (config.products[plan][interval] === productId) return { plan, interval };

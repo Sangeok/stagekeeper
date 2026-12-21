@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { PLANS } from "@harness/shared/plans/limits.mjs";
 
 import { monthlyPriceText, planLabel, planMatrix, yearlyPriceText } from "@/fsd/entities/account-plan";
+import { accountPath } from "@/fsd/shared/routes/account";
 import { billingPath } from "@/fsd/shared/routes/billing";
 import { projectsPath } from "@/fsd/shared/routes/projects";
 import { ButtonLink, buttonClass } from "@/fsd/shared/ui/button";
@@ -10,17 +11,19 @@ import { SiteHeader } from "@/fsd/widgets/site-header";
 
 import { PLAN_SUMMARIES, PRICE_NOTE, PRICING_INTRO, UNAVAILABLE_LABEL, pricingQuestions } from "../model/pricing-copy";
 
-type Props = { signedIn: boolean; checkoutOpen: boolean; signInAction: () => Promise<void> };
+type Props = { signedIn: boolean; checkoutOpen: boolean; signInAction: () => Promise<void>; restricted?: boolean };
 
-export function PricingPage({ signedIn, checkoutOpen, signInAction }: Props): ReactElement {
+export function PricingPage({ signedIn, checkoutOpen, signInAction, restricted = false }: Props): ReactElement {
   const rows = planMatrix();
+  const accountDestination = restricted ? accountPath() : projectsPath();
+  const accountLabel = restricted ? "Open account" : "Open projects";
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <SiteHeader width="marketing">
         {signedIn ? (
-          <ButtonLink href={projectsPath()} prefetch={false} variant="mine" size="sm">Open projects</ButtonLink>
+          <ButtonLink href={accountDestination} prefetch={false} variant="mine" size="sm">{accountLabel}</ButtonLink>
         ) : (
-          <form action={signInAction}>
+          <form action={signInAction} data-usage-action="sign_in">
             <button type="submit" className="text-sm text-quiet hover:text-ink">Sign in</button>
           </form>
         )}
@@ -45,13 +48,13 @@ export function PricingPage({ signedIn, checkoutOpen, signInAction }: Props): Re
                 <p className="flex-1 text-sm text-quiet">{PLAN_SUMMARIES[plan]}</p>
                 {plan === "free" ? (
                   signedIn ? (
-                    <ButtonLink href={projectsPath()} prefetch={false} variant="mine">Open projects</ButtonLink>
+                    <ButtonLink href={accountDestination} prefetch={false} variant="mine">{accountLabel}</ButtonLink>
                   ) : (
-                    <form action={signInAction}>
+                    <form action={signInAction} data-usage-action="sign_in">
                       <button type="submit" className={buttonClass("mine", "md", "w-full")}>Start free</button>
                     </form>
                   )
-                ) : checkoutOpen ? (
+                ) : restricted ? null : checkoutOpen ? (
                   <ButtonLink href={billingPath()} prefetch={false}>Get {planLabel(plan)}</ButtonLink>
                 ) : (
                   <p className="rounded-md border border-rule px-3 py-[7px] text-center text-sm text-quiet">{UNAVAILABLE_LABEL}</p>
