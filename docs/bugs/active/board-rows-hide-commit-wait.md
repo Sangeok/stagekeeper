@@ -71,9 +71,9 @@ Team 줄은 "impl-verifier Ready for ITEM-05"라고 한다. Board 로더가 실�
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| 커밋 대기 항목의 Activity 줄이 `waiting for your commit · <node>` | `briefing.test.mjs` "commit waits", 데모 K-8 화면 | Not verified yet | — |
-| Team 줄이 `Waiting for your commit on <KEY>`이고 일·준비 항목이 먼저 | `briefing.test.mjs` "commit waits" | Not verified yet | — |
-| 핸드오프 뒤 60분 안에도 커밋 대기로 읽힘 | `briefing.test.mjs` "commit waits" | Not verified yet | — |
+| 커밋 대기 항목의 Activity 줄이 `waiting for your commit · <node>` | `briefing.test.mjs` "commit waits", 데모 K-8 화면 | 통과 | 단위 테스트, [#754](https://github.com/Sangeok/stagekeeper/pull/754) 화면 촬영의 `/p/demo` |
+| Team 줄이 `Waiting for your commit on <KEY>`이고 일·준비 항목이 먼저 | `briefing.test.mjs` "commit waits" | 통과 | 단위 테스트, #754 화면 촬영의 `/p/demo`(impl-verifier 줄) |
+| 핸드오프 뒤 60분 안에도 커밋 대기로 읽힘 | `briefing.test.mjs` "commit waits" | 통과 | 단위 테스트. 고치기 전 `briefing.ts`에서는 새 테스트 4개 중 3개가 단언에서 실패했다 |
 
 - Regression test: `src/fsd/pages/project-board/model/briefing.test.mjs`의 "commit waits" 묶음과 데모 데이터 K-8
 
