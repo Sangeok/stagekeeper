@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "low"
 created-at: "2026-12-21"
@@ -12,7 +12,8 @@ related:
 primary-area: "web/board"
 observed-environments:
   - "사용자 프로젝트 | Board 화면 | 클라이언트 미상 | impl-verifier"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/754"
 conclusion-summary: null
 follow-up: []
 ---
