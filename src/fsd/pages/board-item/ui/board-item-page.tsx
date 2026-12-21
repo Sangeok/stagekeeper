@@ -1,5 +1,5 @@
 import type { SelectionDecision } from "@harness/app-core/pipeline/work-selection.mjs";
-import { blobHref, DOC_LINK_NOTE, NotVerifiedChip, statusLabel, type RepoRef } from "@/fsd/entities/board-item";
+import { blobHref, DOC_LINK_NOTE, itemStateLabel, NotVerifiedChip, type RepoRef } from "@/fsd/entities/board-item";
 import { itemRailSteps, type RailGraph } from "@/fsd/entities/pipeline";
 import { ChangePipelineControl, type ChangePipelineAction } from "@/fsd/features/change-item-pipeline";
 import { AcceptanceFailure, ItemOwnerActions, ReopenActions, type DiscardAction, type RetryAcceptanceAction, type TransitionAction } from "@/fsd/features/review-gate";
@@ -67,7 +67,7 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
         </p>
         <h1 className="text-heading">{item.title}</h1>
         <p className="text-sm">
-          <span className="font-medium">{statusLabel(item.status)}</span>
+          <span className="font-medium">{itemStateLabel(item.status, item.acceptedAt !== null)}</span>
           {progress === null ? null : <> · <span className={progress.risk ? "text-risk" : undefined}>{progress.text}</span></>}
         </p>
         <p className="font-mono text-xs text-quiet">

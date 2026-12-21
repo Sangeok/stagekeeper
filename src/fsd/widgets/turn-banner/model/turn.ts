@@ -281,7 +281,7 @@ function pendingLine(i: TurnItem): string {
 }
 
 export function itemProgressLine(item: TurnItem, acceptedAt: string | null, now: number): ProgressLine | null {
-  if (acceptedAt !== null) return { text: `Accepted ${agoLabel(new Date(acceptedAt), new Date(now))}`, risk: false };
+  if (acceptedAt !== null) return { text: agoLabel(new Date(acceptedAt), new Date(now)), risk: false };
   if (item.status === "on_hold") return null;
   if (isPending(item)) return { text: pendingLine(item), risk: item.gate === null && item.acceptanceFailed };
   return isSessionWork(item) ? { text: workLine(item, "item"), risk: false } : null;

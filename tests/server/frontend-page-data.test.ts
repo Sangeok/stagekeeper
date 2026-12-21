@@ -124,10 +124,14 @@ it("returns missing detail before downstream reads, skips unlimited-history chec
 it("keeps backlog row order, removed/edit values, assignees and type-based defaults without changing author attribution", async () => {
   const calls: string[] = [];
   const items = [
-    { key: "K-2", title: "Second", area: "web", source: "Source 2", status: "done", removedAt: at, type: "fix", addedBy: "work-discoverer", removedReason: "done" },
-    { key: "K-1", title: "First", area: "api", source: "Source 1", status: null, removedAt: null, type: null, addedBy: "owner", removedReason: null },
+    { id: "b2", key: "K-2", title: "Second", area: "web", source: "Source 2", status: "done", removedAt: at, type: "fix", addedBy: "work-discoverer", removedReason: "done" },
+    { id: "b1", key: "K-1", title: "First", area: "api", source: "Source 1", status: null, removedAt: null, type: null, addedBy: "owner", removedReason: null },
   ];
-  const db = {};
+  const rounds: unknown[] = [];
+  const db = { boardItem: { findMany: async (args: unknown) => {
+    rounds.push(args); calls.push("accepted");
+    return [{ backlogItemId: "b2", acceptedAt: at }, { backlogItemId: "b3", acceptedAt: null }];
+  } } };
   const backlogModule = loadModule<typeof Backlog>(backlogPath, {
     "@/server/db": { prisma: db },
     "@/server/pipeline/api.server": { backlogWithStatus: async (id: string, removed: boolean) => {
@@ -148,11 +152,13 @@ it("keeps backlog row order, removed/edit values, assignees and type-based defau
   });
   const data = await backlogModule.loadProjectBacklogPage("trusted", { includeRemoved: true, editKey: "K-2" });
   assert.deepEqual(json(data), {
-    canWrite: false, rows: json(items), editingItem: { key: "K-2", title: "Second", area: "web", source: "Source 2", type: "fix" },
+    canWrite: false, rows: json(items.map(({ id, ...item }) => ({ ...item, accepted: id === "b2" }))), editingItem: { key: "K-2", title: "Second", area: "web", source: "Source 2", type: "fix" },
     roster: ["z-dev", "a-dev"], pipelines: [{ id: "default", name: "Default" }, { id: "fix-pipeline", name: "Fix" }],
     preselected: { "K-2": "fix-pipeline", "K-1": "default" },
   });
-  assert.deepEqual(calls, ["items", "roster", "view", "access"]);
+  assert.deepEqual(calls, ["items", "roster", "view", "accepted", "access"]);
+  assert.deepEqual(json(rounds), [{ where: { projectId: "trusted", discardedAt: null }, orderBy: { proposedOn: "desc" }, distinct: ["backlogItemId"],
+    select: { backlogItemId: true, acceptedAt: true } }]);
   assert.equal((await backlogModule.loadProjectBacklogPage("trusted", { includeRemoved: true, editKey: "missing" })).editingItem, undefined);
 });
 
