@@ -1,10 +1,10 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "high"
 created-at: "2026-12-21"
-completed-at: null
+completed-at: "2026-12-21"
 found-in: "c9adf055d1409e88990eed6fb0604433eb5a0ed7"
 owners: []
 related:
@@ -16,7 +16,7 @@ observed-environments:
   - "로컬 작업 worktree | npm run check의 test:scripts | macOS arm64, Node.js 26.4.0, 기본 TMPDIR | 에이전트 세션"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/755"
-conclusion-summary: null
+conclusion-summary: "#755 이후 preflight는 실제 경로의 임시 폴더에서 dev 검사기를 실행해 macOS 기본 TMPDIR에서도 동작한다."
 follow-up: []
 ---
 
@@ -27,7 +27,7 @@ follow-up: []
 `npm run pr:preflight`는 `os.tmpdir()` 아래 임시 폴더에 dev 커밋의 `changes.mjs`를 복사해 실행한다. macOS의
 기본 `TMPDIR`(`/var/folders/...`)는 `/private/var/...`의 별칭이다. Node는 실행 파일의 `import.meta.url`을 실제 경로로
 바꾸므로 `changes.mjs`의 직접 실행 확인이 어긋나 검사기가 아무것도 하지 않고 0으로 끝난다. preflight는 생기지
-않은 `result.json`을 읽다가 멈춘다. 원인을 확인했고 [#755](https://github.com/Sangeok/stagekeeper/pull/755)에서 고친다.
+않은 `result.json`을 읽다가 멈춘다. [#755](https://github.com/Sangeok/stagekeeper/pull/755)가 2026-12-21 `dev`에 병합되어 고쳐졌다.
 
 ## Symptom
 
@@ -86,7 +86,9 @@ follow-up: []
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. #755가 `dev`에 병합됐고(병합 커밋 `ea86a21b`) Verification의 세 기준을 모두 확인했다.
+- Fix: [#755](https://github.com/Sangeok/stagekeeper/pull/755), 수정 커밋 `dca2c15b`, 병합 커밋 `ea86a21b`
+- Remaining risk: 없음. 같은 방식의 직접 실행 확인을 쓰는 다른 도구는 이 기록의 범위 밖이다.
 
 ## Review Checklist
 

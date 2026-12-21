@@ -1,10 +1,10 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "high"
 created-at: "2026-12-21"
-completed-at: null
+completed-at: "2026-12-21"
 found-in: "c8f1653521defeb9095a0b5492f65bcfcdf4338a"
 owners: []
 related:
@@ -16,7 +16,7 @@ observed-environments:
   - "로컬 제어 체크아웃 | npm run pr -- complete 병합 준비 확인 | macOS arm64, Node.js 26.4.0, gh | 에이전트 세션"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/755"
-conclusion-summary: null
+conclusion-summary: "#755 이후 complete는 필수가 아닌 관찰용 화면 상태만 통과하지 못한 UNSTABLE PR을 CLEAN과 같이 보고 병합한다."
 follow-up: []
 ---
 
@@ -27,7 +27,7 @@ follow-up: []
 #745가 더한 관찰용 커밋 상태 `stagekeeper/screen-verdict`가 실패나 대기로 남으면 GitHub는 PR의 병합
 상태를 `UNSTABLE`로 둔다. `npm run pr -- complete`는 병합 상태가 `CLEAN`일 때만 병합하므로, 필수 검사와
 화면 판정이 모두 통과한 화면 PR도 `pr-not-ready`로 멈춘다. 이 상태는 관찰 전용이고 병합 규칙을 바꾸지
-않는다는 proposal과 `verification.md`의 기술과 다르다. 원인을 확인했고 [#755](https://github.com/Sangeok/stagekeeper/pull/755)에서 고친다.
+않는다는 proposal과 `verification.md`의 기술과 다르다. [#755](https://github.com/Sangeok/stagekeeper/pull/755)가 2026-12-21 `dev`에 병합되어 고쳐졌다.
 
 ## Symptom
 
@@ -100,7 +100,11 @@ follow-up: []
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. #755가 `dev`에 병합됐고(병합 커밋 `ea86a21b`) Verification의 네 기준을 모두 확인했다.
+- Fix: [#755](https://github.com/Sangeok/stagekeeper/pull/755), 수정 커밋 `dca2c15b`, 병합 커밋 `ea86a21b`
+- Remaining risk: 관찰용 상태가 실패한 PR을 실제로 `complete`가 병합한 사례는 닫을 때까지 없었다. 남은 빈틈은 GitHub가
+  그 PR의 병합 요청을 받는지다. GitHub는 필수가 아닌 항목만 통과하지 못한 PR의 병합을 허용하므로 위험은 낮다.
+  그런 PR에서 `complete`가 `pr-not-ready`나 병합 거절로 멈추면 새 버그 기록을 만든다.
 
 ## Review Checklist
 
