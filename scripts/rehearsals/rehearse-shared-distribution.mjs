@@ -22,13 +22,29 @@ const reviewedMigrations = [
   ["20261206090000_device_connect", "90a3b9d369115b2987b1fae037e8b3ce10f3aaa8"],
   ["20261206150000_drop_legacy_tokens", "f6a1f6865bcfdf5e17ae1e00423c41d6f6939f75"],
   ["20261211120000_account_deletion", "e6c8770babf547606cd21f18d52b99c452684dc0"],
+  ["20261212000000_admin_read", "42b1746e6c2c75ffc59e3b6d3237bdd751132b92"],
   ["20261212060000_polar_subscription", "52d5dc8af921c378494f26644ac73177ceaabde8"],
   ["20261212130000_usage_reset_passes", "1bb6766b60654879704913e8c6af888ee628803e"],
+  ["20261213010000_admin_stage_timing", "c54175d96e608995715ca07e11fd953dcf935b1f"],
+  ["20261213011000_admin_stage_timing_outcome", "934a6f959da5c559f494b5c59d7fda8d0ead38ea"],
+  ["20261213020000_admin_usage", "e8f422ab192dc3056b1048803e1e224065e94833"],
+  ["20261213030000_admin_billing_evidence", "5b1c5d634788b1654d458faee59ee10fdf88049b"],
+  ["20261213040000_admin_operations", "c0f1d51e44265059fb7847fe9f7679039b30303e"],
+  ["20261213050000_admin_changes", "d32d6a7f6888e79dfa0706ab1441b765abbb3717"],
+  ["20261213060000_admin_member_access", "03525ed288136209d3e204bc1bbf411c8de61f0c"],
+  ["20261213070000_admin_member_restriction", "b29009c8a39a4d531db4b78730b8f71036980e85"],
+  ["20261213080000_service_guidance", "b6949c1b93ee9acdd37fe12ac8ead343ca7f0583"],
+  ["20261213090000_transition_board_index", "34bd596c1a9839f9750da76c78288b3bfd283e28"],
+  ["20261213100000_pipeline_acceptance_link", "b0d3a6b9f1b59f945f5704b255f2bf7dd1368523"],
   ["20261216120000_shared_pipeline_recipe", "ea2b567141bdca6a92e81a117f3f52e0f7885769"],
   ["20261216130000_pipeline_recipe_binding", "c88461efefdf7f0da2026f696e673ac556a9ccb9"],
   ["20261216140000_first_party_pipeline_recipes", "630a19554e0281c8aab964203e86a8ca1ab18a92"],
 ];
 const migrationFile = name => `prisma/migrations/${name}/migration.sql`;
+const reviewedMigrationNotes = [
+  ["prisma/migrations/20261213010000_admin_stage_timing/README.md", "7afa184adc2b747b180266e537a1722bc77273ba"],
+  ["prisma/migrations/20261213020000_admin_usage/README.md", "fcab8837c57ffbdfe1c99f1dfe9c49a83f20cff7"],
+];
 const templateCommit = "7b3370fa27df1a5702b80eb0cb8962cbde70a154";
 const foregroundTemplateBase = "99245acd018d26a7c1238f34323951159c41d954";
 const marketplaceName = "stagekeeper-local";
@@ -113,10 +129,14 @@ async function downloadCodex(work) {
 }
 
 export function assertReviewedCandidateSchema(root, sourceCommit) {
+  const reviewedFiles = [...reviewedMigrations.map(([name, blob]) => [migrationFile(name), blob]), ...reviewedMigrationNotes];
   assert.deepEqual(git(root, ["diff", "--name-status", "--no-renames", previousCommit, sourceCommit, "--", "prisma/migrations"]).split("\n"),
-    reviewedMigrations.map(([name]) => "A\t" + migrationFile(name)), "Only reviewed migrations may follow the previous server");
-  for (const [name, blob] of reviewedMigrations) assert.equal(git(root, ["rev-parse", sourceCommit + ":" + migrationFile(name)]), blob, "The reviewed migration changed");
-  assert.equal(git(root, ["rev-parse", sourceCommit + ":prisma/schema.prisma"]), "ad0bc29b2ff629b2ade6aa9c395c38a0f741d068", "The candidate schema needs a matching upgrade rehearsal");
+    reviewedFiles.map(([file]) => "A\t" + file).sort(), "Only reviewed migrations may follow the previous server");
+  for (const [file, blob] of reviewedFiles) {
+    assert.equal(git(root, ["ls-tree", sourceCommit, "--", file]), `100644 blob ${blob}\t${file}`, "A reviewed migration file changed: " + file);
+  }
+  assert.equal(git(root, ["ls-tree", sourceCommit, "--", "prisma/schema.prisma"]),
+    "100644 blob 2be9751b9de1b283a2d5d0fbe367b3762eea90e3\tprisma/schema.prisma", "The candidate schema needs a matching upgrade rehearsal");
 }
 
 export async function readPrivatePipelineUpgradeState(client, projectId, runId) {
@@ -352,6 +372,21 @@ console.log(JSON.stringify(value));`;
       { env: { ...process.env, DATABASE_URL: database } });
     withDatabase = withPrisma;
     assert.deepEqual(await appliedReviewedMigrations(), reviewedMigrations.map(([name]) => name));
+    stage = "migrated-admin-schema";
+    await db(async client => {
+      assert.deepEqual(await client.user.findUniqueOrThrow({ where: { id: userId },
+        select: { restrictedAt: true, webSessionVersion: true, memberActionVersion: true } }),
+      { restrictedAt: null, webSessionVersion: 0, memberActionVersion: 0 });
+      for (const [name, table] of Object.entries({
+        adminOperator: client.adminOperator, adminSession: client.adminSession, adminNonce: client.adminNonce,
+        adminAccessLog: client.adminAccessLog, adminChangeTicket: client.adminChangeTicket, accountDeletionGrant: client.accountDeletionGrant,
+        usageDaily: client.usageDaily, usageReceipt: client.usageReceipt, usageAccountDay: client.usageAccountDay,
+        usagePlanChange: client.usagePlanChange, usageRunPlan: client.usageRunPlan, pipelineStageObservation: client.pipelineStageObservation,
+        pipelineAcceptanceLink: client.pipelineAcceptanceLink, billingSnapshot: client.billingSnapshot, billingAgreement: client.billingAgreement,
+        billingMovement: client.billingMovement, opsBucket: client.opsBucket, serviceNotice: client.serviceNotice,
+      })) assert.equal(await table.count(), 0, name + " must start empty");
+    });
+    passed("migration-preserves-member-access-and-starts-admin-data-empty");
     await db(client => assertSharedRecipeUpgrade(client, projectRow.id, privateBefore));
     passed("migration-preserves-private-pipeline-and-seeds-exact-recipes");
     assert.deepEqual(await db(client => client.userToken.findMany({ where: { userId }, select: { sessionApprovals: true, parentTokenId: true } })),
