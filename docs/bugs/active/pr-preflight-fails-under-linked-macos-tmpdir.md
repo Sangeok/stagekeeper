@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "high"
 created-at: "2026-12-21"
@@ -14,7 +14,8 @@ primary-area: "tooling/pr-preflight"
 observed-environments:
   - "로컬 작업 worktree | npm run pr:preflight -- create, edit | macOS arm64, Node.js 26.4.0, 기본 TMPDIR | 에이전트 세션"
   - "로컬 작업 worktree | npm run check의 test:scripts | macOS arm64, Node.js 26.4.0, 기본 TMPDIR | 에이전트 세션"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/755"
 conclusion-summary: null
 follow-up: []
 ---
@@ -26,7 +27,7 @@ follow-up: []
 `npm run pr:preflight`는 `os.tmpdir()` 아래 임시 폴더에 dev 커밋의 `changes.mjs`를 복사해 실행한다. macOS의
 기본 `TMPDIR`(`/var/folders/...`)는 `/private/var/...`의 별칭이다. Node는 실행 파일의 `import.meta.url`을 실제 경로로
 바꾸므로 `changes.mjs`의 직접 실행 확인이 어긋나 검사기가 아무것도 하지 않고 0으로 끝난다. preflight는 생기지
-않은 `result.json`을 읽다가 멈춘다. 원인을 확인했고 수정 PR을 준비한다.
+않은 `result.json`을 읽다가 멈춘다. 원인을 확인했고 [#755](https://github.com/Sangeok/stagekeeper/pull/755)에서 고친다.
 
 ## Symptom
 
@@ -79,7 +80,7 @@ follow-up: []
 | --- | --- | --- | --- |
 | 링크로 가리킨 임시 폴더에서도 preflight가 dev 검사기를 실행한다 | `scripts/pr/preflight.test.mjs`의 링크 테스트(Linux에서도 재현) | 통과 | 2026-12-21 로컬. 수정 전에는 같은 ENOENT로 실패 |
 | macOS 기본 `TMPDIR`에서 `preflight.test.mjs`가 모두 통과한다 | 기본 `TMPDIR`로 `node --test scripts/pr/preflight.test.mjs` | 통과 | 2026-12-21 8/8, 기본 `TMPDIR`의 `npm run check`도 실패 0 |
-| macOS 기본 `TMPDIR`에서 실제 PR 본문을 preflight로 검사한다 | 이 PR을 열 때 기본 `TMPDIR`로 `npm run pr:preflight -- create` | Not verified yet | |
+| macOS 기본 `TMPDIR`에서 실제 PR 본문을 preflight로 검사한다 | 이 PR을 열 때 기본 `TMPDIR`로 `npm run pr:preflight -- create` | 통과 | 2026-12-21 #755를 기본 `TMPDIR`에서 `--publish`로 열었다 |
 
 - Regression test: `scripts/pr/preflight.test.mjs`의 "the dev checker runs when the temp directory is reached through a link"
 

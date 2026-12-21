@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "high"
 created-at: "2026-12-21"
@@ -14,7 +14,8 @@ related:
 primary-area: "tooling/pr-complete"
 observed-environments:
   - "로컬 제어 체크아웃 | npm run pr -- complete 병합 준비 확인 | macOS arm64, Node.js 26.4.0, gh | 에이전트 세션"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/755"
 conclusion-summary: null
 follow-up: []
 ---
@@ -26,7 +27,7 @@ follow-up: []
 #745가 더한 관찰용 커밋 상태 `stagekeeper/screen-verdict`가 실패나 대기로 남으면 GitHub는 PR의 병합
 상태를 `UNSTABLE`로 둔다. `npm run pr -- complete`는 병합 상태가 `CLEAN`일 때만 병합하므로, 필수 검사와
 화면 판정이 모두 통과한 화면 PR도 `pr-not-ready`로 멈춘다. 이 상태는 관찰 전용이고 병합 규칙을 바꾸지
-않는다는 proposal과 `verification.md`의 기술과 다르다. 원인을 확인했고 수정 PR을 준비한다.
+않는다는 proposal과 `verification.md`의 기술과 다르다. 원인을 확인했고 [#755](https://github.com/Sangeok/stagekeeper/pull/755)에서 고친다.
 
 ## Symptom
 
