@@ -49,7 +49,7 @@ export function BacklogTable({ rows, renderRowActions, renderRowPanel, canWrite 
           </div>
           <div className="ml-auto flex justify-end">
             {row.removedAt ? (
-              <span className="text-xs">{row.removedReason === "done" ? statusLabel("done") : row.removedReason === "discarded" ? "Discarded" : "Removed"}</span>
+              <span className="text-xs">{row.removedReason === "done" ? itemStateLabel("done", row.accepted) : row.removedReason === "discarded" ? "Discarded" : "Removed"}</span>
             ) : canWrite && renderRowActions ? (
               renderRowActions(row)
             ) : null}

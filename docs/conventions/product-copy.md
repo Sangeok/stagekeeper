@@ -511,7 +511,7 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
 - One list row per item, framed like History. First line: Key (mono, never wraps) · Title · a
   Type chip (feat/fix/refactor/docs; no chip when unset). Second line, quiet: "Added by You" or
   "Added by feature-scout" · Area (mono; left out when empty) · "On board: <state label>" or
-  "Not on board". Removed rows read quiet and show Implemented / Removed / Discarded on the right
+  "Not on board". Removed rows read quiet and show Implemented (Accepted once the acceptance record is in) / Removed / Discarded on the right
   (legacy unknown removal: Removed). Other rows carry their actions on the right, side by side:
   **Edit** (accessible name `Edit {key}`), **Put on the board** on rows that are not on the board
   yet, then **Remove** (accessible name `Remove {key}`). The title is plain text, not a link. A row whose item is open on the board (any state but On hold, Implemented and Accepted) has no

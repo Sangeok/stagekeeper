@@ -52,7 +52,8 @@ Board의 Activity·Team 줄이 커밋 대기를 보이게 한다([결함 기록]
 
 포함 범위:
 
-- 상태 칩·상태 줄: Board Activity, 항목 상세 상태 줄과 History 전이, History 탭 항목 칩, Backlog "On board:"와 제거 표시
+- 상태 칩·상태 줄: Board Activity, 항목 상세 상태 줄과 History 전이, History 탭 항목 칩, Backlog "On board:"와 제거 표시.
+  제거 표시도 acceptance record 뒤에는 Accepted로 쓴다(화면 판정에서 "On board: Accepted" 옆의 Implemented 표시가 어긋난다고 나와 고쳤다)
 - Board Activity·Team 줄의 커밋 대기
 - 페이지 로더(History, Backlog)의 `acceptedAt` 조회
 - 문서: `CONTEXT.md`, `product-copy.md`(§3·§6·§8·§11·§19, 주장 목록), 앱 안 문서 페이지, `README.md`,

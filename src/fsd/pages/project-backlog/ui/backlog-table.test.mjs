@@ -58,13 +58,13 @@ it("says the backlog is empty inside the same frame", () => {
   }
 });
 
-it("names a done board item Implemented until its acceptance record and Accepted after it", () => {
+it("names a done board item Implemented until its acceptance record and Accepted after it, in its state and its removal mark", () => {
   const rows = [false, true].map((accepted, i) => ({
-    key: `ITEM-0${i + 1}`, title: "title", type: null, addedBy: "owner", area: "", source: "", removedAt: null, removedReason: null, status: "done", accepted,
+    key: `ITEM-0${i + 1}`, title: "title", type: null, addedBy: "owner", area: "", source: "", removedAt: new Date(), removedReason: "done", status: "done", accepted,
   }));
   const html = renderToStaticMarkup(createElement(BacklogTable, { slug: "test", canWrite: false, rows }));
   assert.deepEqual(rowTexts(html), [
-    "ITEM-01 title Source Added by You · On board: Implemented",
-    "ITEM-02 title Source Added by You · On board: Accepted",
+    "ITEM-01 title Source Added by You · On board: Implemented Implemented",
+    "ITEM-02 title Source Added by You · On board: Accepted Accepted",
   ]);
 });
