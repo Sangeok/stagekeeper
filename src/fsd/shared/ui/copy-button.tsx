@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ReactElement } from "react";
 
+import { captureInstallCopy } from "../lib/usage-observation";
 import { Button, type ButtonSize, type ButtonVariant } from "./button";
 
 export function CopyButton({
@@ -9,11 +10,13 @@ export function CopyButton({
   variant = "quiet",
   size = "sm",
   className,
+  installCommand,
 }: {
   text: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
   className?: string;
+  installCommand?: boolean;
 }): ReactElement {
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -29,9 +32,11 @@ export function CopyButton({
         writing.current = true;
         setPending(true);
         const clickedText = text;
+        const reportCopy = installCommand ? captureInstallCopy() : undefined;
         try {
           await navigator.clipboard.writeText(clickedText);
           setCopiedText(clickedText);
+          reportCopy?.();
         } catch (error) {
           setCopiedText(null);
           console.error("clipboard write failed", error);

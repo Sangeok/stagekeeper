@@ -3,9 +3,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { NOT_YOURS, PROJECT_REQUIRED } from "@/server/projects/api";
 import type { ProjectAccess } from "@/server/projects/contracts";
 import type { PipelineNext } from "@/server/pipeline/contracts";
-import type { ServerResult } from "@/server/result";
-import { failureBody, type ServerFailure, type RequestRateFailure } from "@/server/result";
+import type { RequestRateFailure, ServerResult } from "@/server/result";
 import { z } from "zod";
+import { toolFailure as fail, toolText as text } from "./tool-result";
 
 export const OWNER_TOOL_NAMES = ["gate_approve"] as const;
 
@@ -19,8 +19,6 @@ export type OwnerToolDeps = {
 };
 
 type Ctx = { http?: { authInfo?: { extra?: Record<string, unknown> } } };
-const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v) }] });
-const fail = (failure: string | ServerFailure) => ({ content: [{ type: "text" as const, text: JSON.stringify(typeof failure === "string" ? { error: failure } : failureBody(failure)) }], isError: true });
 
 function credential(ctx: Ctx) {
   const extra = ctx.http?.authInfo?.extra;

@@ -658,7 +658,15 @@ async function submitReport(projectId: string, input: { key: string; actor: stri
       const claimed = await tx.boardItem.findUniqueOrThrow({ where: { id: row.id } });
       await claim(tx, claimed, { acceptedAt: report.at });
     }
-    await advanceRun(tx, projectId, input.key);
+    const completion = await advanceRun(tx, projectId, input.key);
+    if (report.isAcceptance && report.actor === MAIN_LOOP && !input.runId && report.agentRunId === null
+      && row.currentRunId === pipeline.id && pipeline.closedAt === null
+      && pipeline.node === "accept" && pipeline.version.nodes.at(-1) === "accept"
+      && completion?.pipelineRunId === pipeline.id && completion.boardItemId === report.boardItemId
+      && completion.entryId === pipeline.entryId && completion.enteredAt.getTime() === pipeline.enteredAt.getTime()
+      && report.at <= completion.closedAt) {
+      await recordAcceptanceLink(tx, report, pipeline.id, completion.closedAt);
+    }
     return { ok: true as const, item: report };
   });
 }
@@ -729,14 +737,18 @@ async function advanceRun(tx: Db, projectId: string, key: string, approval?: Gat
     if (!t.ok) throw new BoardRejection(t.reason);
   }
   if (a.cursor === run.node && a.entered.length === 0) return;
+  const enteredAt = new Date();
+  const closedAt = a.cursor === null ? new Date() : undefined;
   const moved = await tx.pipelineRun.updateMany({
     where: { id: run.id, node: run.node, entryId: run.entryId, closedAt: null },
-    data: { node: a.cursor ?? run.node, entryId: run.version.format === SLOT_FORMAT ? randomUUID() : null, enteredAt: new Date(), closedAt: a.cursor === null ? new Date() : undefined },
+    data: { node: a.cursor ?? run.node, entryId: run.version.format === SLOT_FORMAT ? randomUUID() : null, enteredAt, closedAt },
   });
   if (!moved.count) throw new BoardRejection("stale pipeline entry");
+  if (!closedAt) return;
   const finalStatus = a.transitions.at(-1)?.to ?? row.status;
-  if (a.cursor === null) await tx.transitionEvent.create({ data: { boardItemId: row.id, from: finalStatus, to: finalStatus,
+  await tx.transitionEvent.create({ data: { boardItemId: row.id, from: finalStatus, to: finalStatus,
     actor: "pipeline", actorId: run.id, note: `pipeline-completed:${run.id}` } });
+  return { pipelineRunId: run.id, boardItemId: row.id, entryId: run.entryId, enteredAt: run.enteredAt, closedAt };
 }
 
 async function resetRun(tx: Db, projectId: string, key: string, status: string) {
@@ -765,7 +777,7 @@ async function resetRun(tx: Db, projectId: string, key: string, status: string) 
 }
 
 function advancePipeline(projectId: string, key: string) {
-  return inProjectTransaction(projectId, (tx) => advanceRun(tx, projectId, key));
+  return inProjectTransaction(projectId, async (tx) => { await advanceRun(tx, projectId, key); });
 }
 
 function closeRun(tx: Db, boardItemId: string) {
@@ -773,6 +785,26 @@ function closeRun(tx: Db, boardItemId: string) {
 }
 
 return { startPipeline: reportFailure(startPipeline), addBacklog: reportFailure(addBacklog), updateBacklog: reportFailure(updateBacklog), removeBacklog: reportFailure(removeBacklog), transitionIn, advanceRun, resetRun, latestBoard, walkingKeys, latestBoardWithEvents, latestRowFor, availableBacklogCount, backlogWithStatus, getWithHistory, hasHistoryBefore, projectHistory, projectHistoryItems, hasProjectHistoryBefore, currentRoundIds, propose: reportFailure(propose), changePipeline: reportFailure(changePipeline), transition: reportFailure(transition), discard: reportFailure(discard), gate: reportFailure(gate), recordValidation: reportFailure(recordValidation), submitPlan: reportFailure(submitPlan), submitReport: reportFailure(submitReport), failAcceptance: reportFailure(failAcceptance), retryAcceptance: reportFailure(retryAcceptance), advancePipeline: reportFailure(advancePipeline) };
+}
+
+async function recordAcceptanceLink(
+  tx: Prisma.TransactionClient,
+  report: { id: string; boardItemId: string; at: Date },
+  pipelineRunId: string,
+  closedAt: Date,
+) {
+  await tx.$executeRaw`SAVEPOINT pipeline_acceptance_link`;
+  try {
+    await tx.$executeRaw`LOCK TABLE "PipelineAcceptanceLink" IN ROW EXCLUSIVE MODE NOWAIT`;
+    await tx.pipelineAcceptanceLink.create({ data: {
+      closedAt,
+      report: { connect: { id: report.id } },
+      pipelineRun: { connect: { id: pipelineRunId, boardItemId: report.boardItemId, closedAt, createdAt: { lte: report.at } } },
+    } });
+  } catch {
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT pipeline_acceptance_link`;
+  }
+  await tx.$executeRaw`RELEASE SAVEPOINT pipeline_acceptance_link`;
 }
 
 function isRejection(value: unknown): value is { ok: false; reason: string } {

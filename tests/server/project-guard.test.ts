@@ -49,6 +49,9 @@ type GuardOptions = {
   fault?: "auth" | "project" | "access";
   service?: "success" | "refused";
   account?: "deleted";
+  sessionVersion?: number;
+  accountVersion?: number;
+  restricted?: boolean;
 };
 
 function guardFixture(options: GuardOptions = {}) {
@@ -64,7 +67,7 @@ function guardFixture(options: GuardOptions = {}) {
     return options.service === "refused" ? { ok: false, reason } : result;
   };
   const prisma = {
-    user: { findUnique: async () => options.account === "deleted" ? null : { id: "viewer" } },
+    user: { findUnique: async () => options.account === "deleted" ? null : { webSessionVersion: options.accountVersion ?? 0, restrictedAt: options.restricted ? new Date(0) : null } },
     project: { findFirst: async (query: (typeof queries)[number]) => {
       step("project"); queries.push(query);
       return options.project === "foreign" || options.project === "missing" ? null : { id: "owned-project" };
@@ -79,7 +82,11 @@ function guardFixture(options: GuardOptions = {}) {
   };
   const guards = loadModule<typeof import("@/server/auth/guard")>(guardPath, {
     "next/navigation": { notFound, redirect }, "@/server/db": { prisma }, "@/server/projects/api.server": entitlement,
-    "./index": { auth: async () => { step("auth"); return options.session === "guest" ? null : { user: { id: "viewer" } }; } },
+    "./config.base": { ACCOUNT_SETTINGS_PATH: "/settings/account" },
+    "./index": { auth: async () => {
+      step("auth");
+      return options.session === "guest" ? null : { user: { id: "viewer", webSessionVersion: options.sessionVersion ?? 0 } };
+    } },
   });
   const dependencies: Record<string, unknown> = {
     "@/server/auth/guard": guards,
@@ -147,6 +154,28 @@ it("sends a session whose account was deleted to the route that clears it, befor
     assert.deepEqual(fixture.events, ["auth"]);
     assert.deepEqual(fixture.queries, []);
   }
+});
+
+it("stops an action before any project mutation when the session version changed after authentication", async () => {
+  const stale = guardFixture({ sessionVersion: 1, accountVersion: 2 });
+  await assert.rejects(callAction(actions[0], stale, "mine"), error => typeof error === "object" && error !== null &&
+    "digest" in error && typeof error.digest === "string" && error.digest.includes(";/api/auth/session-ended;"));
+  assert.deepEqual(stale.queries, []);
+  assertNoMutation(stale);
+  const current = guardFixture({ sessionVersion: 2, accountVersion: 2 });
+  assert.deepEqual(structuredClone(await callAction(actions[0], current, "mine")), actions[0].result);
+  assert.equal(current.mutations.length, 1);
+});
+
+it("permits account management but stops protected project reads and actions before lookup when the member is restricted", async () => {
+  const restricted = guardFixture({ restricted: true });
+  assert.deepEqual(structuredClone(await restricted.guards.requireAccount()), { userId: "viewer", webSessionVersion: 0, restricted: true });
+  const accountRedirect = (error: unknown) => typeof error === "object" && error !== null && "digest" in error
+    && typeof error.digest === "string" && error.digest.includes(";/settings/account;");
+  await assert.rejects(restricted.guards.requireProjectOwner("mine"), accountRedirect);
+  await assert.rejects(callAction(actions[0], restricted, "mine"), accountRedirect);
+  assert.deepEqual(restricted.queries, []);
+  assertNoMutation(restricted);
 });
 
 it("keeps owner reads available while write guards reject unavailable projects", async () => {

@@ -19,7 +19,7 @@ type Handler = (request: Request) => Promise<Response>;
 type Verifier = ReturnType<typeof auth.makeVerifyToken>;
 const plainObject = (value: unknown) => JSON.parse(JSON.stringify(value));
 
-type FixtureOptions = { revoked?: boolean; unknown?: boolean; unavailable?: boolean; recordFailure?: boolean; lookupFailure?: boolean; expired?: boolean; parentRevoked?: boolean; parentExpired?: boolean };
+type FixtureOptions = { revoked?: boolean; unknown?: boolean; unavailable?: boolean; restricted?: boolean; recordFailure?: boolean; lookupFailure?: boolean; expired?: boolean; parentRevoked?: boolean; parentExpired?: boolean };
 
 function fixture(options: FixtureOptions = {}) {
   const usage: { where: { id: string } }[] = [];
@@ -32,9 +32,9 @@ function fixture(options: FixtureOptions = {}) {
     [tokens.runner.hash, { id: "runner-id", parentTokenId: "user-id", parent: ended(options.parentRevoked, options.parentExpired) }],
   ]);
   const userToken = {
-    findUnique: async (args: { where: { hash: string }; select: unknown }) => {
+    findUnique: async (args: { where: { hash: string; user?: { restrictedAt: null } }; select: unknown }) => {
       reads.push(args); if (options.lookupFailure) throw new Error("credential lookup failed");
-      const row = options.unknown ? undefined : rows.get(args.where.hash);
+      const row = options.unknown || (options.restricted && args.where.user?.restrictedAt === null) ? undefined : rows.get(args.where.hash);
       return row ? { ...row, userId: "u", sessionApprovals: true, ...ended(options.revoked, options.expired) } : null;
     },
     updateMany: async (args: { where: { id: string } }) => { usage.push(plainObject(args)); if (options.recordFailure) throw new Error("private storage error"); return { count: 1 }; },
@@ -121,6 +121,18 @@ it("all six production API compositions record the root credential ID and preser
     }
   }
   for (const read of f.reads) assert.equal((read as { select: { id: boolean } }).select.id, true);
+});
+
+it("denies active-looking root and runner credentials of a restricted member in both MCP and REST without recording use", async () => {
+  const f = fixture({ restricted: true });
+  for (const path of ["mcp", "mcp/owner", "project", "templates"] as const) {
+    const route = f.load<{ GET: Handler }>(`src/app/api/${path}/route.ts`);
+    for (const token of [f.tokens.root, f.tokens.runner]) {
+      const response = await route.GET(new Request(`http://example.test/api/${path}?project=mine`, { headers: { authorization: `Bearer ${token.plain}` } }));
+      assert.equal(response.status, 401, path);
+    }
+  }
+  assert.deepEqual(f.usage, []);
 });
 
 it("REST routes record valid credentials before 401/403/body errors and never record invalid ones", async () => {

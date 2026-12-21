@@ -14,9 +14,10 @@ type Props = {
   disconnect: (tokenId: string) => Promise<void>;
   rename: (tokenId: string, label: string) => Promise<ActionResult<null>>;
   setSessionApprovals: (formData: FormData) => Promise<void>;
+  serviceGuidance?: ReactNode;
 };
 
-export function ConnectedDevicesPage({ devices, approvals, disconnect, rename, setSessionApprovals }: Props): ReactElement {
+export function ConnectedDevicesPage({ devices, approvals, disconnect, rename, setSessionApprovals, serviceGuidance }: Props): ReactElement {
   return (
     <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">
       <section className="flex flex-col gap-1">
@@ -27,6 +28,8 @@ export function ConnectedDevicesPage({ devices, approvals, disconnect, rename, s
         </p>
         <p className="text-xs text-quiet">Usage reflects recorded authentication, not task completion.</p>
       </section>
+
+      {serviceGuidance}
 
       <p className="text-sm text-quiet">
         {approvals === "switch"
@@ -69,7 +72,7 @@ function InstallCommands({ client, commands, children }: { client: string; comma
       {commands.map((command) => (
         <div key={command} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
           <CodeBlock className="truncate">{command}</CodeBlock>
-          <CopyButton text={command} />
+          <CopyButton text={command} installCommand />
         </div>
       ))}
     </div>

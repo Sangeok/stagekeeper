@@ -13,7 +13,7 @@ export async function deleteUserAccount(userId: string): Promise<AccountDeletion
   try {
     await endPolarCustomer(userId);
   } catch {
-    console.error("account deletion stopped: the subscription could not be ended", { userId });
+    console.error("account deletion stopped: the subscription could not be ended");
     return { deleted: false, githubAccessRevoked: false, subscriptionEnded: false };
   }
   let githubAccessRevoked = false;
@@ -23,7 +23,7 @@ export async function deleteUserAccount(userId: string): Promise<AccountDeletion
     githubAccessRevoked = false;
   }
   const { deleted } = await deleteAccount(prisma, { userId, secret, now: new Date() });
-  console.info("account deletion", { userId, deleted, githubAccessRevoked });
+  console.info("account deletion", { deleted, githubAccessRevoked });
   return { deleted, githubAccessRevoked, subscriptionEnded: true };
 }
 

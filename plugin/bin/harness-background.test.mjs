@@ -31,6 +31,7 @@ const IDENTITY = { owner: "OWNER", repo: "REPO", slug: "owner-repo", available: 
 const EMPTY = { templateProtocol: "template-release-v1", head: { action: "none", reason: "No work." }, items: [] };
 const READY = { ...EMPTY, items: [{ key: "ITEM-01", node: "plan", version: 1, action: "dispatch", agent: "dev", hint: "Plan.", format: null }] };
 const BASE_ENV = { ...process.env };
+delete BASE_ENV.STAGEKEEPER_LOCAL_OPERATIONS;
 for (const key of Object.keys(BASE_ENV)) if (key.startsWith("HARNESS_") || key.startsWith("GIT_CONFIG") || key === "NODE_OPTIONS" || key.startsWith("STAGEKEEPER_TEST_")) delete BASE_ENV[key];
 Object.assign(BASE_ENV, isolatedHome());
 
@@ -42,7 +43,8 @@ const count = Number(process.env.GIT_CONFIG_COUNT ?? 0);
 const record = () => appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ args, pid: process.pid, server: process.env.HARNESS_SERVER,
   count: process.env.GIT_CONFIG_COUNT ?? null, key: process.env["GIT_CONFIG_KEY_" + (count - 1)] ?? null,
   value: process.env["GIT_CONFIG_VALUE_" + (count - 1)] ?? null, bgWait: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS ?? null,
-  token: process.env.HARNESS_TOKEN ?? null, owner: process.env.HARNESS_OWNER_TOKEN ?? null }) + "\\n");
+  token: process.env.HARNESS_TOKEN ?? null, owner: process.env.HARNESS_OWNER_TOKEN ?? null,
+  operations: process.env.STAGEKEEPER_LOCAL_OPERATIONS ?? null }) + "\\n");
 const out = value => process.stdout.write(JSON.stringify(value) + "\\n");
 if (args[1] === "Reply with OK.") record();
 out({ type: "system", subtype: "hook_started" });
@@ -114,6 +116,7 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
   const runnerCalls = [];
   const runnerAuthorizations = [];
   const credentialCalls = [];
+  const runnerVersions = [], credentialVersions = [];
   let overview = READY;
   let credential = (_request, res) => { res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ token: DELEGATED, expiresAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() })); };
@@ -127,9 +130,20 @@ async function fixture(t, { plan = [{ kind: "success" }], env: extra = {}, contr
     let raw = "";
     for await (const chunk of req) raw += chunk;
     if (req.url === "/test/advance") { overview = EMPTY; res.end("{}"); return; }
-    if (req.url === "/api/runner/credential") { credentialCalls.push({ method: req.method, authorization: req.headers.authorization, body: raw }); await credential(req, res); return; }
+    if (req.url === "/api/runner/credential") {
+      credentialCalls.push({ method: req.method, authorization: req.headers.authorization, body: raw });
+      credentialVersions.push(req.headers["x-stagekeeper-plugin-version"]);
+      await credential(req, res);
+      return;
+    }
     const body = JSON.parse(raw);
-    if (req.url === "/api/runner") { runnerCalls.push(body); runnerAuthorizations.push(req.headers.authorization); await runner(body, res); return; }
+    if (req.url === "/api/runner") {
+      runnerCalls.push(body);
+      runnerAuthorizations.push(req.headers.authorization);
+      runnerVersions.push(req.headers["x-stagekeeper-plugin-version"]);
+      await runner(body, res);
+      return;
+    }
     const value = body.params.name === "project_get" ? IDENTITY : overview;
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: JSON.stringify(value) }] } }));
@@ -253,7 +267,7 @@ syncBuiltinESMExports();
       status: status(), notices: lines(notices).map(notice => notice.kind), runs: lines(record).map(entry => (entry.args[1] === "Reply with OK." ? "probe" : "run")),
       log: existsSync(log) ? readFileSync(log, "utf8").split(/\r?\n/).filter(Boolean).slice(-20) : [] });
   };
-  return { root, tools, url, git, run, runnerCalls, runnerAuthorizations, credentialCalls, directory, lockPath, crashCheckpoint, endLifetime, status, record: () => lines(record), notices: () => lines(notices),
+  return { root, tools, url, git, run, runnerCalls, runnerAuthorizations, credentialCalls, runnerVersions, credentialVersions, directory, lockPath, crashCheckpoint, endLifetime, status, record: () => lines(record), notices: () => lines(notices),
     checks: () => lines(checks),
     setRunner: handler => { runner = handler; }, setOverview: value => { overview = value; }, setCredential: handler => { credential = handler; },
     waitFor: (predicate, limit, what) => waitFor(predicate, limit, what, evidence) };
@@ -1384,4 +1398,33 @@ it("keeps sending a refused sign-in start report while the server is briefly unr
   assert.deepEqual(reports.map(call => [call.state, call.code]), [["refused", "dirty"], ["refused", "dirty"], ["refused", "dirty"]]);
   assert.equal(new Set(reports.map(call => call.session)).size, 1);
   assert.doesNotMatch(readFileSync(path.join(f.directory, "background.log"), "utf8"), /not reported/);
+});
+
+it("keeps runtime versions local across background start, credential issue and a child launched with the normalized server", async t => {
+  const version = client => JSON.parse(readFileSync(new URL(`../.${client}-plugin/plugin.json`, import.meta.url), "utf8")).version;
+  const claude = version("claude"), codex = version("codex");
+
+  for (const [host, explicit] of [["127.0.0.1", true], ["127.1", false]]) {
+    const f = await fixture(t);
+    const env = { HARNESS_SERVER: f.url.replace("127.0.0.1", host), STAGEKEEPER_LOCAL_OPERATIONS: "1" };
+    const started = await f.run(START, env);
+    assert.equal(started.event.event, "started");
+    const run = await f.waitFor(() => f.record().find(entry => entry.args[1] !== "Reply with OK."), 30000, "a run");
+    const probe = f.record().find(entry => entry.args[1] === "Reply with OK.");
+    assert.ok(probe);
+
+    assert.equal(f.runnerVersions[0], explicit ? claude : undefined);
+    assert.ok(f.credentialCalls.length >= 2);
+    assert.ok(f.credentialVersions.every(value => value === (explicit && claude === codex ? claude : undefined)));
+    assert.ok(f.credentialCalls.every(call => call.method === "POST" && call.authorization === `Bearer ${TOKEN}` && call.body === ""));
+    for (const child of [probe, run]) {
+      assert.equal(child.server, f.url);
+      assert.equal(child.operations, explicit ? "1" : null);
+      assert.equal(child.token, DELEGATED);
+      assert.equal(child.owner, null);
+    }
+
+    assert.equal((await f.run(["--stop"], env)).event.event, "stopping");
+    await f.waitFor(() => !existsSync(f.lockPath), 15000, "runner stop");
+  }
 });

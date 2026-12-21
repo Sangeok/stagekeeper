@@ -5,7 +5,7 @@ const validity = { revokedAt: true, expiresAt: true } as const;
 
 export function findUserTokenByHash(hash: string, db: PrismaClient): Promise<UserTokenRecord | null> {
   return db.userToken.findUnique({
-    where: { hash },
+    where: { hash, user: { restrictedAt: null } },
     select: { id: true, userId: true, ...validity, sessionApprovals: true, parentTokenId: true, parent: { select: validity } },
   });
 }

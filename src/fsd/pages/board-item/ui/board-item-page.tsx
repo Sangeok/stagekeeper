@@ -158,7 +158,7 @@ export function BoardItemPage({ slug, item, transition, discard, retryAcceptance
           {item.pipeline.canChange && pipelineChoices.length > 0 ? <ChangePipelineControl
             key={JSON.stringify([item.id, item.pipeline.pipelineId, item.updatedAt])} itemKey={item.key} updatedAt={item.updatedAt}
             pipelines={pipelineChoices} change={changePipeline} /> : null}
-          <ButtonLink size="sm" className="self-start" href={`/p/${slug}/pipeline?work=${encodeURIComponent(item.key)}`}>{`Run another pipeline on ${item.key}`}</ButtonLink>
+          <ButtonLink size="sm" className="self-start" href={`/p/${slug}/pipeline?work=${encodeURIComponent(item.key)}`} data-usage-action="open_pipeline">{`Run another pipeline on ${item.key}`}</ButtonLink>
         </section>
       ) : null}
 

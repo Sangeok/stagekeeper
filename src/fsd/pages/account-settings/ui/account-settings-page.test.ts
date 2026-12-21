@@ -3,6 +3,7 @@ import { it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { copyLock, lockFailure, missingUnits, visibleText } from "@/fsd/shared/lib/copy-lock";
+import { SUPPORT_EMAIL } from "@/fsd/shared/config/operator";
 import { inProgressNote } from "../model/copy";
 import { AccountSettingsPage } from "./account-settings-page";
 
@@ -17,6 +18,19 @@ it("renders every locked Account line", () => {
   const missing = missingUnits(copyLock("account-settings"), page(2));
 
   assert.deepEqual(missing, [], lockFailure("account-settings", missing));
+});
+
+it("gives restricted members the account and support options without telling them devices keep working", () => {
+  const html = renderToStaticMarkup(createElement(AccountSettingsPage, {
+    ...actions, login: "octo-owner", inProgress: 0, subscription: null, restricted: true,
+  }));
+  const text = visibleText(html);
+  assert.ok(text.includes("Account access restricted"));
+  assert.ok(text.includes(`You can still manage your plan, sign out, or delete your account. For help, contact ${SUPPORT_EMAIL}.`));
+  assert.ok(text.includes("Ends the session in this browser."));
+  assert.doesNotMatch(text, /Connected devices keep working/);
+  assert.match(html, />Sign out<\/button>/);
+  assert.match(html, />Delete account<\/button>/);
 });
 
 it("shows the username to type and keeps the delete button off until it is typed", () => {

@@ -9,8 +9,8 @@ import { redeemUsageReset } from "@/server/usage/api";
 import type { ResetRequest } from "../model/pass";
 
 export async function resetUsage(selection: ResetRequest): Promise<ActionResult> {
-  const { userId } = await requireUser();
-  const result = await redeemUsageReset(prisma, userId, selection);
+  const { userId, webSessionVersion } = await requireUser();
+  const result = await redeemUsageReset(prisma, userId, webSessionVersion, selection);
   revalidatePath(usagePath());
   if (result === "redeemed") return success();
   if (result === "unavailable") return failure("That pass is no longer available. Choose another pass.");

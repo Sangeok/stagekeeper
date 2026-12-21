@@ -21,6 +21,9 @@ export { RUNBOOK_STALE_NOTE } from "./run-rules";
 export { savePipelineDefinition } from "./save-definition";
 export { scoutNodePending } from "./run-rules";
 export { listedInOverview } from "./run-rules";
+export { handoffIsLive } from "./run-rules";
+export { qaEntryHasIssue } from "./qa-query";
+export { implVerifyEntryHasIssue } from "./impl-verify-query";
 export { setAutomaticPick } from "./settings-service";
 export { setAutomaticScout } from "./automatic-scout";
 export { setDefaultPipeline } from "./settings-service";
@@ -31,3 +34,4 @@ export { selectTemplateReleaseForRunIn, assertTemplateInstallationIn, templatePi
 export { readProjectModelSettings, saveProjectModels, modelRoutingEnabled, ManagedRunnerRequired } from "./model-routing";
 export { ModelExecutionRejection, modelCommand, modelControlSchema, modelProofSchema, readModelAdvice, readModelReplayIn, recordModelResultIn, requireModelToolIn, withModelTool, allowModelRetry } from "./model-execution";
 export { modelHistory } from "./model-history";
+export { MODEL_ATTEMPT_REASON_MESSAGES } from "./model-execution";

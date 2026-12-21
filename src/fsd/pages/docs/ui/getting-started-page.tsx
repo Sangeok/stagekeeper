@@ -10,8 +10,8 @@ import { DocsFrame } from "./docs-frame";
 import { DocsHeading } from "./docs-heading";
 import { DocsLink } from "./docs-link";
 
-function Command({ text }: { text: string }): ReactElement {
-  return <div className="my-3 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2"><CodeBlock className="whitespace-pre-wrap break-words text-sm leading-6">{text}</CodeBlock><CopyButton text={text} /></div>;
+function Command({ text, installCommand }: { text: string; installCommand?: boolean }): ReactElement {
+  return <div className="my-3 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2"><CodeBlock className="whitespace-pre-wrap break-words text-sm leading-6">{text}</CodeBlock><CopyButton text={text} installCommand={installCommand} /></div>;
 }
 
 export function DocsGettingStartedPage(): ReactElement {
@@ -24,7 +24,7 @@ export function DocsGettingStartedPage(): ReactElement {
       <section>
         <DocsHeading>2. Install the plugin</DocsHeading>
         <p>Run these commands in your terminal, in this order. Install the plugin before using its commands in Claude Code.</p>
-        {INSTALL_COMMANDS.map((command) => <Command key={command} text={command} />)}
+        {INSTALL_COMMANDS.map((command) => <Command key={command} text={command} installCommand />)}
       </section>
       <section>
         <DocsHeading>3. Connect Claude Code</DocsHeading>

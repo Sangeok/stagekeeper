@@ -3,6 +3,7 @@ import { PLANS } from "@harness/shared/plans/limits.mjs";
 import type { Plan } from "@harness/shared/plans/limits.mjs";
 import { monthlyPriceText, planLabel, planMatrix, yearlyPriceText } from "@/fsd/entities/account-plan";
 import { cn } from "@/fsd/shared/lib/class-name";
+import { SUPPORT_EMAIL } from "@/fsd/shared/config/operator";
 import { longDate } from "@/fsd/shared/lib/long-date";
 import { Button } from "@/fsd/shared/ui/button";
 import {
@@ -17,7 +18,7 @@ type BillingView =
   | { kind: "manual" }
   | { kind: "subscribed"; plan: PaidPlan; state: "renews" | "ends" | "past_due"; date: string | null };
 type BillingActions = { getPro: () => Promise<void>; getMax: () => Promise<void>; manageSubscription: () => Promise<void> };
-type Props = { plan: Plan; billing: BillingView; notice: "confirming" | "unavailable" | null; actions: BillingActions };
+type Props = { plan: Plan; billing: BillingView; notice: "confirming" | "unavailable" | null; actions: BillingActions; restricted?: boolean };
 
 const PAID_PLANS: readonly PaidPlan[] = ["pro", "max"];
 
@@ -65,7 +66,21 @@ function SubscriptionSection({ billing, actions }: Pick<Props, "billing" | "acti
   );
 }
 
-export function BillingPage({ plan, billing, notice, actions }: Props): ReactElement {
+export function BillingPage({ plan, billing, notice, actions, restricted = false }: Props): ReactElement {
+  if (restricted) {
+    return (
+      <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-heading">Plan</h1>
+          <p className="text-sm text-quiet">You are on <span className="font-medium text-ink">{planLabel(plan)}</span>.</p>
+          <p className="text-sm text-quiet">You can’t start a new subscription while your account is restricted.</p>
+          {notice === "unavailable" ? <p role="status" className="text-sm text-risk">{UNAVAILABLE_NOTICE}</p> : null}
+        </div>
+        {billing.kind === "subscribed" ? <SubscriptionSection billing={billing} actions={actions} /> : null}
+        <p className="text-sm text-quiet">For help with an existing subscription, contact {SUPPORT_EMAIL}.</p>
+      </main>
+    );
+  }
   const rows = planMatrix();
   return (
     <main className="mx-auto flex w-full max-w-app flex-col gap-8 px-5 pt-9 pb-14">

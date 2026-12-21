@@ -74,7 +74,7 @@ export function ConnectDeviceView({ current, pending, onCode, onAnswer, focusRef
         </dl>
       </Card>
       <div className="flex flex-col gap-2">
-        <Button variant="mine" disabled={pending} onClick={() => onAnswer("allow")} className="h-11 w-full">Allow</Button>
+        <Button variant="mine" disabled={pending} onClick={() => onAnswer("allow")} data-usage-action="connect" className="h-11 w-full">Allow</Button>
         <Button disabled={pending} onClick={() => onAnswer("deny")} className="h-11 w-full">Deny</Button>
       </div>
       <ConnectError message={current.error} />

@@ -20,13 +20,13 @@ export const modelControlSchema = z.object({
   parent: modelProofSchema.optional(), reason: z.enum(["installation","model","permission","completion","failed"]).optional(), observedModel: z.string().refine(isModelId).optional(), resolvedModel: z.string().refine(isModelId).optional(),
   state: z.enum(["done","paused","failed","uncertain"]).optional(), mode: z.enum(["foreground","resident"]),
 }).strict();
-const waitMessages = {
+export const MODEL_ATTEMPT_REASON_MESSAGES = Object.freeze({
   installation: "The selected client or its Stagekeeper installation is unavailable.",
   model: "The selected model is unavailable or its identity could not be confirmed.",
   permission: "The role could not execute with its permitted tools.",
   completion: "Role completion could not be confirmed. Settle the local session before retrying.",
   failed: "The selected role stopped before completing the step.",
-} as const;
+} as const);
 export type ModelControl = z.infer<typeof modelControlSchema>;
 type Proof = z.infer<typeof modelProofSchema>;
 type Entry = z.infer<typeof entrySchema>;
@@ -153,7 +153,7 @@ export async function modelCommand(db: PrismaClient, projectId: string, tokenId:
           }
           if (await tx.modelAttempt.count({ where: { parentId: attempt.id, state: { in: live } } })) return refused("Wait for the delegated role to settle.");
           await tx.modelAttempt.update({ where: { id: attempt.id }, data: { state: input.state, endedAt: new Date(),
-            reason: ["failed","uncertain"].includes(input.state) ? waitMessages[input.reason ?? (input.state === "uncertain" ? "completion" : "failed")] : null } });
+            reason: ["failed","uncertain"].includes(input.state) ? MODEL_ATTEMPT_REASON_MESSAGES[input.reason ?? (input.state === "uncertain" ? "completion" : "failed")] : null } });
           return { ok: true as const, item: { state: input.state } };
         }
         if (attempt.expiresAt <= new Date()) return refused("Stale model execution.");
