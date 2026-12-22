@@ -4,12 +4,12 @@ import { allowFixedSyntheticMetricsIn, metricsPermission, metricsPeriod, metrics
 import { readOperationsDatabaseIn, readOperationsIncidentsIn, readOperationsMonitorIn, readOperationsTemplatesIn } from "./operations-current";
 import { readOperationsPeriodIn } from "./operations-period";
 
-export async function operationsMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date) {
+export async function operationsMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date, owner = false) {
   if (!metricsPermission(permissions, "operations.read")) return { status: 403 };
   const period = metricsPeriod(body, asOf);
   if (!period) return { status: 400 };
   const envelope = { version: 1, timezone: metricsTimezone, from: period.from, until: period.until, asOf };
-  if (!await allowFixedSyntheticMetricsIn(tx)) {
+  if (!await allowFixedSyntheticMetricsIn(tx, owner)) {
     return { status: 200, data: { ...envelope, state: "withheld" as const, data: null } };
   }
 

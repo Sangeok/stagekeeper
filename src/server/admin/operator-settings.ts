@@ -60,7 +60,7 @@ export async function readOperatorsIn(tx: DB, body: unknown, context: ChangeCont
       operatorId: row.githubId,
       active: row.active,
       role: operatorRole(row.permissions),
-      credentialReady: otpReady(keys, row.githubId),
+      credentialReady: row.githubId === actor.githubId && context.confirmationMode === "github" || otpReady(keys, row.githubId),
       manageable: row.githubId !== actor.githubId && canChange(context) && manageable(context, row.githubId, row.permissions),
       sessionCount: sessions.length,
       sessions: sessions.slice(0, 10),
@@ -69,11 +69,12 @@ export async function readOperatorsIn(tx: DB, body: unknown, context: ChangeCont
   const availableActions = canChange(context) ? operatorChangeActions.filter(action => context.actions.includes(action)) : [];
   return { status: 200, data: {
     version: 1, asOf: now, currentOperatorId: actor.githubId, availableActions,
-    assignableRoles: assignableRoles(actor.permissions), candidates, operators, page, pageSize, total,
+    assignableRoles: assignableRoles(actor.permissions).filter(role => !context.owner || role !== "admin"), candidates, operators, page, pageSize, total,
   } };
 }
 
 async function hasAnotherLoginManagerIn(tx: DB, context: ChangeContext, target: number) {
+  if (context.owner && context.actor.githubId !== target) return true;
   const eligible = [...context.operatorIds].filter(id => id !== target && otpReady(context.keys, id));
   return !!await tx.adminOperator.findFirst({
     where: { githubId: { in: eligible }, active: true, permissions: { has: manageOperators } },
@@ -112,6 +113,7 @@ export async function planOperatorChangeIn(tx: DB, intent: OperatorIntent, conte
   }
 
   const nextPermissions = intent.action === "operator_revoke" ? null : rolePermissions[intent.role];
+  if (context.owner && "role" in intent && intent.role === "admin") return { status: 403 };
   if (nextPermissions && (!containsPermissions(context.actor.permissions, nextPermissions) || !otpReady(context.keys, operatorId)))
     return { status: 403 };
   const before = target?.active ? operatorRole(target.permissions) : target ? "inactive" : "absent";

@@ -84,6 +84,6 @@ async function readProjectMetricsIn(tx: Prisma.TransactionClient, period: Metric
   return { state, data };
 }
 
-export function projectMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date) {
-  return readAnalyticsMetricsIn(tx, body, permissions, asOf, readProjectMetricsIn);
+export function projectMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date, owner = false) {
+  return readAnalyticsMetricsIn(tx, body, permissions, asOf, readProjectMetricsIn, owner);
 }

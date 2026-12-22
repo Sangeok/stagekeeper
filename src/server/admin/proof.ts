@@ -20,6 +20,8 @@ export function verifyProof(request: Request, body: string, route: string, now: 
   )
     return null;
   const u = new URL(request.url);
+  if (realm === "production" && (process.env.ADMIN_OWNER_GITHUB_ID !== undefined || process.env.ADMIN_OWNER_AUTH !== undefined)
+    && u.origin !== origin) return null;
   if (u.pathname !== route || u.search || request.headers.get("host") !== new URL(origin).host) return null;
   const proof = request.headers.get("x-admin-proof") ?? "";
   const nonce = request.headers.get("x-admin-nonce") ?? "";

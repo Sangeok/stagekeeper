@@ -113,7 +113,13 @@ const guidanceChangeReasons = {
   setting_update: ["display_change"],
   setting_restore: ["restore_previous"],
 } as const;
-const changeReasons = { ...operatorChangeReasons, ...memberChangeReasons, ...guidanceChangeReasons };
+const projectChangeReasons = {
+  project_runner_pause: ["execution_support"],
+  project_runner_resume: ["execution_support"],
+  project_automation_pause: ["execution_support"],
+  project_automation_resume: ["execution_support"],
+} as const;
+const changeReasons = { ...operatorChangeReasons, ...memberChangeReasons, ...guidanceChangeReasons, ...projectChangeReasons };
 type OperatorAction = keyof typeof operatorChangeReasons;
 type MemberAction = keyof typeof memberChangeReasons;
 type ChangeAction = keyof typeof changeReasons;
@@ -123,6 +129,7 @@ export const memberAccessActions = Object.keys(memberAccessReasons) as (keyof ty
 export const memberAccountActions = Object.keys(memberAccountReasons) as (keyof typeof memberAccountReasons)[];
 export const changeActions = Object.keys(changeReasons) as [ChangeAction, ...ChangeAction[]];
 export const changeActionSchema = z.enum(changeActions);
+export const projectChangeActions = Object.keys(projectChangeReasons) as (keyof typeof projectChangeReasons)[];
 const changePermissions: Readonly<Record<ChangeAction, string>> = {
   operator_register: manageOperators,
   operator_role: manageOperators,
@@ -139,10 +146,16 @@ const changePermissions: Readonly<Record<ChangeAction, string>> = {
   notice_end: manageNotices,
   setting_update: manageDisplay,
   setting_restore: manageDisplay,
+  project_runner_pause: "projects.read",
+  project_runner_resume: "projects.read",
+  project_automation_pause: "projects.read",
+  project_automation_resume: "projects.read",
 };
 const memberChangePermissions = memberChangeActions.map(action => changePermissions[action]);
 
-export function allowsChange(permissions: readonly string[], action: ChangeAction) {
+export function allowsChange(permissions: readonly string[], action: ChangeAction, owner = false) {
+  if (projectChangeActions.some(value => value === action))
+    return owner && containsPermissions(permissions, [...memberPermissions, "members.projects", "projects.read"]);
   return permissions.includes(changePermissions[action])
     && (!memberChangeActions.some(value => value === action) || containsPermissions(permissions, memberPermissions));
 }
@@ -154,7 +167,7 @@ export function canReadMemberHistory(permissions: readonly string[]) {
 const changeReasonSchema = z.enum([
   "onboarding", "duty_change", "offboarding", "security", "session_support", "connection_support", "plan_correction", "support_grant",
   "terms_review", "review_complete", "restriction_error", "verified_request",
-  "service_update", "planned_maintenance", "schedule_change", "notice_complete", "display_change", "restore_previous",
+  "execution_support", "service_update", "planned_maintenance", "schedule_change", "notice_complete", "display_change", "restore_previous",
 ]);
 const verification = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
   .refine(value => Buffer.from(value, "base64url").toString("base64url") === value);
@@ -173,6 +186,10 @@ const intent = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("member_restrict"), memberRef: memberRefSchema }),
   z.strictObject({ action: z.literal("member_restore"), memberRef: memberRefSchema }),
   z.strictObject({ action: z.literal("member_delete"), memberRef: memberRefSchema, confirmGithubId: operatorIdSchema, verification }),
+  z.strictObject({ action: z.literal("project_runner_pause"), memberRef: memberRefSchema, supportId: memberRefSchema }),
+  z.strictObject({ action: z.literal("project_runner_resume"), memberRef: memberRefSchema, supportId: memberRefSchema }),
+  z.strictObject({ action: z.literal("project_automation_pause"), memberRef: memberRefSchema, supportId: memberRefSchema }),
+  z.strictObject({ action: z.literal("project_automation_resume"), memberRef: memberRefSchema, supportId: memberRefSchema }),
   noticePublication, noticeCancellation, noticeEnding, displayUpdate, displayRestore,
 ]);
 const preview = z.strictObject({ intent, reasonCode: changeReasonSchema });
@@ -181,7 +198,8 @@ export const statusSchema = z.strictObject({ requestId });
 
 type ChangeIntent = z.infer<typeof intent>;
 export type OperatorIntent = Extract<ChangeIntent, { operatorId: number }>;
-export type MemberIntent = Extract<ChangeIntent, { memberRef: string }>;
+export type ProjectIntent = Extract<ChangeIntent, { supportId: string }>;
+export type MemberIntent = Exclude<Extract<ChangeIntent, { memberRef: string }>, ProjectIntent>;
 export type GuidanceIntent = Extract<ChangeIntent, { action: typeof guidanceActions[number] }>;
 export type ChangeInput = z.infer<typeof preview>;
 export type MemberPlan = z.infer<typeof planSchema>;
@@ -197,6 +215,7 @@ type MemberImpact = { kind: "member"; memberRef: string; affected: number; openR
   | { before: MemberPlan; after: MemberPlan; availableBefore: number; availableAfter: number }
   | { before: ReturnType<typeof accountStatus>; after: ReturnType<typeof accountStatus> | "deleted"; runners: number; pending: number; web: true; projects?: number }
 );
+export type ProjectImpact = { kind: "project"; memberRef: string; supportId: string; before: "paused" | "running"; after: "paused" | "running"; affected: 1 };
 type NoticeState = typeof noticeStates[number];
 export type NoticeImpact = {
   kind: "notice";
@@ -224,7 +243,7 @@ export type ChangePlan =
   | { status: 403 | 404 | 409 }
   | {
     status: 200;
-    impact: OperatorImpact | MemberImpact | NoticeImpact | DisplayImpact;
+    impact: OperatorImpact | MemberImpact | ProjectImpact | NoticeImpact | DisplayImpact;
     state: unknown;
     validUntil?: Date;
     confirmationExpiresAt?: Date;
@@ -243,7 +262,7 @@ function validChange({ intent, reasonCode }: ChangeInput) {
 }
 export const previewSchema = preview.refine(validChange);
 export const applySchema = preview.extend({
-  requestId, confirmed: z.literal(true), otp: z.string().regex(/^\d{6}$/),
+  requestId, confirmed: z.literal(true), otp: z.string().regex(/^\d{6}$/).optional(),
 }).refine(validChange);
 
 const operatorAuditSummaries = new Set<string>([...roles, "inactive", "absent", "active", "ended"]);
@@ -252,6 +271,7 @@ const noticeAuditSummaries = new Set<string>(["absent", ...noticeStates]);
 export function auditSummary(action: unknown, value: string | null) {
   const known = changeActionSchema.safeParse(action).data;
   if (!known || value === null) return null;
+  if (projectChangeActions.some(action => action === known)) return value === "paused" || value === "running" ? value : null;
   if (known === "member_plan_change") return planSchema.safeParse(value).data ?? null;
   if (known === "member_sessions_end" || known === "member_device_revoke")
     return value === "active" || value === "ended" ? value : null;

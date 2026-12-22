@@ -15,6 +15,6 @@ async function readUsageAnalyticsIn(tx: Prisma.TransactionClient, period: Metric
   return { state, data };
 }
 
-export function usageAnalyticsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date) {
-  return readAnalyticsMetricsIn(tx, body, permissions, asOf, readUsageAnalyticsIn);
+export function usageAnalyticsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date, owner = false) {
+  return readAnalyticsMetricsIn(tx, body, permissions, asOf, readUsageAnalyticsIn, owner);
 }

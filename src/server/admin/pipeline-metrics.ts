@@ -11,7 +11,7 @@ const inputSchema = metricsDateRangeSchema.extend({
   withEvidence: z.literal(true).optional(),
 }).refine(input => !input.withEvidence || input.withDiagnostics);
 
-export async function pipelineMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date) {
+export async function pipelineMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date, owner = false) {
   if (!metricsPermission(permissions, "pipelines.metrics")) return { status: 403 };
   const input = inputSchema.safeParse(body);
   if (!input.success) return { status: 400 };
@@ -19,7 +19,7 @@ export async function pipelineMetricsIn(tx: Prisma.TransactionClient, body: unkn
   const period = metricsPeriod(range, asOf);
   if (!period) return { status: 400 };
   const base = { version: 1, asOf, from: period.from, until: period.until, timezone: metricsTimezone };
-  if (!await allowIsolatedMetricsIn(tx)) return { status: 200, data: { ...base, state: "withheld", data: null } };
+  if (!await allowIsolatedMetricsIn(tx, undefined, owner)) return { status: 200, data: { ...base, state: "withheld", data: null } };
   const exclusions = excludedMetricsGitHubIds(process.env.ADMIN_METRICS_EXCLUDED_GITHUB_IDS);
   const { evidence: runEvidence, ...runs } = await readPipelineRunMetricsIn(tx, period, exclusions, withEvidence);
   const managed = await readPipelineAttemptMetricsIn(tx, period, exclusions, withDiagnostics, withEvidence);

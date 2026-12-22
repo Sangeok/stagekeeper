@@ -22,7 +22,7 @@ export async function readMemberControlsIn(tx: DB, body: unknown, context: Chang
   const member = await tx.user.findUnique({ where: { id: memberRef }, select: controlMember });
   if (!member) return { status: 404 };
   const status = accountStatus(member.restrictedAt);
-  const scoped = canChange(context) && context.memberRefs.has(memberRef)
+  const scoped = canChange(context) && (context.owner || context.memberRefs.has(memberRef))
     ? permitted.filter(action => context.actions.includes(action)) : [];
   const own = member.githubId === context.actor.githubId;
   const allowDelete = scoped.includes("member_delete") && !own && locallyEnabledMemberDeletion(context, memberRef);

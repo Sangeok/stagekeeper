@@ -19,7 +19,8 @@ export function isSettingsOperation(value: string): value is SettingsOperation {
   return (settingsOperations as readonly string[]).includes(value);
 }
 
-export async function accessPermissionsIn(tx: Prisma.TransactionClient, operator: AdminOperator) {
+export async function accessPermissionsIn(tx: Prisma.TransactionClient, operator: AdminOperator, owner = false) {
+  if (owner) return readPermissions(operator.permissions, true);
   const normal = readPermissions(operator.permissions, false);
   const isolated = readPermissions(operator.permissions, true);
   return isolated.length !== normal.length && await allowSettingsIn(tx) ? isolated : normal;
@@ -40,14 +41,16 @@ export async function serveSettingsIn(
   action: SettingsOperation,
   actor: AdminOperator,
   session: string,
+  sessionDigest: string,
   body: unknown,
   now: Date,
+  owner: boolean,
 ): Promise<SettingsOutcome> {
-  if (!permitsSettingsOperation(action, actor.permissions) || !await allowSettingsIn(tx)) return { status: 403 };
+  if (!permitsSettingsOperation(action, actor.permissions) || !owner && !await allowSettingsIn(tx)) return { status: 403 };
   if (action === "settings/audit") return readSettingsAuditIn(tx, body, now);
   if (action === "settings/retention") return readSettingsRetentionIn(tx, body, now);
   if (action === "members/history") return readMemberHistoryIn(tx, body, now);
-  const context = changeContext(actor, session, now);
+  const context = changeContext(actor, session, sessionDigest, now, owner);
   if (action === "members/controls") return readMemberControlsIn(tx, body, context);
   if (action === "operations/notices") return readNoticesIn(tx, body, context);
   if (action === "operations/settings") return readDisplaySettingsIn(tx, body, context);

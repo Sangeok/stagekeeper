@@ -46,13 +46,13 @@ function checkDaily<T extends { day: string }>(period: MetricsPeriod, rows: T[],
   }
 }
 
-export async function dashboardMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date) {
+export async function dashboardMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date, owner = false) {
   if (!metricsPermission(permissions, "analytics.read")) return { status: 403 };
   const input = dashboardPeriod(body, asOf);
   if (!input) return { status: 400 };
   const { period, previous, compare, comparison } = input;
   const base = { version: 1, timezone: metricsTimezone, asOf, from: period.from, until: period.until, compare, comparison };
-  if (!await allowFixedSyntheticMetricsIn(tx)) return { status: 200, data: { ...base, state: "withheld", data: null } };
+  if (!await allowFixedSyntheticMetricsIn(tx, owner)) return { status: 200, data: { ...base, state: "withheld", data: null } };
   const exclusions = excludedMetricsGitHubIds(process.env.ADMIN_METRICS_EXCLUDED_GITHUB_IDS);
   const analytics = analyticsSchema.parse(await readDashboardAnalyticsIn(tx, period, previous, exclusions));
   checkDaily(period, analytics.daily, rows =>
