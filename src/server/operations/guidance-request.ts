@@ -41,9 +41,10 @@ export async function handleServiceGuidance(
   const target = guidanceTarget(env);
   if (!target || !matchesGuidanceHost(target, request.headers)) return closed(404);
   const url = URL.parse(request.url);
-  if (!url || url.protocol !== "http:" || url.port !== new URL(target.origin).port
-    || (url.hostname !== "127.0.0.1" && url.hostname !== "localhost")
-    || url.pathname !== "/api/service-guidance" || url.username || url.password || url.hash) return closed(404);
+  if (!url || url.pathname !== "/api/service-guidance" || url.username || url.password || url.hash) return closed(404);
+  if (target.mode === "production" ? url.origin !== target.origin
+    : url.protocol !== "http:" || url.port !== new URL(target.origin).port
+      || (url.hostname !== "127.0.0.1" && url.hostname !== "localhost")) return closed(404);
   const params = [...url.searchParams];
   if (params.length !== 1 || params[0][0] !== "surface") return closed(400);
   const surface = params[0][1];

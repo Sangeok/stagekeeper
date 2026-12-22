@@ -232,12 +232,12 @@ export async function readDashboardBillingIn(tx: Prisma.TransactionClient, perio
   return { state: billingState(z.boolean().parse(row.hasMovements)), coverage, data: billingSummaryData.parse(row.data) };
 }
 
-export async function billingMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date) {
+export async function billingMetricsIn(tx: Prisma.TransactionClient, body: unknown, permissions: readonly string[], asOf: Date, owner = false) {
   if (!metricsPermission(permissions, "billing.metrics")) return { status: 403 };
   const period = metricsPeriod(body, asOf);
   if (!period) return { status: 400 };
   const base = { version: 1, timezone: metricsTimezone, from: period.from, until: period.until, asOf };
-  if (!await allowIsolatedBillingIn(tx)) return { status: 200, data: { ...base, state: "withheld", coverage: null, data: null } };
+  if (!await allowIsolatedBillingIn(tx, owner)) return { status: 200, data: { ...base, state: "withheld", coverage: null, data: null } };
   const exclusions = excludedMetricsGitHubIds(process.env.ADMIN_METRICS_EXCLUDED_GITHUB_IDS);
   return { status: 200, data: { ...base, ...await readBillingMetricsIn(tx, period, exclusions) } };
 }

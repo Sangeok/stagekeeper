@@ -1,6 +1,6 @@
 import type { AdminAccessLog, Prisma } from "@/generated/prisma/client";
 import {
-  auditListSchema, auditSummary, allowedChangeReason, changeActionSchema, memberChangeActions, memberHistoryReasons,
+  auditListSchema, auditSummary, allowedChangeReason, changeActionSchema, memberChangeActions, projectChangeActions, memberHistoryReasons,
   memberHistorySchema, operatorIdSchema, pageSize, resolvedPage,
 } from "./settings-policy";
 
@@ -13,7 +13,7 @@ const sensitive = {
 const sensitiveOperations = Object.keys(sensitive);
 const changeOperations = ["changes/preview", "changes/apply", "changes/status"];
 const authenticationOperations = ["session/begin", "session/verify", "session/end"];
-const adminTargetKinds = new Set(["operator", "member", "notice", "setting"]);
+const adminTargetKinds = new Set(["operator", "member", "notice", "setting", "project"]);
 
 function auditEntry(row: AdminAccessLog) {
   const lookup = Object.hasOwn(sensitive, row.action) ? sensitive[row.action as keyof typeof sensitive] : null;
@@ -78,8 +78,8 @@ export async function readMemberHistoryIn(tx: Prisma.TransactionClient, body: un
     ...auditWindow(now),
     action: "changes/apply",
     status: { gte: 100, lte: 599 },
-    changeAction: { in: memberChangeActions },
-    changeTicket: { is: { targetMemberId: memberRef, targetKind: "member", action: { in: memberChangeActions } } },
+    changeAction: { in: [...memberChangeActions, ...projectChangeActions] },
+    changeTicket: { is: { targetMemberId: memberRef, targetKind: { in: ["member", "project"] }, action: { in: [...memberChangeActions, ...projectChangeActions] } } },
   }, page);
   return {
     status: 200, reason: reasonCode, audit: { targetKind: "member" },

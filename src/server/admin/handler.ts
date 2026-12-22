@@ -1,6 +1,8 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { readDatabaseClockIn } from "@/server/database-clock";
-import { digest, verifyProof } from "./proof";
+import { verifyProof } from "./proof";
+import { syncOwnerSessionsIn, ownerAuthentication } from "./owner-policy";
+import { readProjectControlsIn } from "./project-controls";
 import { activeSession, beginLogin, verifyLogin } from "./session";
 import { memberDetail, milestones, searchMembers } from "./members";
 import { listProjects, projectDetail } from "./projects";
@@ -48,28 +50,32 @@ async function lockMemberReferenceIn(tx: DB, memberRef: string) {
 }
 
 async function dispatch(tx: DB, { action, body, session, now }: Input): Promise<Outcome> {
-  if (action === "session/begin") return beginLogin(tx, body, now);
-  if (action === "session/verify") return verifyLogin(tx, body, now);
-  const operator = await activeSession(tx, session, now, action !== "access");
-  if (!operator) return { status: 401 };
+  const scope = await syncOwnerSessionsIn(tx);
+  if (scope === false) return { status: 403 };
+  if (action === "session/begin") return beginLogin(tx, body, now, scope);
+  if (action === "session/verify") return verifyLogin(tx, body, now, scope);
+  const active = await activeSession(tx, session, now, action !== "access", scope);
+  if (!active) return { status: 401 };
+  const { operator, sessionDigest, owner } = active;
   const operatorId = operator.githubId;
   const allowed = (permission: string) => operator.permissions.includes(permission);
   const deny = { status: 403, operatorId };
   const invalid = { status: 400, operatorId };
   const missing = { status: 404, operatorId };
   if (action === "session/end") {
-    await tx.adminSession.deleteMany({ where: { digest: digest(session) } });
+    await tx.adminSession.deleteMany({ where: { digest: sessionDigest } });
     return { status: 200, operatorId, data: { closed: true } };
   }
   if (action === "access")
-    return { status: 200, operatorId, data: { version: 1, asOf: now, permissions: await accessPermissionsIn(tx, operator) } };
-  if (isSettingsOperation(action)) return { ...await serveSettingsIn(tx, action, operator, session, body, now), operatorId };
-  if (action === "metrics/pipelines") return { ...await pipelineMetricsIn(tx, body, operator.permissions, now), operatorId };
-  if (action === "metrics/analytics") return { ...await usageAnalyticsIn(tx, body, operator.permissions, now), operatorId };
-  if (action === "metrics/dashboard") return { ...await dashboardMetricsIn(tx, body, operator.permissions, now), operatorId };
-  if (action === "metrics/projects") return { ...await projectMetricsIn(tx, body, operator.permissions, now), operatorId };
-  if (action === "metrics/billing") return { ...await billingMetricsIn(tx, body, operator.permissions, now), operatorId };
-  if (action === "metrics/operations") return { ...await operationsMetricsIn(tx, body, operator.permissions, now), operatorId };
+    return { status: 200, operatorId, data: { version: 1, asOf: now, permissions: await accessPermissionsIn(tx, operator, owner),
+      ...(owner ? { owner, authentication: ownerAuthentication(operator) } : {}), } };
+  if (isSettingsOperation(action)) return { ...await serveSettingsIn(tx, action, operator, session, sessionDigest, body, now, owner), operatorId };
+  if (action === "metrics/pipelines") return { ...await pipelineMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
+  if (action === "metrics/analytics") return { ...await usageAnalyticsIn(tx, body, operator.permissions, now, owner), operatorId };
+  if (action === "metrics/dashboard") return { ...await dashboardMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
+  if (action === "metrics/projects") return { ...await projectMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
+  if (action === "metrics/billing") return { ...await billingMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
+  if (action === "metrics/operations") return { ...await operationsMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
   if (!allowed("members.list")) return deny;
   if (action === "members/search") {
     const input = querySchema.safeParse(body);
@@ -81,7 +87,7 @@ async function dispatch(tx: DB, { action, body, session, now }: Input): Promise<
     if (!allowed("members.billing")) return deny;
     const input = billingMemberSchema.safeParse(body);
     if (!input.success) return invalid;
-    if (!await allowIsolatedBillingIn(tx)) return deny;
+    if (!await allowIsolatedBillingIn(tx, owner)) return deny;
     const { memberRef, page, reasonCode } = input.data;
     if (!await lockMemberReferenceIn(tx, memberRef)) return { ...missing, reason: reasonCode };
     const data = await memberBilling(tx, memberRef, page, now);
@@ -116,7 +122,10 @@ async function dispatch(tx: DB, { action, body, session, now }: Input): Promise<
     if (!input.success) return invalid;
     if (!await lockMemberReferenceIn(tx, input.data.memberRef)) return missing;
     const data = await projectDetail(tx, input.data, now);
-    return data ? { status: 200, operatorId, subject: input.data.supportId, data } : { status: 404, operatorId };
+    if (!data) return { status: 404, operatorId };
+    if (!owner) return { status: 200, operatorId, subject: input.data.supportId, data };
+    const controls = await readProjectControlsIn(tx, input.data.memberRef, input.data.supportId);
+    return controls ? { status: 200, operatorId, subject: input.data.supportId, data: { ...data, controls } } : missing;
   }
   if (!allowed("members.milestones")) return deny;
   const input = supportSchema.safeParse(body);
@@ -160,12 +169,18 @@ export async function serveAdmin(request: Request, db: PrismaClient): Promise<Re
     } catch {
       if (!isSettingsOperation(action)) return closed(400);
     }
-    const lockOperators = action.startsWith("session/") || action.startsWith("changes/") || action === "settings/operators";
+    const changesOperators = action.startsWith("session/") || action.startsWith("changes/") || action === "settings/operators";
     const result = await db.$transaction(
       async (tx) => {
-        if (lockOperators) {
+        if (changesOperators) {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('stagekeeper.admin.operators'))`;
         } else {
+          if (process.env.ADMIN_REALM === "production") {
+            const [lock] = await tx.$queryRaw<{ acquired: boolean }[]>`
+              SELECT pg_try_advisory_xact_lock_shared(hashtext('stagekeeper.admin.operators')) AS acquired
+            `;
+            if (!lock?.acquired) return { status: 503 };
+          }
           await tx.$executeRaw`
             SELECT set_config('lock_timeout', '1500ms', true)
             WHERE (SELECT setting FROM pg_settings WHERE name = 'lock_timeout')::integer NOT BETWEEN 1 AND 1500
@@ -196,7 +211,7 @@ export async function serveAdmin(request: Request, db: PrismaClient): Promise<Re
         });
         return outcome;
       },
-      { isolationLevel: lockOperators ? "ReadCommitted" : "RepeatableRead", timeout: 7500 },
+      { isolationLevel: changesOperators ? "ReadCommitted" : "RepeatableRead", timeout: 7500 },
     );
     if (result.status !== 200 || !("data" in result)) return closed(result.status);
     return Response.json(result.data, { headers });

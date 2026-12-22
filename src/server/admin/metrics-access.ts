@@ -1,3 +1,4 @@
+import { productionOwnerDatabase } from "@harness/app-core/operations/owner-config";
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 
@@ -56,15 +57,15 @@ export function isolatedMetricsDatabase(realm: string | undefined, connection: s
   return null;
 }
 
-export async function allowIsolatedMetricsIn(tx: Prisma.TransactionClient, databases?: ReadonlySet<string>) {
-  const target = isolatedMetricsDatabase(process.env.ADMIN_REALM, process.env.DATABASE_URL, databases);
+export async function allowIsolatedMetricsIn(tx: Prisma.TransactionClient, databases?: ReadonlySet<string>, owner = false) {
+  const target = owner ? productionOwnerDatabase(process.env) : isolatedMetricsDatabase(process.env.ADMIN_REALM, process.env.DATABASE_URL, databases);
   if (!target) return false;
   const [database] = await tx.$queryRaw<{ name: string }[]>`SELECT current_database()::text AS name`;
   return database?.name === target;
 }
 
-export function allowFixedSyntheticMetricsIn(tx: Prisma.TransactionClient) {
-  return allowIsolatedMetricsIn(tx, fixedSyntheticDatabases);
+export function allowFixedSyntheticMetricsIn(tx: Prisma.TransactionClient, owner = false) {
+  return allowIsolatedMetricsIn(tx, fixedSyntheticDatabases, owner);
 }
 
 export function fixedSyntheticDatabase(realm: string | undefined, connection: string | undefined) {
@@ -134,12 +135,13 @@ export async function readAnalyticsMetricsIn<T>(
   asOf: Date,
   read: (tx: Prisma.TransactionClient, period: MetricsPeriod, exclusions: readonly number[]) =>
     Promise<{ state: "ready" | "empty"; data: T }>,
+  owner = false,
 ) {
   if (!metricsPermission(permissions, "analytics.read")) return { status: 403 };
   const period = metricsPeriod(body, asOf);
   if (!period) return { status: 400 };
   const base = { version: 1, timezone: metricsTimezone, from: period.from, until: period.until, asOf };
-  if (!await allowIsolatedMetricsIn(tx)) return { status: 200, data: { ...base, state: "withheld", data: null } };
+  if (!await allowIsolatedMetricsIn(tx, undefined, owner)) return { status: 200, data: { ...base, state: "withheld", data: null } };
   const exclusions = excludedMetricsGitHubIds(process.env.ADMIN_METRICS_EXCLUDED_GITHUB_IDS);
   const result = await read(tx, period, exclusions);
   return { status: 200, data: { ...base, ...result } };

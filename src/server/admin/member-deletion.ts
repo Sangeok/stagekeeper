@@ -12,8 +12,8 @@ const repositoryMetadata = new Set(["GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_O
 type DB = Prisma.TransactionClient;
 type DeletionMember = Pick<User, "id" | "githubId" | "createdAt" | "memberActionVersion" | "webSessionVersion" | "restrictedAt">;
 
-function supportSecret() {
-  if (Object.keys(process.env).some(name =>
+function supportSecret(owner: boolean) {
+  if (!owner && Object.keys(process.env).some(name =>
     name.startsWith("POLAR_") || name.startsWith("GITHUB_REPOSITORY_") && !repositoryMetadata.has(name),
   )) return null;
   try {
@@ -24,7 +24,7 @@ function supportSecret() {
 }
 
 export function locallyEnabledMemberDeletion(context: ChangeContext, memberRef: string) {
-  return context.deletionRefs.has(memberRef) && supportSecret() !== null;
+  return (context.owner || context.deletionRefs.has(memberRef)) && supportSecret(context.owner) !== null;
 }
 
 export async function lockMemberDeletionIn(tx: DB, memberRef: string) {
@@ -73,7 +73,7 @@ export async function planMemberDeletionIn(
   user: DeletionMember,
   context: ChangeContext,
 ): Promise<ChangePlan> {
-  const secret = supportSecret();
+  const secret = supportSecret(context.owner);
   if (!secret) return { status: 403 };
   if (intent.confirmGithubId !== user.githubId) return { status: 409 };
   const grant = await usableGrantIn(tx, user, intent.verification, context);

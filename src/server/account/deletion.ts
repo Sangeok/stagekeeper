@@ -33,6 +33,7 @@ export async function deleteAccountIn(tx: Prisma.TransactionClient, input: Delet
     where: { OR: [
       { action: { in: MEMBER_SUBJECT_ACTIONS }, subject: userId },
       { action: { in: PROJECT_SUBJECT_ACTIONS }, subject: { in: projects.map(({ id }) => id) } },
+      { action: { in: ["changes/preview", "changes/apply"] }, targetKind: "project", subject: { in: projects.map(({ id }) => id) } },
     ] },
     data: { subject: null },
   });

@@ -21,6 +21,7 @@
     "pr:preflight": "node scripts/pr/preflight.mjs",
     "app:verify": "node --import tsx scripts/verify/stagekeeper.ts",
     "ops:check:local": "node --conditions=react-server --import tsx scripts/check-local-operations.ts",
+    "admin:owner": "node --conditions=react-server --import tsx scripts/admin-owner.ts",
     "admin:operator:local": "node --conditions=react-server --import tsx scripts/admin-first-operator-local.ts",
     "admin:retention:local": "node --conditions=react-server --import tsx scripts/admin-retention-local.ts",
     "github:maintenance": "node --conditions=react-server --import tsx scripts/maintain-github-connections.ts",
