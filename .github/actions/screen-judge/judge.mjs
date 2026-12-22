@@ -13,6 +13,7 @@ import { preparePictures } from "./pictures.mjs";
 import { matchScreenChecks, matchingCapturePlan, readScreenChecks, REQUIRED_WIDTHS, screenCheckTargets, scopedMissingScenes, ScreenScopeError } from "./scope.mjs";
 import { JUDGED, UNJUDGED, basisDigest, decide, missingScenes, screenVerdict } from "./verdict.mjs";
 
+import { assertOrdinaryWorker, workerEnvironment } from "./status-publisher.mjs";
 import { captureName, makeReceipt } from "./shadow-policy.mjs";
 
 export const WORKFLOW = "screen-judge.yml";
@@ -41,7 +42,9 @@ export function readInputs({ pr, head, captureRun, runId }) {
 }
 
 export function githubPort(repo) {
-  const gh = (args, encoding = "utf8") => spawnSync("gh", args, { encoding, maxBuffer: 512 * 1024 * 1024 });
+  assertOrdinaryWorker(process.env);
+  const env = workerEnvironment(process.env);
+  const gh = (args, encoding = "utf8") => spawnSync("gh", args, { encoding, env, maxBuffer: 512 * 1024 * 1024 });
   const failed = (what, result) => new JudgeFailure(`${what} failed: ${String(result.stderr || result.stdout || result.error?.message || "").trim().slice(0, 200)}`);
   return {
     async get(suffix) {
@@ -60,7 +63,7 @@ export function githubPort(repo) {
       const result = gh(["api", `repos/${repo}/actions/artifacts/${artifactId}/zip`], "buffer");
       if (result.status !== 0) throw failed("downloading an artifact", { ...result, stderr: String(result.stderr ?? "") });
       writeFileSync(zip, result.stdout);
-      const unzip = spawnSync("unzip", ["-q", "-o", zip, "-d", dir], { encoding: "utf8" });
+      const unzip = spawnSync("unzip", ["-q", "-o", zip, "-d", dir], { encoding: "utf8", env });
       rmSync(zip, { force: true });
       if (unzip.status !== 0) throw failed("unpacking an artifact", unzip);
     },

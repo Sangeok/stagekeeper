@@ -845,8 +845,8 @@ it("requires three passes for each run it took to see one failure", () => {
 
 it("names fix branches under the prefix that Vercel is told not to deploy", () => {
   assert.equal(branchName(431, 99), "harness/auto-fix-431-99");
-  const rule = Object.keys(JSON.parse(readFileSync(new URL("../../../vercel.json", import.meta.url), "utf8")).git.deploymentEnabled);
-  assert.deepEqual(rule, [`${FIX_BRANCH_PREFIX}*`]);
+  const rule = JSON.parse(readFileSync(new URL("../../../vercel.json", import.meta.url), "utf8")).git.deploymentEnabled;
+  assert.deepEqual(rule, { [`${FIX_BRANCH_PREFIX}*`]: false, "harness/screen-verdict-app": false });
 });
 
 it("decides from the measured counts whether a pull request may open", () => {

@@ -86,7 +86,13 @@ jobs:
           retention-days: 30
   controlled-rerun:
     name: Block before capture rerun
-    if: ${{ github.ref == 'refs/heads/dev' && inputs.operation == 'controlled-rerun' }}
+    if: >-
+      github.repository == 'Sangeok/stagekeeper' &&
+      github.repository_id == '1350406315' &&
+      github.repository_owner_id == '103489700' &&
+      github.ref == 'refs/heads/dev' &&
+      github.workflow_ref == 'Sangeok/stagekeeper/.github/workflows/screen-judge.yml@refs/heads/dev' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'controlled-rerun'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -97,18 +103,22 @@ jobs:
       actions: write
       pull-requests: read
       issues: read
-      statuses: write
+      statuses: read
+    environment:
+      name: screen-verdict-publisher
+      deployment: false
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22
       - name: Verify the exact capture and block before dispatch
         env:
           GH_TOKEN: ${{ github.token }}
+          SCREEN_VERDICT_APP_PRIVATE_KEY: ${{ secrets.SCREEN_VERDICT_APP_PRIVATE_KEY }}
           PR: ${{ inputs.pr }}
           HEAD_SHA: ${{ inputs.head }}
           CAPTURE_RUN: ${{ inputs.capture_run }}

@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applicability, captureName, evaluate, makeReceipt, ownerApproval, receiptName } from "./shadow-policy.mjs";
 import { observe, reconcile } from "./shadow.mjs";
+import { SCREEN_REPOSITORY } from "./status-publisher.mjs";
 
-const repo = "Example/project", head = "a".repeat(40), base = "b".repeat(40), finished = "2026-01-01T01:00:00Z";
+const repo = SCREEN_REPOSITORY, head = "a".repeat(40), base = "b".repeat(40), finished = "2026-01-01T01:00:00Z";
+const botId = 123456;
+const creator = { id: botId, type: "Bot", login: "screen-verdict[bot]" };
 const file = { filename: "src/app/page.tsx", status: "modified" };
 function sample() {
-  const pull = { number: 7, base: { ref: "dev", sha: base }, head: { sha: head, repo: { full_name: repo } },
+  const pull = { number: 7, base: { ref: "dev", sha: base, repo: { full_name: repo } }, head: { sha: head, repo: { full_name: repo } },
     state: "open", draft: false, changed_files: 1, body: "## Summary\n- Added a save button.", created_at: "2026-01-01T00:00:00Z" };
   const capture = { id: 100, run_attempt: 1, status: "completed", conclusion: "success", path: ".github/workflows/screen-capture.yml",
     event:"pull_request", head_sha:head, pull_requests:[{number:7,head:{sha:head},base:{ref:"dev"}}],
@@ -78,13 +81,16 @@ function host(a=sample().a){
     if(url.startsWith("/commits/"))return stored;
     if(url==="")return {owner:{type:"User",id:42}};if(url.startsWith("/issues/7/comments?"))return a.comments;
     throw new Error("unexpected route");
-  },receipt:async()=>a.receipt,unedited:async c=>c.unedited,post:async(sha,v)=>{
-    posted.push(v);stored=[{...v,context:"stagekeeper/screen-verdict",creator:{login:"github-actions[bot]"}}];
+  },receipt:async()=>a.receipt,unedited:async c=>c.unedited};
+  const publisher = { botId, post:async(sha,v,url,pr)=>{
+    assert.equal(pr,a.pull.number);
+    assert.equal(sha,head);
+    posted.push(v);stored.unshift({...v,context:"stagekeeper/screen-verdict",creator});
   }};
-  return {a,port,posted,pulls,cs,js,caps,rs,files};
+  return {a,port,publisher,posted,pulls,cs,js,caps,rs,files,stored};
 }
 test("real status reconciliation ignores duplicate events, recalculates latest run, invalidates retry and refuses incomplete lists",async()=>{
-  const h=host();const run=()=>reconcile(h.port,repo,"https://github.com/Example/project/actions/runs/300",()=>{});
+  const h=host();const run=()=>reconcile(h.port,h.publisher,repo,`https://github.com/${repo}/actions/runs/300`,()=>{});
   assert.equal(await run(),0);assert.equal(h.posted.at(-1).state,"success");await run();assert.equal(h.posted.length,1);
   h.cs.push({...h.a.capture,id:101,status:"in_progress"});await run();assert.equal(h.posted.at(-1).state,"pending");
   h.cs[1].status="completed";h.cs[1].run_attempt=2;await run();assert.equal(h.posted.at(-1).state,"failure");
@@ -102,7 +108,16 @@ test("trusted workflow identity, PR association, present artifact and target SHA
 test("an edit during reconciliation or a same-head rerun cannot publish the earlier success",async()=>{
   const h=host(),original=h.port.get;let reads=0;
   h.port.get=async url=>{if(url.startsWith("/actions/workflows/screen-capture.yml/")&&++reads===2)h.cs[0].run_attempt=2;return original(url);};
-  await reconcile(h.port,repo,"url",()=>{});assert.notEqual(h.posted.at(-1).state,"success");
+  await reconcile(h.port,h.publisher,repo,"url",()=>{});assert.notEqual(h.posted.at(-1).state,"success");
+});
+test("a newer differently cased foreign success cannot deduplicate against an older dedicated publisher status",async()=>{
+  const h=host(), run=()=>reconcile(h.port,h.publisher,repo,"url",()=>{});
+  assert.equal(await run(),0);
+  h.stored.unshift({...h.stored[0],context:"Stagekeeper/Screen-Verdict",creator:{...creator,id:999}});
+  assert.equal(await run(),1);
+  assert.deepEqual(h.posted.map(s=>s.state),["success","error"]);
+  assert.equal(await run(),0);
+  assert.deepEqual(h.posted.map(s=>s.state),["success","error","success"]);
 });
 test("a mismatch can be reviewed then returned to failure when its comment is deleted, without crediting generic CI",async()=>{
   const h=host(mismatch()), c=comment(evaluate(h.a).token);const observeValue=async()=>(await observe(h.port,repo,h.a.pull)).value;
