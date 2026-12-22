@@ -478,6 +478,15 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   이 두 workflow와 `screen-judge` 실행 이벤트 및 PR 댓글 이벤트, dev의 push·수동 요청에 현재 열린 dev PR을 다시 조회한다.
   직접 PR 이벤트로 발행기를 시작하지 않는다. 알림 실행의 artifact나 데이터를 판정 증거로 쓰지 않고, 검증된 기존 판정 증거와
   상태를 대조한다. main의 workflow 등록이 갱신되기까지 dev만의 반영으로 모든 이벤트 경로가 연결되지 않는다.
+  `screen-judge`의 일반 `judge` job이 성공·실패로 종료되면 별도 `notify-shadow` job이 일반 Actions 토큰의
+  `actions: write` 권한으로 `dev`의 shadow를 시작한다. 통지에는 현재 판정 실행 ID·회차만 담고 판정 결과·PR 자료는 담지 않는다.
+  통지 실패는 경고와 job 결과로 남기며 판정 결론은 유지한다. shadow의 `wait-for-judge` job은 이 두 입력이 있으면
+  일반 Actions 토큰의 `actions: read` 권한으로 정확한 dev 판정 실행과 회차·저장소를 확인하고 그 실행의 종료를 기다린다.
+  최대 12회 조회(조회당 10초, 조회 사이 5초), job 제한은 5분이다. 입력 누락·잘못된 실행·다른 회차·종료 확인 실패는
+  발행을 시작하지 않는다. 성공과 실패·취소 등 종료 결론을 동일하게 재조회 신호로 다룬다. 기존 실행 이벤트·댓글·dev push와
+  입력 없는 수동 요청은 기다리지 않는다. 대기 job은 checkout·환경 시크릿·발행 직렬화 그룹 밖에서 실행하고 `reconcile` job만
+  기존 `controlled-rerun`과 비취소 직렬화 그룹을 공유한다. 항상 현재 열린 PR의 최신 증거를 발행기에서 다시 대조한다.
+  GitHub의 기본 재실행과 PR 본문·댓글 편집 직후의 상태 갱신 간격은 별도 검증 대상으로 남는다.
 - 신규 E2E suite의 위치는 `tests/e2e/`다. 현재 전용 runner·CI job은 없으며, 위치 규칙을
   문서화한 사실만으로 E2E 자동화가 완료된 것으로 보고하지 않는다.
 
@@ -612,8 +621,10 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 이슈·댓글 언어 표시 | 공통 | | | `issue-language/language` | | |
 | PR 화면 촬영과 비교 | 공통 | | | `screen-capture/capture`, `screen-capture/comment` | | |
 | PR 화면 판정 | 공통 | | | `screen-judge/judge` | | |
+| 화면 판정 종료 재조회 신호 | 공통 | | | `screen-judge/notify-shadow` | | dev 판정 실행 ID·회차만 통지, 시크릿·발행 권한 없음 |
 | 화면 재촬영 요청 사전 차단 | 공통 | | | `screen-judge/controlled-rerun` | | 관찰 상태만 기록, 병합 규칙 변경 없음 |
 | 화면 판정 PR 재조회 신호 | 공통 | | | `screen-verdict-request/notify` | | 권한과 시크릿 없이 dev 대상 PR 이벤트만 알림 |
+| 화면 판정 종료 확인 대기 | 공통 | | | `screen-verdict-shadow/wait-for-judge` | | 입력이 있는 dev 요청의 정확한 판정 회차 조회, 시크릿·발행 권한 없음 |
 | 화면 판정 shadow 상태 | 공통 | | | `screen-verdict-shadow/reconcile` | | 관찰 전용, 병합 규칙 변경 없음 |
 | 작업 worktree·브랜치 정리 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | `scripts/pr/lifecycle.test.mjs`, `scripts/pr/merge.test.mjs`, `scripts/pr/cleanup.test.mjs`, `scripts/pr/recovery.test.mjs`, `scripts/pr/migration.test.mjs`, `scripts/pr/preservation.test.mjs`, `scripts/pr/sweep.test.mjs`, `scripts/pr/cli-integration.test.mjs`를 파일별 필수 step으로 실행. Windows는 각 step을 네 matrix 묶음 중 정확히 하나에서 실행. 실제 Git/파일/OS, GitHub 대역. 양 OS에서 실제 사용 확인으로 자동 제거, 사용 중 보존과 해제 뒤 재시도, 링크 해제·이동 뒤 중단된 제거의 재개를 검증한다. Linux는 미지원 보존과 수동 인수를 검증한다 |
 | worktree 사용 확인 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | 양 OS에서 `scripts/pr/process-usage/`의 `process-usage.test.mjs` runtime·자체 점검/`process-usage-probe.test.mjs` 경계 필수. macOS는 `process-usage-qualification.test.mjs`의 `STAGEKEEPER_USAGE_QUALIFICATION: "macos"` native 평가(R01 runtime 자격 포함), Windows는 `process-usage.test.mjs`의 이동 거부 자체 점검을 실제 OS에서 실행한다. Linux는 공통 계약만 검증 |
