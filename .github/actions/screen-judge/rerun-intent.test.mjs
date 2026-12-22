@@ -384,8 +384,33 @@ if (process.argv[2] === "fixture-worker") {
     }
     assert.match(shadow,/github.workflow_ref == 'Sangeok\/stagekeeper\/\.github\/workflows\/screen-verdict-shadow.yml@refs\/heads\/main'/);
     assert.match(shadow,/github.workflow_ref == 'Sangeok\/stagekeeper\/\.github\/workflows\/screen-verdict-shadow.yml@refs\/heads\/dev'/);
-    assert.match(shadow,/github.event_name == 'pull_request_target' && github.base_ref == 'dev'/);
+    assert.doesNotMatch(shadow,/\bpull_request(?:_target)?:|github\.event_name == 'pull_request(?:_target)?'/);
     assert.match(rerun,/github.workflow_ref == 'Sangeok\/stagekeeper\/\.github\/workflows\/screen-judge.yml@refs\/heads\/dev'/);
     assert.match(rerun,/github.event_name == 'workflow_dispatch' && inputs.operation == 'controlled-rerun'/);
   });
+  test("all seven PR event types wake reconciliation through the capture or permissionless notification workflow", () => {
+    const shadow=readFileSync(new URL("../../workflows/screen-verdict-shadow.yml",import.meta.url),"utf8").replace(/\r\n/g,"\n");
+    const capture=readFileSync(new URL("../../workflows/screen-capture.yml",import.meta.url),"utf8");
+    const request=readFileSync(new URL("../../workflows/screen-verdict-request.yml",import.meta.url),"utf8").replace(/\r\n/g,"\n");
+    const captureTypes=capture.match(/\n  pull_request:\r?\n    types: \[([^\]]+)\]/)?.[1].split(", ");
+    assert.deepEqual(captureTypes,["opened","synchronize","reopened","ready_for_review"]);
+    assert.equal(request,`name: screen-verdict-request
+on:
+  pull_request:
+    branches: [dev]
+    types: [edited, closed, converted_to_draft]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo 'Screen verdict reconciliation requested'
+`);
+    assert.match(shadow,/\n  workflow_run:\n    workflows: \[screen-capture, screen-judge, screen-verdict-request\]\n    types: \[requested, in_progress, completed\]/);
+    assert.doesNotMatch(shadow,/\bpull_request(?:_target)?:|github\.event\.workflow_run/);
+  });
+
 }

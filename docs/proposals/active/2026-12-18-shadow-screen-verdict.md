@@ -35,7 +35,7 @@ related:
 ## Verification plan and rollout
 
 1. 기존 판정·로컬 완료 테스트와 새 상태 정책·GitHub 응답 모의 테스트를 실행한다. `#743`의 기존 실행은 새 영수증이 없으므로 녹색으로 소급 변환하지 않는다.
-2. 브랜치 보호는 그대로 두고 별도 PR의 shadow 상태만 관찰한다. 기본 브랜치에 등록되어야 실행되는 `workflow_run`·`issue_comment`·수동 dispatch가 있으므로, dev에만 배치한 시점에는 이벤트가 모두 연결됐다고 간주하지 않는다. 기존 승인 없이 main에 올리지 않는다.
+2. 브랜치 보호는 그대로 두고 별도 PR의 shadow 상태만 관찰한다. dev에서는 push·수동 요청에 따른 발행을 확인할 수 있다. 기본 브랜치의 `workflow_run`·`issue_comment`와 새 PR 알림을 통한 발행은 main에도 변경이 반영되어야 검증할 수 있다. dev에만 배치한 시점에는 전체 이벤트 연결이나 전용 앱 전환이 완료됐다고 간주하지 않는다. 기존 승인 없이 main에 올리지 않는다.
 3. 호스팅된 실제 PR에서 비대상·정상 대상·증거 없음·실패·취소·동일 SHA 재실행·판정 기준 수정·소유자 승인 수정/삭제를 확인한다. 오래된 이벤트가 늦게 도착해도 최신 상태만 기록되어야 한다. 현재 dev의 화면 캡처·판정은 별도 동작이며 이 패치가 촬영 시간 초과를 고치는 것은 아니다.
 4. **그 다음에만** 운영자가 필수 지정 여부를 결정한다. GitHub의 커밋 상태는 SHA 단위로 비동기 반영된다. 기준/댓글 수정과 상태 갱신 사이, API/이벤트 장애, 최종 조회와 POST 사이까지 원자적으로 병합을 막지는 못한다. 일반 Actions 계정 이름이나 상태 이름만으로 다른 writer를 구분할 수도 없다. 해당 간격이 허용되지 않는다면 승인 기준을 커밋에 고정하고, 다른 작업이 같은 이름을 게시할 수 없는 지정된 앱/검증된 독립 워크플로 및 병합 시점 검증을 먼저 마련한다. hosted 증거와 이 조건을 확인하기 전에는 required로 바꾸지 않는다.
 
@@ -45,8 +45,14 @@ related:
 
 | 작업 | 실행 출처 | 발행 범위 |
 |---|---|---|
-| `screen-verdict-shadow.yml`의 `reconcile` | main의 workflow_run·issue_comment·dev 대상 pull_request_target, dev의 push·수동 요청 | 현재 화면 판정, 새 증거가 확인된 예약의 해제 |
+| `screen-verdict-shadow.yml`의 `reconcile` | main의 workflow_run·issue_comment, dev의 push·수동 요청 | 현재 화면 판정, 새 증거가 확인된 예약의 해제 |
 | `screen-judge.yml`의 `controlled-rerun` | dev에서 수동으로 지정한 재촬영 요청 | 요청 기록, 해당 요청의 대기 상태, 발송 예약 |
+
+### PR 이벤트 연결
+
+- PR [#763](https://github.com/Sangeok/stagekeeper/pull/763)의 [실행 50940493104](https://github.com/Sangeok/stagekeeper/actions/runs/50940493104)는 공개 저장소의 `pull_request_target` 제한에 의해 시작되지 못했다. 저장소 정책을 변경하지 않고 직접 PR 이벤트를 발행 작업에서 제거한다.
+- 기존 `screen-capture`는 PR 열림·동기화·다시 열림·리뷰 준비 이벤트를 받는다. 나머지 dev 대상 PR 편집·닫힘·초안 전환은 `screen-verdict-request`에 작업 하나로 받는다. 이 작업의 권한은 빈 목록이며 checkout, 시크릿 참조, PR 데이터 읽기, 상태 게시가 없다.
+- main의 `screen-verdict-shadow`는 두 워크플로와 기존 `screen-judge`의 `workflow_run`을 재조회 신호로만 사용한다. 알림 실행의 데이터나 artifact를 판정의 권위 있는 증거로 사용하지 않고 현재 열린 dev PR과 기존 캡처·판정 증거를 다시 조회한다. 기본 브랜치의 해당 구성이 아직 이전 버전이면 새로운 신호 연결은 작동하지 않는다.
 
 ### 자격 증명과 실행 경계
 

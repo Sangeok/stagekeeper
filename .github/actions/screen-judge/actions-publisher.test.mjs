@@ -142,6 +142,20 @@ test("missing and unsuitable private keys and untrusted runtime and checkout ide
   assert.deepEqual(h.calls, []);
 });
 
+test("direct pull request events cannot publish from either protected branch, even with an otherwise trusted checkout and key", async () => {
+  const h = githubFixture(), f = operationFixture();
+  for (const branch of ["main", "dev"]) {
+    for (const event of ["pull_request", "pull_request_target"]) {
+      const runtime = { ...env, GITHUB_EVENT_NAME: event, GITHUB_BASE_REF: "dev", GITHUB_REF: `refs/heads/${branch}`,
+        GITHUB_WORKFLOW_REF: `${repo}/.github/workflows/screen-verdict-shadow.yml@refs/heads/${branch}` };
+      await assert.rejects(runScreenOperation(runtime, undefined, { ...f, request: h.request }), /trusted screen workflow/);
+      assert.equal(runtime[PRIVATE_KEY_ENV], undefined);
+    }
+  }
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(h.calls, []);
+});
+
 test("invalid publication identity, URL and operation-specific journal transition cannot read PRs or request app credentials", async () => {
   let reads = 0, signs = 0, requests = 0;
   const options = { port: { get: () => { reads++; } }, signJwt: () => { signs++; }, request: () => { requests++; } };

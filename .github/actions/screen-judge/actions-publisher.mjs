@@ -24,11 +24,10 @@ export function validateScreenWorkflow(env, operation) {
         env.GITHUB_WORKFLOW_REF !== `${SCREEN_REPOSITORY}/.github/workflows/screen-judge.yml@refs/heads/dev` ||
         !shaPattern.test(env.GITHUB_SHA ?? "")) throw new Error("Controlled reruns require the trusted dev workflow");
   } else {
-    const mainEvents = ["pull_request_target", "workflow_run", "issue_comment"];
+    const mainEvents = ["workflow_run", "issue_comment"];
     const ref = mainEvents.includes(env.GITHUB_EVENT_NAME) ? "refs/heads/main" : "refs/heads/dev";
     if (![...mainEvents, "push", "workflow_dispatch"].includes(env.GITHUB_EVENT_NAME) || env.GITHUB_REF !== ref ||
         env.GITHUB_WORKFLOW_REF !== `${SCREEN_REPOSITORY}/.github/workflows/screen-verdict-shadow.yml@${ref}` ||
-        (env.GITHUB_EVENT_NAME === "pull_request_target" && env.GITHUB_BASE_REF !== "dev") ||
         !shaPattern.test(env.GITHUB_SHA ?? "")) throw new Error("Shadow reconciliation requires a trusted screen workflow");
   }
   if (!shaPattern.test(env.GITHUB_WORKFLOW_SHA ?? "") || env.GITHUB_WORKFLOW_SHA !== env.GITHUB_SHA)

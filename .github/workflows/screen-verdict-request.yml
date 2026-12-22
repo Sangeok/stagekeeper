@@ -1,0 +1,14 @@
+name: screen-verdict-request
+on:
+  pull_request:
+    branches: [dev]
+    types: [edited, closed, converted_to_draft]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo 'Screen verdict reconciliation requested'
