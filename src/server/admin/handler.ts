@@ -68,7 +68,7 @@ async function dispatch(tx: DB, { action, body, session, now }: Input): Promise<
   }
   if (action === "access")
     return { status: 200, operatorId, data: { version: 1, asOf: now, permissions: await accessPermissionsIn(tx, operator, owner),
-      ...(owner ? { owner: true, authentication: ownerAuthentication(operator) } : {}), } };
+      ...(owner ? { owner, authentication: ownerAuthentication(operator) } : {}), } };
   if (isSettingsOperation(action)) return { ...await serveSettingsIn(tx, action, operator, session, sessionDigest, body, now, owner), operatorId };
   if (action === "metrics/pipelines") return { ...await pipelineMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
   if (action === "metrics/analytics") return { ...await usageAnalyticsIn(tx, body, operator.permissions, now, owner), operatorId };
