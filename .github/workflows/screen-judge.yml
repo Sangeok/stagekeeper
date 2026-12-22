@@ -124,3 +124,38 @@ jobs:
           CAPTURE_RUN: ${{ inputs.capture_run }}
           CAPTURE_ATTEMPT: ${{ inputs.capture_attempt }}
         run: node .github/actions/screen-judge/shadow.mjs controlled-rerun
+  notify-shadow:
+    name: Request reconciliation after judge
+    needs: judge
+    if: >-
+      always() &&
+      github.repository == 'Sangeok/stagekeeper' &&
+      github.repository_id == '1350406315' &&
+      github.repository_owner_id == '103489700' &&
+      github.ref == 'refs/heads/dev' &&
+      github.workflow_ref == 'Sangeok/stagekeeper/.github/workflows/screen-judge.yml@refs/heads/dev' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation != 'controlled-rerun' &&
+      (needs.judge.result == 'success' || needs.judge.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Request a fresh shadow reconciliation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          node <<'NODE'
+          const { spawnSync } = require("node:child_process");
+          const result = spawnSync("gh", ["workflow", "run", "screen-verdict-shadow.yml",
+            "--ref", "dev", "--repo", "Sangeok/stagekeeper",
+            "--raw-field", `judge_run=${process.env.GITHUB_RUN_ID}`,
+            "--raw-field", `judge_attempt=${process.env.GITHUB_RUN_ATTEMPT}`],
+            { timeout: 30000, stdio: "ignore" });
+          if (result.error || result.status !== 0) {
+            console.warn("::warning::Could not request screen verdict reconciliation; inspect the judge run and reconcile manually.");
+            process.exitCode = 1;
+          }
+          NODE
