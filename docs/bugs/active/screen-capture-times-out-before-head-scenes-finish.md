@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "high"
 created-at: "2026-12-22"
@@ -17,7 +17,7 @@ related:
 primary-area: "ci/screen-capture"
 observed-environments:
   - "ubuntu-latest | screen-capture | Node 22, Chromium headless shell | demo-owner"
-fixed-by: []
+fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/767"]
 conclusion-summary: null
 follow-up: []
 ---
