@@ -1,19 +1,18 @@
 import { CONTEXT, basisKey, digest, waiting } from "./shadow-policy.mjs";
+import { RERUN_CONTEXT, SCREEN_REPOSITORY, requireBotId, trustedStatus } from "./status-publisher.mjs";
 
-export const RERUN_CONTEXT = "stagekeeper/screen-rerun-intent";
+export { RERUN_CONTEXT };
 const repoPattern = /^[\w.-]+\/[\w.-]+$/;
 const shaPattern = /^[a-f0-9]{40}$/;
 const hashPattern = /^[a-f0-9]{64}$/;
-const bot = "github-actions[bot]";
 const safeId = n => Number.isSafeInteger(n) && n > 0;
 const phases = ["recorded", "reserved", "released"];
 const shape = (statuses, context) => {
   if (!Array.isArray(statuses)) throw new Error("Cannot inspect current screen statuses");
-  const found = statuses.filter(s => s.context === context);
+  const found = statuses.filter(s => s.context?.toLowerCase() === context);
   if (found.length > 1) throw new Error("Cannot identify the latest screen status");
   return found[0] ?? null;
 };
-const trusted = status => status?.creator?.login === bot;
 
 export async function readScreenStatuses(port, head) {
   if (!shaPattern.test(head)) throw new Error("Invalid status commit");
@@ -23,8 +22,10 @@ export async function readScreenStatuses(port, head) {
     if (!Array.isArray(statuses) || statuses.length > 100 ||
         statuses.some(status => typeof status?.context !== "string"))
       throw new Error("Cannot inspect the screen status journal");
-    for (const status of statuses)
-      if ([CONTEXT,RERUN_CONTEXT].includes(status.context) && !latest.has(status.context)) latest.set(status.context,status);
+    for (const status of statuses) {
+      const context = status.context.toLowerCase();
+      if ([CONTEXT,RERUN_CONTEXT].includes(context) && !latest.has(context)) latest.set(context,status);
+    }
     if (latest.size === 2 || statuses.length < 100) return [...latest.values()];
   }
   throw new Error("Cannot inspect truncated screen status history");
@@ -42,11 +43,13 @@ export function journalStatus(repo, intent) {
     description: intent.phase === "released" ? "Fresh evidence cleared the rerun intent" : "Controlled screen rerun intent is active" };
 }
 
-export function readRerunIntent(statuses, repo) {
+export function readRerunIntent(statuses, repo, botId) {
+  requireBotId(botId);
   const status = shape(statuses, RERUN_CONTEXT);
   if (!status) return null;
+  if (!trustedStatus(status, botId)) throw new Error("Untrusted screen rerun journal");
   const url = typeof status.target_url === "string" && status.target_url.length <= 255 ? new URL(status.target_url) : null;
-  if (!trusted(status) || !url || !url.pathname.startsWith("/" + repo + "/actions/runs/")) throw new Error("Untrusted screen rerun journal");
+  if (!url || !url.pathname.startsWith("/" + repo + "/actions/runs/")) throw new Error("Invalid screen rerun journal");
   const intent = { phase: url.searchParams.get("phase"), pr: Number(url.searchParams.get("pr")),
     captureRun: Number(url.searchParams.get("run")), minimumAttempt: Number(url.searchParams.get("next")),
     basis: url.searchParams.get("basis"), controllerRun: Number(url.pathname.split("/").at(-1)) };
@@ -65,22 +68,33 @@ export function verdictWithIntent(value, pull, capture, intent) {
   return { value: waiting("Controlled rerun awaits fresh evidence for this pull request"), release: false };
 }
 
-export function confirmedVerdict(statuses, expected, url) {
+export function currentVerdict(statuses, botId) {
+  requireBotId(botId);
   const actual = shape(statuses, CONTEXT);
-  return trusted(actual) && actual.state === expected.state && actual.description === expected.description &&
+  if (actual && !trustedStatus(actual, botId)) throw new Error("Untrusted screen verdict status");
+  return actual;
+}
+
+export function confirmedVerdict(statuses, botId, expected, url) {
+  const actual = currentVerdict(statuses, botId);
+  return !!actual && actual.state === expected.state && actual.description === expected.description &&
     (url === undefined || actual.target_url === url);
 }
 
-export async function writeRerunIntent(port, repo, head, intent, readStatuses) {
-  const expected = journalStatus(repo, intent);
-  await port.postIntent(head, expected);
-  const saved = readRerunIntent(await readStatuses(), repo);
-  if (!saved || journalStatus(repo, saved).url !== expected.url) throw new Error("Could not confirm the recorded screen rerun intent");
+export function confirmIntent(statuses, repo, botId, intent) {
+  const saved = readRerunIntent(statuses, repo, botId);
+  if (!saved || journalStatus(repo, saved).url !== journalStatus(repo, intent).url)
+    throw new Error("Could not confirm the recorded screen rerun intent");
+}
+
+export async function writeRerunIntent(publisher, repo, head, intent, readStatuses) {
+  await publisher.postIntent(head, journalStatus(repo, intent), intent.pr);
+  confirmIntent(await readStatuses(), repo, publisher.botId, intent);
 }
 
 export function rerunInputs(env) {
   const repo = env.GITHUB_REPOSITORY;
-  if (!repoPattern.test(repo ?? "") || env.GITHUB_EVENT_NAME !== "workflow_dispatch" ||
+  if (repo !== SCREEN_REPOSITORY || env.GITHUB_EVENT_NAME !== "workflow_dispatch" ||
       env.GITHUB_REF !== "refs/heads/dev" || env.GITHUB_WORKFLOW_REF !== repo + "/.github/workflows/screen-judge.yml@refs/heads/dev")
     throw new Error("Controlled reruns require the trusted dev workflow");
   const id = value => /^\d{1,16}$/.test(value ?? "") && safeId(Number(value)) ? Number(value) : null;
@@ -91,9 +105,10 @@ export function rerunInputs(env) {
   return input;
 }
 
-export async function controlRerun(port, input, observe) {
+export async function controlRerun(port, publisher, input, observe) {
   const {repo,pr,head,base,captureRun,attempt,controllerRun} = input;
-  if (!repoPattern.test(repo) || ![pr,captureRun,attempt,controllerRun].every(safeId) ||
+  const botId = requireBotId(publisher?.botId);
+  if (repo !== SCREEN_REPOSITORY || ![pr,captureRun,attempt,controllerRun].every(safeId) ||
       !safeId(attempt + 1) || !shaPattern.test(head) || !shaPattern.test(base)) throw new Error("Invalid controlled rerun request");
   const readStatuses = () => readScreenStatuses(port,head);
   const verified = async () => {
@@ -112,26 +127,35 @@ export async function controlRerun(port, input, observe) {
   };
   const basis = await verified();
   const statuses = await readStatuses();
-  const previous = readRerunIntent(statuses,repo);
+  const previous = readRerunIntent(statuses,repo,botId);
   const intent = { phase: "recorded", pr, captureRun, minimumAttempt: attempt + 1, controllerRun, basis };
   const marker = journalStatus(repo,intent);
+  const verdict = currentVerdict(statuses, botId);
   if (previous && previous.phase !== "released") {
     if (journalStatus(repo, previous).url !== marker.url) throw new Error("A controlled rerun is already reserved or its dispatch is unknown");
+    if (!verdict) throw new Error("No current trusted shadow status");
   } else {
-    const verdict = shape(statuses, CONTEXT);
-    if (previous?.controllerRun === controllerRun || !trusted(verdict) || verdict.state !== "success")
+    if (previous?.controllerRun === controllerRun || verdict?.state !== "success")
       throw new Error("No current trusted passing shadow status");
-    await writeRerunIntent(port,repo,head,intent,readStatuses);
+    await writeRerunIntent(publisher,repo,head,intent,readStatuses);
   }
   const publicPending = waiting("Controlled screen rerun pending [" + digest(marker.url).slice(0,12) + "]");
   const havePending = await readStatuses();
-  if (!confirmedVerdict(havePending,publicPending,marker.url)) await port.post(head,publicPending,marker.url);
-  if (!confirmedVerdict(await readStatuses(),publicPending,marker.url))
+  confirmIntent(havePending,repo,botId,intent);
+  if (!currentVerdict(havePending,botId)) throw new Error("No current trusted shadow status");
+  if (!confirmedVerdict(havePending,botId,publicPending,marker.url)) await publisher.post(head,publicPending,marker.url,pr);
+  const blocking = await readStatuses();
+  confirmIntent(blocking,repo,botId,intent);
+  if (!confirmedVerdict(blocking,botId,publicPending,marker.url))
     throw new Error("Blocking status not yet visible; rerun was not sent");
 
   const reserved = { ...intent, phase: "reserved" };
-  await writeRerunIntent(port,repo,head,reserved,readStatuses);
-  if (await verified() !== basis || !confirmedVerdict(await readStatuses(),publicPending,marker.url))
+  await writeRerunIntent(publisher,repo,head,reserved,readStatuses);
+  if (await verified() !== basis)
+    throw new Error("Pull request or blocking status changed before dispatch");
+  const ready = await readStatuses();
+  confirmIntent(ready,repo,botId,reserved);
+  if (!confirmedVerdict(ready,botId,publicPending,marker.url))
     throw new Error("Pull request or blocking status changed before dispatch");
   try { await port.rerunCapture(captureRun); }
   catch { throw new Error("Capture rerun dispatch was not confirmed; the intent remains blocked"); }

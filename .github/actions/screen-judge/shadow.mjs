@@ -2,25 +2,22 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { CONTEXT, applicability, basisKey, captureName, digest, evaluate, receiptName, waiting } from "./shadow-policy.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { applicability, basisKey, captureName, digest, evaluate, receiptName, waiting } from "./shadow-policy.mjs";
 
-import { RERUN_CONTEXT, confirmedVerdict, controlRerun, readRerunIntent, readScreenStatuses, rerunInputs, verdictWithIntent, writeRerunIntent } from "./rerun-intent.mjs";
+import { confirmIntent, confirmedVerdict, controlRerun, currentVerdict, readRerunIntent, readScreenStatuses, rerunInputs, verdictWithIntent, writeRerunIntent } from "./rerun-intent.mjs";
+import { SCREEN_REPOSITORY, StatusPublicationError, consumePrivateKey, requireBotId, workerEnvironment } from "./status-publisher.mjs";
+import { createPrivateKeySigner } from "./installation-token.mjs";
+import { ScreenPublicationConflict, createActionsPublisher, validateScreenWorkflow } from "./actions-publisher.mjs";
 
 const safeId = n => Number.isSafeInteger(n) && n > 0;
-export function github(repo) {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Invalid repository");
-  const gh = (suffix, args = [], opts = {}) => execFileSync("gh", ["api", "repos/" + repo + suffix, ...args],
-    { encoding: "utf8", maxBuffer: 8 * 1024 * 1024, timeout: 25000, stdio: ["ignore","pipe","pipe"], ...opts });
-  const setStatus = (context, sha, value, url) => {
-    if (!/^[a-f\d]{40}$/.test(sha)) throw new Error("Invalid status commit");
-    return gh("/statuses/" + sha, ["-X","POST","-f","context=" + context,"-f","state=" + value.state,
-      "-f","description=" + value.description,"-f","target_url=" + url,"--silent"]);
-  };
+export function github(repo, { env = process.env, execute = execFileSync } = {}) {
+  if (repo !== SCREEN_REPOSITORY) throw new Error("Invalid screen repository");
+  const cleanEnv = workerEnvironment(env);
+  const gh = (suffix, args = [], opts = {}) => execute("gh", ["api", "repos/" + repo + suffix, ...args],
+    { encoding: "utf8", maxBuffer: 8 * 1024 * 1024, timeout: 25000, stdio: ["ignore","pipe","pipe"], ...opts, env: cleanEnv });
   return {
     get: suffix => JSON.parse(gh(suffix, ["-H","Cache-Control: no-cache"])),
-    post: (sha, value, url) => setStatus(CONTEXT, sha, value, url),
-    postIntent: (sha, value) => setStatus(RERUN_CONTEXT, sha, value, value.url),
     rerunCapture(id) {
       if (!safeId(id)) throw new Error("Invalid capture run ID");
       gh("/actions/runs/" + id + "/rerun", ["-X","POST","--silent"]);
@@ -28,8 +25,8 @@ export function github(repo) {
     unedited(comment) {
       if (typeof comment.node_id !== "string" || !comment.node_id) return false;
       const query = "query($id:ID!){node(id:$id){... on IssueComment{lastEditedAt body}}}";
-      const data = JSON.parse(execFileSync("gh", ["api", "graphql", "-f", "query=" + query, "-f", "id=" + comment.node_id],
-        { encoding: "utf8", maxBuffer: 100000, timeout: 25000, stdio: ["ignore","pipe","pipe"] }));
+      const data = JSON.parse(execute("gh", ["api", "graphql", "-f", "query=" + query, "-f", "id=" + comment.node_id],
+        { encoding: "utf8", maxBuffer: 100000, timeout: 25000, stdio: ["ignore","pipe","pipe"], env: cleanEnv }));
       return data.data?.node?.lastEditedAt === null && data.data.node.body === comment.body;
     },
     receipt(id) {
@@ -38,7 +35,7 @@ export function github(repo) {
       try {
         const zip = join(dir, "receipt.zip");
         writeFileSync(zip, gh("/actions/artifacts/" + id + "/zip", [], { encoding: "buffer", maxBuffer: 32000 }));
-        const text = execFileSync("unzip", ["-p", zip, "receipt.json"], { encoding: "utf8", maxBuffer: 16000, timeout: 5000 });
+        const text = execute("unzip", ["-p", zip, "receipt.json"], { encoding: "utf8", maxBuffer: 16000, timeout: 5000, env: cleanEnv });
         return JSON.parse(text);
       } finally { rmSync(dir, { recursive: true, force: true }); }
     },
@@ -109,7 +106,9 @@ export async function observe(port, repo, pull) {
   return done();
 }
 
-export async function reconcile(port, repo, url, log = console.log) {
+export async function reconcile(port, publisher, repo, url, log = console.log) {
+  const botId = requireBotId(publisher?.botId);
+  if (repo !== SCREEN_REPOSITORY) throw new Error("Invalid screen repository");
   // Single writer for the entire repository. Each queued event is a wake, not an authoritative outcome.
   // Rescan all open dev PRs so Actions' coalescing of queued runs cannot drop another PR's update.
   const open = await pages(port,"/pulls?state=open&base=dev");
@@ -118,49 +117,89 @@ export async function reconcile(port, repo, url, log = console.log) {
     if (!safeId(entry.number) || !/^[a-f\d]{40}$/.test(entry.head?.sha)) throw new Error("Invalid PR identity");
     const read = () => port.get("/pulls/" + entry.number);
     const head = entry.head.sha;
+    const current = pull => pull.number === entry.number && pull.head?.sha === head && pull.state === "open" &&
+      pull.base?.ref === "dev" && pull.base.repo?.full_name === repo;
     try {
       const initial = await read();
-      if (initial.head.sha !== head || initial.state !== "open" || initial.base.ref !== "dev") continue;
+      if (!current(initial)) continue;
       let { value, fingerprint, capture } = await observe(port,repo,initial);
       if (value.state === "success") {
         const second = await observe(port,repo,await read());
         if (fingerprint !== second.fingerprint) value = waiting("PR or evidence changed during verification");
       }
       const final = await read();
-      if (final.head.sha !== head || final.state !== "open" || final.base.ref !== "dev") continue;
+      if (!current(final)) continue;
       if (basisKey(final) !== basisKey(initial) || final.draft !== initial.draft) value = waiting("PR changed during verification");
       const readStatuses = () => readScreenStatuses(port,head);
       const prior = await readStatuses();
-      const intent = readRerunIntent(prior,repo);
+      const intent = readRerunIntent(prior,repo,botId);
+      if (!currentVerdict(prior,botId) && intent && intent.phase !== "released") throw new Error("Missing trusted screen verdict status");
       const guarded = verdictWithIntent(value,final,capture,intent);
       value = guarded.value;
       log(`PR #${entry.number} ${value.state}: ${value.description}` + (value.token ? " | review fingerprint: " + value.token : "") +
         (value.approval ? " | approval comment: " + value.approval : ""));
       const stamp = digest([fingerprint,value]).slice(0,12);
       const tagged = { ...value, description: value.description + " [" + stamp + "]" };
-      if (!confirmedVerdict(prior,tagged)) await port.post(head,tagged,url);
-      if (guarded.release && confirmedVerdict(await readStatuses(),tagged))
-        await writeRerunIntent(port,repo,head,{ ...intent, phase: "released" },readStatuses);
-    } catch {
+      if (!confirmedVerdict(prior,botId,tagged)) await publisher.post(head,tagged,url,entry.number);
+      if (guarded.release) {
+        const latest = await readStatuses();
+        confirmIntent(latest,repo,botId,intent);
+        if (!confirmedVerdict(latest,botId,tagged)) throw new Error("Could not confirm the fresh screen verdict");
+        await writeRerunIntent(publisher,repo,head,{ ...intent, phase: "released" },readStatuses);
+      }
+    } catch (error) {
+      if (error instanceof ScreenPublicationConflict) {
+        errors++;
+        log(`PR #${entry.number} publication rejected for the current PR`);
+        continue;
+      }
+      if (error instanceof StatusPublicationError) throw error;
       errors++;
       const final = await read();
-      if (final.head?.sha === head && final.base?.ref === "dev" && final.state === "open")
-        await port.post(head,{state:"error",description:"Could not verify screen evidence; retry the shadow check"},url);
+      if (current(final)) {
+        try { await publisher.post(head,{state:"error",description:"Could not verify screen evidence; retry the shadow check"},url,entry.number); }
+        catch (publicationError) {
+          if (!(publicationError instanceof ScreenPublicationConflict)) throw publicationError;
+          log(`PR #${entry.number} publication rejected for the current PR`);
+        }
+      }
     }
   }
   return errors;
 }
+function currentCheckout(env) {
+  return execFileSync("git", ["rev-parse", "HEAD"], { cwd: fileURLToPath(new URL("../../../", import.meta.url)),
+    env, encoding: "utf8", maxBuffer: 1000, timeout: 5000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+export async function runScreenOperation(env, operation, { request, readPort = github, readCheckout = currentCheckout, log = console.log } = {}) {
+  let pem = consumePrivateKey(env);
+  const repo = env.GITHUB_REPOSITORY;
+  const kind = operation === undefined ? "reconcile" : operation;
+  validateScreenWorkflow(env, kind);
+  const input = kind === "controlled-rerun" ? rerunInputs(env) : null;
+  const signJwt = createPrivateKeySigner(pem);
+  pem = undefined;
+  const cleanEnv = workerEnvironment(env);
+  let actual;
+  try { actual = await readCheckout(cleanEnv); }
+  catch { throw new Error("Could not verify the screen workflow checkout SHA"); }
+  if (actual !== env.GITHUB_WORKFLOW_SHA) throw new Error("Screen workflow checkout SHA does not match the trusted workflow SHA");
+  const port = readPort(repo, { env: cleanEnv });
+  const publisher = createActionsPublisher({ operation: kind, runId: env.GITHUB_RUN_ID, port, signJwt, request });
+  const url = `https://github.com/${repo}/actions/runs/${env.GITHUB_RUN_ID}`;
+  if (kind === "controlled-rerun") {
+    await controlRerun(port,publisher,input,observe);
+    log("Controlled capture rerun requested for PR #" + input.pr + "; awaiting new receipt");
+    return 0;
+  }
+  return await reconcile(port,publisher,repo,url,log) ? 1 : 0;
+}
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const repo = process.env.GITHUB_REPOSITORY;
-  const url = `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`;
-  if (process.argv[2] === "controlled-rerun") {
-    try {
-      const input = rerunInputs(process.env);
-      await controlRerun(github(repo),input,observe);
-      console.log("Controlled capture rerun requested for PR #" + input.pr + "; awaiting new receipt");
-    } catch (problem) {
-      console.error(problem.status === undefined ? problem.message : "GitHub did not confirm the controlled operation");
-      process.exitCode = 1;
-    }
-  } else if (await reconcile(github(repo),repo,url)) process.exitCode = 1;
+  try {
+    process.exitCode = await runScreenOperation(process.env, process.argv[2]);
+  } catch (problem) {
+    console.error(problem instanceof StatusPublicationError ? problem.message : "Screen operation rejected or not confirmed");
+    process.exitCode = 1;
+  }
 }

@@ -1,3 +1,4 @@
+import { assertOrdinaryWorker, workerEnvironment } from "./status-publisher.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -155,7 +156,8 @@ const GITHUB_TOKENS = ["GH_TOKEN", "GITHUB_TOKEN"];
 
 export function runClaude({ args, input, cwd, timeout = CALL_TIMEOUT }) {
   return new Promise(resolve => {
-    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !GITHUB_TOKENS.includes(name)));
+    assertOrdinaryWorker(process.env);
+    const env = Object.fromEntries(Object.entries(workerEnvironment(process.env)).filter(([name]) => !GITHUB_TOKENS.includes(name)));
     const child = spawn("claude", args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
