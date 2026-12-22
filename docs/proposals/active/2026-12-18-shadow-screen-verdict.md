@@ -14,6 +14,7 @@ closed-reason: null
 owners: []
 related:
   - "docs/architecture/verification.md"
+  - "docs/bugs/active/screen-verdict-stays-pending.md"
   - "docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md"
 ---
 
@@ -45,7 +46,7 @@ related:
 
 | 작업 | 실행 출처 | 발행 범위 |
 |---|---|---|
-| `screen-verdict-shadow.yml`의 `reconcile` | main의 workflow_run·issue_comment, dev의 push·수동 요청 | 현재 화면 판정, 새 증거가 확인된 예약의 해제 |
+| `screen-verdict-shadow.yml`의 `reconcile` | main의 workflow_run·issue_comment, dev의 push·수동 요청·판정 종료 확인을 마친 통지 | 현재 화면 판정, 새 증거가 확인된 예약의 해제 |
 | `screen-judge.yml`의 `controlled-rerun` | dev에서 수동으로 지정한 재촬영 요청 | 요청 기록, 해당 요청의 대기 상태, 발송 예약 |
 
 ### PR 이벤트 연결
@@ -53,6 +54,26 @@ related:
 - PR [#763](https://github.com/Sangeok/stagekeeper/pull/763)의 [실행 50940493104](https://github.com/Sangeok/stagekeeper/actions/runs/50940493104)는 공개 저장소의 `pull_request_target` 제한에 의해 시작되지 못했다. 저장소 정책을 변경하지 않고 직접 PR 이벤트를 발행 작업에서 제거한다.
 - 기존 `screen-capture`는 PR 열림·동기화·다시 열림·리뷰 준비 이벤트를 받는다. 나머지 dev 대상 PR 편집·닫힘·초안 전환은 `screen-verdict-request`에 작업 하나로 받는다. 이 작업의 권한은 빈 목록이며 checkout, 시크릿 참조, PR 데이터 읽기, 상태 게시가 없다.
 - main의 `screen-verdict-shadow`는 두 워크플로와 기존 `screen-judge`의 `workflow_run`을 재조회 신호로만 사용한다. 알림 실행의 데이터나 artifact를 판정의 권위 있는 증거로 사용하지 않고 현재 열린 dev PR과 기존 캡처·판정 증거를 다시 조회한다. 기본 브랜치의 해당 구성이 아직 이전 버전이면 새로운 신호 연결은 작동하지 않는다.
+
+### 일반 판정 종료 뒤 재조회 통지
+
+- [화면 판정 상태가 대기에 남는 결함](../../bugs/active/screen-verdict-stays-pending.md)에서는 일반 판정이 종료된 뒤에도
+  자동으로 상태가 갱신되지 않았다. `screen-judge`에서 `judge`의 성공·실패 뒤 별도 `notify-shadow` job을 실행한다.
+  신뢰하는 저장소의 dev `notify-shadow` job에만 이 통지용 `actions: write`를 부여하고 일반 토큰으로 dev shadow를 dispatch한다.
+  기존 `judge` job의 권한을 유지한다.
+  전달하는 것은 실행 ID·회차뿐이다. 판정·PR 입력, checkout, 환경 시크릿, 상태 쓰기는 없다. 실패 시 경고를 남기고
+  기존 판정 결론을 유지한다.
+- shadow의 dev 수동 dispatch 입력 `judge_run`, `judge_attempt`는 둘 다 생략할 수 있다. 하나라도 제공되면
+  시크릿·발행 환경 없이 `actions: read`만 가진 별도 대기 job이 두 입력을 검증한다. 해당 저장소·소유자 ID, 판정 workflow 경로,
+  dev의 dispatch·head, 일반 판정 이름, 일치하는 최신 실행 ID·회차를 조회한다. 12회 이내에 그 실행의 종료를 확인하면
+  성공·실패·취소 등 종료 결론에 관계없이 발행기의 재조회를 허용한다. 다른 회차, 불완전한 응답, 시간 초과는 재조회를
+  허용하지 않는다. 이전 회차가 이미 완료돼도 재실행으로 최신 회차가 바뀌면 그 통지는 거절한다.
+- 이 대기는 발행 직렬화 그룹을 차지하지 않는다. `reconcile` job에서만 `controlled-rerun`과 비취소 그룹을 공유한다.
+  기존 main의 실행·댓글 이벤트, dev push, 입력 없는 수동 요청은 그대로 즉시 재조회할 수 있다. 통지로 얻은 판정 정보로
+  상태를 게시하지 않고 기존 발행기가 현재 PR·증거·승인·재촬영 원장을 다시 조회한다.
+- hosted 검증에서는 캡처가 일반 판정을 자동 시작한 경우, 성공과 mismatch가 각각 별도 수동 shadow 요청 없이 상태에 반영되는지
+  확인한다. 통지 실패나 판정 job의 건너뜀·취소, GitHub 기본 재실행으로 통지 job이 다시 실행되지 않는 경우는 누락 가능성이 남는다.
+  PR 본문·댓글 수정 뒤 상태가 바뀌기까지의 간격도 별도 문제다. 필수 검사로 전환하지 않는다.
 
 ### 자격 증명과 실행 경계
 
