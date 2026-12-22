@@ -5,7 +5,8 @@
       "harness/auto-fix-*": false,
       "harness/screen-verdict-app": false,
       "harness/screen-capture-reliability": false,
-      "harness/screen-verdict-wakeup": false
+      "harness/screen-verdict-wakeup": false,
+      "harness/screen-verdict-e2e": false
     }
   },
   "crons": [
