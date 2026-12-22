@@ -10,27 +10,25 @@ import { Chip } from "@/fsd/shared/ui/chip";
 import { PIPELINE_EDIT_PLAN_GATE } from "../model/plan-gate";
 import { PIPELINE_STALE, PIPELINE_UNKNOWN, type SavePipelineInput, type SavePipelineResult } from "../model/pipeline-save-state";
 import { beginPipelineSave, createPipelineDraft, discardPipelineDraft, finishPipelineSave, isPipelineDirty, receivePipelineSnapshot, editPipelineDraft } from "../model/pipeline-draft-state";
-import { addNode, addSlot, check, hasUngatedRunnable, insertRef, isProjectSlot, moveSlot, insertGate, removeGate, removeNode, preview, swapTail, type CompositionContext, type PipelineSnapshot, type Step } from "../model/rail-state";
-import { findInsertionConflicts, type InsertionConflicts } from "../model/insertion-conflicts";
+import { addNode, addSlot, check, hasUngatedRunnable, referencePickerChoice, isProjectSlot, moveSlot, insertGate, removeGate, removeNode, preview, swapTail, type CompositionContext, type LinkedRecipe, type PipelineSnapshot, type Step } from "../model/rail-state";
+import { findInsertionConflicts } from "../model/insertion-conflicts";
+import { gateDetails, pickerStepDetails, preferredPickerPurpose } from "../model/picker-catalog";
+import { PipelinePicker, type PickerMove } from "./pipeline-picker";
 
 import { WorkflowModels, type ProjectModelSettings, editableModelPolicy } from "./pipeline-model-settings";
 
 export type SavePipelineAction = (input: SavePipelineInput) => Promise<SavePipelineResult>;
 type Props = {
   pipelineId: string | null; name?: string; definition: Definition; expectedVersion?: number;
-  pipelines: PipelineSnapshot[]; rules: Record<string, string>; plan: string; roster: string[];
+  pipelines: PipelineSnapshot[]; linkedRecipes?: readonly LinkedRecipe[]; rules: Record<string, string>; plan: string; roster: string[];
   modelSettings?: ProjectModelSettings; editable: boolean; save: SavePipelineAction; unavailableReason?: string;
   onSelect?: (id: string) => void; onDirtyChange?: (dirty: boolean) => void;
   onBusyChange?: (busy: boolean) => void; onSaved?: (id: string) => void;
 };
-type Move = {
-  label: string;
-  step: Step;
-  reference?: { id: string; name: string; conflicts: InsertionConflicts | null };
-};
-type EdgeMenuState = { kind: "closed" } | { kind: "open"; before: string | null; inspectedPipelineId?: string };
+type Move = PickerMove & { resolve: () => Step; reference?: { id: string; name: string } };
+type EdgeMenuState = { kind: "closed" } | { kind: "open"; before: string | null; inspectedMoveId?: string };
 
-export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0, pipelines, rules, plan, roster, editable, save, unavailableReason, onSelect, onDirtyChange, onBusyChange, onSaved, modelSettings }: Props) {
+export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0, pipelines, linkedRecipes = [], rules, plan, roster, editable, save, unavailableReason, onSelect, onDirtyChange, onBusyChange, onSaved, modelSettings }: Props) {
   const initial = (value: Definition): Definition => modelSettings ? { ...value, modelPolicy: editableModelPolicy(pipelineId ?? "draft:new", value) } : value;
   const [editor, setEditor] = useState(() => createPipelineDraft({ definition: initial(definition), version: expectedVersion }));
   const [edgeMenu, setEdgeMenu] = useState<EdgeMenuState>({ kind: "closed" });
@@ -39,6 +37,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   const [externalChange, setExternalChange] = useState(false);
   const [pending, startTransition] = useTransition();
   const conflictDescriptionId = useId();
+  const pickerTrigger = useRef<HTMLButtonElement>(null);
   const stepElements = useRef(new Map<string, HTMLDivElement>());
   const saving = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -47,7 +46,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   const recoveryMessage = editor.request.status === "stale" ? PIPELINE_STALE
     : editor.request.status === "unknown" ? PIPELINE_UNKNOWN : null;
   const dirty = isPipelineDirty(editor);
-  const fingerprint = JSON.stringify({ pipelines, rules });
+  const fingerprint = JSON.stringify({ pipelines, linkedRecipes, rules });
   const inputKey = JSON.stringify([fingerprint, definition, expectedVersion, plan, editable, roster]);
   const [seen, setSeen] = useState({ fingerprint, inputKey });
   if (seen.inputKey !== inputKey) {
@@ -75,37 +74,76 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   const hasTwoTailSteps = !expanded && draftDefinition.steps.filter(step => TAIL_NODES.includes(step)).length === 2;
   const swapStep = canEdit && hasTwoTailSteps ? swapTail(draftDefinition, plan, context) : null;
   const missing = STEP_KINDS.filter(kind => !isProjectSlot(kind) && !draftDefinition.steps.includes(kind));
-  const movesFor = (before: string | null): Move[] => [
-    ...(before === null ? [] : [{ label: "Add gate", step: insertGate(draftDefinition, gateId(before), plan, context) }]),
-    ...PROJECT_AGENTS.filter(agent => agent !== "feature-scout").map(agent => ({ label: `Add ${nodeLabel(agent)} here`, step: addSlot(draftDefinition, agent, before, plan, context) })),
-    ...draftDefinition.steps.filter(step => isProjectSlot(step) || step === "assign-work").map(slot => ({ label: `Move ${nodeLabel(slot)} here`, step: moveSlot(draftDefinition, slot, before, plan, context) })),
-    ...missing.map(kind => ({ label: `Add ${nodeLabel(kind)}`, step: addNode(draftDefinition, kind, plan, context, before) })),
-    ...pipelines.filter(pipeline => pipeline.id !== id).map(pipeline => {
-      const step = insertRef(draftDefinition, pipeline.id, before, plan, context);
-      const hasDuplicates = !step.ok && (step.reason === "a node appears twice" || step.reason === "a step appears twice");
+  const movesFor = (before: string | null): Move[] => {
+    const automaticTarget = context.mustRun.find(target => target === id || affected.includes(target));
+    const bindings = new Map(linkedRecipes.map(({ pipelineId, revoked }) => [pipelineId, revoked]));
+    const stageMove = (id: string, kind: string, label: string, resolve: () => Step, details = pickerStepDetails(kind)): Move => {
+      const step = resolve();
       return {
-        label: `Insert pipeline: ${pipeline.name}`, step,
-        reference: {
-          id: pipeline.id, name: pipeline.name,
-          conflicts: hasDuplicates ? findInsertionConflicts(draftDefinition, pipeline.id, draftDefinitions) : null,
-        },
+        id, title: nodeLabel(kind), label, kind: "step", resolve, available: step.ok,
+        purposes: details ? [details.purpose] : [], terms: [kind, ...(details?.aliases ?? []), details?.output ?? ""],
+        output: details?.output, runHint: details?.runHint, reason: step.ok ? undefined : step.reason,
       };
-    }),
-  ];
+    };
+    return [
+      ...(before === null ? [] : [stageMove("gate", "gate", "Add gate", () => insertGate(draftDefinition, gateId(before), plan, context), gateDetails)]),
+      ...PROJECT_AGENTS.filter(agent => agent !== "feature-scout").map(agent =>
+        stageMove(`add-slot:${agent}`, agent, `Add ${nodeLabel(agent)} here`, () => addSlot(draftDefinition, agent, before, plan, context))),
+      ...draftDefinition.steps.filter(step => isProjectSlot(step) || step === "assign-work").map(slot =>
+        stageMove(`move-slot:${slot}`, slot, `Move ${nodeLabel(slot)} here`, () => moveSlot(draftDefinition, slot, before, plan, context))),
+      ...missing.map(kind => stageMove(`add-node:${kind}`, kind, `Add ${nodeLabel(kind)}`, () => addNode(draftDefinition, kind, plan, context, before))),
+      ...pipelines.filter(pipeline => pipeline.id !== id).map(pipeline => {
+        const resolve = () => referencePickerChoice({ definition: draftDefinition, referenceId: pipeline.id, before, plan, context, bindings,
+          automaticTargetName: automaticTarget === undefined ? undefined : names(automaticTarget) });
+        const step = resolve();
+        const duplicates = !step.ok && (step.reason === "a node appears twice" || step.reason === "a step appears twice");
+        const known = pipeline.definition.steps.flatMap(kind => {
+          const details = pickerStepDetails(kind);
+          return details ? [{ title: nodeLabel(kind), details }] : [];
+        });
+        return {
+          id: `pipeline:${pipeline.id}`, title: pipeline.name, label: `Insert pipeline: ${pipeline.name}`, kind: "pipeline" as const, resolve,
+          available: step.ok, purposes: [...new Set(known.map(({ details }) => details.purpose))],
+          terms: known.flatMap(({ title, details }) => [title, ...details.aliases]),
+          output: known.length ? `Includes ${known.slice(0, 3).map(({ title }) => title).join(", ")}${known.length > 3 ? ` and ${known.length - 3} more` : ""}.` : undefined,
+          reason: step.ok ? undefined : step.reason, conflict: duplicates,
+          conflictReason: duplicates ? () => {
+            const conflict = findInsertionConflicts(draftDefinition, pipeline.id, draftDefinitions);
+            return conflict ? `Cannot add here. Already used: ${conflict.nodes.map(nodeLabel).join(", ")}. The same step cannot appear twice in one pipeline.` : undefined;
+          } : undefined,
+          reference: { id: pipeline.id, name: pipeline.name },
+        };
+      }),
+    ];
+  };
   const moves = edgeMenu.kind === "open" ? movesFor(edgeMenu.before) : [];
-  const inspectedPipelineId = edgeMenu.kind === "open" ? edgeMenu.inspectedPipelineId : undefined;
-  const inspectedReference = moves.find(move => move.reference !== undefined && move.reference.id === inspectedPipelineId)?.reference;
-  const conflictingSteps = new Set(inspectedReference?.conflicts?.stepIds ?? []);
-  const conflictingNodes = new Set(inspectedReference?.conflicts?.nodes ?? []);
+  const inspectedMove = edgeMenu.kind === "open" ? moves.find(move => move.id === edgeMenu.inspectedMoveId && move.conflict) : undefined;
+  const inspectedReference = inspectedMove?.reference;
+  const inspectedConflicts = inspectedReference ? findInsertionConflicts(draftDefinition, inspectedReference.id, draftDefinitions) : null;
+  const conflictingSteps = new Set(inspectedConflicts?.stepIds ?? []);
+  const conflictingNodes = new Set(inspectedConflicts?.nodes ?? []);
   const registerStep = (step: string, element: HTMLDivElement | null): void => {
     if (element) stepElements.current.set(step, element);
     else stepElements.current.delete(step);
   };
-  const showConflicts = (move: Move): void => {
-    const reference = move.reference;
-    if (edgeMenu.kind !== "open" || !reference?.conflicts) return;
-    setEdgeMenu({ ...edgeMenu, inspectedPipelineId: reference.id });
-    stepElements.current.get(reference.conflicts.stepIds[0])?.scrollIntoView({ block: "nearest" });
+  const showConflicts = (id: string): void => {
+    if (edgeMenu.kind !== "open") return;
+    const reference = moves.find(move => move.id === id && move.conflict)?.reference;
+    if (!reference) return;
+    const conflicts = findInsertionConflicts(draftDefinition, reference.id, draftDefinitions);
+    if (!conflicts) return;
+    setEdgeMenu({ ...edgeMenu, inspectedMoveId: id });
+    stepElements.current.get(conflicts.stepIds[0])?.scrollIntoView({ block: "nearest" });
+  };
+  const closePicker = (): void => {
+    pickerTrigger.current?.focus();
+    setEdgeMenu({ kind: "closed" });
+  };
+  const togglePicker = (before: string | null, trigger: HTMLButtonElement): void => {
+    if (!canEdit || saving.current) return;
+    pickerTrigger.current = trigger;
+    if (edgeMenu.kind === "open" && edgeMenu.before === before) closePicker();
+    else setEdgeMenu({ kind: "open", before });
   };
   const applyIfValid = (step: Step): void => {
     if (!editable || saving.current || !step.ok) return;
@@ -141,21 +179,27 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   const labelForGate = (gate: string): string => gateLabel(gate, names);
   const tooltipForGate = (gate: string, block: ReturnType<typeof expand> | null): string =>
     block === null ? gateTooltip(gate) : block.ok ? gateTooltip(gateId(block.graph.nodes[0])) : block.reason;
-  const insertPanel = edgeMenu.kind === "open" && !expanded ? <div className="flex w-72 max-w-full flex-col gap-1 rounded-md border border-edge bg-paper p-2">
-    <p className="px-1.5 pb-1 text-xs text-quiet">{edgeMenu.before === null ? "At end" : labelForGate(gateId(edgeMenu.before))}</p>
-    {([false, true] as const).map(references => <section key={String(references)} className="flex flex-col gap-1" aria-label={references ? "Insert pipeline" : "Add step"}>
-    <h3 className="mt-2 px-1.5 text-xs font-medium">{references ? "Insert pipeline" : "Add step"}</h3>
-    {moves.filter(move => !!move.reference === references).map(move => <div key={move.label} className="flex flex-col">
-      <button type="button" disabled={!canEdit || !move.step.ok} className="rounded px-1.5 py-1 text-left text-xs hover:bg-field disabled:opacity-50" onClick={() => applyIfValid(move.step)}>{move.label}</button>
-      {move.step.ok ? null : <p className="px-1.5 text-xs text-quiet">{move.reference?.conflicts
-        ? `Cannot add here. Already used: ${move.reference.conflicts.nodes.map(nodeLabel).join(", ")}. The same step cannot appear twice in one pipeline.`
-        : move.step.reason}</p>}
-      {move.reference?.conflicts ? <button type="button" disabled={!canEdit} aria-pressed={move.reference.id === inspectedPipelineId}
-        aria-label={`Show conflicting steps for ${move.reference.name}`}
-        className="self-start rounded px-1.5 py-1 text-xs text-quiet hover:bg-field hover:text-ink disabled:opacity-50"
-        onClick={() => showConflicts(move)}>Show conflicting steps</button> : null}
-    </div>)}</section>)}
-  </div> : null;
+  const insertPanel = edgeMenu.kind === "open" && !expanded ? <PipelinePicker
+    key={JSON.stringify(edgeMenu.before)}
+    location={edgeMenu.before === null ? "At end" : labelForGate(gateId(edgeMenu.before))}
+    moves={moves}
+    preferred={preferredPickerPurpose(edgeMenu.before, edgeMenu.before === null ? draftDefinition.steps.at(-1) : draftDefinition.steps[draftDefinition.steps.indexOf(edgeMenu.before) - 1])}
+    editable={canEdit}
+    inspectedId={edgeMenu.inspectedMoveId}
+    onConflict={showConflicts}
+    onClose={closePicker}
+    onApply={id => {
+      if (!canEdit || saving.current) return "This draft cannot be edited now.";
+      if (edgeMenu.before !== null && !draftDefinition.steps.includes(edgeMenu.before)) return "This position changed. Reopen the picker.";
+      const move = moves.find(item => item.id === id);
+      if (!move) return "This option changed. Reopen the picker.";
+      const step = move.resolve();
+      if (!step.ok) return step.reason;
+      pickerTrigger.current?.focus();
+      applyIfValid(step);
+      return null;
+    }}
+  /> : null;
   return <div className="flex flex-col gap-4">
     {modelSettings && <WorkflowModels id={id} definition={draftDefinition} definitions={draftDefinitions} settings={modelSettings} disabled={!canEdit}
       onEdit={value => applyIfValid(check(value, plan, context))} />}
@@ -183,7 +227,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
         return <li key={kind} className="flex flex-col">
           <EdgeSlot gate={gate} autoLabel={target === null ? autoEdgeLabel(kind) : null}
             label={labelForGate(before)} tooltip={gate === null ? undefined : tooltipForGate(gate, block)} editable={canEdit} open={edgeMenu.kind === "open" && edgeMenu.before === kind}
-            onToggle={() => { if (canEdit && !saving.current) setEdgeMenu(edgeMenu.kind === "open" && edgeMenu.before === kind ? { kind: "closed" } : { kind: "open", before: kind }); }}
+            onToggle={trigger => togglePicker(kind, trigger)}
             removeGateStep={canEdit && gate !== null ? removeGate(draftDefinition, gate, plan, context) : null} onApply={applyIfValid} />
           {edgeMenu.kind === "open" && edgeMenu.before === kind ? <div className="ml-4 border-l border-rule pb-2 pl-4">{insertPanel}</div> : null}
           <div ref={element => registerStep(kind, element)} role="group" aria-label={target === null ? nodeLabel(kind) : names(target)}
@@ -199,10 +243,10 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
         </li>;
       })}
     </ol>
-    {inspectedReference?.conflicts ? <p id={conflictDescriptionId} role="status" className="rounded-lg border border-risk bg-risk-soft px-3 py-2 text-sm text-risk">
-      Cannot add {inspectedReference.name} here. Already used: {inspectedReference.conflicts.nodes.map(nodeLabel).join(", ")}. The same step cannot appear twice in one pipeline.
+    {inspectedReference && inspectedConflicts ? <p id={conflictDescriptionId} role="status" className="rounded-lg border border-risk bg-risk-soft px-3 py-2 text-sm text-risk">
+      Cannot add {inspectedReference.name} here. Already used: {inspectedConflicts.nodes.map(nodeLabel).join(", ")}. The same step cannot appear twice in one pipeline.
     </p> : null}
-    {editable && !expanded ? <Button size="sm" className="self-start" disabled={!canEdit} onClick={() => setEdgeMenu(edgeMenu.kind === "open" && edgeMenu.before === null ? { kind: "closed" } : { kind: "open", before: null })}>{draftDefinition.steps.length ? "Add at end" : "Add first step"}</Button> : null}
+    {editable && !expanded ? <Button size="sm" className="self-start" disabled={!canEdit} aria-expanded={edgeMenu.kind === "open" && edgeMenu.before === null} onClick={event => togglePicker(null, event.currentTarget)}>{draftDefinition.steps.length ? "Add at end" : "Add first step"}</Button> : null}
     {edgeMenu.kind === "open" && edgeMenu.before === null ? insertPanel : null}
     {draftDefinition.steps.includes("assign-work") ? <label className="flex flex-col gap-2 text-sm">Assign work: selection policy
       <textarea aria-label="Selection policy" rows={4} maxLength={3000} disabled={!canEdit} value={draftDefinition.selectionPolicy ?? DEFAULT_SELECTION_POLICY}
@@ -269,7 +313,7 @@ function EdgeSlot({
   autoLabel: string | null;
   editable: boolean;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (trigger: HTMLButtonElement) => void;
   removeGateStep: Step | null;
   onApply: (step: Step) => void;
 }) {
@@ -277,7 +321,7 @@ function EdgeSlot({
     type="button"
     aria-label={label === undefined ? "Insert step" : `Insert ${label}`}
     aria-expanded={open}
-    onClick={onToggle}
+    onClick={event => onToggle(event.currentTarget)}
     className={cn(
       "rounded-md border px-2 py-0.5 text-center text-xs",
       open ? "border-mine bg-mine-soft text-mine" : "border-rule text-quiet",
