@@ -31,7 +31,7 @@ export default async function Page({ params, searchParams }: PageProps<"/p/[slug
       saveModels={saveProjectModelsAction.bind(null, slug)}
       catalog={view.pipelines}
       loadEditor={loadPipelineEditorAction.bind(null, slug)}
-      linkedPipelineIds={library.ok ? library.item.bindings.map(binding => binding.pipelineId) : []}
+      linkedRecipes={library.ok ? library.item.bindings.map(({ pipelineId, revokedAt }) => ({ pipelineId, revoked: revokedAt !== null })) : []}
       rules={view.rules}
       actions={{ archive: archivePipelineAction.bind(null, slug), rename: renamePipelineAction.bind(null, slug), setDefault: setDefaultPipelineAction.bind(null, slug), setRule: setPipelineRuleAction.bind(null, slug) }}
       now={new Date()}

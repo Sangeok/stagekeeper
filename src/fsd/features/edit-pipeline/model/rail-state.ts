@@ -8,6 +8,7 @@ export type PipelineSnapshot = {
   runnable: { nodes: string[]; gates: string[]; format: string | null } | null;
 };
 export type CompositionContext = { pipelineId: string; definitions: Definitions; mustRun: readonly string[] };
+export type LinkedRecipe = { pipelineId: string; revoked: boolean };
 export type Step = { ok: true; definition: Definition } | { ok: false; reason: string };
 
 export function isProjectSlot(id: string): boolean {
@@ -81,11 +82,41 @@ export function insertRef(definition: Definition, pipelineId: string, before: st
   steps.splice(before === null ? steps.length : steps.indexOf(before), 0, refStep(pipelineId));
   return check({ ...definition, steps }, plan, context);
 }
+export function referencePickerChoice({ definition, before, plan, context, referenceId, bindings, automaticTargetName }: {
+  definition: Definition; before: string | null; plan: string; context: CompositionContext; referenceId: string;
+  bindings: ReadonlyMap<string, boolean>; automaticTargetName?: string;
+}): Step {
+  const step = insertRef(definition, referenceId, before, plan, context);
+  if (!step.ok || bindings.size === 0) return step;
+
+  const pending = [referenceId];
+  const visited = new Set<string>();
+  let hasLink = false;
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (!visited.has(id)) {
+      visited.add(id);
+      if (bindings.get(id) === true) return { ok: false, reason: "A shared recipe revision or project binding is no longer available." };
+      if (bindings.has(id)) hasLink = true;
+      for (const child of context.definitions[id]?.steps ?? []) {
+        const target = refId(child);
+        if (target !== null) pending.push(target);
+      }
+    }
+  }
+
+  if (hasLink && automaticTargetName !== undefined) {
+    return { ok: false, reason: "Run rules or the default select " + automaticTargetName
+      + " automatically. Add the linked recipe to a compatible manual pipeline and choose Run there." };
+  }
+  return step;
+}
 export const insertGate = (definition: Definition, id: string, plan: string, context?: CompositionContext): Step => check({ ...definition, gates: [...definition.gates, id] }, plan, context);
 export const removeGate = (definition: Definition, id: string, plan: string, context?: CompositionContext): Step => check({ ...definition, gates: definition.gates.filter(gate => gate !== id) }, plan, context);
 export const removeNode = (definition: Definition, kind: string, plan: string, context?: CompositionContext): Step =>
   check({ ...definition, steps: definition.steps.filter(step => step !== kind), gates: definition.gates.filter(gate => gate !== gateId(kind)) }, plan, context);
 export function addNode(definition: Definition, kind: string, plan: string, context?: CompositionContext, before?: string | null): Step {
+  if (before != null && !definition.steps.includes(before)) return { ok: false, reason: "unknown destination" };
   const steps = [...definition.steps];
   const anchor = kind === "verify" ? "implement" : kind === "impl-verify" ? (steps.includes("qa") ? "qa" : "accept") : kind === "qa" ? "accept" : null;
   const at = before !== undefined ? before === null ? -1 : steps.indexOf(before) : anchor === null ? -1 : steps.indexOf(anchor);

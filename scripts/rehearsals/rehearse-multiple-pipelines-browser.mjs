@@ -140,6 +140,48 @@ try {
     assert.equal(await button("Add type override").count(), 0);
     assert.equal((await writes()).length, 0);
   });
+  await run("purpose and name search keep keyboard focus, the saved version and its approval gate until explicit Save", async () => {
+    await mount("list"); await button("Default").click();
+    const start = button("Insert before Plan");
+    const search = page.getByRole("searchbox", { name: "Search steps and pipelines", exact: true });
+    const picker = page.getByRole("region", { name: "Add to this pipeline", exact: true });
+    await start.click(); await search.fill("quality assurance");
+    assert.equal(await picker.getByRole("button", { name: "Add QA", exact: true }).isDisabled(), true);
+    assert.match(await picker.innerText(), /qa must be between implement and accept/);
+    await search.press("Escape"); await picker.waitFor({ state: "hidden" });
+    assert.equal(await start.evaluate(element => document.activeElement === element), true);
+    await start.press("Enter"); await search.waitFor(); await frame();
+    assert.equal(await search.evaluate(element => document.activeElement === element), true);
+    assert.equal(await search.inputValue(), "");
+    await search.press("Escape");
+
+    const accept = button("Insert before Accept");
+    await accept.press("Enter");
+    await picker.getByRole("button", { name: "Review results", exact: true }).click();
+    await search.fill("quality assurance");
+    assert.match(await picker.innerText(), /Browser results with evidence/);
+    assert.match(await picker.innerText(), /Before running QA.*harness\.json/);
+    const saved = await textNodes();
+    await picker.getByRole("button", { name: "Add QA", exact: true }).press("Enter");
+    await picker.waitFor({ state: "hidden" });
+    assert.equal(await accept.evaluate(element => document.activeElement === element), true);
+    assert.deepEqual(await textNodes(), saved);
+    assert.equal((await writes()).length, 0);
+    await button("Save").click();
+    const requested = (await writes())[0].input;
+    assert.equal(requested.expectedVersion, 1);
+    assert.deepEqual(requested.definition, { steps: ["plan", "implement", "qa", "accept"], gates: ["before-plan"] });
+    await finish("success");
+    assert.deepEqual(await textNodes(), saved);
+    await page.evaluate(definition => window.fixture.update(window.fixture.initial.map(row => row.id === "default"
+      ? { ...row, definition, saved: { version: 2, createdAt: new Date(1) } } : row)), requested.definition);
+    await frame();
+    await button("← All pipelines").click(); await button("Default").click();
+    assert.deepEqual(await textNodes(), ["1. before Plan — you", "2. Plan", "3. Implement", "4. QA", "5. Accept"]);
+    assert.match(await page.getByRole("region", { name: "Pipeline editor" }).innerText(), /Version 2/);
+    assert.equal((await writes()).length, 1);
+  });
+
   await run("empty drafts add first steps and trailing references; fragment saves need no no-gate confirmation and open the created pipeline", async () => {
     await mount("list"); await button("New pipeline").click(); await page.getByLabel("New pipeline name").fill("Review");
     assert.equal(await button("Save").isDisabled(), true); await button("Add first step").click(); await button("Add QA").click();
