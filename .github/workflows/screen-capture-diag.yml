@@ -40,6 +40,13 @@ jobs:
           node node_modules/prisma/build/index.js generate
           npx playwright-core install --with-deps --only-shell chromium
           nproc; free -m
+      - name: Regression test before the fix
+        run: |
+          set +e
+          node --test scripts/verify/serial-proxy.test.mjs; echo "before-fix exit $?"
+          cp scripts/verify/diag/serial-proxy.fixed.mjs scripts/verify/serial-proxy.mjs
+          node --test scripts/verify/serial-proxy.test.mjs; echo "after-fix exit $?"
+          cp scripts/verify/diag/serial-proxy.fixed.mjs "$RUNNER_TEMP/app/scripts/verify/serial-proxy.mjs"
       - name: Launch
         run: |
           cd "$RUNNER_TEMP/app"
