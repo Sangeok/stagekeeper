@@ -31,7 +31,7 @@ export function PricingPage({ signedIn, checkoutOpen, signInAction, restricted =
 
       <main className="mx-auto w-full max-w-marketing px-4 pb-16 md:px-6">
         <header className="py-12 md:py-16">
-          <h1 className="text-display text-balance">Pricing</h1>
+          <h1 className="text-display text-balance">Pricing Pending</h1>
           <p className="mt-5 max-w-[65ch] text-lead leading-7 text-quiet">{PRICING_INTRO}</p>
         </header>
 
