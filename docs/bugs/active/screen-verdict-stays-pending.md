@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "medium"
 created-at: "2026-12-22"
@@ -14,7 +14,8 @@ related:
 primary-area: "ci/screen-verdict"
 observed-environments:
   - "GitHub | dev PR shadow 상태 | hosted Actions | 화면 판정 발행기"
-fixed-by: []
+fixed-by:
+  - "https://github.com/Sangeok/stagekeeper/pull/766"
 conclusion-summary: null
 follow-up: []
 ---
@@ -48,6 +49,7 @@ follow-up: []
 | 성공 판정과 복구 | [판정 50979822703](https://github.com/Sangeok/stagekeeper/actions/runs/50979822703), [수동 shadow 50980389728](https://github.com/Sangeok/stagekeeper/actions/runs/50980389728) | 자동 갱신 누락 뒤 수동 재조회로 상태 반영 |
 | 불일치 판정과 복구 | [판정 50975467084 회차 1](https://github.com/Sangeok/stagekeeper/actions/runs/50975467084/attempts/1), [회차 2](https://github.com/Sangeok/stagekeeper/actions/runs/50975467084/attempts/2), [수동 shadow 50976049787](https://github.com/Sangeok/stagekeeper/actions/runs/50976049787) | 실패 및 재실행 뒤에도 관찰된 자동 갱신 누락, 수동 재조회로 상태 반영 |
 | 소유자 dispatch 대조 | [판정 50981256997](https://github.com/Sangeok/stagekeeper/actions/runs/50981256997), [자동 shadow 50981480750](https://github.com/Sangeok/stagekeeper/actions/runs/50981480750) | 05:30:00 UTC 판정 성공, 05:30:02 자동 재조회 시작, 05:30:48 match 발행 |
+| 통제된 재촬영 뒤 판정과 복구 | [캡처 50977936297 회차 2](https://github.com/Sangeok/stagekeeper/actions/runs/50977936297/attempts/2), [판정 50983877879](https://github.com/Sangeok/stagekeeper/actions/runs/50983877879), [수동 shadow 50984467250](https://github.com/Sangeok/stagekeeper/actions/runs/50984467250) | 05:47:02 UTC match 종료 뒤 05:49:14 관찰까지 새 자동 재조회 없음. 수동 재조회가 05:50:06 성공 상태를 게시하고 05:50:09 예약 원장을 해제함 |
 
 ## Cause
 
@@ -77,7 +79,7 @@ follow-up: []
 
 아직 닫지 않음.
 
-- Outcome: 현상 확인, 수정 PR 준비 중.
+- Outcome: 현상 확인, 수정 PR [#766](https://github.com/Sangeok/stagekeeper/pull/766)이 열려 있음.
 - Fix: 아직 병합하지 않음.
 - Remaining risk: GitHub 기본 재실행에서는 통지 job이 실행되지 않을 수 있다. PR 기준·댓글 편집 직후의 갱신 시간차와 API·이벤트 장애가 남는다. required로 지정할 근거는 아직 확보하지 않았다.
 
