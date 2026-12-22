@@ -4,7 +4,8 @@
     "deploymentEnabled": {
       "harness/auto-fix-*": false,
       "harness/screen-verdict-app": false,
-      "harness/screen-capture-reliability": false
+      "harness/screen-capture-reliability": false,
+      "harness/screen-capture-e2e-743": false
     }
   },
   "crons": [
