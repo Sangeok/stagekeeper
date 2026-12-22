@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "harness/auto-fix-*": false,
-      "harness/screen-verdict-app": false
+      "harness/screen-verdict-app": false,
+      "harness/screen-capture-diag-743": false
     }
   },
   "crons": [

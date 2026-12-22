@@ -1,0 +1,72 @@
+name: screen-capture-diag
+
+on:
+  push:
+    branches: [harness/screen-capture-diag-743]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: measure ${{ matrix.side }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [original, latest]
+    env:
+      SCREENS_CLOCK_AT: "2030-01-15T09:00:00.000Z"
+      HEAD_743: eb534be04f64236e5ac3b6d9644e5657bbc61877
+      DEV: d214c473e2f0c623538a4495cca3c114a7c653f8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Prepare the measured tree
+        run: |
+          git config user.name diag
+          git config user.email diag@example.invalid
+          git worktree add --detach "$RUNNER_TEMP/app" "$HEAD_743"
+          cd "$RUNNER_TEMP/app"
+          if [ "${{ matrix.side }}" = latest ]; then git checkout --detach "$DEV"; git merge --no-edit "$HEAD_743"; fi
+          npm ci --no-audit --no-fund
+          node node_modules/prisma/build/index.js generate
+          npx playwright-core install --with-deps --only-shell chromium
+          nproc; free -m
+      - name: Launch
+        run: |
+          cd "$RUNNER_TEMP/app"
+          NODE_OPTIONS="--require $RUNNER_TEMP/app/scripts/verify/fixed-clock.cjs" SCREENS_OFFLINE=1 timeout 480 npm run app:verify -- launch
+      - name: Unmodified capture under the original limit
+        continue-on-error: true
+        run: |
+          cd "$RUNNER_TEMP/app"
+          mkdir -p "$RUNNER_TEMP/out/unmodified"
+          date -u +%s.%N > "$RUNNER_TEMP/out/unmodified/start"
+          timeout 360 node scripts/verify/screens.mjs capture --repository "$PWD" --out "$RUNNER_TEMP/out/unmodified" 2>&1 | tee "$RUNNER_TEMP/out/unmodified/capture.log"
+          echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/out/unmodified/exit"
+          date -u +%s.%N > "$RUNNER_TEMP/out/unmodified/end"
+          cat "$RUNNER_TEMP/out/unmodified/exit"
+          find "$RUNNER_TEMP/out/unmodified" -name '*.png' -printf '%T@ %P\n' | sort > "$RUNNER_TEMP/out/unmodified/files.txt"
+          tail -3 "$RUNNER_TEMP/out/unmodified/files.txt"
+      - name: Instrumented capture to completion
+        continue-on-error: true
+        run: |
+          timeout 1500 node scripts/verify/diag/probe.mjs "$RUNNER_TEMP/app" "$RUNNER_TEMP/out/probe"
+      - name: Clean up
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/app" && npm run app:verify -- cleanup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-capture-diag-${{ matrix.side }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
