@@ -22,6 +22,13 @@ export function ownerAuthentication(actor: Pick<AdminOperator, "githubId" | "act
   return isProductionOwner(actor) ? ownerConfiguration()!.authentication : null;
 }
 
+export async function lockOwnerOperatorIn(tx: Prisma.TransactionClient, githubId: number) {
+  const [actor] = await tx.$queryRaw<Pick<AdminOperator, "githubId" | "active" | "permissions" | "revision">[]>`
+    SELECT "githubId", active, permissions, revision FROM "AdminOperator" WHERE "githubId" = ${githubId} FOR SHARE
+  `;
+  return actor ?? null;
+}
+
 export async function ownerAccountAllowedIn(tx: Prisma.TransactionClient, githubId: number) {
   const [member] = await tx.$queryRaw<{ restrictedAt: Date | null }[]>`
     SELECT "restrictedAt" FROM "User" WHERE "githubId" = ${githubId} FOR SHARE
@@ -51,15 +58,20 @@ export type OwnerSessionScope = {
 } | null;
 const ownerSessionTag = "owner:";
 
+async function discardStaleSessionsIn(tx: Prisma.TransactionClient, where: Prisma.AdminSessionWhereInput) {
+  const stale = await tx.adminSession.findFirst({ where, select: { digest: true } });
+  if (stale) await tx.adminSession.deleteMany({ where });
+}
+
 export async function syncOwnerSessionsIn(tx: Prisma.TransactionClient): Promise<OwnerSessionScope | false> {
   if (process.env.ADMIN_REALM !== "production") return null;
   const config = ownerConfiguration();
   if (!config) {
-    await tx.adminSession.deleteMany({ where: { digest: { startsWith: ownerSessionTag } } });
+    await discardStaleSessionsIn(tx, { digest: { startsWith: ownerSessionTag } });
     return process.env.ADMIN_OWNER_GITHUB_ID !== undefined || process.env.ADMIN_OWNER_AUTH !== undefined ? false : null;
   }
   if (!await ownerDatabaseMatchesIn(tx)) return false;
-  const actor = await tx.adminOperator.findUnique({ where: { githubId: config.githubId } });
+  const actor = await lockOwnerOperatorIn(tx, config.githubId);
   const keys = otpCredentials();
   const usable = actor && isProductionOwner(actor) && await ownerAccountAllowedIn(tx, config.githubId)
     && (config.authentication === "github" || otpReady(keys, config.githubId));
@@ -69,9 +81,9 @@ export async function syncOwnerSessionsIn(tx: Prisma.TransactionClient): Promise
     ? `${ownerSessionTag}${config.githubId}:${config.authentication}:${actor.revision}:${credentialFingerprint}:`
     : null;
   const candidates = new Set([...ownerCandidateIds()].filter(id => otpReady(keys, id)));
-  await tx.adminSession.deleteMany({ where: {
+  await discardStaleSessionsIn(tx, {
     OR: [{ operatorId: { notIn: [...candidates] } }, { digest: { startsWith: ownerSessionTag } }],
     ...(prefix ? { NOT: { operatorId: config.githubId, digest: { startsWith: prefix } } } : {}),
-  } });
+  });
   return { ...config, prefix, candidates };
 }

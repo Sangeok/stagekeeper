@@ -4,7 +4,7 @@ import { it, type TestContext } from "node:test";
 import type { PrismaClient } from "../../../src/generated/prisma/client";
 import { runOwnerRegistration } from "../../../src/server/admin/api";
 import { serveAdmin } from "../../../src/server/admin/handler";
-import { connections, testDatabaseUrl } from "./support";
+import { checkpoint, connections, testDatabaseUrl } from "./support";
 
 const origin = "https://stagekeeper.dev";
 const permissions = ["analytics.read", "pipelines.metrics", "billing.metrics", "members.list", "members.read", "members.billing", "operations.read", "audit.read", "members.projects", "projects.read", "members.milestones", "pipelines.read", "members.history", "members.device.revoke", "members.sessions.end", "members.plan", "members.restrict", "members.restore", "operators.manage", "members.delete", "operations.notices", "operations.settings"];
@@ -201,4 +201,26 @@ it("rolls owner registration, session issuance and revocation back when required
   process.env.ADMIN_OWNER_AUTH = "github";
   assert.equal((await f.send("access", undefined, removable)).status, 401);
   assert.equal((await f.register("revoke", 2)).status, "applied");
+});
+
+
+it("fails closed instead of reading stale owner permissions while the operator row is being revoked", async t => {
+  const f = await fixture(t);
+  assert.equal((await f.register("register", null)).status, "applied");
+  assert.equal((await f.register("activate", 0)).status, "applied");
+  const session = await f.login();
+  const gate = checkpoint();
+  const revoking = f.peer.$transaction(async tx => {
+    await tx.adminOperator.update({ where: { githubId: f.owner }, data: { active: false, revision: { increment: 1 } } });
+    await gate.hook();
+  });
+  try {
+    await gate.entered();
+    assert.equal((await f.send("access", undefined, session)).status, 503);
+  } finally {
+    gate.release();
+    await revoking;
+  }
+  assert.equal((await f.send("access", undefined, session)).status, 401);
+  assert.equal(await f.sessions(), 0);
 });

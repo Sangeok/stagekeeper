@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { productionOwnerDatabase } from "@harness/app-core/operations/owner-config";
 import { readDatabaseClockIn } from "@/server/database-clock";
-import { hasOwnerPermissions, ownerAccountAllowedIn, ownerConfiguration } from "./owner-policy";
+import { hasOwnerPermissions, lockOwnerOperatorIn, ownerAccountAllowedIn, ownerConfiguration } from "./owner-policy";
 import { otpCredentials, otpReady } from "./otp";
 import { operatorIdSchema, rolePermissions } from "./settings-policy";
 
@@ -49,7 +49,7 @@ export function parseOwnerRegistrationArgs(args: string[]): RegistrationRequest 
 
 async function registerOwnerIn(tx: Prisma.TransactionClient, request: RegistrationRequest, mode: "github" | "totp"): Promise<Result> {
   const { action, githubId, apply } = request;
-  const actor = await tx.adminOperator.findUnique({ where: { githubId } });
+  const actor = await lockOwnerOperatorIn(tx, githubId);
   const revision = actor?.revision ?? null;
   const state = actor ? actor.active ? "active" : "inactive" : "absent";
   const sessions = await tx.adminSession.count({ where: { operatorId: githubId } });
