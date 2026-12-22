@@ -4,6 +4,7 @@
     "deploymentEnabled": {
       "harness/auto-fix-*": false,
       "harness/screen-verdict-app": false,
+      "harness/screen-capture-reliability": false,
       "harness/screen-verdict-wakeup": false
     }
   },

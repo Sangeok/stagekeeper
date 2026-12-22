@@ -83,7 +83,7 @@ export function startSerialProxy(backendUrl) {
     }
   };
   const openBackend = () => {
-    const socket = connect(Number(address.port), address.hostname === "localhost" ? "127.0.0.1" : address.hostname);
+    const socket = connect({ port: Number(address.port), host: address.hostname === "localhost" ? "127.0.0.1" : address.hostname, noDelay: true });
     const frames = reader(frame => {
       const type = frame[0];
       if (type === READY) status = frame[5];
@@ -136,7 +136,7 @@ export function startSerialProxy(backendUrl) {
     settle();
   };
 
-  const server = createServer(socket => {
+  const server = createServer({ noDelay: true }, socket => {
     const client = { socket, closed: false, queued: false, pending: [], outstanding: 0, midCycle: false, awaitingGreeting: false };
     clients.add(client);
     const frames = reader(frame => {
