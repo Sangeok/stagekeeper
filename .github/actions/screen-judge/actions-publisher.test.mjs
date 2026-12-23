@@ -94,6 +94,7 @@ function operationFixture(pulls = [pull], failFirstEvidence = false) {
       if (match) return pulls.find(p => p.number === Number(match[1]));
       if (failFirstEvidence && path.startsWith(`/pulls/${pr}/files?`)) throw new Error("Fixture evidence unavailable");
       if (path.includes("/files?")) return [{ filename: "README.md", status: "modified" }];
+      if (path.startsWith("/actions/workflows/screen-judge.yml/runs?")) return { total_count: 0, workflow_runs: [] };
       if (path.includes("/statuses?")) return [];
       throw new Error("Unexpected fixture route");
     }};
