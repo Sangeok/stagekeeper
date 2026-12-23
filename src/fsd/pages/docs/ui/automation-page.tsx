@@ -34,7 +34,7 @@ export function DocsAutomationPage(): ReactElement {
       <section>
         <DocsHeading>What pauses the pipeline</DocsHeading>
         <ul>
-          <li>An approval gate waits for an action in the Inbox or your own authorized session.</li>
+          <li>An approval gate waits for an action in the Inbox, your own authorized session or, before an item is chosen, the pipeline&apos;s Run panel.</li>
           <li>A commit policy can wait for you to commit the result and continue.</li>
           <li>A failed or blocked implementation check or QA step needs attention before the pipeline proceeds.</li>
           <li>A recorded acceptance failure waits for the owner.</li>

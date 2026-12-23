@@ -37,6 +37,7 @@ type Panel = { kind: "closed" } | { kind: "rules" } | { kind: "run"; pipelineId:
 export function PipelineList({ projectId, pipelines: initialPipelines, catalog, loadEditor, linkedRecipes, rules, now, plan, roster, editable, unavailableReason, save, actions, runActions, canRun = editable, targetKey, modelSettings, saveModels }: Props) {
   const router = useRouter();
   const [editor, setEditor] = useState<PipelineSnapshot[] | null>(null);
+  const [editorFresh, setEditorFresh] = useState(false);
   const [editorError, setEditorError] = useState(false);
   const [editorRequest, reloadEditor] = useState(0);
   const pipelines = useMemo(() => initialPipelines ?? editor ?? [], [initialPipelines, editor]);
@@ -71,9 +72,9 @@ export function PipelineList({ projectId, pipelines: initialPipelines, catalog, 
     if (!isEditing || !loadEditor) return;
     let cancelled = false;
     void loadEditor().then(rows => {
-      if (!cancelled) { setEditor(rows); setEditorError(false); }
+      if (!cancelled) { setEditor(rows); setEditorFresh(true); setEditorError(false); }
     }, () => { if (!cancelled) setEditorError(true); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; setEditorFresh(false); };
   }, [isEditing, loadEditor, editorRequest]);
   const entries = useMemo(() => catalog ? summaryEntries(catalog) : catalogEntries(pipelines), [catalog, pipelines]);
   const linked = !!current && linkedRecipes?.some(recipe => recipe.pipelineId === current.id);
@@ -145,7 +146,7 @@ export function PipelineList({ projectId, pipelines: initialPipelines, catalog, 
           pipelines={pipelines} linkedRecipes={linkedRecipes} rules={rules} plan={plan} roster={roster} modelSettings={modelSettings} editable={editable && !linked && !pending && !unknown}
           unavailableReason={linked ? "This shared link is read-only. Copy the published recipe to edit its steps." : unavailableReason} save={save} onSelect={select} onDirtyChange={setDirty} onBusyChange={setRailBusy}
           onSaved={id => { setDirty(false); setDraftName(""); if (view.kind === "new") { setWaitingFor(id); navigation.replace({ kind: "pipeline", id }); } reloadEditor(value => value + 1); router.refresh(); }} />
-      </> : <p className="text-sm text-quiet">{editorError ? "Cannot load the editor. Refresh and try again." : (loadEditor && !editor) || waitingFor === selected ? "Loading saved pipeline…" : "This pipeline is no longer available. Choose another pipeline or return to the list."}</p>}
+      </> : <p className="text-sm text-quiet">{editorError ? "Cannot load the editor. Refresh and try again." : (loadEditor && !editorFresh) || waitingFor === selected ? "Loading saved pipeline…" : "This pipeline is no longer available. Choose another pipeline or return to the list."}</p>}
     </section>}
     {error && !archiving ? <p role="alert" className="text-xs text-risk">{error}</p> : null}
     {unknown ? <Button size="sm" onClick={() => window.location.reload()}>Refresh</Button> : null}
