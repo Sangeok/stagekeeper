@@ -6,6 +6,7 @@ import {
   archivePipeline, createBoardService, importSharedRecipe, nextFor, preparePipelineRun, previewSharedRecipe, previewSharedRecipeUpgrade,
   revokeSharedRecipeBinding, savePipelineDefinition, setDefaultPipeline, sharedRecipeCatalog, upgradeSharedRecipe,
 } from "../../../src/server/pipeline/api";
+import { createToolDeps } from "../../../src/server/mcp/deps";
 import { publishCuratedRecipeIn } from "../../../src/server/pipeline/shared-recipes";
 import { cleanup, connections, fixture } from "./support";
 
@@ -121,5 +122,37 @@ it("checks scoped bindings, stops new and active linked work on revocation, and 
     const copyRun = await preparePipelineRun(db, f.projectId, f.userId, copied.item.id);
     assert.ok(copyRun.ok);
     assert.equal(copyRun.item.sharedRevisions, undefined);
+  } finally { try { await cleanup(db, f.userId); } finally { await pool.disconnect(); } }
+});
+
+it("keeps other work and the head in the overview when one item's shared recipe was revoked, and refuses only that item by key", async () => {
+  const pool = connections(1), [db] = pool.all;
+  const f = await fixture(db, { plan: "pro", status: "proposed" });
+  const identity = { projectId: f.projectId, userId: f.userId };
+  try {
+    const recipe = revision(`overview-${randomUUID()}`, 1, [stage("plan", true), stage("implement"), stage("accept")]);
+    await db.$transaction(tx => publishCuratedRecipeIn(tx, recipe));
+    const include = { ref: recipe.ref, mode: "include" } as const;
+    const preview = await previewSharedRecipe(db, identity, include);
+    assert.ok(preview.ok);
+    const link = await importSharedRecipe(db, identity, include, preview.item.key, "Link");
+    assert.ok(link.ok);
+    const prepared = await preparePipelineRun(db, f.projectId, f.userId, link.item.id);
+    assert.ok(prepared.ok);
+    const board = createBoardService(db);
+    assert.ok((await board.startPipeline(f.projectId, f.userId, { pipelineId: link.item.id, graphKey: prepared.item.graphKey,
+      targetId: f.boardItemId, targetKind: "board", agent: "dev", expectedUpdatedAt: f.updatedAt.toISOString() })).ok);
+    await db.backlogItem.create({ data: { projectId: f.projectId, key: "K-2", title: "Form", area: "web", source: "Issue #20" } });
+    assert.ok((await board.propose(f.projectId, { key: "K-2", agent: "dev", reason: "Issue #20" }, { actor: "human", actorRef: f.userId, channel: "web" })).ok);
+    assert.ok((await revokeSharedRecipeBinding(db, identity, link.item.id)).ok);
+
+    const tools = createToolDeps(db);
+    const overview = await tools.pipelineNext(f.projectId, undefined);
+
+    assert.ok(overview.ok, JSON.stringify(overview));
+    const { head, items } = overview.item as { head: { action: string }; items: { key: string }[] };
+    assert.deepEqual(items.map(item => item.key), ["K-2"]);
+    assert.equal(head.action, "none");
+    assert.deepEqual(await tools.pipelineNext(f.projectId, f.key), { ok: false, reason: "A shared recipe revision or project binding is no longer available." });
   } finally { try { await cleanup(db, f.userId); } finally { await pool.disconnect(); } }
 });

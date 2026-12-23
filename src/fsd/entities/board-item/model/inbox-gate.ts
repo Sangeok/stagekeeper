@@ -1,6 +1,11 @@
+import { isGateId } from "@harness/app-core/pipeline/pipeline.mjs";
 import { STATUSES, findRule } from "@harness/app-core/pipeline/transitions.mjs";
 
 export type GateRow = { status: string; gate: string | null };
+
+export function openGateOf(status: string, cursor: string | null): string | null {
+  return status !== "on_hold" && isGateId(cursor) ? cursor : null;
+}
 
 export function isAtGate(row: GateRow): boolean {
   return row.gate !== null;

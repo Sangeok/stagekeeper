@@ -16,6 +16,7 @@ export { preparePipelineRun } from "./run-request";
 export { nextFor } from "./run-service";
 export { parseHistoryCursor } from "./history-page";
 export { parseHistoryItemCursor } from "./history-items";
+export { PipelineRejection } from "./lock-pipeline";
 export { PIPELINE_CANNOT_RUN_ITEMS } from "./run-service";
 export { PIPELINE_NOT_FOUND } from "./run-service";
 export { renamePipeline } from "./settings-service";

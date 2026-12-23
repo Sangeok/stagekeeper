@@ -441,7 +441,8 @@ or replace the body with "Implemented" or "On hold".
   isn't approved. Under the path/commit row: "Opens the recorded commit on GitHub. If it
   404s, that commit is not pushed yet." Pushing is the owner's job and no pipeline step grants
   it, so the link can point at a commit that only exists locally.
-- On hold: **Your note** row → Resume buttons (§3). When an agent put the item on hold — dev's
+- On hold: **Your note** row → Resume buttons (§3), with no approval button even when the run
+  stopped at a gate. After Resume the button shows again if the run is at a gate. When an agent put the item on hold — dev's
   open decision, a scope blocker — the row is the agent's: **web-dev's note**. An old hold
   outside the event window keeps **Your note**.
 - Over-budget badge after the status line: **Over 150 characters** — tooltip "This summary is
@@ -906,6 +907,7 @@ are terse on purpose — agents parse them.
 | `Session approvals are off for this device. Turn them on in Settings → Connected devices on the Stagekeeper web, or approve in the Inbox.` (owner server: 기기의 **Session approvals** 스위치가 꺼져 있을 때, 플랜 검사보다 먼저) | — |
 | `session approvals are not on the free plan — approve in the Inbox, or upgrade the plan` (owner server) | — |
 | `not a gate: <id>` (owner server · web gate) | — |
+| `This item is on hold. Resume it before approving.` (owner server · web gate) | — |
 | `not waiting at before-implement — the item is at before-plan` (owner server · web gate) | — |
 | `not allowed: human planning → implementing` (boundary gate whose status does not match) | — |
 | `no validation record — a session approves implementation only after plan-verifier's pass is recorded; approve in the Inbox to override` (owner server) | — |

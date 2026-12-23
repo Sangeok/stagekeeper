@@ -23,7 +23,7 @@ import { implementationReport } from "./qa-query";
 import { readPlanHandoffIn, type PlanHandoff } from "./plan-handoff-query";
 import { IMPL_VERIFIER, IMPL_VERIFY_PENDING, implVerifierReportPath } from "./impl-verify-query";
 import { ensureExecutionVersion, loadPipelinesViewIn } from "./run-service";
-import { pipelineInputReason } from "./input-validation";
+import { ITEM_STEPS_REQUIRED, pipelineInputReason } from "./input-validation";
 import { executionKey, readExecutionGraph, type StartPipelineInput } from "./run-request";
 
 import { PipelineRejection, rethrowPipelineConflict } from "./lock-pipeline";
@@ -390,7 +390,7 @@ async function proposeIn(tx: Prisma.TransactionClient, projectId: string, input:
       if (reason) return fail(reason);
     }
     const graph = executionVersion ? itemGraph(executionVersion) : itemGraph(await readExecutionGraph(tx, projectId, pipelineId, "max"));
-    if (!graph.nodes.length) return fail("Assign work needs subsequent task steps or a Run rule pointing to a task pipeline.");
+    if (!graph.nodes.length) return fail(ITEM_STEPS_REQUIRED);
     const unrunnable = pipelineInputReason(graph, { status: "proposed", active: false, hasPlan: false, hasValidation: false, hasImplementation: false });
     if (unrunnable !== null) return fail(unrunnable);
     const item = await tx.boardItem.create({
