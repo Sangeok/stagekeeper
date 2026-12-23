@@ -1,12 +1,11 @@
 "use client";
 import { useState, useTransition, type ReactElement } from "react";
-import type { ActionResult } from "@/fsd/shared/api/result";
 import { Button } from "@/fsd/shared/ui/button";
 import { Code } from "@/fsd/shared/ui/code";
 import { Field, Input } from "@/fsd/shared/ui/field";
-import { DELETE_FAILED } from "../model/messages";
+import { requestDeletion, type DeleteAccount } from "../model/request-deletion";
 
-type Props = { login: string; deleteAccount: (confirmation: string) => Promise<ActionResult<never>> };
+type Props = { login: string; deleteAccount: DeleteAccount };
 
 export function DeleteAccountForm({ login, deleteAccount }: Props): ReactElement {
   const [typed, setTyped] = useState("");
@@ -15,12 +14,7 @@ export function DeleteAccountForm({ login, deleteAccount }: Props): ReactElement
   const matches = typed.trim() === login;
   const send = () => startTransition(async () => {
     setError(null);
-    try {
-      const result = await deleteAccount(typed);
-      if (result && !result.success) setError(result.error);
-    } catch {
-      setError(DELETE_FAILED);
-    }
+    setError(await requestDeletion(deleteAccount, typed));
   });
   return (
     <form className="flex max-w-sm flex-col gap-3" onSubmit={(event) => { event.preventDefault(); if (matches && !pending) send(); }}>

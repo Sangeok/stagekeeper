@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 
 import { Button, ButtonLink } from "@/fsd/shared/ui/button";
 import { cardClass } from "@/fsd/shared/ui/card";
-import { Field, Input, Textarea } from "@/fsd/shared/ui/field";
+import { Field, Input, Select, Textarea } from "@/fsd/shared/ui/field";
 import { IDLE, SOURCE_HELP, UNCONFIRMED_SAVE, type BacklogFormAction, type BacklogFormState } from "../model/backlog-form-state";
 
 type Values = { title: string; area: string; source: string; type: string };
@@ -69,11 +69,11 @@ export function BacklogForm({ action, item, closeHref }: Props) {
         <Input name="title" required autoFocus value={values.title} onChange={(e) => change({ title: e.target.value })} disabled={pending} />
       </Field>
       <Field label="Type" optional>
-        <select name="type" value={values.type} onChange={(e) => change({ type: e.target.value })} disabled={pending}
-          className="self-start rounded-md border border-edge bg-paper px-2.5 py-[7px] text-sm text-ink disabled:opacity-50">
+        <Select name="type" value={values.type} onChange={(e) => change({ type: e.target.value })} disabled={pending}
+          className="self-start">
           <option value="">—</option>
           {ITEM_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-        </select>
+        </Select>
       </Field>
       <Field label="Area" optional hint="Leave it empty if you don't know — the agents will find it.">
         <Input name="area" value={values.area} onChange={(e) => change({ area: e.target.value })} disabled={pending} placeholder="src/server/pipeline" />

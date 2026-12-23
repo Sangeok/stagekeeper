@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { nodeLabel, gateLabel } from "@/fsd/entities/pipeline";
 import { Button } from "@/fsd/shared/ui/button";
+import { Select } from "@/fsd/shared/ui/field";
 import type { PipelineRunActions, RunPreparation } from "../model/run-pipeline-input";
 import { PipelinePanel } from "./pipeline-panel";
 
@@ -92,17 +93,17 @@ export function PipelineRunPanel({ pipelineId, name, actions, targetKey, onClose
         {!data.nodes.includes("assign-work") ? <p>This run does not assign backlog items.</p> : null}
       </section> : <>
       <label className="flex flex-col gap-2 text-sm">Work to run on
-        <select value={selected} disabled={pending || unknown} onChange={event => { setSelected(event.target.value); setError(null); }} className="w-full min-w-0 rounded-md border border-edge bg-paper p-2">
+        <Select value={selected} disabled={pending || unknown} onChange={event => { setSelected(event.target.value); setError(null); }} className="w-full min-w-0">
           <option value="">Choose work…</option>
           {(["backlog", "board"] as const).map(kind => <optgroup key={kind} label={kind === "backlog" ? "Start new work" : "Existing work"}>
             {data.targets.filter(candidate => candidate.kind === kind).map(candidate => <option key={candidate.id} value={`${kind}:${candidate.id}`}>{candidate.key} · {candidate.title}{candidate.reason ? " · Needs attention" : ""}</option>)}
           </optgroup>)}
-        </select>
+        </Select>
       </label>
       {!data.targets.length ? <p className="text-sm text-quiet">No work is available yet. Add backlog items or run Discover work.</p> : null}
       {target?.reason ? <p role="status" className="text-sm text-risk">{target.reason}</p> : null}
-      {target?.kind === "backlog" ? <label className="flex flex-col gap-2 text-sm">Assignee<select value={agent} disabled={pending || unknown} onChange={event => setAgent(event.target.value)} className="rounded-md border border-edge bg-paper p-2">
-        {!data.agents.length ? <option value="">Connect a workspace first</option> : null}{data.agents.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
+      {target?.kind === "backlog" ? <label className="flex flex-col gap-2 text-sm">Assignee<Select value={agent} disabled={pending || unknown} onChange={event => setAgent(event.target.value)}>
+        {!data.agents.length ? <option value="">Connect a workspace first</option> : null}{data.agents.map(value => <option key={value} value={value}>{value}</option>)}</Select></label> : null}
       </>}
       {data.modelPreview && <dl aria-label="Models for this run" className="grid gap-1 text-sm">
         {data.modelPreview.map(row => <div key={row.step}><dt className="inline font-medium">{row.step === "verify" ? "Independent plan verifier" : row.step}</dt>

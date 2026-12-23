@@ -338,6 +338,10 @@ it("operator login, scoped reads, audit and revocation stay isolated from users"
     const completed = await (await send("members/milestones", withReason)).json();
     assert.equal(completed.milestones[4].result, "confirmed");
     assert(!JSON.stringify(completed).includes("not-visible"));
+    await db.userToken.update({ where: { id: device.id }, data: { usageTrackingStartedAt: device.createdAt } });
+    const withoutReceipt = await (await send("members/milestones", withReason)).json();
+    assert.equal(withoutReceipt.milestones[1].result, "confirmed");
+    assert.equal(withoutReceipt.milestones[1].at, device.createdAt.toISOString());
     const auditFailure = call("members/milestones", withReason);
     const requestId = auditFailure.headers.get("x-admin-nonce");
     assert.ok(requestId);

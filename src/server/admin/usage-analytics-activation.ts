@@ -23,9 +23,10 @@ export const usageActivationEvidence = Prisma.sql`
   ), connection_evidence AS (
     SELECT observed.id, token."createdAt" AS at
     FROM observed
-    JOIN "DeviceConnectRequest" receipt ON receipt."userId" = observed.id AND receipt.state = 'received'
-    JOIN "UserToken" token ON token.id = receipt."tokenId" AND token."userId" = observed.id AND token."parentTokenId" IS NULL
-    WHERE token."createdAt" >= observed.joined_at AND token."createdAt" < observed.window_end
+    JOIN "UserToken" token ON token."userId" = observed.id AND token."parentTokenId" IS NULL
+    LEFT JOIN "DeviceConnectRequest" receipt ON receipt."tokenId" = token.id AND receipt."userId" = observed.id AND receipt.state = 'received'
+    WHERE (receipt.id IS NOT NULL OR (token."deviceOs" IS NOT NULL AND token."usageTrackingStartedAt" IS NOT NULL))
+      AND token."createdAt" >= observed.joined_at AND token."createdAt" < observed.window_end
     UNION ALL
     SELECT observed.id, evidence.at
     FROM observed
