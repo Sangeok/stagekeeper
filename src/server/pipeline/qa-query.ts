@@ -22,7 +22,13 @@ export async function qaEntryResult(db: Db, projectId: string, boardItemId: stri
   const target = await implementationReport(db, boardItemId, agent, pipelineRunId);
   const fresh = target !== null && target.commit === qa.targetCommit;
   const complete = fresh && qa.verdict === "pass" && run.stepId === "report" && run.steps.some(step => step.stepId === "verify" && step.outcome === "ok") && run.steps.some(step => step.stepId === "report" && step.outcome === "ok");
-  return { complete, failure: complete ? null : { note: fresh ? `QA ${qa.verdict}. Review the report and fix the defect or test environment before explicitly retrying QA.` : "QA targets an earlier implementation commit; rerun verification.", path: report.path, commit: report.commit } };
+  if (complete) return { complete: true, failure: null };
+  let note;
+  if (!target) note = "QA cannot confirm the target because the implementation report is missing. Restore the report, then explicitly retry QA.";
+  else if (!fresh) note = "QA targets an earlier implementation commit; rerun verification.";
+  else if (qa.verdict === "pass") note = "QA scenarios passed, but completion evidence is missing. Review the verification and report closure, then explicitly retry QA.";
+  else note = `QA ${qa.verdict}. Review the report and fix the defect or test environment before explicitly retrying QA.`;
+  return { complete: false, failure: { note, path: report.path, commit: report.commit } };
 }
 
 export async function qaEntryHasIssue(db: Db, projectId: string, boardItemId: string, agent: string, pipelineRunId: string, entryId: string, scope: VerificationEntryScope) {
