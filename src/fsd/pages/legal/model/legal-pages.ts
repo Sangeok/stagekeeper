@@ -7,10 +7,11 @@ export type LegalId = "privacy" | "terms";
 
 export type LegalSection = { heading: string; blocks: (string | string[])[] };
 
-export const EFFECTIVE_DATE = "December 11, 2026";
+const CHANGED_ON: Record<LegalId, string> = { privacy: "2026-12-23", terms: "2026-12-11" };
 
-export function effectiveDate(checkoutOpenedOn: string | null): string {
-  return checkoutOpenedOn === null ? EFFECTIVE_DATE : longDate(checkoutOpenedOn);
+export function effectiveDate(id: LegalId, checkoutOpenedOn: string | null): string {
+  const changedOn = CHANGED_ON[id];
+  return longDate(checkoutOpenedOn !== null && checkoutOpenedOn > changedOn ? checkoutOpenedOn : changedOn);
 }
 
 export const LEGAL_PAGES = {
