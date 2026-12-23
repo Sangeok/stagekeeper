@@ -1,10 +1,10 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "high"
 created-at: "2026-12-22"
-completed-at: null
+completed-at: "2026-12-23"
 found-in: "eb534be04f64236e5ac3b6d9644e5657bbc61877"
 owners: ["maintainers"]
 related:
@@ -18,7 +18,7 @@ primary-area: "ci/screen-capture"
 observed-environments:
   - "ubuntu-latest | screen-capture | Node 22, Chromium headless shell | demo-owner"
 fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/767"]
-conclusion-summary: null
+conclusion-summary: "#767 이후 검증용 DB 프록시가 응답을 지연 없이 보내, #743의 장면을 더한 PR의 촬영이 360초 안에 끝나고 판정까지 통과한다."
 follow-up: []
 ---
 
@@ -28,7 +28,7 @@ follow-up: []
 
 장면을 추가한 #743의 `screen-capture`가 두 번 모두 head를 다 찍지 못해 비교가 0건이었다. 검증용 DB 프록시가
 응답을 작은 조각으로 나누어 쓰면서 `TCP_NODELAY`를 켜지 않아, Linux에서 SQL 문장마다 약 40ms가 더 걸렸다.
-이 지연이 DB 복원과 페이지 이동에 쌓였고, 저장 장면은 매번 15초를 기다리다 실패했다. 원인을 확인했고 수정했다.
+이 지연이 DB 복원과 페이지 이동에 쌓였고, 저장 장면은 매번 15초를 기다리다 실패했다. #767에서 고쳤고 실제 PR의 촬영과 판정으로 확인했다.
 
 ## Symptom
 
@@ -107,12 +107,14 @@ follow-up: []
 | 수정 전 회귀 테스트가 단언에서 실패한다 | Linux에서 수정 전 프록시로 실행 | 실패: 50개 조회에 2051ms | 실행 50994367657 |
 | 수정 후 회귀 테스트가 통과한다 | 같은 job에서 수정 후 프록시로 실행 | 통과 | 실행 50994367657 |
 | #743의 두 조합이 360초 안에 모두 찍힌다 | 고치지 않은 촬영 도구 | 62개와 66개, unstable 0 | 실행 50994367657 |
-| 실제 `screen-capture`와 화면 판정이 #743의 세 장면에서 끝난다 | 병합하지 않는 시험 PR | Not verified yet | 없음 |
-| 수정이 `dev`에 병합된 뒤 PR의 촬영이 정상이다 | 병합 뒤 첫 화면 PR의 실행 | Not verified yet | 없음 |
+| 실제 `screen-capture`와 화면 판정이 #743의 세 장면에서 끝난다 | 병합하지 않는 시험 PR [#768](https://github.com/Sangeok/stagekeeper/pull/768) | 통과: 기존 60장 동일, 새 장면 6장, unstable 0, 판정 6/6 Match | 촬영 50996973518, 판정 50998973952 |
+| 수정이 `dev`에 병합된 뒤 PR의 촬영이 정상이다 | 병합하지 않는 시험 PR [#770](https://github.com/Sangeok/stagekeeper/pull/770) | 통과: 완료된 촬영 네 번 모두 60장 동일, 6장 추가, unstable 0 | 촬영 51007500092(1·2회차), 51015704348, 51199800694(2회차) |
 
 - Regression test: `scripts/verify/serial-proxy.test.mjs`가 여러 메시지로 답하는 조회 50개를 차례로 보내 1초 안에
   끝나는지 본다. 결함은 Linux에서만 나타나므로 macOS에서는 수정 전에도 통과한다.
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. #767이 `dev`에 병합됐고 Verification의 기준을 모두 확인했다.
+- Fix: [#767](https://github.com/Sangeok/stagekeeper/pull/767), 병합 커밋 `09e433e1`
+- Remaining risk: 저장 뒤 요청이 4초 넘게 이어지면 장면이 짧은 알림을 놓칠 수 있다. 수정 후 측정값은 약 1초다.
