@@ -124,3 +124,46 @@ test("a mismatch can be reviewed then returned to failure when its comment is de
   h.a.comments.push(c);assert.equal((await observeValue()).state,"success");c.unedited=false;assert.equal((await observeValue()).state,"failure");
   c.unedited=true;h.a.comments=[];assert.equal((await observeValue()).state,"failure");
 });
+
+function basisChanged(edit=()=>{}){
+  const {ctx,a}=sample();ctx.judgment.decision={stop:true,reasons:["basis-changed"]};ctx.judgment.heldBasis="d".repeat(64);
+  edit(ctx);a.receipt=makeReceipt(ctx);a.judge.conclusion="failure";return a;
+}
+const intentComment=(token,change={})=>({...comment(token),body:"/stagekeeper intent-changed "+token+" The new wording is right.",...change});
+test("a basis changed after a stop fails until the owner confirms that exact judgment with the intent-changed command",()=>{
+  const a=basisChanged(),value=evaluate(a);
+  assert.equal(value.state,"failure");assert.equal(value.command,"intent-changed");assert.match(value.token,/^[a-f0-9]{64}$/);
+  a.comments=[intentComment(value.token)];assert.equal(evaluate(a).approval,905);assert.equal(state(a),"success");
+  for(const change of [{user:{type:"Bot",id:42}},{user:{type:"User",id:55}},{unedited:false},{updated_at:finished},
+    {created_at:"2025-01-01",updated_at:"2025-01-01"},{body:"/stagekeeper intent-changed "+value.token+" "},
+    {body:"/stagekeeper intent-changed "+"0".repeat(64)+" reason"},{body:comment(value.token).body}]){
+    a.comments=[intentComment(value.token,change)];assert.equal(state(a),"failure",JSON.stringify(change));
+  }
+});
+test("a confirmed change of intent does not carry over to another judgment, head, capture or description",()=>{
+  for(const [change,expected] of [[a=>{a.receiptId++;},"failure"],[a=>{a.pull.head.sha=base;},"pending"],
+    [a=>{a.capture.run_attempt++;},"pending"],[a=>{a.judge.run_attempt++;},"pending"],[a=>{a.pull.body+=" more";},"pending"]]){
+    const a=basisChanged();a.comments=[intentComment(evaluate(a).token)];assert.equal(state(a),"success");
+    change(a);assert.equal(state(a),expected);
+  }
+});
+test("a changed basis offers no confirmation unless every judged screen matches with complete evidence",()=>{
+  const cases=[c=>{c.judgment.screens[0].verdict="mismatch";},c=>{c.judgment.screens=[];},c=>{c.report.results=[];},
+    c=>{c.judgment.screens.push({verdict:"not-checked",answers:[{verdict:"absent"}]});},c=>{c.judgment.noScene=[1];},
+    c=>{c.judgment.failure="capture failed";},c=>{c.result.previousUnread=true;},c=>{c.result.toolsChanged=true;},
+    c=>{c.judgment.decision.reasons=["mismatch","basis-changed"];},c=>{c.judgment.decision.stop=false;},
+    c=>{c.judgment.heldBasis=null;},c=>{c.judgment.heldBasis=c.judgment.basis.digest;}];
+  for(const edit of cases){const value=evaluate(basisChanged(edit));assert.equal(value.state,"failure",String(edit));assert.equal(value.token,undefined,String(edit));}
+});
+test("a mismatch cannot be confirmed as a change of intent",()=>{
+  const a=mismatch(),value=evaluate(a);assert.equal(value.command,"judge-wrong");
+  a.comments=[intentComment(value.token)];assert.equal(state(a),"failure");
+});
+test("reconciliation logs the owner command, publishes the confirmed success and revokes it when the comment is deleted",async()=>{
+  const h=host(basisChanged()),lines=[];const run=()=>reconcile(h.port,h.publisher,repo,"url",line=>lines.push(line));
+  await run();assert.equal(h.posted.at(-1).state,"failure");
+  const token=evaluate(h.a).token;assert.ok(lines[0].includes("/stagekeeper intent-changed "+token+" <reason>"));
+  h.a.comments.push(intentComment(token));await run();assert.equal(h.posted.at(-1).state,"success");
+  assert.match(h.posted.at(-1).description,/^Owner confirmed this exact change of intent/);
+  h.a.comments.length=0;await run();assert.equal(h.posted.at(-1).state,"failure");
+});
