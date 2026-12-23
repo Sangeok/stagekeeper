@@ -55,6 +55,7 @@ test("every page under src/app has a route with the demo samples", () => {
   assert.deepEqual(skipped, []);
   const byRoute = new Map(routes.map(entry => [entry.route, entry.signedIn]));
   assert.equal(byRoute.get("/p/demo/items/K-4"), true);
+  assert.equal(byRoute.get("/workflows/announcements/demo-release-announcement"), true);
   assert.equal(byRoute.get("/p/demo/backlog"), true);
   assert.equal(byRoute.get("/login"), false);
   assert.equal(byRoute.get("/"), false);

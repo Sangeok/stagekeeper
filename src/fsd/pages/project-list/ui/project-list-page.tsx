@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/fsd/shared/lib/class-name";
 import { projectPath } from "@/fsd/shared/routes/project";
+import { announcementListPath } from "@/fsd/shared/routes/announcements";
 import { newProjectPath } from "@/fsd/shared/routes/projects";
 import { CopyButton } from "@/fsd/shared/ui/copy-button";
 import { ButtonLink } from "@/fsd/shared/ui/button";
@@ -85,6 +86,11 @@ export function ProjectListPage({ model, action, disconnect, reconnect, serviceG
         </ButtonLink>
       </div>
       {serviceGuidance}
+      <section aria-label="Workflows without a repository" className="grid gap-2 rounded-lg border border-rule bg-paper p-4">
+        <h2 className="text-title font-medium">Workflows without a repository</h2>
+        <p className="text-sm text-quiet">Prepare a release announcement from approved changes without connecting a repository.</p>
+        <ButtonLink href={announcementListPath} className="justify-self-start">Open release announcements</ButtonLink>
+      </section>
       {notice ? <div className="flex max-w-[68ch] flex-col gap-1.5 rounded-lg bg-field px-4 py-3 text-sm">
         {notice.map((line, index) => <p key={line} className={cn(index === notice.length - 1 && "text-quiet")}>{line}</p>)}
       </div> : null}
