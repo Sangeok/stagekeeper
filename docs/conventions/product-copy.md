@@ -1716,7 +1716,11 @@ never existed look the same from here.
   button and its next-step hint (§3, §7), so the two screens use the same words. A repeated slot
   (**Doc audit #2**, **Discover work #3**) uses its original slot's words. For example, before Plan: "The
   item waits here until you press Request plan in the Inbox. Requesting lets dev write a plan. Then
-  continue in your coding client. Nothing changes in the code yet." A disabled **Remove** on the card keeps its own tooltip, the reason it can't be
+  continue in your coding client. Nothing changes in the code yet." A gate that a project run reaches,
+  up to and including Assign work, is approved in the Run panel instead: "The run waits here until you
+  press Approve before Assign work in this pipeline's Run panel. work-assigner picks a backlog item and
+  puts it on the board." A **Discover work** gate that an item reaches reads **Continue to work discovery**
+  in the Inbox. A disabled **Remove** on the card keeps its own tooltip, the reason it can't be
   removed. Edge text, the **+** panel, and **Read as text** carry no gate tooltip.
 - Each edge carries a **+**. It opens one **Add to this pipeline** picker right under that edge and pushes the cards below it down. Only one is open; the **+** is marked expanded. The picker names the position, lets the owner search by name or purpose, and offers purpose filters such as **Find work**, **Review results**, and **Require approval**. It prioritizes steps that fit the position while keeping exact name matches visible, and shows ten matches at a time with **Show more**. **Steps** and **Pipelines** narrow the same list. A result describes what a step does or names directly included steps in a project pipeline. Nested steps are not indexed in this picker; a pipeline can always be found by name. The picker does not promise that a particular work item can run there.
 - The picker keeps **Add gate**, **Add Doc audit here** / **Add Discover work here**, **Move `<id>` here**, and **Add `<Node>`** for a missing optional node. Choosing a compatible result changes only the draft and closes the picker. **Close picker** or Escape returns to the opening button without changing the draft.
