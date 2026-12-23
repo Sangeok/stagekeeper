@@ -148,6 +148,30 @@ gh workflow run screen-judge.yml --ref dev -f operation=controlled-rerun -f pr=<
 
 불일치한 판정의 소유자 승인 댓글, 이미 통과한 촬영의 기본 재실행, 응답 유실은 확인하지 않았다. 현재 필수 목록은 바꾸지 않았다.
 
+### Held evidence is not approval
+
+A stopped judgment with a verifiable capture and exact repository/PR/base/head is archived separately as
+`screen-held-<PR>-<head>-attempt-<judge-attempt>/held-evidence.json` under its producing workflow run.
+This attempt-specific artifact is not overwritten by the next judge attempt. It contains the unchanged
+judgment, the exact receipt, and a digest of the capture report. The held judgment's content digest is not
+the receipt's fingerprint of the PR body/base/head. Keep both. Retention is 30 days: if the original held
+evidence cannot be recovered and independently verified, it cannot authorize a change of basis.
+
+`all-scoped-assertions-observed` is a description of *this capture only*. It requires all explicit
+assertions to be held on their named screen at 375 and 1280 pixels; a changed but undeclared screen,
+a missing/duplicate/substituted row or answer, or an unchecked row cannot qualify. Unscoped legacy
+assertions or incomplete evidence are `not-proven`. Neither value clears the original STOP, constitutes
+owner approval, authorizes dispatch, makes a receipt pass, or changes the GitHub merge status. The
+previous run ID on its own is a navigation aid, not an authenticated chain of custody.
+
+The read-only history check compares each trusted dev judge’s exact receipt and judgment with the
+original capture ZIP’s `report.json` (head, base, run ID and archive digest). GitHub’s nested PR ref
+on a historical run can show the *current* PR commits. Its PR number, repository IDs and base branch
+identify the PR; the archived report, immutable capture head and trusted judge identity identify
+the historic commits. For the current candidate the nested refs must also match. Missing, expired,
+ambiguous or oversized archives are not reconstructed. A separately authenticated one-use authorization,
+new capture and independent judgment are still required for an actual rebaseline.
+
 ## Rollback
 
 shadow를 중지해도 현재 required 목록·기존 `pr complete`와 원격 브랜치는 그대로다. 새 캡처 artifact 이름을 사용하는 실행은 실행 ID와 회차로 찾는다. 기존 실행의 이름과 댓글·판정 결과는 변경하지 않는다.

@@ -166,6 +166,14 @@ Evidence Registry.
 - `npm run pr -- complete` merges such a pull request only after the latest judge run of its head succeeded
   (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`). `SCREEN_JUDGE.enforced` in
   `scripts/pr/screen-judge-status.mjs` turns this check off.
+  - A corrected basis can have a fresh, independently verified v2 rebaseline even though the ordinary run
+    still reports the earlier stop. For this path, use a clean trusted control checkout at the exact current,
+    identical `main` and `dev` commit, not the PR checkout. The helper loads the immutable verifier from
+    that commit, checks the owner reason and evidence, and checks them again immediately before the merge
+    request. Once a v2 journal exists for a head, an ordinary green result or an old override cannot
+    replace that verification. Missing evidence or a changed head/base means STOP. A v2 verdict is not
+    an approval to merge. GitHub atomically checks only the head SHA on the merge request; even a final
+    reread cannot exclude a simultaneous base-branch update or owner-comment change.
   - While the head has no judgment, hold the user's merge approval for that head and wait.
   - After a stop, fix the screen and push, or add a scene for a no-scene statement. Merging a push made after a stop
     needs a new merge approval; without a stop, one approval per pull request still holds.

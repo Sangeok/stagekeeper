@@ -1,6 +1,7 @@
 import { CONTEXT } from "./shadow-policy.mjs";
 
 export const SCREEN_REPOSITORY = "Sangeok/stagekeeper";
+export const REBASELINE_CONTEXT = "stagekeeper/screen-rebaseline-intent";
 export const RERUN_CONTEXT = "stagekeeper/screen-rerun-intent";
 const ACTIONS_BOT_USER_ID = 41898282;
 
@@ -97,6 +98,7 @@ export function createStatusPublisher({ repo, botId, getInstallationToken, reque
 
   return Object.freeze({ botId,
     post: (head, value, url) => publish(CONTEXT, head, value, url),
+    postRebaseline: (head, value) => publish(REBASELINE_CONTEXT, head, value, value.url),
     postIntent: (head, value) => publish(RERUN_CONTEXT, head, value, value.url),
   });
 }

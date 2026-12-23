@@ -1,7 +1,9 @@
 import { SCREEN_APP_IDENTITY, SCREEN_REPOSITORY_ID, SCREEN_REPOSITORY_OWNER_ID, createInstallationTokenProvider } from "./installation-token.mjs";
+import { rebaselineStatus } from "./rebaseline-journal.mjs";
+import { blockingRebaseline } from "./rebaseline-port.mjs";
 import { journalStatus } from "./rerun-intent.mjs";
 import { CONTEXT, basisKey, digest } from "./shadow-policy.mjs";
-import { RERUN_CONTEXT, SCREEN_REPOSITORY, StatusPublicationError, createStatusPublisher } from "./status-publisher.mjs";
+import { REBASELINE_CONTEXT, RERUN_CONTEXT, SCREEN_REPOSITORY, StatusPublicationError, createStatusPublisher } from "./status-publisher.mjs";
 
 const shaPattern = /^[a-f0-9]{40}$/;
 const safeId = value => Number.isSafeInteger(value) && value > 0;
@@ -11,7 +13,7 @@ const runUrl = id => `https://github.com/${SCREEN_REPOSITORY}/actions/runs/${id}
 export class ScreenPublicationConflict extends StatusPublicationError {}
 
 export function validateScreenWorkflow(env, operation) {
-  if (!["reconcile", "controlled-rerun"].includes(operation)) throw new Error("Invalid screen operation");
+  if (!["reconcile", "controlled-rerun", "rebaseline"].includes(operation)) throw new Error("Invalid screen operation");
   if (!decimalId(env.GITHUB_RUN_ID)) throw new Error("Invalid screen workflow run ID");
   if (env.GITHUB_REPOSITORY !== SCREEN_REPOSITORY || env.GITHUB_REPOSITORY_ID !== String(SCREEN_REPOSITORY_ID) ||
       env.GITHUB_REPOSITORY_OWNER_ID !== String(SCREEN_REPOSITORY_OWNER_ID) || env.GITHUB_REPOSITORY_OWNER !== "Sangeok")
@@ -19,7 +21,9 @@ export function validateScreenWorkflow(env, operation) {
   if (env.GITHUB_ACTIONS !== "true" || env.RUNNER_ENVIRONMENT !== "github-hosted" || env.RUNNER_OS !== "Linux" ||
       env.RUNNER_ARCH !== "X64" || env.GITHUB_REF_TYPE !== "branch" || env.GITHUB_JOB !== operation || !decimalId(env.GITHUB_RUN_ATTEMPT))
     throw new Error("Invalid screen Actions runtime identity");
-  if (operation === "controlled-rerun") {
+  if (operation === "controlled-rerun" || operation === "rebaseline") {
+    if (operation === "rebaseline" && (env.GITHUB_RUN_ATTEMPT !== "1" || env.GITHUB_ACTOR_ID !== String(SCREEN_REPOSITORY_OWNER_ID) ||
+        env.GITHUB_TRIGGERING_ACTOR !== "Sangeok")) throw new Error("Rebaseline requires the owner's original dispatch");
     if (env.GITHUB_EVENT_NAME !== "workflow_dispatch" || env.GITHUB_REF !== "refs/heads/dev" ||
         env.GITHUB_WORKFLOW_REF !== `${SCREEN_REPOSITORY}/.github/workflows/screen-judge.yml@refs/heads/dev` ||
         !shaPattern.test(env.GITHUB_SHA ?? "")) throw new Error("Controlled reruns require the trusted dev workflow");
@@ -70,36 +74,58 @@ function sameRepository(repo) {
   return repo?.id === SCREEN_REPOSITORY_ID && repo.full_name === SCREEN_REPOSITORY;
 }
 
-async function verifyCurrentPull(port, { pr, head, state, operation, intent }) {
+async function verifyCurrentPull(port, { pr, head, state, operation, intent, expectedBasis }) {
   let pull;
   try { pull = await port.get(`/pulls/${pr}`); }
   catch { throw new StatusPublicationError("Could not verify the current PR for screen publication"); }
   if (pull?.number !== pr || pull.state !== "open" || typeof pull.draft !== "boolean" || pull.base?.ref !== "dev" ||
       !sameRepository(pull.base.repo) || !sameRepository(pull.head?.repo) || pull.head.sha !== head ||
-      (pull.draft && (operation === "controlled-rerun" || state === "success")) ||
+      (pull.draft && (operation !== "reconcile" || state === "success")) || (expectedBasis && basisKey(pull) !== expectedBasis) ||
       (intent && (!shaPattern.test(pull.base.sha ?? "") || basisKey(pull) !== intent.basis)))
     throw new ScreenPublicationConflict("Dedicated screen publication was not confirmed because the current PR is ineligible");
 }
 
 export function createActionsPublisher({ operation, runId, port, signJwt, request }) {
-  if (!["reconcile", "controlled-rerun"].includes(operation) || !decimalId(runId)) throw new Error("Invalid screen publication operation or run ID");
+  if (!["reconcile", "controlled-rerun", "rebaseline"].includes(operation) || !decimalId(runId)) throw new Error("Invalid screen publication operation or run ID");
   const botId = SCREEN_APP_IDENTITY.botId;
   const getInstallationToken = createInstallationTokenProvider({ signJwt, request });
 
-  async function publish(context, head, value, targetUrl, pr) {
+  async function publish(context, head, value, targetUrl, pr, rebaseline, expectedBasis, verifyVersioned) {
     if (!safeId(pr) || typeof head !== "string" || !shaPattern.test(head)) throw new StatusPublicationError("Invalid screen publication PR or head");
     const state = value?.state, description = value?.description;
-    const intent = validatePublication(operation, runId, context, state, description, targetUrl, pr);
-    const verifyCurrent = () => verifyCurrentPull(port, { pr, head, state, operation, intent });
+    let intent;
+    if (rebaseline) {
+      const shape = rebaselineStatus(rebaseline);
+      const journal = context === REBASELINE_CONTEXT && state === shape.state && description === shape.description;
+      const block = context === CONTEXT && state === "pending" && description === blockingRebaseline(rebaseline).description &&
+        rebaseline.phase === "reserved";
+      if (rebaseline.pr !== pr || rebaseline.head !== head || (!journal && !block) || shape.url !== targetUrl ||
+          (operation === "rebaseline" ? rebaseline.controllerRun !== Number(runId) || rebaseline.phase === "consumed" :
+            operation !== "reconcile" || rebaseline.controllerRun === Number(runId) || rebaseline.phase !== "consumed" || !journal))
+        throw new StatusPublicationError("Invalid rebaseline publication authority");
+    } else {
+      if (operation === "rebaseline") throw new StatusPublicationError("Rebaseline cannot publish a passing verdict");
+      intent = validatePublication(operation, runId, context, state, description, targetUrl, pr);
+    }
+    const verifyCurrent = async () => {
+      await verifyCurrentPull(port,{pr,head,state,operation,intent,expectedBasis});
+      if(verifyVersioned) await verifyVersioned();
+    };
     await verifyCurrent();
     const publisher = createStatusPublisher({ repo: SCREEN_REPOSITORY, botId, getInstallationToken, request, verifyCurrent });
     const status = { state, description, url: targetUrl };
-    if (context === RERUN_CONTEXT) await publisher.postIntent(head, status);
+    if (context === REBASELINE_CONTEXT) await publisher.postRebaseline(head, status);
+    else if (context === RERUN_CONTEXT) await publisher.postIntent(head, status);
     else await publisher.post(head, status, targetUrl);
   }
 
   return Object.freeze({ botId,
-    post: (head, value, url, pr) => publish(CONTEXT, head, value, url, pr),
+    post: (head, value, url, pr, expectedBasis, verifyVersioned) => publish(CONTEXT, head, value, url, pr, null, expectedBasis, verifyVersioned),
+    postRebaselineRecord: r => {
+      const status = rebaselineStatus(r);
+      return publish(REBASELINE_CONTEXT,r.head,status,status.url,r.pr,r);
+    },
+    blockRebaseline: (r,value) => publish(CONTEXT,r.head,value,rebaselineStatus(r).url,r.pr,r),
     postIntent: (head, value, pr) => publish(RERUN_CONTEXT, head, value, value?.url, pr),
   });
 }

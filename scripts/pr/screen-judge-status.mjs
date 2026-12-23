@@ -42,9 +42,29 @@ async function latestJudgment(get, number, head) {
 const passed = { refusal: null, override: null };
 const refused = refusal => ({ refusal, override: null });
 
-export async function screenJudgeStatus({ get, number, head, override = null, config = SCREEN_JUDGE }) {
-  if (!config.enforced) return passed;
+async function rebaselineDecision(get, number, head, verify) {
   try {
+    const run = await latestJudgment(get, number, head);
+    if (!run || run.status !== "completed" || run.conclusion !== "failure" || typeof verify !== "function")
+      return refused("screen-judge-stopped");
+    const proof = await verify(run);
+    if (proof?.state === "success" && typeof proof.receipt === "string" && /^[0-9a-f]{64}$/.test(proof.receipt)
+      && proof.head === head && proof.number === number && Number.isSafeInteger(run.id) && run.id > 0
+      && Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0 && proof.judgeRun === run.id && proof.judgeAttempt === run.run_attempt
+      && Number.isSafeInteger(proof.publication) && proof.publication > 0 && proof.base === run.head_sha)
+      return { ...passed, rebaseline: proof };
+  } catch { /* Lost authorization or evidence is never a legacy override. */ }
+  return refused("screen-judge-stopped");
+}
+
+export async function screenJudgeStatus({ get, number, head, override = null, config = SCREEN_JUDGE, probeRebaseline, verifyRebaseline }) {
+  try {
+    if (probeRebaseline) {
+      const present = await probeRebaseline();
+      if (present === true) return await rebaselineDecision(get, number, head, verifyRebaseline);
+      if (present !== false) return refused("screen-judge-unverified");
+    }
+    if (!config.enforced) return passed;
     const files = await changedFiles(get, number);
     if (!files) return refused("screen-judge-unverified");
     if (!files.flatMap(entry => [entry.filename, entry.previous_filename]).some(file => typeof file === "string" && isScreenFile(file))) return passed;

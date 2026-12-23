@@ -622,6 +622,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | PR 화면 촬영과 비교 | 공통 | | | `screen-capture/capture`, `screen-capture/comment` | | |
 | PR 화면 판정 | 공통 | | | `screen-judge/judge` | | |
 | 화면 판정 종료 재조회 신호 | 공통 | | | `screen-judge/notify-shadow` | | dev 판정 실행 ID·회차만 통지, 시크릿·발행 권한 없음 |
+| 보류 기준 변경 후 새 촬영 예약 | 공통 | | | `screen-judge/rebaseline` | | 저장소 소유자 일회 승인, 기존 보류 및 새 전체 관찰 증거·같은 dev/main 구현 확인; 병합·설정 변경 없음 |
 | 화면 재촬영 요청 사전 차단 | 공통 | | | `screen-judge/controlled-rerun` | | 관찰 상태만 기록, 병합 규칙 변경 없음 |
 | 화면 판정 PR 재조회 신호 | 공통 | | | `screen-verdict-request/notify` | | 권한과 시크릿 없이 dev 대상 PR 이벤트만 알림 |
 | 화면 판정 종료 확인 대기 | 공통 | | | `screen-verdict-shadow/wait-for-judge` | | 입력이 있는 dev 요청의 정확한 판정 회차 조회, 시크릿·발행 권한 없음 |
@@ -1715,3 +1716,13 @@ Next 서버와 클라이언트의 접속 주소는 같은 origin을 사용한다
 검증한 `TEST_DATABASE_URL`에서
 `node --import ./tests/server/register-server-only.mjs --import tsx --test tests/server/integration/operations.test.ts`를
 실행하면 자기 격리 schema에서 집계, 경보, 복구, 재전달과 만료를 검산한다.
+
+### One-use screen rebaseline
+
+This path handles a real change of acceptance basis, not a `judge-wrong` waiver. An owner command or a dispatch is never a pass. The original ordinary STOP and its unmodified v1 receipt remain visible.
+
+1. Review and roll out the new judge, artifact reader, controller and publisher through the normal process. In this first version, the running trusted checkout, the current `dev` tip and the default `main` tip must be the same commit. Do not change the ruleset or deploy the app just to run a test. If this condition is not met, report “waiting for trusted rollout.”
+2. Get a normal stopped judge at the current PR/base/head with a newly generated complete held-evidence archive. With a clean **trusted checkout** at that release, use `node .github/actions/screen-judge/rebaseline-plan.mjs <pr> <full-head> <held-judge-run> <attempt>` to verify the original and corrected archives read-only. Inspect both linked artifacts and their exact criteria. Missing history, a different base/body or any unexplained `Not checked` result blocks. Legacy judge output cannot stand in for the new corrected proof.
+3. Only if the owner agrees to revise the stated requirements, the repository owner posts the printed command prefix followed by a nonempty single-line reason on that PR. They dispatch `screen-judge.yml` at `dev`, operation `rebaseline`, with `pr`, `head`, `held_run`, `held_attempt`, `held_fingerprint` and the numeric `owner_comment` ID. Only the original, owner-triggered run can reserve. An edited, deleted, stale or wrong-PR comment does not count. No tool should post the owner's attestation or infer it from chat.
+4. A serialized worker reserves the current head in the dedicated App journal, confirms the blocking public status, sends **one** recapture, then confirms dispatch. A cancellation, unknown response or stale capture cannot be retried from that reservation. Keep the head blocked, investigate, and use a new revision and normal evidence process for recovery; never delete or overwrite the journal. Only the next attempt and the next independent ordinary judge run are eligible. All declared statements for every required scene and width must be observed as Match. Approval and the fresh conclusion must be within one hour; a consumed conclusion does not gain a one-hour rolling lease.
+5. The publisher rereads the full evidence, owner consent and append-only journal before publishing its own exact v2 result. The local promotion check must verify the v2 evidence independently; neither a green string nor the owner's comment alone is proof. Subsequent recomputation denies a withdrawn comment, different body/base/head, another capture or another judge attempt. GitHub commit statuses update on reconciliation, not synchronously when a comment or PR changes; do not claim queue-free instantaneous revocation. Original judge and ordinary v1 remain stopped. No merge, protected-rule change or deployment is authorized by this operation.

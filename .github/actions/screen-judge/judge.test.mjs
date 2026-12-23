@@ -29,10 +29,10 @@ function png(dir, name, height = 40) {
   return `images/${name}`;
 }
 
-function captureFixture(root, { headSha = HEAD, results } = {}) {
+function captureFixture(root, { headSha = HEAD, results, artifactAttempt } = {}) {
   const dir = join(root, "capture-artifact");
   const report = {
-    baseSha: BASE, headSha, errors: [], skipped: [],
+    runId: "111", ...(artifactAttempt ? {artifact:`screen-capture-${headSha}-attempt-${artifactAttempt}`} : {}), baseSha: BASE, headSha, errors: [], skipped: [],
     results: results ?? [
       { name: "billing.375", route: "/billing", width: 375, result: "changed", pictures: { base: png(dir, "billing.375.base.png"), head: png(dir, "billing.375.head.png"), diff: png(dir, "billing.375.diff.png") } },
       { name: "scene-remove.375", route: "scene:remove", width: 375, result: "added", pictures: { head: png(dir, "scene-remove.375.head.png") } },
@@ -45,10 +45,10 @@ function captureFixture(root, { headSha = HEAD, results } = {}) {
   return dir;
 }
 
-function setup(t, { body = BODY, files = [{ filename: "src/fsd/features/edit-backlog/ui/remove-backlog-button.tsx", status: "modified" }], previous = null, captureRun = {}, results, moveHeadAfter = Infinity, bugAtHead = null } = {}) {
+function setup(t, { body = BODY, files = [{ filename: "src/fsd/features/edit-backlog/ui/remove-backlog-button.tsx", status: "modified" }], previous = null, captureRun = {}, artifactAttempt = null, results, moveHeadAfter = Infinity, bugAtHead = null } = {}) {
   const root = mkdtempSync(join(tmpdir(), "screen-judge-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const captureDir = captureFixture(root, { results });
+  const captureDir = captureFixture(root, { results, artifactAttempt });
   const artifacts = { 5: captureDir };
   const runs = [];
   if (previous) {
@@ -62,11 +62,11 @@ function setup(t, { body = BODY, files = [{ filename: "src/fsd/features/edit-bac
   let pullReads = 0;
   const comments = [];
   const requests = [];
-  const pull = () => ({ number: 7, state: "open", body, base: { ref: "dev", sha: BASE }, head: { sha: pullReads > moveHeadAfter ? OTHER : HEAD, repo: { full_name: REPO } } });
+  const pull = () => ({ number: 7, state: "open", body, base: { ref: "dev", sha: BASE, repo: { id: 123, full_name: REPO } }, head: { sha: pullReads > moveHeadAfter ? OTHER : HEAD, repo: { id: 123, full_name: REPO } } });
   const routes = {
     "/pulls/7": () => { pullReads += 1; return pull(); },
-    "/actions/runs/111": () => ({ path: ".github/workflows/screen-capture.yml", event: "pull_request", head_sha: HEAD, ...captureRun }),
-    "/actions/runs/111/artifacts?per_page=100": () => ({ artifacts: [{ id: 5, name: `screen-capture-${HEAD}`, expired: false }] }),
+    "/actions/runs/111": () => ({ id: 111, path: ".github/workflows/screen-capture.yml", event: "pull_request", head_sha: HEAD, ...captureRun }),
+    "/actions/runs/111/artifacts?per_page=100": () => ({ artifacts: [{ id: 5, name: artifactAttempt ? `screen-capture-${HEAD}-attempt-${artifactAttempt}` : `screen-capture-${HEAD}`, expired: false }] }),
     "/pulls/7/files?per_page=100&page=1": () => files,
     "/actions/workflows/screen-judge.yml/runs?event=workflow_dispatch&branch=dev&per_page=100&page=1": () => ({ workflow_runs: runs }),
     "/actions/runs/400/artifacts?per_page=100": () => ({ artifacts: [{ id: 6, name: artifactName(7, OTHER), expired: false }] }),
@@ -236,9 +236,25 @@ test("the workflow names each run the way complete and later judgments look for 
   const line = readFileSync(new URL("../../workflows/screen-judge.yml", import.meta.url), "utf8").split("\n").find(entry => entry.startsWith("run-name:"));
   const value = line.slice("run-name:".length).trim();
   const template = value.startsWith('"') ? JSON.parse(value) : value.split(" #")[0].trim();
-  const formats = /^\$\{\{ inputs\.operation == 'controlled-rerun' && format\('([^']+)', inputs\.pr, inputs\.head\) \|\| format\('([^']+)', inputs\.pr, inputs\.head\) \}\}$/.exec(template);
+  const formats = /^\$\{\{ inputs\.operation == 'rebaseline' && format\('([^']+)', inputs\.pr, inputs\.head\) \|\| inputs\.operation == 'controlled-rerun' && format\('([^']+)', inputs\.pr, inputs\.head\) \|\| format\('([^']+)', inputs\.pr, inputs\.head\) \}\}$/.exec(template);
   assert.ok(formats, "the workflow must distinguish control runs from judgment runs");
   const title = format => format.replace("{0}", "7").replace("{1}", HEAD);
-  assert.equal(title(formats[2]), runName(7, HEAD));
-  assert.equal(title(formats[1]), "screen capture rerun #7 " + HEAD);
+  assert.equal(title(formats[1]), "screen rebaseline #7 " + HEAD);
+  assert.equal(title(formats[3]), runName(7, HEAD));
+  assert.equal(title(formats[2]), "screen capture rerun #7 " + HEAD);
+});
+
+test("the real judge writes separate held evidence, with the same STOP in its normal output and no passing receipt", async t => {
+  const { port, out } = setup(t, { previous: { heldBasis: "f".repeat(64) },
+    captureRun: { run_attempt: 2 }, artifactAttempt: 2 });
+  const { run } = model(() => held(1, 2, 3));
+  const result = await judge({ repo: REPO, inputs, runUrl: "https://judge", out, port, run, judgeAttempt: 1 });
+  const read = file => JSON.parse(readFileSync(join(out,file),"utf8"));
+  assert.equal(result.exitCode,1);
+  const audit = read("held-evidence.json");
+  assert.equal(audit.coverage,"not-proven");
+  assert.deepEqual(audit.judgment,read("judge.json"));
+  assert.deepEqual(audit.receipt,read("receipt.json"));
+  assert.equal(audit.receipt.verdict,"indeterminate");
+  assert.deepEqual(audit.judgment.decision,{stop:true,reasons:["basis-changed"]});
 });

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { UUID, OID, MARKER, PrFailure, refuse, object, json, digest, lstat, noLinks, publishJson, canonical, git, gitText, context, branchHead, registry, worktreeState, directoryIdentity, inspectFiles, unlinkBuildLinks, unlinkMovedBuildLinks, outsideTarget, checkNewPath, remoteSnapshot, validateBranch } from "./git-workspace.mjs";
 import { MIGRATION_REF, activation, requireActivation, loadTask, listTasks, readStateObject, validTask, refOid, taskRef, newTask, createTaskRecord, saveTask, withGuard, assertGuard, guardStatus, recoverGuard, markerFor, authorize, requestChange } from "./task-state.mjs";
 import { migrate, validJournal } from "./legacy-migration.mjs";
+import { identicalRebaseline } from "./screen-rebaseline.mjs";
 import { pull, preflight, requestMerge, observeMerge, mergeProof, preservation, headPreserved, noOpenDependencies } from "./github-merge.mjs";
 import { WINDOWS_MOVE_PROFILE, inspectWorktreeUsage } from "./process-usage/process-usage.mjs";
 import { sweepMergedTasks } from "./merged-sweep.mjs";
@@ -295,7 +296,9 @@ async function complete(ctx, stored, options) {
   } else if (stored.record.phase !== "sealed") refuse("invalid-phase");
   await currentHead(ctx, stored.record, options.expectedHead);
   if ((await inspectFiles(ctx, stored.record, handoff)).fingerprint !== stored.record.release.fingerprint) refuse("files-changed");
+  const priorScreenProof = checked?.rebaseline?.verified;
   checked = await preflight(ctx, stored.record, options.pr, options.screenJudgeOverride);
+  if (priorScreenProof && !identicalRebaseline(priorScreenProof, checked.rebaseline?.verified)) refuse("screen-rebaseline-changed");
   ctx.screenJudgeOverride = checked.screenJudgeOverride;
   await withGuard(ctx, "common", undefined, async () => {
     await currentHead(ctx, stored.record, options.expectedHead);
@@ -304,9 +307,10 @@ async function complete(ctx, stored, options) {
   });
   assertGuard(ctx, "task", stored.record.taskId);
   if (await refOid(ctx, taskRef(stored.record.taskId)) !== stored.oid) refuse("state-changed");
-  const outcome = await requestMerge(ctx, stored.record);
-  if (outcome === "rejected") {
-    await change(ctx, stored, { requests: requestChange(stored, options, "rejected"), reasons: ["merge-rejected"] }); return;
+  const outcome = await requestMerge(ctx, stored.record, checked.rebaseline);
+  if (outcome === "rejected" || outcome === "proof-changed") {
+    await change(ctx, stored, { requests: requestChange(stored, options, "rejected"),
+      reasons: [outcome === "proof-changed" ? "screen-rebaseline-changed" : "merge-rejected"] }); return;
   }
   const proof = await observeMerge(ctx, stored.record);
   if (!proof) {

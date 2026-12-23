@@ -357,7 +357,8 @@ if (process.argv[2] === "fixture-worker") {
   test("controller and reconciler share the same non-cancelling Actions writer group without granting rerun credentials to the regular judge", () => {
     const shadow=readFileSync(new URL("../../workflows/screen-verdict-shadow.yml",import.meta.url),"utf8");
     const judge=readFileSync(new URL("../../workflows/screen-judge.yml",import.meta.url),"utf8");
-    const rerun=judge.split("\n  controlled-rerun:")[1].split("\n  notify-shadow:")[0];
+    const rerun=judge.split("\n  controlled-rerun:")[1].split("\n  rebaseline:")[0];
+    const rebaseline=judge.split("\n  rebaseline:")[1].split("\n  notify-shadow:")[0];
     const reconcile=shadow.split("\n  reconcile:")[1];
     const beforeReconcile=shadow.split("\n  reconcile:")[0];
     assert.match(beforeReconcile,/\npermissions: \{\}\r?\n/);
@@ -369,7 +370,7 @@ if (process.argv[2] === "fixture-worker") {
     assert.doesNotMatch(judge.split("\n  controlled-rerun:")[0],/actions: write/);
     const ordinary=judge.split("\n  controlled-rerun:")[0];
     assert.doesNotMatch(ordinary,/SCREEN_VERDICT_APP_PRIVATE_KEY|screen-verdict-publisher|id-token: write/);
-    for (const writer of [reconcile,rerun]) {
+    for (const writer of [reconcile,rerun,rebaseline]) {
       assert.match(writer,/statuses: read/);
       assert.doesNotMatch(writer,/statuses: write|id-token: write|SCREEN_VERDICT_APP_BOT_ID|SCREEN_VERDICT_PUBLISH_URL|tailscale|SK_TS_|npm ci|npm install|claude|continue-on-error:\s*true/);
       assert.match(writer,/environment:\r?\n\s+name: screen-verdict-publisher\r?\n\s+deployment: false/);

@@ -1,6 +1,6 @@
 import { createPrivateKey, sign } from "node:crypto";
 import { CONTEXT } from "./shadow-policy.mjs";
-import { RERUN_CONTEXT, SCREEN_REPOSITORY, requireBotId } from "./status-publisher.mjs";
+import { REBASELINE_CONTEXT, RERUN_CONTEXT, SCREEN_REPOSITORY, requireBotId } from "./status-publisher.mjs";
 
 export const SCREEN_REPOSITORY_ID = 1350406315;
 export const SCREEN_REPOSITORY_OWNER_ID = 103489700;
@@ -46,7 +46,7 @@ function onlyStagekeeper(repositories) {
 
 function requireScope(scope) {
   if (scope?.repository !== SCREEN_REPOSITORY || !exactPermissions(scope.permissions) ||
-      ![CONTEXT, RERUN_CONTEXT].includes(scope.context) || typeof scope.head !== "string" || !/^[a-f0-9]{40}$/.test(scope.head))
+      ![CONTEXT, RERUN_CONTEXT, REBASELINE_CONTEXT].includes(scope.context) || typeof scope.head !== "string" || !/^[a-f0-9]{40}$/.test(scope.head))
     throw new InstallationTokenError("Installation token request exceeds the screen publisher scope");
 }
 

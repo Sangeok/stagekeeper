@@ -1,4 +1,5 @@
 import { OID, object, refuse, runCommand, remoteSnapshot, ancestor, monotonic } from "./git-workspace.mjs";
+import { verifyLocalRebaseline, hasRebaselineHistory, supportsRebaseline, identicalRebaseline } from "./screen-rebaseline.mjs";
 import { hiddenEvalRefusal } from "./hidden-eval-status.mjs";
 import { OBSERVATIONAL_STATUSES, screenJudgeStatus } from "./screen-judge-status.mjs";
 
@@ -128,11 +129,36 @@ export async function preflight(ctx, record, number, screenJudgeOverride = null)
     || !Array.isArray(ready.required) || ready.required.some(c => !object(c) || c.bucket !== "pass")) refuse("pr-not-ready");
   const hidden = await hiddenEvalRefusal({ get: suffix => get(ctx, suffix), number, head });
   if (hidden) refuse(hidden);
-  const screen = await screenJudgeStatus({ get: suffix => get(ctx, suffix), number, head, override: screenJudgeOverride });
+  const port = {
+    get: suffix => get(ctx, suffix),
+    async unedited(comment) {
+      if (typeof comment?.node_id !== "string" || !comment.node_id) return false;
+      const query = "query($id:ID!){node(id:$id){... on IssueComment{lastEditedAt body}}}";
+      const r = await github(ctx).request("POST", "graphql", { query, variables: { id: comment.node_id } });
+      const node = r.data?.data?.node;
+      return r.status === 200 && !r.data?.errors && node?.lastEditedAt === null && node.body === comment.body;
+    },
+  };
+  const verifyRebaseline = run => verifyLocalRebaseline({ ctx, port, number, head, branch: record.branch, run });
+  const probeRebaseline = supportsRebaseline(ctx.repository) ? () => hasRebaselineHistory(port.get, head) : null;
+  const status = () => screenJudgeStatus({ get: port.get, number, head, override: screenJudgeOverride, probeRebaseline, verifyRebaseline });
+  const screen = await status();
   if (screen.refusal) refuse(screen.refusal);
-  return { pr, check: { id: latest.id, attempt: latest.run_attempt, head, conclusion: "success" }, screenJudgeOverride: screen.override };
+  return { pr, check: { id: latest.id, attempt: latest.run_attempt, head, conclusion: "success" }, screenJudgeOverride: screen.override,
+    rebaseline: screen.rebaseline ? { verified: screen.rebaseline, verifyAgain: async () => (await status()).rebaseline }
+      : probeRebaseline ? { stillAbsent: async () => (await probeRebaseline()) === false } : null };
 }
-export async function requestMerge(ctx, record) {
+export async function requestMerge(ctx, record, rebaseline = null) {
+  if (rebaseline) {
+    try {
+      const { verified } = rebaseline;
+      if (verified) {
+        const fresh = await rebaseline.verifyAgain();
+        if (!identicalRebaseline(verified, fresh) || fresh.number !== record.pr.number || fresh.head !== record.release.head)
+          return "proof-changed";
+      } else if (await rebaseline.stillAbsent() !== true) return "proof-changed";
+    } catch { return "proof-changed"; }
+  }
   let result;
   try { result = await github(ctx).request("PUT", endpoint(ctx, "/pulls/" + record.pr.number + "/merge"), { sha: record.release.head, merge_method: "merge" }); }
   catch { return "unknown"; }

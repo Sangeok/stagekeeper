@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { applicability, basisKey, captureName, digest, evaluate, receiptName, waiting } from "./shadow-policy.mjs";
 
+import { reserveRebaseline, consumeRebaseline, observeRebaseline } from "./rebaseline-controller.mjs";
+import { rebaselinePort } from "./rebaseline-port.mjs";
 import { confirmIntent, confirmedVerdict, controlRerun, currentVerdict, readRerunIntent, readScreenStatuses, rerunInputs, verdictWithIntent, writeRerunIntent } from "./rerun-intent.mjs";
 import { SCREEN_REPOSITORY, StatusPublicationError, consumePrivateKey, requireBotId, workerEnvironment } from "./status-publisher.mjs";
 import { createPrivateKeySigner } from "./installation-token.mjs";
@@ -106,8 +108,9 @@ export async function observe(port, repo, pull) {
   return done();
 }
 
-export async function reconcile(port, publisher, repo, url, log = console.log) {
+export async function reconcile(port, publisher, repo, url, log = console.log, versioned) {
   const botId = requireBotId(publisher?.botId);
+  versioned ??= rebaselinePort(port,publisher);
   if (repo !== SCREEN_REPOSITORY) throw new Error("Invalid screen repository");
   // Single writer for the entire repository. Each queued event is a wake, not an authoritative outcome.
   // Rescan all open dev PRs so Actions' coalescing of queued runs cannot drop another PR's update.
@@ -134,13 +137,44 @@ export async function reconcile(port, publisher, repo, url, log = console.log) {
       const prior = await readStatuses();
       const intent = readRerunIntent(prior,repo,botId);
       if (!currentVerdict(prior,botId) && intent && intent.phase !== "released") throw new Error("Missing trusted screen verdict status");
+      let releaseBasis, verifyVersioned;
+      {
+        const record = await versioned.journal(head);
+        if (record) {
+          if (basisKey(final) !== basisKey(initial) || record.pr !== entry.number || record.head !== head ||
+              intent && intent.phase !== "released") throw new Error("Conflicting screen operation or changed basis");
+          const readLatest = () => versioned.latestJudge(final);
+          const fresh = await readLatest();
+          if (!fresh || record.phase === "reserved" || fresh.runId <= record.runId) {
+            value = waiting("One-use screen rebaseline is awaiting fresh verified evidence");
+          } else {
+            value = await consumeRebaseline(versioned,record,readLatest);
+            releaseBasis = basisKey(final);
+            const receipt = value.receipt;
+            verifyVersioned = async () => {
+              const saved = await versioned.journal(head);
+              if(saved?.phase!=="consumed" || saved.snapshot!==receipt) throw new Error("Versioned journal changed before publication");
+              const proof = await observeRebaseline(versioned,saved,await readLatest());
+              if(proof.snapshot!==receipt || basisKey(await read())!==releaseBasis) throw new Error("Versioned evidence changed before publication");
+            };
+          }
+        }
+      }
       const guarded = verdictWithIntent(value,final,capture,intent);
       value = guarded.value;
       log(`PR #${entry.number} ${value.state}: ${value.description}` + (value.token ? " | review fingerprint: " + value.token : "") +
         (value.approval ? " | approval comment: " + value.approval : ""));
       const stamp = digest([fingerprint,value]).slice(0,12);
       const tagged = { ...value, description: value.description + " [" + stamp + "]" };
-      if (!confirmedVerdict(prior,botId,tagged)) await publisher.post(head,tagged,url,entry.number);
+      const unchanged = confirmedVerdict(prior,botId,tagged);
+      const healthyLink = !releaseBasis || !unchanged || await versioned.completedPublication(currentVerdict(prior,botId).target_url);
+      if (!unchanged || !healthyLink) {
+        await publisher.post(head,tagged,url,entry.number,releaseBasis,verifyVersioned);
+        if(verifyVersioned) {
+          await verifyVersioned();
+          if(!confirmedVerdict(await readStatuses(),botId,tagged,url)) throw new Error("Versioned publication was not confirmed");
+        }
+      }
       if (guarded.release) {
         const latest = await readStatuses();
         confirmIntent(latest,repo,botId,intent);
@@ -188,12 +222,21 @@ export async function runScreenOperation(env, operation, { request, readPort = g
   const port = readPort(repo, { env: cleanEnv });
   const publisher = createActionsPublisher({ operation: kind, runId: env.GITHUB_RUN_ID, port, signJwt, request });
   const url = `https://github.com/${repo}/actions/runs/${env.GITHUB_RUN_ID}`;
+  const versioned = rebaselinePort(port,publisher,{trustedBase:env.GITHUB_SHA});
+  if (kind === "rebaseline") {
+    const decimal = s => typeof s === "string" && /^[1-9]\d*$/.test(s) && safeId(Number(s)) ? Number(s) : 0;
+    await reserveRebaseline(versioned,{pr:decimal(env.PR),head:env.HEAD_SHA,runId:decimal(env.HELD_RUN),
+      attempt:decimal(env.HELD_ATTEMPT),commentId:decimal(env.OWNER_COMMENT),controllerRun:decimal(env.GITHUB_RUN_ID),
+      fingerprint:env.HELD_FINGERPRINT});
+    log("Requested one fresh capture; the verdict stays blocked pending complete independent judgment");
+    return 0;
+  }
   if (kind === "controlled-rerun") {
     await controlRerun(port,publisher,input,observe);
     log("Controlled capture rerun requested for PR #" + input.pr + "; awaiting new receipt");
     return 0;
   }
-  return await reconcile(port,publisher,repo,url,log) ? 1 : 0;
+  return await reconcile(port,publisher,repo,url,log,versioned) ? 1 : 0;
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   try {

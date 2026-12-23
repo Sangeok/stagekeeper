@@ -17,7 +17,7 @@ test("ordinary judge success and failure request a dev reconciliation without ch
   assert.match(notify, /needs: judge/);
   assert.match(notify, /always\(\)/);
   assert.match(notify, /needs\.judge\.result == 'success' \|\| needs\.judge\.result == 'failure'/);
-  assert.match(notify, /inputs\.operation != 'controlled-rerun'/);
+  assert.match(notify, /inputs\.operation == 'judge' \|\| !inputs\.operation/);
   assert.match(notify, /continue-on-error: true/);
   assert.match(notify, /permissions:\n      actions: write\n    steps:/);
   assert.doesNotMatch(notify, /uses:|secrets\.|environment:|concurrency:|pull-requests:|inputs\.pr|inputs\.head|inputs\.capture/);

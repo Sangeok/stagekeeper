@@ -14,6 +14,7 @@ import { matchScreenChecks, matchingCapturePlan, readScreenChecks, REQUIRED_WIDT
 import { JUDGED, UNJUDGED, basisDigest, decide, missingScenes, screenVerdict } from "./verdict.mjs";
 
 import { assertOrdinaryWorker, workerEnvironment } from "./status-publisher.mjs";
+import { makeHeldEvidence } from "./held-evidence.mjs";
 import { captureName, makeReceipt } from "./shadow-policy.mjs";
 
 export const WORKFLOW = "screen-judge.yml";
@@ -244,7 +245,7 @@ const readReport = dir => {
   }
 };
 
-export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, clock = Date.now }) {
+export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, clock = Date.now, judgeAttempt = Number(process.env.GITHUB_RUN_ATTEMPT || 0) }) {
   const { pr, head, captureRun, runId } = readInputs(inputs);
   const started = clock();
   const work = mkdtempSync(path.join(os.tmpdir(), "screen-judge-"));
@@ -339,8 +340,10 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     mkdirSync(out, { recursive: true });
     writeFileSync(path.join(out, "judge.json"), `${JSON.stringify(judgment, null, 2)}\n`);
     const receipt = makeReceipt({ pull, result, capture, report, artifact, runId,
-      runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT || 0), judgment });
+      runAttempt: judgeAttempt, judgment });
     writeFileSync(path.join(out, "receipt.json"), JSON.stringify(receipt));
+    const held = makeHeldEvidence({ repo, pull, capture, report, artifact, judgment, receipt, result });
+    if (held) writeFileSync(path.join(out, "held-evidence.json"), JSON.stringify(held));
     writeFileSync(path.join(out, "comment.md"), comment);
     await port.writeComment(pr, comment);
     return { outcome: result.decision.stop ? "stop" : "pass", exitCode: result.decision.stop ? 1 : 0, judgment };

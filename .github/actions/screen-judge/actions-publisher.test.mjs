@@ -254,3 +254,15 @@ test("ordinary judge and model paths reject an injected private key before spawn
     delete process.env[PRIVATE_KEY_ENV];
   }
 });
+
+test("rebaseline publisher can only block and reserve its own journal, never issue a green verdict or consume its own reservation",async()=>{
+  const transport=githubFixture(), port={get:async path=>{assert.equal(path,"/pulls/"+pr);return pull;}};
+  const pub=createActionsPublisher({operation:"rebaseline",runId:"999",port,signJwt:()=>assert.fail("Not authorized to sign"),request:transport.request});
+  const r={version:2,pr,head,phase:"reserved",runId:78,attempt:1,controllerRun:999,commentId:122,fingerprint:"c".repeat(64)};
+  const consumed={...r,phase:"consumed",freshRun:1002,freshAttempt:1,snapshot:"f".repeat(64)};
+  await assert.rejects(pub.post(head,value,runUrl(999),pr),/cannot publish/);
+  await assert.rejects(pub.postRebaselineRecord(consumed),/authority/);
+  await assert.rejects(pub.postRebaselineRecord({...r,controllerRun:998}),/authority/);
+  await assert.rejects(pub.blockRebaseline(r,{state:"success",description:"approved"}),/authority/);
+  assert.deepEqual(transport.calls,[]);
+});
