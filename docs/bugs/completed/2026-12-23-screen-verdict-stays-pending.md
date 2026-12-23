@@ -1,10 +1,10 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "medium"
 created-at: "2026-12-22"
-completed-at: null
+completed-at: "2026-12-23"
 found-in: "145fdf1c1dd84bfe4885ffab8fe85616dc75e1aa"
 owners: []
 related:
@@ -16,7 +16,7 @@ observed-environments:
   - "GitHub | dev PR shadow 상태 | hosted Actions | 화면 판정 발행기"
 fixed-by:
   - "https://github.com/Sangeok/stagekeeper/pull/766"
-conclusion-summary: null
+conclusion-summary: "#766 이후 일반 판정이 성공이나 불일치로 끝나면 수동 요청 없이 화면 판정 상태가 갱신된다."
 follow-up: []
 ---
 
@@ -71,16 +71,14 @@ follow-up: []
 | --- | --- | --- | --- |
 | 일반 판정 성공·실패 뒤 격리된 통지가 실행되고 통지 실패가 판정 결론을 바꾸지 않음 | workflow 구조, CLI 대역 시험 | 로컬 통과 | 수정 전 두 YAML에서 새 시험 10개가 job 누락 단언으로 실패, 수정 뒤 10개 모두 통과 |
 | 해당 회차 종료까지 대기하고 오래된 회차·잘못된 출처·실패한 조회는 발행기로 진행하지 않음. 기존 수동·이벤트 연결 및 발행 그룹 유지 | API·시계 대역, workflow 계약 및 기존 발행기 시험 | 로컬 통과 | `node --test`로 화면 판정·자동 수정 관련 시험 208개 통과, `npm run test:architecture` 1,065개 통과·7개 건너뜀, workflow 정적 검사 통과 |
-| 캡처가 시작한 일반 판정의 성공·불일치 뒤 별도 수동 shadow 없이 상태가 반영됨 | hosted dev PR의 실행 ID·회차 및 상태 기록 대조 | Not verified yet | 수정 적용 후 별도 승인된 검증 |
+| 캡처가 시작한 일반 판정의 성공·불일치 뒤 별도 수동 shadow 없이 상태가 반영됨 | hosted dev PR의 실행 ID·회차 및 상태 기록 대조 | 통과: 성공 판정은 종료 29초 뒤 `success`, 불일치 판정은 51초 뒤 `failure` | [#770](https://github.com/Sangeok/stagekeeper/pull/770). 판정 51009025266과 shadow 51009378891, 판정 51017123322와 shadow 51017416283 |
 
 - Regression test: `.github/actions/screen-judge/screen-verdict-wakeup.test.mjs`에서 통지·대기 job의 누락과 입력, API 응답, 발행기 진행 조건을 재현한다.
 
 ## Resolution
 
-아직 닫지 않음.
-
-- Outcome: 현상 확인, 수정 PR [#766](https://github.com/Sangeok/stagekeeper/pull/766)이 열려 있음.
-- Fix: 아직 병합하지 않음.
+- Outcome: `fixed`. #766이 `dev`에 병합됐고 Verification의 기준을 모두 확인했다.
+- Fix: [#766](https://github.com/Sangeok/stagekeeper/pull/766), 병합 커밋 `5c867bf8`
 - Remaining risk: GitHub 기본 재실행에서는 통지 job이 실행되지 않을 수 있다. PR 기준·댓글 편집 직후의 갱신 시간차와 API·이벤트 장애가 남는다. required로 지정할 근거는 아직 확보하지 않았다.
 
 ## Review Checklist

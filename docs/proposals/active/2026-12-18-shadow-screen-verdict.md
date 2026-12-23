@@ -14,7 +14,7 @@ closed-reason: null
 owners: []
 related:
   - "docs/architecture/verification.md"
-  - "docs/bugs/active/screen-verdict-stays-pending.md"
+  - "docs/bugs/completed/2026-12-23-screen-verdict-stays-pending.md"
   - "docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md"
 ---
 
@@ -57,7 +57,7 @@ related:
 
 ### 일반 판정 종료 뒤 재조회 통지
 
-- [화면 판정 상태가 대기에 남는 결함](../../bugs/active/screen-verdict-stays-pending.md)에서는 일반 판정이 종료된 뒤에도
+- [화면 판정 상태가 대기에 남는 결함](../../bugs/completed/2026-12-23-screen-verdict-stays-pending.md)에서는 일반 판정이 종료된 뒤에도
   자동으로 상태가 갱신되지 않았다. `screen-judge`에서 `judge`의 성공·실패 뒤 별도 `notify-shadow` job을 실행한다.
   신뢰하는 저장소의 dev `notify-shadow` job에만 이 통지용 `actions: write`를 부여하고 일반 토큰으로 dev shadow를 dispatch한다.
   기존 `judge` job의 권한을 유지한다.
@@ -122,6 +122,31 @@ gh workflow run screen-judge.yml --ref dev -f operation=controlled-rerun -f pr=<
   워크플로 dispatch 입력, `GITHUB_TOKEN`으로 하는 실제 재실행, 상태 반영 타이밍의 끝까지는 별도
   검증이 필요하다. 이 job만 켠다고 GitHub 기본 재실행 버튼이나 다른 writer의 요청을 막지 않는다.
   기본 재실행 경로를 통제하지 못하면 즉시 차단을 보장할 수 없고, 필수화하지 않는다.
+
+## 실환경 확인 결과 (2026-12-23)
+
+병합하지 않는 시험 PR [#770](https://github.com/Sangeok/stagekeeper/pull/770)에서 #766과 #767이 병합된 `dev`로 확인했다. 시각은 UTC다.
+
+| 상황 | 결과 |
+|---|---|
+| 촬영 전·촬영 중·판정 중 | `pending` |
+| 판정 일치 | 판정 종료 29초 뒤 자동으로 `success` |
+| 통제된 재촬영 | 08:22:00에 이전 성공을 `pending`으로 바꾼 뒤 08:22:07에 재촬영 시작. 새 판정 뒤 `success` |
+| 통과한 PR의 본문 수정 | 약 28초 뒤 `pending` |
+| 새 커밋 | 이전 성공을 쓰지 않고 `pending`부터 시작 |
+| 판정 불일치 | 자동으로 `failure` |
+| 촬영 취소 | `failure` |
+| 이전 head의 판정 재시작 | 현재 head와 이전 head의 상태가 바뀌지 않음 |
+| 다른 계정이 같은 이름으로 쓴 `success` | 26초 뒤 `error`, 이어서 `failure`로 되돌림 |
+| 취소한 촬영의 GitHub 기본 재실행 | 약 35초 뒤 `pending` |
+
+필수 검사로 바꾸기 전에 남은 문제는 두 가지다.
+
+- 불일치로 멈춘 뒤 본문의 기준을 바르게 고치면 `basis-changed`로 계속 멈춘다. 새 커밋을 올려도 풀리지 않는다. 앱의 소유자 승인은
+  `mismatch`에만 적용되고, `pr complete`의 `intent-changed`에 해당하는 길이 없다. #770에서 여섯 장면이 모두 일치해도 `failure`였다.
+- 본문 수정과 GitHub 기본 재실행 뒤 이전 상태가 약 30초 남는다. 그 사이의 병합을 막지 못한다.
+
+불일치한 판정의 소유자 승인 댓글, 이미 통과한 촬영의 기본 재실행, 응답 유실은 확인하지 않았다. 현재 필수 목록은 바꾸지 않았다.
 
 ## Rollback
 
