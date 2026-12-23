@@ -1,0 +1,30 @@
+{
+  "route": "/p/demo/pipeline",
+  "steps": [
+    {
+      "fill": {
+        "label": "Search shared recipes"
+      },
+      "value": "announcement export"
+    },
+    {
+      "click": {
+        "text": "Prepare a release announcement"
+      }
+    },
+    {
+      "wait": {
+        "text": "An approved announcement ready to export"
+      }
+    },
+    {
+      "wait": {
+        "text": "Showing 0 of 4 published recipes."
+      }
+    }
+  ],
+  "shot": {
+    "role": "region",
+    "name": "Workflow design examples"
+  }
+}

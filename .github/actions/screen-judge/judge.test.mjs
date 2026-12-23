@@ -54,7 +54,7 @@ function setup(t, { body = BODY, files = [{ filename: "src/fsd/features/edit-bac
   if (previous) {
     const dir = join(root, "previous");
     mkdirSync(dir);
-    writeFileSync(join(dir, "judge.json"), JSON.stringify({ schemaVersion: 1, heldBasis: previous.heldBasis }));
+    writeFileSync(join(dir, "judge.json"), JSON.stringify({ schemaVersion: 1, ...previous }));
     artifacts[6] = dir;
     runs.push({ id: 400, status: "completed", head_branch: "dev", display_title: runName(7, OTHER) });
   }
@@ -241,4 +241,21 @@ test("the workflow names each run the way complete and later judgments look for 
   const title = format => format.replace("{0}", "7").replace("{1}", HEAD);
   assert.equal(title(formats[2]), runName(7, HEAD));
   assert.equal(title(formats[1]), "screen capture rerun #7 " + HEAD);
+});
+
+test("the text of the basis that stopped is carried through later judgments and compared with the current one in the comment", async t => {
+  const sources = [{ id: "summary", path: null, text: "- The billing page shows a dialog." }];
+  const digest = basisDigest(sources);
+  let previous = { heldBasis: digest, basis: { digest, sources } };
+  for (const attempt of ["first", "second"]) {
+    const { port, comments, out } = setup(t, { previous });
+    const { run } = model(() => held(1, 2, 3));
+    await judge({ repo: REPO, inputs, runUrl: "https://judge", out, port, run });
+    previous = JSON.parse(readFileSync(join(out, "judge.json"), "utf8"));
+    assert.deepEqual(previous.decision.reasons, ["basis-changed"], attempt);
+    assert.equal(previous.heldBasis, digest, attempt);
+    assert.deepEqual(previous.heldBasisText.sources, sources, attempt);
+    assert.match(comments[0].text, /Removed: "- The billing page shows a dialog\."/, attempt);
+    assert.match(comments[0].text, /Added: "- The billing page shows the plan table\."/, attempt);
+  }
 });
