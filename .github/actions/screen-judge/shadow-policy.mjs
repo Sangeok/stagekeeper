@@ -39,15 +39,25 @@ export function makeReceipt({ pull, result, capture, report, artifact, runId, ru
     if (!judgment.decision.stop && !reasons.length && judgment.screens.every(s => s.verdict === "match")) verdict = "match";
     if (judgment.decision.stop && reasons.length === 1 && reasons[0] === "mismatch" &&
         judgment.screens.some(s => s.verdict === "mismatch")) verdict = "mismatch";
+    if (judgment.decision.stop && reasons.length === 1 && reasons[0] === "basis-changed" && judgment.heldBasis &&
+        judgment.heldBasis !== judgment.basis.digest && judgment.screens.every(s => s.verdict === "match")) verdict = "basis-changed";
   }
   return { version: 1, pr: pull.number, head: pull.head.sha, base: pull.base.sha, basis: basisKey(pull),
     judgeRun: runId, judgeAttempt: runAttempt, captureRun: judgment.captureRun, captureAttempt: capture?.run_attempt ?? null,
     captureArtifact: artifact?.id ?? null, judgment: digest(judgment), verdict };
 }
 
-export function ownerApproval(comments, ownerId, token, finishedAt) {
+const REVIEWS = Object.freeze({
+  mismatch: { command: "judge-wrong", accepted: "Owner accepted this exact judgment as wrong",
+    open: "Screen mismatch; see shadow run for the exact review fingerprint" },
+  "basis-changed": { command: "intent-changed", accepted: "Owner confirmed this exact change of intent",
+    open: "Basis changed after a stop; owner must confirm the new intent" },
+});
+export const reviewPrefix = (command, token) => "/stagekeeper " + command + " " + token + " ";
+
+export function ownerApproval(comments, ownerId, token, finishedAt, command = "judge-wrong") {
   if (!Number.isSafeInteger(ownerId) || ownerId <= 0 || !Number.isFinite(Date.parse(finishedAt))) return null;
-  const prefix = "/stagekeeper judge-wrong " + token + " ";
+  const prefix = reviewPrefix(command, token);
   return comments.find(c => c.user?.type === "User" && c.user.id === ownerId && c.created_at === c.updated_at && c.unedited === true &&
     Date.parse(c.created_at) >= Date.parse(finishedAt) && typeof c.body === "string" && c.body.startsWith(prefix) &&
     c.body.slice(prefix.length).trim().length > 0 && !/[\r\n]/.test(c.body))?.id ?? null;
@@ -70,9 +80,9 @@ export function evaluate({ pull, repo, scope, collisions, capture, judge, artifa
     receipt.judgeRun === judge.id && receipt.judgeAttempt === judge.run_attempt && /^[0-9a-f]{64}$/.test(receipt.judgment);
   if (!exact) return waiting("Evidence changed; capture or judge this revision again");
   if (receipt.verdict === "match" && judge.conclusion === "success") return out("success","Screen verdict: match");
-  if (receipt.verdict !== "mismatch" || judge.conclusion !== "failure") return blocked("No conclusive passing screen judgment");
+  const review = Object.hasOwn(REVIEWS, receipt.verdict) ? REVIEWS[receipt.verdict] : null;
+  if (!review || judge.conclusion !== "failure") return blocked("No conclusive passing screen judgment");
   const token = digest([repo, receiptId, receipt]);
-  const approval = ownerApproval(comments, ownerId, token, judge.updated_at);
-  return approval ? out("success","Owner accepted this exact judgment as wrong", { approval }) :
-    out("failure","Screen mismatch; see shadow run for the exact review fingerprint", { token });
+  const approval = ownerApproval(comments, ownerId, token, judge.updated_at, review.command);
+  return approval ? out("success", review.accepted, { approval }) : out("failure", review.open, { token, command: review.command });
 }

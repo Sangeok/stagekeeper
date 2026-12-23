@@ -8,6 +8,8 @@ const REASON = {
   failure: (_, failure) => `the judge failed: ${failure}`,
 };
 const MAX_CELL = 300;
+const MAX_CHANGED_LINE = 600;
+const MAX_CHANGED_LINES = 60;
 
 export function escapeText(value, limit = MAX_CELL) {
   const text = String(value ?? "").replace(/\s+/g, " ").trim();
@@ -45,6 +47,25 @@ function detailOf(screen, statements) {
   };
 }
 
+function changedBasis(changes) {
+  const lines = ["#### What changed since the stop", ""];
+  if (!changes) return [...lines, "The text of the earlier basis could not be read, so the change cannot be shown.", ""];
+  const entries = changes.sections.flatMap(section => [
+    ...section.removed.map(text => ({ name: section.name, mark: "Removed", text })),
+    ...section.added.map(text => ({ name: section.name, mark: "Added", text })),
+  ]);
+  let name = null;
+  for (const entry of entries.slice(0, MAX_CHANGED_LINES)) {
+    if (entry.name !== name) lines.push(`- ${escapeText(entry.name)}`);
+    name = entry.name;
+    lines.push(`  - ${entry.mark}: "${escapeText(entry.text, MAX_CHANGED_LINE)}"`);
+  }
+  if (entries.length > MAX_CHANGED_LINES) lines.push(`- ${entries.length - MAX_CHANGED_LINES} more changed lines are in \`judge.json\` of the judge run.`);
+  for (const target of changes.scenes) lines.push(`- The steps or settings of \`${codeText(target)}\` changed.`);
+  if (!entries.length && !changes.scenes.length) lines.push("Only the order, the spacing or the source of the lines changed.");
+  return [...lines, ""];
+}
+
 export function renderComment(result) {
   const lines = [MARKER, "### Screen judge", ""];
   lines.push(`Head \`${short(result.head)}\` · [capture run](${result.captureUrl}) · [judge run](${result.runUrl})`, "", summaryLine(result), "");
@@ -53,6 +74,7 @@ export function renderComment(result) {
   if (result.unreadDocs.length) lines.push(`- Linked documents that could not be read: ${result.unreadDocs.map(path => `\`${codeText(path)}\``).join(", ")}.`);
   if (result.previousUnread) lines.push("- No earlier judgment of this pull request could be read, so a changed basis could not be checked.");
   if (lines.at(-1) !== "") lines.push("");
+  if (result.decision.reasons.includes("basis-changed")) lines.push(...changedBasis(result.basisChanges));
   const screens = [...result.screens].sort((a, b) => ORDER[a.verdict] - ORDER[b.verdict] || a.name.localeCompare(b.name));
   if (screens.length) {
     lines.push("| Result | Screen | Width | Statement | What the picture shows |", "| --- | --- | --- | --- | --- |");
