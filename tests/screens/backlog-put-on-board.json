@@ -1,0 +1,16 @@
+{
+  "route": "/p/demo/backlog",
+  "steps": [
+    {
+      "click": {
+        "role": "button",
+        "name": "Put on the board"
+      }
+    },
+    {
+      "wait": {
+        "text": "Why this one, now."
+      }
+    }
+  ]
+}
