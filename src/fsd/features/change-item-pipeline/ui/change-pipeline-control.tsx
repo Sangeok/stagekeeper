@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ActionResult } from "@/fsd/shared/api/result";
 import { Button } from "@/fsd/shared/ui/button";
+import { Select } from "@/fsd/shared/ui/field";
 import type { ChangePipelineInput } from "../model/change-input";
 
 export type ChangePipelineAction = (input: ChangePipelineInput) => Promise<ActionResult<null>>;
@@ -32,9 +33,9 @@ export function ChangePipelineControl({ itemKey, updatedAt, pipelines, change }:
   };
   if (pipelines.length === 0) return null;
   return <div className="flex flex-col items-start gap-2">
-    <label className="flex items-center gap-3 text-sm">Change pipeline<select aria-label="Change pipeline" value={selected} disabled={pending || unknown} className="rounded border border-edge bg-paper p-1" onChange={event => setSelected(event.target.value)}>
+    <label className="flex items-center gap-3 text-sm">Change pipeline<Select aria-label="Change pipeline" value={selected} disabled={pending || unknown} onChange={event => setSelected(event.target.value)}>
       <option value="">Choose a pipeline</option>{pipelines.map(pipeline => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}
-    </select></label>
+    </Select></label>
     <Button size="sm" disabled={pending || unknown || selected === ""} onClick={submit}>{pending ? "Changing…" : "Change pipeline"}</Button>
     {error ? <><p role="alert" className="text-xs text-risk">{error}</p><Button size="sm" disabled={pending} onClick={() => window.location.reload()}>Refresh</Button></> : null}
   </div>;
