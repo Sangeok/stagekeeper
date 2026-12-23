@@ -1,0 +1,9 @@
+{
+  "route": "/p/demo/inbox",
+  "steps": [
+    { "click": { "role": "button", "name": "More actions" } },
+    { "click": { "role": "button", "name": "Put on hold" } },
+    { "click": { "role": "button", "name": "Put on hold", "nth": 1 } },
+    { "wait": { "role": "button", "name": "Resume planning", "nth": 1 } }
+  ]
+}

@@ -190,3 +190,29 @@ it("keeps pinned runs on a model-only save and retires only unassigned work on a
     try { await cleanup(db, f.userId); } finally { await pool.disconnect(); }
   }
 });
+
+it("saving the same steps keeps unassigned project work and its open role, and a later step change still retires them", async () => {
+  const pool = connections(1); const [db] = pool.all;
+  const f = await fixture(db, { status: "done", plan: "pro" });
+  try {
+    const save = (definition: { steps: string[]; gates: string[] }, expectedVersion: number) => savePipelineDefinition(db, {
+      projectId: f.projectId, userId: f.userId, pipelineId: `default_${f.projectId}`, expectedVersion, definition });
+    const definition = { steps: ["assign-work", "plan", "implement", "accept"], gates: ["before-plan"] };
+    await db.backlogItem.create({ data: { projectId: f.projectId, key: "K-2", title: "Form", area: "web", source: "Issue #20: broken submit" } });
+    await headFor(db, f.projectId);
+    const { version: current } = await db.pipelineDefinition.findFirstOrThrow({ where: { pipelineId: `default_${f.projectId}` }, orderBy: { version: "desc" } });
+    assert.equal((await save(definition, current)).status, "success");
+    const head = await headFor(db, f.projectId);
+    assert.ok(head.action === "dispatch");
+    const run = await db.pipelineWorkRun.findUniqueOrThrow({ where: { id: head.entry.runId } });
+    const role = await db.agentRun.create({ data: { projectId: f.projectId, agent: "work-assigner", tokenId: "fixture", stepId: "start", workRunId: run.id, workEntryId: run.entryId } });
+
+    assert.equal((await save(definition, current + 1)).status, "success");
+    assert.deepEqual(await db.pipelineWorkRun.findUniqueOrThrow({ where: { id: run.id } }), run);
+    assert.deepEqual(await db.agentRun.findUniqueOrThrow({ where: { id: role.id } }), role);
+
+    assert.equal((await save({ ...definition, gates: ["before-plan", "before-implement"] }, current + 2)).status, "success");
+    assert.ok((await db.pipelineWorkRun.findUniqueOrThrow({ where: { id: run.id } })).closedAt);
+    assert.ok((await db.agentRun.findUniqueOrThrow({ where: { id: role.id } })).closedAt);
+  } finally { try { await cleanup(db, f.userId); } finally { await pool.disconnect(); } }
+});

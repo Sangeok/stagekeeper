@@ -1,8 +1,10 @@
-import { isRef, validateDefinition } from "@harness/app-core/pipeline/pipeline.mjs";
+import { isRef, itemGraph, validateDefinition } from "@harness/app-core/pipeline/pipeline.mjs";
 
 import type { GraphInput } from "@harness/app-core/pipeline/pipeline.mjs";
 
 export type PipelineInput = { status: string; active: boolean; hasPlan: boolean; hasValidation: boolean; hasImplementation: boolean };
+
+export const ITEM_STEPS_REQUIRED = "Assign work needs subsequent task steps or a Run rule pointing to a task pipeline.";
 
 export function validateExecutionGraph(graph: GraphInput, plan: string): { ok: true } | { ok: false; reason: string } {
   if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.gates)) return { ok: false, reason: "Pipeline steps are missing." };
@@ -14,6 +16,7 @@ export function pipelineInputReason(graph: GraphInput, target: PipelineInput): s
   const nodes = graph.nodes;
   if (target.status === "on_hold") return "Resume this work before starting a pipeline.";
   if (target.active) return "This work already has a running pipeline. Finish it before starting another.";
+  if (!itemGraph(graph).nodes.length) return ITEM_STEPS_REQUIRED;
   if (nodes.includes("plan")) {
     if (!nodes.includes("implement") && nodes.some(node => ["impl-verify", "qa", "accept"].includes(node))) return "Add Implement before checking newly planned work, or run the checks separately on an existing implementation.";
     return target.status === "proposed" ? null : "Planning starts on new work. Choose a backlog item.";
