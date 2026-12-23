@@ -33,7 +33,7 @@ export function createToolDeps(prisma: PrismaClient): ToolDeps {
     projectGet: (projectId) => loadProjectView((args) => prisma.project.findUniqueOrThrow(args), projectId),
     projectSync: (projectId, workspaces, language) => syncProject(prisma, { projectId, workspaces, language }),
     backlogAdd: (projectId, input) => board.addBacklog(projectId, { title: input.title, area: input.area, source: input.source,
-      type: input.type, addedBy: "work-discoverer", addedByRunId: input.runId }),
+      type: input.type, addedByRunId: input.runId }),
     backlogList: async (projectId, includeRemoved) => (await board.backlogWithStatus(projectId, includeRemoved)).map(backlogWithStatusView),
     backlogGet: async (projectId, key) => {
       const row = await prisma.backlogItem.findUnique({ where: { projectId_key: { projectId, key } } });

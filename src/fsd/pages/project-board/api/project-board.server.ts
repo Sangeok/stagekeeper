@@ -17,7 +17,7 @@ export async function loadProjectBoard(projectId: string, now: Date): Promise<Br
     executions,
     loadProjectRoster(prisma, projectId),
     loadPipelinesView(prisma, projectId),
-    prisma.pipelineRun.findMany({ where: { boardItem: { projectId } }, select: { boardItemId: true, version: { select: { pipeline: { select: { name: true } } } } } }),
+    prisma.pipelineRun.findMany({ where: { currentFor: { projectId } }, select: { boardItemId: true, version: { select: { pipeline: { select: { name: true } } } } } }),
     prisma.acceptanceFailure.findMany({ where: { clearedAt: null, boardItem: { projectId } }, select: { boardItemId: true } }),
   ]);
   const failedIds = new Set(failures.map(failure => failure.boardItemId));

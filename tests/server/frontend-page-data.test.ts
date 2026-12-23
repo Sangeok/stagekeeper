@@ -162,6 +162,28 @@ it("keeps backlog row order, removed/edit values, assignees and type-based defau
   assert.equal((await backlogModule.loadProjectBacklogPage("trusted", { includeRemoved: true, editKey: "missing" })).editingItem, undefined);
 });
 
+it("preselects a pipeline the owner can choose when the routed or default one cannot run", async () => {
+  const items = [
+    { id: "b1", key: "K-1", title: "Fix", area: "", source: "", status: null, removedAt: null, type: "fix", addedBy: "owner", removedReason: null },
+    { id: "b2", key: "K-2", title: "Plain", area: "", source: "", status: null, removedAt: null, type: null, addedBy: "owner", removedReason: null },
+  ];
+  const load = async (runnable: Record<string, boolean>) => (await loadModule<typeof Backlog>(backlogPath, {
+    "@/server/db": { prisma: { boardItem: { findMany: async () => [] } } },
+    "@/server/pipeline/api.server": { backlogWithStatus: async () => items },
+    "@/server/projects/api": { loadProjectRoster: async () => ["dev"] },
+    "@/server/pipeline/api": { loadPipelineCatalog: async (): Promise<PipelineCatalog> => ({ rules: { fix: "fix-pipeline" }, pipelines: [
+      { id: "default", name: "Default", isDefault: true, nodes: graph.nodes, runnable: runnable.default },
+      { id: "fix-pipeline", name: "Fix", isDefault: false, nodes: graph.nodes, runnable: runnable.fix },
+      { id: "other", name: "Other", isDefault: false, nodes: graph.nodes, runnable: runnable.other },
+    ] }) },
+    "@/server/projects/api.server": { projectAccess: async () => ({ available: true }) },
+  }).loadProjectBacklogPage("trusted", { includeRemoved: false, editKey: undefined })).preselected;
+  assert.deepEqual(json(await load({ default: true, fix: false, other: true })), { "K-1": "default", "K-2": "default" });
+  assert.deepEqual(json(await load({ default: false, fix: true, other: true })), { "K-1": "fix-pipeline", "K-2": "fix-pipeline" });
+  assert.deepEqual(json(await load({ default: false, fix: false, other: true })), { "K-1": "other", "K-2": "other" });
+  assert.deepEqual(json(await load({ default: false, fix: false, other: false })), { "K-1": "", "K-2": "" });
+});
+
 type Route = { default: (input: { params: Promise<{ slug: string; key?: string }>; searchParams?: Promise<Record<string, string>> }) => Promise<unknown> };
 type Composition = {
   slug: string; canWrite: boolean; item?: unknown; includeRemoved?: boolean;

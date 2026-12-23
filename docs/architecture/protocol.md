@@ -1035,7 +1035,7 @@ our hole은 관측과 코드 확정을 구분한 `file:line`을 적는다. `Effe
 
 - Key는 모든 추가 경로에서 기존·제거된 ITEM 숫자 suffix의 최대값+1을 발급한다.
   최소 두 자리이며 99 다음은 ITEM-100. 기존 FEAT 등의 key는 바꾸지 않는다.
-- `type`은 feat/fix/refactor/docs 또는 null. `addedBy`는 owner/feature-scout.
+- `type`은 feat/fix/refactor/docs 또는 null. `addedBy`는 owner 또는 추가한 실행의 에이전트(work-discoverer/feature-scout)이며 서버가 열린 실행에서 정한다.
   공개 backlog 응답(중첩 응답 포함)은 type·addedBy·removedReason을 보이고 내부
   `typeSetBy`·`addedByRunId`는 내보내지 않는다.
 - 사람의 type 변경은 읽어 둔 `typeBefore`에 대한 CAS이고, 제목만 고친 저장은 type 작성자를 바꾸지 않는다.
