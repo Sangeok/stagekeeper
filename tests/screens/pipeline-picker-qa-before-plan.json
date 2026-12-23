@@ -1,0 +1,9 @@
+{
+  "route": "/p/demo/pipeline",
+  "steps": [
+    {"click": {"role": "button", "name": "Default"}},
+    {"click": {"role": "button", "name": "Insert before Plan"}},
+    {"fill": {"label": "Search steps and pipelines"}, "value": "quality assurance"},
+    {"wait": {"text": "qa must be between implement and accept"}}
+  ]
+}
