@@ -97,7 +97,8 @@ export async function completeAuthorization(deps: Dependencies, input: { userId:
   let retained = false;
   try {
     const identity = await deps.provider.user(credentials.value.accessToken);
-    if (!identity.ok || identity.value !== input.githubId) {
+    if (!identity.ok) { await deps.store.failAttempt(attempt.id, identity.code); return identity; }
+    if (identity.value !== input.githubId) {
       await deps.store.failAttempt(attempt.id, "ACCOUNT_MISMATCH");
       return failure("ACCOUNT_MISMATCH");
     }

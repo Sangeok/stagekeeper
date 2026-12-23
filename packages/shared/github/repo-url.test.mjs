@@ -38,10 +38,20 @@ describe("parseRepoUrl", () => {
     assert.equal(parseRepoUrl("example.com/thing"), null);
   });
 
+  it("reads repository names that start with a dot or an underscore", () => {
+    for (const repo of [".github", "_notes", "_"]) {
+      assert.deepEqual(parseRepoUrl(`https://github.com/Sangeok/${repo}`), { owner: "Sangeok", repo }, repo);
+      assert.deepEqual(parseRepoUrl(`git@github.com:Sangeok/${repo}.git`), { owner: "Sangeok", repo }, repo);
+    }
+    assert.equal(parseRepoUrl("https://github.com/Sangeok/.."), null);
+  });
+
   it("rejects names that SEGMENT forbids", () => {
     assert.equal(parseRepoUrl("git@github.com:Sangeok/bad..git"), null);
     assert.equal(SEGMENT.test("ok-name_1.x"), true);
     assert.equal(SEGMENT.test("-leading"), false);
     assert.equal(SEGMENT.test("trailing."), false);
+    assert.equal(SEGMENT.test("."), false);
+    assert.equal(SEGMENT.test(".."), false);
   });
 });

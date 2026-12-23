@@ -90,10 +90,10 @@ it("passes a failed public list through the real loader and route into the exist
   for (const status of ["not-connected", "connected"] as const) {
     const connection = { available: true, status, revision: status === "connected" ? 3 : null, notice: null };
     const loader = loadModule<typeof import("../../src/fsd/features/create-project/index.server")>("src/fsd/features/create-project/api/repository-picker.server.ts", {
-      "next/headers": { cookies: async () => ({ get: () => undefined }) },
+      "next/headers": { cookies: async () => ({ get: (name: string) => name === "stagekeeper-github" ? { value: "binding" } : undefined }) },
       "@/server/github/api.server": {
         listPublicRepos: async (login: string) => { assert.equal(login, "login"); return { ok: false, category: "request" }; },
-        loadRepositoryConnection: async (userId: string, browser: null) => { assert.equal(userId, "user"); assert.equal(browser, null); return connection; },
+        loadRepositoryConnection: async (userId: string, browser: string | null) => { assert.equal(userId, "user"); assert.equal(browser, "binding"); return connection; },
       },
     });
     let rendered: ComponentProps<typeof NewProjectForm> | undefined;

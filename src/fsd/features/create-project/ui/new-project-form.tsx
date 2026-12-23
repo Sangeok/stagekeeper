@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useCallback, useRef, useState, type ReactElement } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 
 import { devicesInstallPath } from "@/fsd/shared/routes/devices";
@@ -12,7 +12,7 @@ import { IDLE, type CreateProjectState } from "../model/create-project-state";
 import { SLUG_HINT } from "../model/project-slug";
 import type { RepoOption } from "../model/repo-url";
 import { selectedRepository } from "../model/repository-selection";
-import { initialRepositoryEntry, transitionRepositoryEntry, type RepositoryEntryEvent } from "../model/repository-entry-state";
+import { DEFAULT_BRANCH, initialRepositoryEntry, transitionRepositoryEntry, type RepositoryEntryEvent } from "../model/repository-entry-state";
 import { combineRepositories, OFF_PICKER, type PickerInitialState, type SavedDraft } from "../model/github-connection-state";
 import { useRepositoryPicker } from "../model/use-repository-picker";
 import { RepositoryConnectionPanel } from "./repository-connection-panel";
@@ -82,11 +82,13 @@ function NewProjectFormContents({ action, defaultOwner, repos, repoLoadFailed, p
   const [entry, setEntry] = useState(() => initialRepositoryEntry(repos.length === 0 && !(picker.connection.available && picker.connection.status === "connected")));
   const { selection, manual: isManualEntry, editing: isEditing, query, urlDraft: urlText } = entry;
   const [slug, setSlug] = useState("");
-  const [branch, setBranch] = useState("main");
+  const [branch, setBranch] = useState(DEFAULT_BRANCH);
   const [name, setName] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [branchTouched, setBranchTouched] = useState(false);
   const locallyEdited = useRef(false);
+  const holdsAuthorizedBranch = useRef(false);
+  useEffect(() => { holdsAuthorizedBranch.current = selection.source === "authorized" && !branchTouched; }, [selection.source, branchTouched]);
   const restore = useCallback((draft: SavedDraft) => {
     if (locallyEdited.current) return false;
     setEntry({ selection: draft.selection, manual: draft.manual, editing: draft.editing, query: "", urlDraft: draft.urlDraft });
@@ -94,6 +96,7 @@ function NewProjectFormContents({ action, defaultOwner, repos, repoLoadFailed, p
     return true;
   }, []);
   const invalidateSelection = useCallback(() => {
+    if (holdsAuthorizedBranch.current) setBranch(DEFAULT_BRANCH);
     setEntry(previous => previous.selection.source === "authorized" ? { ...previous, selection: { source: "url", url: "" }, manual: true, editing: false, urlDraft: "", query: "" } : previous);
   }, []);
   const github = useRepositoryPicker(picker, restore, expireSession, invalidateSelection);
@@ -114,7 +117,7 @@ function NewProjectFormContents({ action, defaultOwner, repos, repoLoadFailed, p
 
   const changeEntry = (event: RepositoryEntryEvent) => {
     locallyEdited.current = true;
-    const next = transitionRepositoryEntry(entry, event, { defaultOwner, slugTouched });
+    const next = transitionRepositoryEntry(entry, event, { defaultOwner, slugTouched, branchTouched });
     setEntry(next.state);
     if (next.slug !== undefined) setSlug(next.slug);
     if (next.branch !== undefined) setBranch(next.branch);
