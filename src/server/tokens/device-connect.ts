@@ -1,5 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { readDatabaseClockIn } from "@/server/database-clock";
+import { lockProjectOwnerIn } from "@/server/projects/api";
 import type { RequestRateFailure } from "@/server/result";
 import { hashToken, newToken } from "./token-crypto";
 
@@ -17,6 +19,7 @@ const DEVICE_OS = ["macos", "windows", "linux", "other"] as const;
 type ConnectDb = Pick<PrismaClient, "deviceConnectRequest" | "userToken" | "$transaction">;
 type ConnectCodeLimit = (userId: string) => Promise<RequestRateFailure | null>;
 type ConnectLookupFailure = { ok: false; reason: "no-match" | "expired" };
+type ConnectDecisionFailure = ConnectLookupFailure | { ok: false; reason: "session-ended" | "account-restricted" };
 type CreateFailure = { ok: false; reason: string; code?: never };
 
 export type DeviceOs = (typeof DEVICE_OS)[number];
@@ -94,7 +97,7 @@ export async function createConnectRequest(
   }
 }
 
-async function waitingRequest(db: ConnectDb, code: unknown, at: Date) {
+async function waitingRequest(db: Pick<ConnectDb, "deviceConnectRequest">, code: unknown, at: Date) {
   const normalized = normalizeCode(code);
   const row = normalized ? await db.deviceConnectRequest.findUnique({ where: { code: normalized } }) : null;
   if (!row || row.state !== "pending") return { ok: false, reason: "no-match" } as const;
@@ -118,19 +121,27 @@ export async function findConnectRequest(
 export async function decideConnectRequest(
   db: ConnectDb,
   limitCode: ConnectCodeLimit,
-  input: { userId: string; code: string; decision: ConnectDecision },
+  input: { userId: string; webSessionVersion: number; code: string; decision: ConnectDecision },
   at: Date,
-): Promise<{ ok: true; item: null } | ConnectLookupFailure | RequestRateFailure> {
+): Promise<{ ok: true; item: null } | ConnectDecisionFailure | RequestRateFailure> {
   if (input.decision !== "allow" && input.decision !== "deny") throw new Error("Invalid connect decision");
   const limited = await limitCode(input.userId);
   if (limited) return limited;
-  const found = await waitingRequest(db, input.code, at);
-  if (!found.ok) return found;
-  const decided = await db.deviceConnectRequest.updateMany({
-    where: { id: found.row.id, state: "pending", expiresAt: { gt: at } },
-    data: { state: input.decision === "allow" ? "allowed" : "denied", userId: input.userId, decidedAt: at },
-  });
-  return decided.count === 1 ? { ok: true, item: null } : { ok: false, reason: "no-match" };
+  return db.$transaction(async (tx) => {
+    await lockProjectOwnerIn(tx, input.userId);
+    const user = await tx.user.findUnique({ where: { id: input.userId }, select: { webSessionVersion: true, restrictedAt: true } });
+    if (!user || user.webSessionVersion !== input.webSessionVersion) return { ok: false, reason: "session-ended" };
+    if (user.restrictedAt != null) return { ok: false, reason: "account-restricted" };
+    const now = await readDatabaseClockIn(tx);
+    const validAt = now > at ? now : at;
+    const found = await waitingRequest(tx, input.code, validAt);
+    if (!found.ok) return found;
+    const decided = await tx.deviceConnectRequest.updateMany({
+      where: { id: found.row.id, state: "pending", expiresAt: { gt: validAt } },
+      data: { state: input.decision === "allow" ? "allowed" : "denied", userId: input.userId, decidedAt: at },
+    });
+    return decided.count === 1 ? { ok: true, item: null } : { ok: false, reason: "no-match" };
+  }, { isolationLevel: "ReadCommitted" });
 }
 
 export async function receiveConnectRequest(db: ConnectDb, input: { secret: string }, at: Date): Promise<ConnectReceipt> {
@@ -150,21 +161,36 @@ export async function receiveConnectRequest(db: ConnectDb, input: { secret: stri
   if (isExpired(row, at)) return { state: "expired" };
   if (row.state !== "allowed" || !row.userId) return { state: "pending" };
   const userId = row.userId;
-  const { plain, hash } = newToken();
   try {
-    await db.$transaction(async (tx) => {
+    return await db.$transaction(async (tx): Promise<ConnectReceipt> => {
+      await lockProjectOwnerIn(tx, userId);
+      const current = await tx.deviceConnectRequest.findUnique({ where: { id: row.id } });
+      if (!current || current.userId !== userId) return { state: "unknown" };
+      if (current.state === "denied") return { state: "denied" };
+      if (current.state === "received") return { state: "used" };
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { restrictedAt: true } });
+      if (!user) return { state: "unknown" };
+      if (user.restrictedAt != null) return { state: "denied" };
+      const now = await readDatabaseClockIn(tx);
+      const validAt = now > at ? now : at;
+      if (isExpired(current, validAt)) return { state: "expired" };
+      if (current.state !== "allowed") return { state: "pending" };
+      const { plain, hash } = newToken();
       const token = await tx.userToken.create({
-        data: { userId, hash, label: row.deviceName, deviceOs: row.deviceOs, usageTrackingStartedAt: at },
+        data: { userId, hash, label: current.deviceName, deviceOs: current.deviceOs, usageTrackingStartedAt: at },
         select: { id: true },
       });
-      const received = await tx.deviceConnectRequest.updateMany({ where: { id: row.id, state: "allowed" }, data: { state: "received", tokenId: token.id } });
+      const received = await tx.deviceConnectRequest.updateMany({
+        where: { id: row.id, userId, state: "allowed", tokenId: null, expiresAt: { gt: validAt } },
+        data: { state: "received", tokenId: token.id },
+      });
       if (received.count !== 1) throw new ReceiptTaken();
-    });
+      return { state: "connected", token: plain, device: { name: current.deviceName, os: current.deviceOs as DeviceOs } };
+    }, { isolationLevel: "ReadCommitted" });
   } catch (error) {
     if (error instanceof ReceiptTaken) return { state: "used" };
     throw error;
   }
-  return { state: "connected", token: plain, device: { name: row.deviceName, os: row.deviceOs as DeviceOs } };
 }
 
 export async function findConnectedDevice(db: Pick<PrismaClient, "userToken">, tokenId: string): Promise<ConnectedDevice | null> {

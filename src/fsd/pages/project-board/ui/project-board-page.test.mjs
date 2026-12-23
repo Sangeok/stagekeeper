@@ -25,7 +25,16 @@ describe("ProjectBoardPage", () => {
       ["FEAT-05", "FEAT-04", "FEAT-01", "FEAT-06", "FEAT-07", "FEAT-02", "FEAT-03"].map((key) => "/p/sample/items/" + key));
     assert.match(links[0].body, />FEAT-05<\/span>waiting for a plan request · 1 day/);
     assert.match(links[1].body, />In review<\/span>/);
-    assert.match(links[5].body, />Done<\/span>/);
+    assert.match(links[5].body, />Implemented<\/span>/);
+  });
+
+  it("labels a done item Accepted only after its acceptance record", () => {
+    const links = activityLinks(renderBoard([
+      row({ key: "A-1", status: "done", accepted: true, results: ["Accepted work."] }),
+      row({ key: "A-2", status: "done", results: ["Implemented work."] }),
+    ]));
+    assert.match(links[0].body, />Accepted<\/span>/);
+    assert.match(links[1].body, />Implemented<\/span>/);
   });
 
   it("keeps active rows dark and done or held rows quiet", () => {
@@ -35,13 +44,13 @@ describe("ProjectBoardPage", () => {
     assert.match(links[6].body, /<span class="text-sm text-quiet">/);
   });
 
-  it("renders the latest completion with its Done badge instead of an old hold question", () => {
+  it("renders the latest completion with its Implemented badge instead of an old hold question", () => {
     const links = activityLinks(renderBoard([
       row({ key: "ITEM-09", status: "done", pipelineName: "Release", results: ["Open: A or B?", "Implementation span completed."] }),
     ]));
     assert.equal(links[0].href, "/p/sample/items/ITEM-09");
     assert.match(links[0].body, />ITEM-09<\/span>Implementation span completed\./);
-    assert.match(links[0].body, />Done<\/span>/);
+    assert.match(links[0].body, />Implemented<\/span>/);
     assert.match(links[0].body, />Release<\/span>/);
     assert.doesNotMatch(links[0].body, /Open: A or B/);
   });

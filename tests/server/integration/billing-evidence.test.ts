@@ -1,0 +1,396 @@
+import assert from "node:assert/strict";
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { it, type TestContext } from "node:test";
+import { reconcileBillingEvidence } from "../../../src/server/billing/api.server";
+import { createPolarGateway, parseSubscriptions } from "../../../src/server/billing/polar";
+import { syncSubscription } from "../../../src/server/billing/sync";
+import { processPolarWebhook } from "../../../src/server/billing/webhook";
+import { changeUserPlan } from "../../../src/server/projects/api";
+import { checkpoint, connections, testDatabaseUrl } from "./support";
+
+const databases = ["stagekeeper_test_suite", "stagekeeper_test_ci", "stagekeeper_test_members"];
+const testUrl = new URL(testDatabaseUrl());
+const synthetic = databases.includes(testUrl.pathname.slice(1))
+  && ["localhost", "127.0.0.1", "[::1]"].includes(testUrl.hostname);
+const capture = { skip: synthetic ? false : "Billing evidence requires a loopback synthetic database." };
+
+const org = "example-org";
+const products = { pro: { month: "pro-month", year: "pro-year" }, max: { month: "max-month", year: "max-year" } };
+const memberCreatedAt = new Date("2025-11-01T00:00:00.000Z");
+const created = "2025-11-02T00:00:00.000Z";
+const observed = new Date("2025-11-18T00:00:00.000Z");
+const newer = new Date("2025-11-19T00:00:00.000Z");
+const changed = new Date("2025-11-20T00:00:00.000Z");
+const key = (kind: string, id: string) => createHash("sha256").update(`${kind}:${id}`).digest("hex");
+const page = (items: unknown[], max_page = items.length ? 1 : 0, total_count = items.length) =>
+  ({ items, pagination: { max_page, total_count } });
+
+async function setup(t: TestContext) {
+  const pool = connections(1);
+  const [db] = pool.all;
+  const env = {
+    DATABASE_URL: process.env.DATABASE_URL,
+    ADMIN_REALM: process.env.ADMIN_REALM,
+    STAGEKEEPER_LOCAL_BILLING_LEDGER: process.env.STAGEKEEPER_LOCAL_BILLING_LEDGER,
+  };
+  Object.assign(process.env, { DATABASE_URL: testDatabaseUrl(), ADMIN_REALM: "local", STAGEKEEPER_LOCAL_BILLING_LEDGER: "1" });
+  const users: string[] = [];
+  const deliveryIds: string[] = [];
+  t.after(async () => {
+    try {
+      await db.polarWebhookDelivery.deleteMany({ where: { id: { in: deliveryIds } } });
+      await db.user.deleteMany({ where: { id: { in: users } } });
+    } finally {
+      for (const [name, value] of Object.entries(env)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      await pool.disconnect();
+    }
+  });
+  async function addMember() {
+    const user = await db.user.create({ data: {
+      id: randomUUID(), login: "synthetic-billing-member",
+      githubId: -Math.floor(Math.random() * 2_000_000_000), createdAt: memberCreatedAt,
+    } });
+    users.push(user.id);
+    return user.id;
+  }
+  return { db, addMember, deliveryIds, userId: await addMember() };
+}
+
+function records(userId: string, suffix = userId) {
+  const id = (name: string) => name + "-" + suffix;
+  const object = (name: string, created_at = created) => ({ id: id(name), created_at, modified_at: null });
+  const customer = {
+    id: id("customer"), external_id: userId, organization_id: org, deleted_at: null,
+    email: "fixture-pii@example.invalid", billing_address: { city: "fixture-address" },
+  };
+  const product = (id: string, recurring_interval: string) => ({
+    id, organization_id: org, is_recurring: true, recurring_interval, recurring_interval_count: 1,
+  });
+  const currentProduct = product(products.max.year, "year");
+  const historicalProduct = product(products.pro.month, "month");
+  const contract = (name: string, product_id: string, recurring_interval: string) => ({
+    ...object(name), customer_id: customer.id, product_id, recurring_interval, recurring_interval_count: 1, currency: "usd", units: null,
+  });
+  const upgraded = contract("agreement", currentProduct.id, currentProduct.recurring_interval);
+  const trial = contract("trial", historicalProduct.id, historicalProduct.recurring_interval);
+  const subscription = (basis: typeof upgraded, product: typeof currentProduct, status: string, amount: number) => ({
+    ...basis, customer, product, status, amount, current_period_start: created, current_period_end: "2026-11-02T00:00:00Z",
+    started_at: created as string | null, ended_at: null as string | null, cancel_at_period_end: true, meters: [],
+    prices: [{ id: id("price"), product_id: product.id, amount_type: "fixed", source: "catalog", price_currency: "USD", price_amount: amount }],
+  });
+  const order = (name: string, subscription: typeof upgraded, subtotal: number, discount: number, tax: number) => ({
+    ...object(name, "2025-11-04T00:00:00.000Z"), customer, customer_id: customer.id,
+    product: historicalProduct, product_id: historicalProduct.id, subscription, subscription_id: subscription.id,
+    currency: "usd", billing_reason: "subscription_create", units: null, paid: true, status: "paid",
+    subtotal_amount: subtotal, discount_amount: discount, net_amount: subtotal - discount, tax_amount: tax,
+    total_amount: subtotal - discount + tax, due_amount: subtotal - discount + tax, applied_balance_amount: 0,
+    refunded_amount: 0, refunded_tax_amount: 0,
+    items: [{ id: id(name + "-item"), amount: subtotal, tax_amount: tax, proration: false,
+      product_price_id: id("historical-price"), start_timestamp: null, end_timestamp: null }],
+  });
+  const paidOrder = order("order", upgraded, 1200, 100, 100);
+  const trialOrder = order("zero-order", trial, 0, 0, 0);
+  const payment = (name: string, status: string, created_at: string, order_id = paidOrder.id, amount = paidOrder.due_amount) => ({
+    ...object(name, created_at), status, organization_id: org, order_id, amount, currency: "usd",
+    processor_metadata: { card_number: "synthetic-card-marker" },
+  });
+  const refund = (name: string, status: string, created_at: string, amount: number, tax_amount: number) => ({
+    ...payment(name, status, created_at, paidOrder.id, amount), customer_id: customer.id, subscription_id: upgraded.id, tax_amount, dispute: null,
+  });
+  return {
+    subscriptions: [subscription(upgraded, currentProduct, "active", 29000), subscription(trial, historicalProduct, "trialing", 1200)],
+    orders: [{ ...paidOrder, status: "partially_refunded", refunded_amount: 400, refunded_tax_amount: 40 }, trialOrder],
+    payments: [
+      payment("failed", "failed", "2025-11-04T14:59:59.000Z"),
+      payment("paid", "succeeded", "2025-11-04T15:00:00.000Z"),
+      payment("pending", "pending", "2025-11-04T14:59:59.500Z"),
+      payment("zero", "succeeded", "2025-11-04T15:00:00.000Z", trialOrder.id, 0),
+    ],
+    refunds: [
+      refund("refund-first", "succeeded", "2025-11-06T14:59:59.000Z", 300, 30),
+      refund("refund-second", "succeeded", "2025-11-06T15:00:00.000Z", 100, 10),
+      refund("refund-pending", "pending", "2025-11-06T15:01:00.000Z", 45, 0),
+      refund("refund-failed", "failed", "2025-11-06T15:02:00.000Z", 65, 0),
+      refund("refund-canceled", "canceled", "2025-11-06T15:03:00.000Z", 55, 0),
+    ],
+    disputes: [] as { id: string; order_id: string; organization_id: string }[],
+  };
+}
+
+type Records = ReturnType<typeof records>;
+type Resource = keyof Records;
+type Overrides = Partial<Record<Resource, (pageNumber: number) => Response | Promise<Response>>>;
+type Transport = Parameters<typeof reconcileBillingEvidence>[0]["transport"];
+
+function source(userId: string, rows: Records, overrides: Overrides = {}, calls?: string[]): Transport {
+  return async request => {
+    const url = new URL(request.url);
+    const resource = url.pathname.split("/")[2] as Resource;
+    assert.ok(Object.hasOwn(rows, resource));
+    assert.equal(url.host, "billing-evidence.invalid");
+    assert.equal(request.headers.get("Polar-Version"), "2026-10");
+    assert.equal(request.method, "GET");
+    assert.equal(url.searchParams.get("organization_id"), org);
+    if (resource === "payments") assert.equal(url.searchParams.get("customer_id"), rows.subscriptions[0].customer_id);
+    else if (resource === "disputes") assert.deepEqual(url.searchParams.getAll("order_id").sort(), rows.orders.map(order => order.id).sort());
+    else assert.equal(url.searchParams.get("external_customer_id"), userId);
+    const number = Number(url.searchParams.get("page"));
+    calls?.push(resource + "/" + number);
+    return overrides[resource]?.(number) ?? Response.json(page(rows[resource]));
+  };
+}
+
+function reconcile(userId: string, transport: Transport, observedAt = observed) {
+  return reconcileBillingEvidence({ organizationId: org, products, transport }, { userId, observedAt });
+}
+
+it("reconciles paged historical orders once and stores only hashed references and payment facts", capture, async t => {
+  const { db, userId } = await setup(t);
+  const rows = records(userId);
+  const manual = await db.subscription.create({ data: { userId, plan: "pro", source: "manual" } });
+  const calls: string[] = [];
+  const transport = source(userId, rows, {
+    payments: number => Response.json(page(number === 1 ? rows.payments.slice(0, 2) : rows.payments.slice(1), 2, 4)),
+  }, calls);
+  assert.equal(await reconcile(userId, transport), "applied");
+  assert.deepEqual(calls, ["subscriptions/1", "orders/1", "payments/1", "payments/2", "refunds/1", "disputes/1"]);
+  const snapshot = await db.billingSnapshot.findUniqueOrThrow({ where: { userId } });
+  assert.deepEqual(Object.keys(snapshot).sort(), ["digest", "observedAt", "userId"]);
+  assert.match(snapshot.digest, /^[a-f0-9]{64}$/);
+  assert.deepEqual(snapshot.observedAt, observed);
+  assert.equal(await reconcile(userId, source(userId, { ...rows, payments: [...rows.payments].reverse() })), "unchanged");
+  assert.deepEqual(await db.billingSnapshot.findUnique({ where: { userId } }), snapshot);
+
+  const contract = await db.billingAgreement.findUniqueOrThrow({ where: { key: key("subscription", rows.subscriptions[0].id) } });
+  assert.deepEqual(contract, {
+    key: key("subscription", rows.subscriptions[0].id), userId, plan: "max", interval: "year", status: "active",
+    amountCents: 29000, startedAt: new Date(created), endedAt: null, periodEnd: new Date("2026-11-02T00:00:00Z"), cancelAtPeriodEnd: true,
+  });
+  assert.equal(await db.billingAgreement.count({ where: { userId } }), 2);
+  const movement = await db.billingMovement.findMany({ where: { agreement: { userId } }, orderBy: { at: "asc" } });
+  assert.deepEqual(movement.map(({ kind, amountCents, taxCents }) => [kind, amountCents, taxCents]), [
+    ["failed", 1200, 0], ["pending", 1200, 0], ["paid", 1200, 100], ["refunded", 330, 30], ["refunded", 110, 10],
+    ["refund_pending", 45, 0], ["refund_failed", 65, 0], ["refund_failed", 55, 0],
+  ]);
+  const paid = movement.find(row => row.kind === "paid")!;
+  const firstRefund = movement.find(row => row.kind === "refunded")!;
+  assert.deepEqual(paid, {
+    key: key("payment", rows.payments[1].id), agreementKey: contract.key, orderKey: key("order", rows.orders[0].id),
+    at: new Date(rows.payments[1].created_at), plan: "pro", interval: "month", kind: "paid", amountCents: 1200, taxCents: 100,
+  });
+  const koreaDay = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: "Asia/Seoul" });
+  assert.deepEqual([koreaDay.format(paid.at), koreaDay.format(firstRefund.at), koreaDay.format(movement[4].at)], ["2025-11-05", "2025-11-06", "2025-11-07"]);
+  assert.doesNotMatch(JSON.stringify([snapshot, contract, movement]), /fixture-pii|fixture-address|synthetic-card-marker|order-\w{8}|customer-\w{8}/);
+  await assert.rejects(db.billingMovement.create({ data: { ...paid, key: key("payment", randomUUID()) } }), { code: "P2002" });
+  assert.deepEqual(await db.subscription.findUnique({ where: { userId } }), manual);
+});
+
+it("rejects malformed ownership, relationships, prices, money, time, or incomplete pages without changing the ledger", capture, async t => {
+  const { db, userId } = await setup(t);
+  const original = records(userId);
+  assert.equal(await reconcile(userId, source(userId, original)), "applied");
+  const readLedger = () => db.billingSnapshot.findUnique({ where: { userId }, include: {
+    agreements: { orderBy: { key: "asc" }, include: { movements: { orderBy: { key: "asc" } } } },
+  } });
+  const before = await readLedger();
+  const invalid: [string, (rows: Records) => void][] = [
+    ["wrong external customer", rows => { rows.subscriptions[0].customer.external_id = "another-member"; }],
+    ["wrong organization", rows => { rows.orders[0].product = { ...rows.orders[0].product, organization_id: "another-org" }; }],
+    ["wrong subscription", rows => { rows.orders[0].subscription_id = "unlinked"; }],
+    ["wrong order", rows => { rows.payments[0].order_id = "unlinked"; }],
+    ["wrong refund owner", rows => { rows.refunds[0].customer_id = "another-customer"; }],
+    ["unknown currency", rows => { rows.payments[0].currency = "eur"; }],
+    ["unknown product", rows => { rows.subscriptions[0].product_id = "unknown-product"; }],
+    ["wrong interval", rows => { rows.subscriptions[0].recurring_interval = "month"; }],
+    ["unsupported price", rows => { rows.subscriptions[0].prices[0].amount_type = "metered_unit"; }],
+    ["applied balance", rows => { rows.orders[0].applied_balance_amount = 100; }],
+    ["wrong tax", rows => { rows.orders[0].tax_amount = 99; }],
+    ["wrong discount", rows => { rows.orders[0].discount_amount = 99; }],
+    ["fractional cents", rows => { rows.payments[1].amount = 1200.5; }],
+    ["partial collection", rows => { rows.payments[1].amount = 1199; }],
+    ["positive on free order", rows => { rows.payments[3].amount = 1; }],
+    ["positive on unpaid order", rows => { rows.orders[0].paid = false; rows.orders[0].status = "pending"; }],
+    ["missing positive attempt", rows => { rows.payments[1].status = "failed"; }],
+    ["second positive attempt", rows => { rows.payments[0].status = "succeeded"; }],
+    ["missing start with positive payment", rows => { rows.subscriptions[0].started_at = null; }],
+    ["missing end with positive payment", rows => { rows.subscriptions[0].status = "canceled"; }],
+    ["future payment", rows => { rows.payments[1].created_at = "2025-11-30T00:00:00Z"; }],
+    ["prior to member creation", rows => { rows.payments[1].created_at = "2025-10-31T00:00:00Z"; }],
+    ["no time zone", rows => { rows.payments[1].created_at = "2025-11-08T00:00:00"; }],
+    ["refund prior to charge", rows => { rows.refunds[0].created_at = "2025-11-04T14:59:59Z"; }],
+    ["refund total mismatch", rows => { rows.orders[0].refunded_amount = 500; }],
+    ["refund tax mismatch", rows => { rows.orders[0].refunded_tax_amount = 39; }],
+    ["refund aggregate exceeds principal", rows => {
+      rows.refunds[0].amount = 1100;
+      rows.orders[0].refunded_amount = 1200;
+    }],
+    ["dispute", rows => { rows.disputes.push({ id: "dispute", organization_id: org, order_id: rows.orders[0].id }); }],
+    ["conflicting duplicate", rows => { rows.payments.push({ ...rows.payments[1], amount: rows.payments[1].amount + 1 }); }],
+  ];
+  for (const [name, mutate] of invalid) {
+    const bad = records(userId);
+    mutate(bad);
+    assert.equal(await reconcile(userId, source(userId, bad), newer), "invalid", name);
+    assert.deepEqual(await readLedger(), before, name);
+  }
+
+  const partial = source(userId, original, {
+    refunds: number => Response.json(page(number === 1 ? original.refunds.slice(0, 2) : [], 2, original.refunds.length)),
+  });
+  assert.equal(await reconcile(userId, partial, newer), "invalid");
+  const inconsistent = source(userId, original, {
+    refunds: number => Response.json(page(original.refunds, 2, number === 1 ? original.refunds.length : original.refunds.length + 1)),
+  });
+  assert.equal(await reconcile(userId, inconsistent, newer), "invalid");
+  const unavailable = source(userId, original, { disputes: () => new Response("", { status: 503 }) });
+  assert.equal(await reconcile(userId, unavailable, newer), "unavailable");
+  assert.equal(await reconcile(userId, source(userId, original), new Date("2025-10-31T00:00:00Z")), "invalid");
+  assert.deepEqual(await readLedger(), before);
+});
+
+it("serializes equal observations, discards late evidence, and rolls back replacement if a write conflicts", capture, async t => {
+  const { db, userId, addMember } = await setup(t);
+  const rows = records(userId);
+  const other = await addMember();
+  const otherRows = records(other);
+  const update = source(userId, rows);
+  assert.equal(await reconcile(userId, update), "applied");
+  assert.equal(await reconcile(other, source(other, otherRows)), "applied");
+
+  const collision = source(other, records(other, userId));
+  const otherSnapshot = await db.billingSnapshot.findUniqueOrThrow({ where: { userId: other } });
+  assert.equal(await reconcile(other, collision, newer), "unavailable");
+  assert.deepEqual(await db.billingSnapshot.findUnique({ where: { userId: other } }), otherSnapshot);
+  assert.equal(await db.billingMovement.count({ where: { agreement: { userId: other } } }), 8);
+
+  const checkpointBeforeNewest = checkpoint();
+  const older = reconcile(userId, source(userId, rows, {
+    subscriptions: async () => {
+      await checkpointBeforeNewest.hook();
+      return Response.json(page(rows.subscriptions));
+    },
+  }), newer);
+  try {
+    await checkpointBeforeNewest.entered();
+    assert.equal(await reconcile(userId, update, changed), "applied");
+  } finally {
+    checkpointBeforeNewest.release();
+  }
+  assert.equal(await older, "stale");
+
+  const later = new Date("2025-11-21T00:00:00Z");
+  const identical = await Promise.all([reconcile(userId, update, later), reconcile(userId, update, later)]);
+  assert.deepEqual(identical.sort(), ["applied", "unchanged"]);
+  const sameTime = new Date("2025-11-22T00:00:00Z");
+  const amended = records(userId);
+  amended.subscriptions[0].cancel_at_period_end = false;
+  const conflict = await Promise.all([reconcile(userId, update, sameTime), reconcile(userId, source(userId, amended), sameTime)]);
+  assert.deepEqual(conflict.sort(), ["applied", "conflict"]);
+  assert.deepEqual((await db.billingSnapshot.findUniqueOrThrow({ where: { userId } })).observedAt, sameTime);
+  assert.equal(await db.billingMovement.count({ where: { agreement: { userId } } }), 8);
+});
+
+it("keeps empty observations and removes all archived evidence when the member is deleted during a read", capture, async t => {
+  const { db, userId, addMember } = await setup(t);
+  const emptyUser = await addMember();
+  const empty: Transport = async () => Response.json(page([]));
+  assert.equal(await reconcile(emptyUser, empty), "applied");
+  assert.equal(await db.billingAgreement.count({ where: { userId: emptyUser } }), 0);
+  assert.deepEqual((await db.billingSnapshot.findUniqueOrThrow({ where: { userId: emptyUser } })).observedAt, observed);
+  assert.equal(await reconcile(emptyUser, empty), "unchanged");
+  const rows = records(userId);
+  assert.equal(await reconcile(userId, source(userId, rows)), "applied");
+
+  const delayed = checkpoint();
+  const deleting = reconcile(userId, source(userId, rows, {
+    orders: async () => {
+      await delayed.hook();
+      return Response.json(page(rows.orders));
+    },
+  }), newer);
+  try {
+    await delayed.entered();
+    await db.user.delete({ where: { id: userId } });
+  } finally {
+    delayed.release();
+  }
+  assert.equal(await deleting, "missing_member");
+  assert.equal(await db.billingSnapshot.findUnique({ where: { userId } }), null);
+  assert.equal(await db.billingAgreement.count({ where: { userId } }), 0);
+  assert.equal(await db.billingMovement.count({ where: { orderKey: key("order", rows.orders[0].id) } }), 0);
+  let reads = 0;
+  const unexpected = async () => { reads++; return Response.json(page([])); };
+  assert.equal(await reconcile(userId, unexpected), "missing_member");
+  process.env.STAGEKEEPER_LOCAL_BILLING_LEDGER = "0";
+  assert.equal(await reconcile(emptyUser, unexpected), "closed");
+  assert.equal(reads, 0);
+});
+
+it("uses verified deliveries to trigger entitlement sync and separately reconciles repeated orders and missed refunds", capture, async t => {
+  const { db, userId, deliveryIds } = await setup(t);
+  const rows = records(userId);
+  const bytes = Buffer.from("standard-webhooks-synthetic-test-only");
+  const config = {
+    products, accessToken: "polar_oat_synthetic", webhookSecret: "whsec_" + bytes.toString("base64"),
+    server: "sandbox" as const, openedOn: "2025-11-01",
+  };
+  const gateway = createPolarGateway(config);
+  const [initialOrder] = rows.orders;
+  const noRefunds = { ...rows, orders: [{
+    ...initialOrder, status: "paid", refunded_amount: 0, refunded_tax_amount: 0,
+  }, ...rows.orders.slice(1)], refunds: [] };
+  const listed = parseSubscriptions(page(rows.subscriptions));
+  assert.ok(listed);
+
+  const sign = (type: string, data: object, now = new Date()) => {
+    const body = JSON.stringify({ type, timestamp: now.toISOString(), data });
+    const id = randomUUID();
+    deliveryIds.push(id);
+    const timestamp = Math.floor(now.getTime() / 1000);
+    const signature = createHmac("sha256", bytes).update(`${id}.${timestamp}.${body}`).digest("base64");
+    return { body, now, headers: { "webhook-id": id, "webhook-timestamp": String(timestamp), "webhook-signature": "v1," + signature } };
+  };
+
+  let syncs = 0;
+  const reconciliations: string[] = [];
+  const deps = {
+    db, gateway, sync: async (id: string) => {
+      syncs++;
+      await syncSubscription({
+        config,
+        gateway: { listSubscriptions: async (member: string) => { assert.equal(member, userId); return listed; } },
+        readSource: async (member: string) => (await db.subscription.findUnique({ where: { userId: member } }))?.source ?? null,
+        changePlan: input => changeUserPlan(db, input),
+      }, id, observed);
+      reconciliations.push(await reconcile(id, source(userId, noRefunds)));
+    },
+  };
+
+  const notification = sign("subscription.updated", { customer: { external_id: userId }, order_id: initialOrder.id });
+  const tampered = { ...notification, body: notification.body.replace(initialOrder.id, "unverified") };
+  assert.equal(await processPolarWebhook(deps, tampered), "rejected");
+  assert.equal(await db.subscription.findUnique({ where: { userId } }), null);
+  assert.equal(await db.billingSnapshot.findUnique({ where: { userId } }), null);
+  assert.equal(await db.polarWebhookDelivery.findUnique({ where: { id: notification.headers["webhook-id"] } }), null);
+  assert.equal(await processPolarWebhook(deps, notification), "applied");
+  assert.equal(await processPolarWebhook(deps, notification), "duplicate");
+  assert.equal(await processPolarWebhook(deps, sign("order.paid", { customer: { external_id: userId }, id: initialOrder.id })), "applied");
+  assert.deepEqual(reconciliations, ["applied", "unchanged"]);
+  const entitlement = await db.subscription.findUniqueOrThrow({ where: { userId } });
+  assert.equal(entitlement.source, "polar");
+  assert.equal(entitlement.plan, "max");
+  const movements = { where: { agreement: { userId } } };
+  assert.deepEqual((await db.billingMovement.findMany({ ...movements, orderBy: { at: "asc" } })).map(row => row.kind), ["failed", "pending", "paid"]);
+
+  const refundNotice = sign("refund.updated", { id: rows.refunds[0].id, customer_id: rows.refunds[0].customer_id, order_id: initialOrder.id });
+  assert.equal(await processPolarWebhook(deps, refundNotice), "ignored");
+  assert.equal(syncs, 2);
+  assert.equal(await db.billingMovement.count(movements), 3);
+  assert.equal(await reconcile(userId, source(userId, rows), newer), "applied");
+  assert.equal(await db.billingMovement.count({ where: { agreement: { userId }, kind: "paid" } }), 1);
+  assert.equal(await db.billingMovement.count({ where: { agreement: { userId }, kind: "refunded" } }), 2);
+  assert.deepEqual(await db.subscription.findUnique({ where: { userId } }), entitlement);
+});

@@ -3,7 +3,7 @@ export type TokenUsageRecorder = (tokenId: string, at: Date) => Promise<void>;
 const USAGE_WRITE_INTERVAL_MS = 60_000;
 
 type UsageUpdate = {
-  where: { id: string; revokedAt: null; AND: [
+  where: { id: string; revokedAt: null; user: { restrictedAt: null }; AND: [
     { OR: [{ expiresAt: null }, { expiresAt: { gt: Date } }] },
     { OR: [{ lastUsedAt: null }, { lastUsedAt: { lte: Date } }] },
   ] };
@@ -17,6 +17,7 @@ export function makeRecordTokenUsage(db: UsageDb): TokenUsageRecorder {
       where: {
         id: tokenId,
         revokedAt: null,
+        user: { restrictedAt: null },
         AND: [
           { OR: [{ expiresAt: null }, { expiresAt: { gt: at } }] },
           { OR: [{ lastUsedAt: null }, { lastUsedAt: { lte: new Date(at.getTime() - USAGE_WRITE_INTERVAL_MS) } }] },

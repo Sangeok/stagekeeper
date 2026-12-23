@@ -458,7 +458,7 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   첫 부모(base)와 merge 커밋(head)을 차례로 `npm run app:verify -- launch`로 띄워, `src/app`의 모든 화면과 `tests/screens/`의 모든 장면을
   375px와 1280px에서 두 번씩 찍고 비교한다([ADR-0017](../ADR/0017-capture-changed-screens-in-ci.md)). 서버는 `scripts/verify/fixed-clock.cjs`로 `Date`를
   `SCREENS_CLOCK_AT`에 고정하고 loopback 밖 `fetch`를 거절한다. 브라우저는 같은 시각에 시계를 고정하고 loopback 밖 요청을 끊는다.
-  같지 않은 화면의 base·head·차이 사진은 `screen-capture-<PR head>` artifact(30일)에, 목록은 PR 댓글 하나에 남긴다. 두 job은 결과와
+  같지 않은 화면의 base·head·차이 사진은 `screen-capture-<PR head>-attempt-<attempt>` artifact(30일)에, 목록은 PR 댓글 하나에 남긴다. 두 job은 결과와
   관계없이 성공하고 `screens`를 바꾸지 않는다. 한쪽을 찍지 못하면 댓글에 원인 한 줄을 적고, 앱을 띄우지 못했으면 띄우기 출력의
   끝부분을 접어 넣는다. 댓글 job은 PR 코드를 실행하지 않고, 쓰기 전에 PR head가 찍은 커밋인지 확인한다.
   장면 형식은 아래 [화면 촬영의 장면](#화면-촬영의-장면)에 있다. [화면별 판정 기준](#화면별-판정-기준-지정)을 지정한 대상은 같아도 head 사진을 보관한다.
@@ -472,6 +472,21 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   `E2E_CLAUDE_OAUTH_TOKEN`을 넘긴다. 판정 도구는 `.github/actions/screen-judge/`에 있다. `workflow_dispatch`는 기본
   브랜치(main)에 있는 workflow만 시작하므로, 이 파일이 main에 오기 전에는 시작하지 못한다. 직접 시작하는 명령은
   `gh workflow run screen-judge.yml --ref dev -f pr=<번호> -f head=<head SHA> -f capture_run=<촬영 실행 id>`다.
+- [screen-verdict-request](../../.github/workflows/screen-verdict-request.yml)는 dev 대상 PR의 편집·닫힘·초안 전환을
+  권한 없는 작업 하나로 알린다. checkout, 시크릿, PR 데이터 읽기는 없다. PR 열림·동기화·다시 열림·리뷰 준비 이벤트는 기존
+  `screen-capture`가 받는다. [screen-verdict-shadow](../../.github/workflows/screen-verdict-shadow.yml)는 기본 브랜치의
+  이 두 workflow와 `screen-judge` 실행 이벤트 및 PR 댓글 이벤트, dev의 push·수동 요청에 현재 열린 dev PR을 다시 조회한다.
+  직접 PR 이벤트로 발행기를 시작하지 않는다. 알림 실행의 artifact나 데이터를 판정 증거로 쓰지 않고, 검증된 기존 판정 증거와
+  상태를 대조한다. main의 workflow 등록이 갱신되기까지 dev만의 반영으로 모든 이벤트 경로가 연결되지 않는다.
+  `screen-judge`의 일반 `judge` job이 성공·실패로 종료되면 별도 `notify-shadow` job이 일반 Actions 토큰의
+  `actions: write` 권한으로 `dev`의 shadow를 시작한다. 통지에는 현재 판정 실행 ID·회차만 담고 판정 결과·PR 자료는 담지 않는다.
+  통지 실패는 경고와 job 결과로 남기며 판정 결론은 유지한다. shadow의 `wait-for-judge` job은 이 두 입력이 있으면
+  일반 Actions 토큰의 `actions: read` 권한으로 정확한 dev 판정 실행과 회차·저장소를 확인하고 그 실행의 종료를 기다린다.
+  최대 12회 조회(조회당 10초, 조회 사이 5초), job 제한은 5분이다. 입력 누락·잘못된 실행·다른 회차·종료 확인 실패는
+  발행을 시작하지 않는다. 성공과 실패·취소 등 종료 결론을 동일하게 재조회 신호로 다룬다. 기존 실행 이벤트·댓글·dev push와
+  입력 없는 수동 요청은 기다리지 않는다. 대기 job은 checkout·환경 시크릿·발행 직렬화 그룹 밖에서 실행하고 `reconcile` job만
+  기존 `controlled-rerun`과 비취소 직렬화 그룹을 공유한다. 항상 현재 열린 PR의 최신 증거를 발행기에서 다시 대조한다.
+  GitHub의 기본 재실행과 PR 본문·댓글 편집 직후의 상태 갱신 간격은 별도 검증 대상으로 남는다.
 - 신규 E2E suite의 위치는 `tests/e2e/`다. 현재 전용 runner·CI job은 없으며, 위치 규칙을
   문서화한 사실만으로 E2E 자동화가 완료된 것으로 보고하지 않는다.
 
@@ -606,6 +621,11 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 이슈·댓글 언어 표시 | 공통 | | | `issue-language/language` | | |
 | PR 화면 촬영과 비교 | 공통 | | | `screen-capture/capture`, `screen-capture/comment` | | |
 | PR 화면 판정 | 공통 | | | `screen-judge/judge` | | |
+| 화면 판정 종료 재조회 신호 | 공통 | | | `screen-judge/notify-shadow` | | dev 판정 실행 ID·회차만 통지, 시크릿·발행 권한 없음 |
+| 화면 재촬영 요청 사전 차단 | 공통 | | | `screen-judge/controlled-rerun` | | 관찰 상태만 기록, 병합 규칙 변경 없음 |
+| 화면 판정 PR 재조회 신호 | 공통 | | | `screen-verdict-request/notify` | | 권한과 시크릿 없이 dev 대상 PR 이벤트만 알림 |
+| 화면 판정 종료 확인 대기 | 공통 | | | `screen-verdict-shadow/wait-for-judge` | | 입력이 있는 dev 요청의 정확한 판정 회차 조회, 시크릿·발행 권한 없음 |
+| 화면 판정 shadow 상태 | 공통 | | | `screen-verdict-shadow/reconcile` | | 관찰 전용, 병합 규칙 변경 없음 |
 | 작업 worktree·브랜치 정리 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | `scripts/pr/lifecycle.test.mjs`, `scripts/pr/merge.test.mjs`, `scripts/pr/cleanup.test.mjs`, `scripts/pr/recovery.test.mjs`, `scripts/pr/migration.test.mjs`, `scripts/pr/preservation.test.mjs`, `scripts/pr/sweep.test.mjs`, `scripts/pr/cli-integration.test.mjs`를 파일별 필수 step으로 실행. Windows는 각 step을 네 matrix 묶음 중 정확히 하나에서 실행. 실제 Git/파일/OS, GitHub 대역. 양 OS에서 실제 사용 확인으로 자동 제거, 사용 중 보존과 해제 뒤 재시도, 링크 해제·이동 뒤 중단된 제거의 재개를 검증한다. Linux는 미지원 보존과 수동 인수를 검증한다 |
 | worktree 사용 확인 | OS별 | `check/task-worktrees` | `check/task-worktrees` | `check/common` | | 양 OS에서 `scripts/pr/process-usage/`의 `process-usage.test.mjs` runtime·자체 점검/`process-usage-probe.test.mjs` 경계 필수. macOS는 `process-usage-qualification.test.mjs`의 `STAGEKEEPER_USAGE_QUALIFICATION: "macos"` native 평가(R01 runtime 자격 포함), Windows는 `process-usage.test.mjs`의 이동 거부 자체 점검을 실제 OS에서 실행한다. Linux는 공통 계약만 검증 |
 | FSD·서버 시험, 빌드와 빌드 산출물 검사, DB 통합 시험 | 공통 | | | `check/common`, `check/server` | | |
@@ -695,6 +715,9 @@ npm run pr -- resume --root <control> --task <uuid> --owner <owner> --expected-s
 
 complete는 same-repo/dev/branch/정확한 HEAD, 최신 check.yml run·attempt의 성공,
 PR 연관 정보, required checks, MERGEABLE+CLEAN 및 승인 또는 명시적 no-decision을 확인한다.
+required가 아닌 관찰용 상태(`scripts/pr/screen-judge-status.mjs`의 `OBSERVATIONAL_STATUSES`: `stagekeeper/screen-verdict`,
+`stagekeeper/screen-rerun-intent`)만 통과하지 못해 GitHub가 `UNSTABLE`로 보는 PR은 CLEAN과 같이 본다. 다른 항목이 하나라도
+통과하지 못했거나 통과하지 못한 항목을 찾지 못한 `UNSTABLE`은 `pr-not-ready`다. 관찰용 상태가 required로 지정되면 required checks로 확인한다.
 `scripts/pr/hidden-eval-status.mjs`의 `HIDDEN_EVAL.enforced`가 켜져 있으면, 판정 기준 글이나 그 실행 코드
 (`evaluate.mjs`, `coverage.mjs`)를 바꾼 PR은 head에 App(`HIDDEN_EVAL.appLogin`)이 만든 가장 최근 `hidden-eval` 상태가
 성공이어야 병합한다(`hidden-eval-missing`). [숨긴 시험 제안](../proposals/active/hidden-weakening-eval.md) 7단계에서 켰다.
@@ -1054,6 +1077,10 @@ Windows 리허설은 해당 책임과 함께 둔다. 독립 명령 하나를 위
 | --- | --- | --- | --- |
 | `pr/index.mjs` | `npm run pr -- <status/inspect/create/sweep/complete/cleanup/recover/resume/retire/acknowledge-removal/migrate/recover-guard>` | 작업 생성·인계·완료·복구 | 활성화된 task 하나의 병합·조건부 정리와, 새 작업 생성·sweep 때 병합이 확인된 등록 작업의 조건부 정리. 실제 사용자 이관은 명시적 ADOPT, 무지원 환경은 보존. 위 계약과 JSON/exit code를 따른다 |
 | `maintain-github-connections.ts`, `maintain-github-connections.test.ts` | `npm run github:maintenance -- --apply [--rotate]`; 테스트는 `test:scripts` | 운영자는 하루 한 번 이상 실행하며 rotation은 명시적으로 요청; 테스트는 CI마다 | 만료된 GitHub 시도·초안·delivery를 삭제하고 만료 credential을 중지한다. 회전은 current key로 재봉인하며 revision/tokenVersion과 기존 envelope의 CAS로 새 grant를 덮어쓰지 않는다. 실제 운영 실행·키 공급은 배포 승인 범위다. 테스트는 DB 없이 의존성을 대체해 잘못된 인자·`DATABASE_URL` 누락의 무실행 거부, 성공 요약과 `--rotate` 전달, 작업·연결 해제 실패의 오류 비노출과 종료 코드를 확인한다 |
+| `check-local-operations.ts` | `npm run ops:check:local [-- --prune]` | 격리 합성 DB에서 수동 | 지정한 루프백과 실제 DB가 일치할 때만 완료 창의 판정과 시험 수신을 실행한다. 명시적 `--prune`으로 90일 지난 분별 합계 및 발령·복구 모두 전달 후 종료 90일 지난 사건을 정리한다. |
+| `admin-retention-local.ts` | `npm run admin:retention:local [-- --prune]` | 지정한 격리 합성 DB에서 수동 | 기본은 [보관 현황](../ADR/0025-restricted-account-and-erasure.md) 조회다. 실제 DB·포트·역할을 대조한 단발 시험에서만 `ADMIN_LOCAL_RETENTION=1`과 `--prune`을 함께 지정한다. 90일이 지난 감사·변경, 기한이 끝난 회원 확인 자료와 365일이 지난 삭제 증빙의 경계값, 반복·실패 및 외부 거부를 검증한다. |
+| `admin-owner.ts` | `npm run --silent admin:owner -- <register\|activate\|rotate\|revoke> --target <ID>` | 운영 최고 관리자의 독립 등록 및 긴급 회수 | 본체에 `ADMIN_REALM=production`, `VERCEL_ENV=production`, `ADMIN_SERVICE_ORIGIN=https://stagekeeper.dev`, `ADMIN_OWNER_GITHUB_ID`(정규 양의 정수), `ADMIN_OWNER_AUTH`(`github` 또는 `totp`)와 정확한 `DATABASE_URL`을 지정한다. 기본 미리보기에서는 쓰지 않는다. 적용은 `--apply --expect <absent 또는 버전> --confirm <작업>:<ID>:<absent 또는 버전>:<인증 모드>`를 요구한다. 비활성 등록 → 활성화의 순서를 유지하고 모드 전환 전후에는 `rotate` 또는 회수 후 활성화로 세션 전체 폐기와 버전 갱신을 확인한다. OTP 모드는 유효한 `ADMIN_OTP_KEYS`의 대상 키를 요구한다. 후보 운영자 허용 목록 `ADMIN_OWNER_CANDIDATE_IDS`는 별개이며 추가 운영자는 OTP를 사용한다. 운영 실행은 별도 승인 후 진행한다. 현재 합성 시험만 수행한다. |
+| `admin-first-operator-local.ts` | `npm run --silent admin:operator:local -- <register\|activate\|revoke> --target <합성 ID>` | 별도 격리 합성 DB에서 수동 리허설 | `ADMIN_REALM=local`, 루프백 `ADMIN_SERVICE_ORIGIN`, 서로 같은 `DATABASE_URL`과 `TEST_DATABASE_URL`(명시 포트, `stagekeeper_test_suite` 또는 `stagekeeper_test_ci`), 예약 범위 2100000000–2100000999의 단일 `ADMIN_LOCAL_FIRST_OPERATOR_ID`를 지정한다. npm의 명령 인자 재출력을 막기 위해 --silent를 사용한다. 기본 미리보기로 상태·버전을 확인한다. 적용에는 `--apply --expect <absent 또는 정수 버전> --confirm <작업>:<합성 ID>:<absent 또는 버전>`을 함께 넘긴다. 첫 등록은 비활성 버전 0이고 두 읽기 권한만 갖는다. 활성화는 자체 등록 감사와 OTP 준비가 필요하며, 회수는 OTP 없이도 모든 세션을 폐기한다. 기존 운영자·대상 회원의 등록/활성화, 변경된 권한/버전, 소실된 등록 감사 근거는 거부한다. 근거가 사라진 상태의 회수는 로컬 CLI에서 중단하고 격리 DB의 이전 상태·원장과 세션을 대조해 소유자에게 별도 복구 판단을 넘긴다. 실제 운영자는 적용 대상에서 제외한다. |
 | `windows/build-windows-role-node.ps1` | Windows 운영자 build/`windows-role-runtime` CI | native 명령 backend 검증 시 캐시가 없을 때 | SHA-256으로 고정한 공식 Node 22.23.3 source에 libuv #5181의 AppContainer pipe 수정을 backport하고 x64 runtime·원본 npm·license·출처/hash·빌드 스크립트 지문을 artifact로 만든다. 사용자의 compiler/Node 설치나 패키지 공개는 수행하지 않는다. 실제 LPAC 인수와 배포물 전달 완료를 대신하지 않는다 |
 | `windows/windows-role-runtime-cache.mjs`, `windows/windows-role-runtime-cache.test.mjs` | `node scripts/windows/windows-role-runtime-cache.mjs key` / `verify --runtime <절대 경로>`; `test:architecture` | Windows CI 런타임 준비 시 | 빌드 스크립트·캐시 검증 계약의 SHA-256으로 정확한 캐시 키를 만들고, runner Node로 고정 출처·빌드 옵션·스크립트 지문·실행 파일 및 전체 패키지 해시를 실행 전에 검사한다. alias/hardlink·파일 종류·크기·개수·깊이를 제한하며 검증 실패는 재사용이나 실행으로 넘어가지 않는다 |
 | `windows/package-windows-plugin.mjs`, `windows/package-windows-plugin.test.mjs` | `node scripts/windows/package-windows-plugin.mjs --output <새 저장소 밖 절대 경로> --runtime <검증된 runtime artifact>`; 테스트는 `test:architecture`·`test:scripts` | Windows private 배포물 검토 시; 테스트는 CI마다 | 추적된 plugin source(검증 스킬 포함)·runtime을 복사하고, 검증 스킬을 Codex skill 경로에 같은 checksum으로 복사해 inventory/hash를 남긴다. auth/private templates 복사·업로드·공개는 없다. source-only checkout과 install bundle을 구분한다. 작업 중인 checkout이 아니라 묶을 커밋만 꺼낸 깨끗한 checkout에서 실행한다. 추적된 파일의 목록은 Git에서 받지만 내용은 작업 폴더의 파일을 그대로 복사하므로, 줄바꿈만 달라진 파일도 다른 파일로 들어간다(2026-11-09에 inventory가 Git의 출하 변경보다 3개 많았던 원인이다). inventory 차이가 `git diff --name-status <이전 커밋> <새 커밋> -- plugin`과 다르면 줄바꿈을 뺀 내용부터 비교한다. 테스트는 Windows 없이 가짜 runtime fixture로 검증 스킬 원본이 INV-1~7을 모두 갖췄는지, Claude Code·Codex 두 경로에 같은 checksum으로 들어가는지 확인한다 |
@@ -1671,3 +1698,20 @@ STAGEKEEPER_RELEASED_READERS=required는 해당 Git 이력이 없을 때 검사�
 
 운영 profile·유지보수 evidence·snapshot·environment 설정은
 [template-releases.md](./template-releases.md)를 따른다.
+
+Shadow mode only: the new [screen verdict signal](../proposals/active/2026-12-18-shadow-screen-verdict.md) is distinct from required CI and the legacy screen-attachment status.
+
+## 로컬 운영 관측
+
+`STAGEKEEPER_LOCAL_OPERATIONS=1`, `ADMIN_REALM=local`, 명시적 HTTP 루프백의
+`ADMIN_SERVICE_ORIGIN`과 쿼리·조각 없는 합성 루프백 PostgreSQL의 `DATABASE_URL`을 설정한다.
+Next 서버와 클라이언트의 접속 주소는 같은 origin을 사용한다. 응답 후 요청을 집계하고, 자동 판정은
+프로세스와 대상 DB마다 분 단위로 합친다. 어드민 없이 같은 설정에서 `npm run ops:check:local`로
+즉시 점검할 수 있다. 판정 종료점은 현재 시각에서 1분을 뺀 5분 정렬 경계다. 점검 한 번에 발령이
+확인된 복구 건과 미전달 발령을 합해 최대 50건 시도한다. `batchFull`은 상한까지 시도한 상태이며,
+전달 실패는 종료 코드와 실패 건수로 보고된다. 명령을 반복하면 미전달 건을 이어서 처리한다.
+
+`node --import tsx --test src/server/operations/*.test.ts`로 분류, 응답 보존, 자동 점검의 분 경계와 재시도를 확인한다.
+검증한 `TEST_DATABASE_URL`에서
+`node --import ./tests/server/register-server-only.mjs --import tsx --test tests/server/integration/operations.test.ts`를
+실행하면 자기 격리 schema에서 집계, 경보, 복구, 재전달과 만료를 검산한다.

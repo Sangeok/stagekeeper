@@ -236,5 +236,9 @@ test("the workflow names each run the way complete and later judgments look for 
   const line = readFileSync(new URL("../../workflows/screen-judge.yml", import.meta.url), "utf8").split("\n").find(entry => entry.startsWith("run-name:"));
   const value = line.slice("run-name:".length).trim();
   const template = value.startsWith('"') ? JSON.parse(value) : value.split(" #")[0].trim();
-  assert.equal(template.replace("${{ inputs.pr }}", "7").replace("${{ inputs.head }}", HEAD), runName(7, HEAD));
+  const formats = /^\$\{\{ inputs\.operation == 'controlled-rerun' && format\('([^']+)', inputs\.pr, inputs\.head\) \|\| format\('([^']+)', inputs\.pr, inputs\.head\) \}\}$/.exec(template);
+  assert.ok(formats, "the workflow must distinguish control runs from judgment runs");
+  const title = format => format.replace("{0}", "7").replace("{1}", HEAD);
+  assert.equal(title(formats[2]), runName(7, HEAD));
+  assert.equal(title(formats[1]), "screen capture rerun #7 " + HEAD);
 });

@@ -26,7 +26,7 @@ it("shows type, author, area and each removal reason", () => {
   }));
   const html = renderToStaticMarkup(createElement(BacklogTable, { slug: "test", canWrite: false, rows }));
   assert.deepEqual(rowTexts(html), [
-    "ITEM-01 title fix Source Added by feature-scout · src/web · Not on board Done",
+    "ITEM-01 title fix Source Added by feature-scout · src/web · Not on board Implemented",
     "ITEM-02 title Source Added by You · Not on board Removed",
     "ITEM-03 title Source Added by You · Not on board Discarded",
     "ITEM-04 title Source Added by You · Not on board Removed",
@@ -56,4 +56,15 @@ it("says the backlog is empty inside the same frame", () => {
     assert.ok(html.includes(sentence));
     assert.doesNotMatch(html, /<table|<li/);
   }
+});
+
+it("names a done board item Implemented until its acceptance record and Accepted after it, in its state and its removal mark", () => {
+  const rows = [false, true].map((accepted, i) => ({
+    key: `ITEM-0${i + 1}`, title: "title", type: null, addedBy: "owner", area: "", source: "", removedAt: new Date(), removedReason: "done", status: "done", accepted,
+  }));
+  const html = renderToStaticMarkup(createElement(BacklogTable, { slug: "test", canWrite: false, rows }));
+  assert.deepEqual(rowTexts(html), [
+    "ITEM-01 title Source Added by You · On board: Implemented Implemented",
+    "ITEM-02 title Source Added by You · On board: Accepted Accepted",
+  ]);
 });

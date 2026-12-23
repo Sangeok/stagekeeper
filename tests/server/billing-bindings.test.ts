@@ -14,25 +14,36 @@ type Listed = { id: string; status: string; productId: string; interval: string;
 
 class PolarUnavailable extends Error {}
 
-function billing(options: { env?: Record<string, string>; row?: Row | null; listed?: Listed[]; deleteFails?: boolean; polarRows?: string[]; orderId?: string } = {}) {
+function billing(options: { env?: Record<string, string>; row?: Row | null; listed?: Listed[]; deleteFails?: boolean; polarRows?: string[]; restricted?: boolean; restrictOnList?: boolean; orderId?: string } = {}) {
   const calls: unknown[] = [];
+  const deliveryIds = new Set<string>();
   const passes: { userId: string; source: string; orderId: string; position: number }[] = [];
   let row = options.row ?? null;
+  let restrictedAt = options.restricted ? new Date(0) : null;
   const gateway = {
     firstPaidOrderId: async () => options.orderId ?? null,
-    listSubscriptions: async (userId: string) => { calls.push(["list", userId]); return options.listed ?? []; },
+    verifyWebhook: async () => ({ kind: "event", userId: "u" }),
+    listSubscriptions: async (userId: string) => {
+      calls.push(["list", userId]);
+      if (options.restrictOnList) restrictedAt = new Date(0);
+      return options.listed ?? [];
+    },
     createCheckout: async (input: unknown) => { calls.push(["checkout", input]); return "https://sandbox.polar.sh/checkout/abc"; },
     createPortalSession: async (input: unknown) => { calls.push(["portal", input]); return "https://sandbox.polar.sh/portal/xyz"; },
     deleteCustomer: async (userId: string) => { calls.push(["delete", userId]); if (options.deleteFails) throw new PolarUnavailable(); },
   };
   const loaded = loadModule<typeof import("../../src/server/billing/api.server")>("src/server/billing/api.server.ts", {
-    "@/server/db": { prisma: { usageResetPass: {
+    "@/server/db": { prisma: { user: { findUnique: async () => ({ id: "u", restrictedAt, subscription: row }) }, usageResetPass: {
       findUnique: async () => passes[0] ?? null,
       createMany: async ({ data }: { data: typeof passes }) => { passes.push(...data); },
     }, subscription: {
       findUnique: async () => row,
       findMany: async (query: { where: { source: string }; take: number }) => { calls.push(["rows", query.where, query.take]); return (options.polarRows ?? []).map((userId) => ({ userId })); },
-    }, polarWebhookDelivery: { deleteMany: async () => ({ count: 3 }) } } },
+    }, polarWebhookDelivery: {
+      findUnique: async ({ where: { id } }: { where: { id: string } }) => deliveryIds.has(id) ? { id } : null,
+      createMany: async ({ data }: { data: { id: string }[] }) => data.forEach(({ id }) => deliveryIds.add(id)),
+      deleteMany: async () => ({ count: 3 }),
+    } } },
     "@/server/projects/api": { changeUserPlan: async (_db: unknown, input: { plan: string; billing: { subscription: Listed | null } }) => {
       calls.push(["plan", input.plan]);
       row = { plan: input.plan, source: "polar", polarSubscriptionId: input.billing.subscription?.id ?? null, polarStatus: input.billing.subscription?.status ?? null,
@@ -81,6 +92,29 @@ it("sells nothing over a hand-set paid plan", async () => {
   assert.deepEqual(plain(fixture.calls), [["list", "u"]]);
 });
 
+it("blocks checkout for a restricted account before any provider call and rechecks after subscription sync", async () => {
+  const input = { userId: "u", plan: "pro", ip: null } as const;
+  const restricted = billing({ restricted: true });
+  assert.deepEqual(plain(await restricted.startCheckout(input)), { ok: false, code: "closed" });
+  assert.deepEqual(restricted.calls, []);
+  const becameRestricted = billing({ restrictOnList: true });
+  assert.deepEqual(plain(await becameRestricted.startCheckout(input)), { ok: false, code: "closed" });
+  assert.deepEqual(plain(becameRestricted.calls), [["list", "u"]]);
+});
+
+it("allows restricted members to manage only their existing paid Polar contract", async () => {
+  for (const row of [null, manualRow, { ...polarRow, polarSubscriptionId: null }, { ...polarRow, polarStatus: "revoked" }]) {
+    const fixture = billing({ restricted: true, row });
+    assert.deepEqual(plain(await fixture.billingView("u", true)), { kind: "closed" });
+    assert.deepEqual(plain(await fixture.openPortal("u")), { ok: false, code: "closed" });
+    assert.deepEqual(fixture.calls, []);
+  }
+  const subscribed = billing({ restricted: true, row: polarRow });
+  assert.equal((await subscribed.billingView("u", true)).kind, "subscribed");
+  assert.deepEqual(plain(await subscribed.openPortal("u")), { ok: true, url: "https://sandbox.polar.sh/portal/xyz" });
+  assert.deepEqual(plain(subscribed.calls), [["portal", { userId: "u", returnUrl: "https://stagekeeper.test/billing" }]]);
+});
+
 it("asks Polar to delete the customer only for an account with Polar facts", async () => {
   const subscriber = billing({ row: polarRow });
   await subscriber.endPolarCustomer("u");
@@ -119,5 +153,21 @@ it("issues three passes only once for a confirmed order, never just for a plan",
     const fixture = billing(options);
     await fixture.syncUserSubscription("u");
     assert.deepEqual(fixture.passes, []);
+  }
+});
+
+it("can grant first-payment passes through webhook or maintenance and keeps retries idempotent", async () => {
+  for (const first of ["webhook", "maintenance"] as const) {
+    const f = billing({ listed: [paid(id(1))], orderId: "first-paid", polarRows: ["u"] });
+    const delivery = { body: "{}", headers: { "webhook-id": "fixture-delivery" } };
+    if (first === "webhook") assert.equal(await f.handlePolarWebhook(delivery), "applied");
+    else assert.deepEqual(plain(await f.reconcilePolarSubscriptions()), { checked: 1, failed: 0, purged: 3 });
+    const passes = [1, 2, 3].map(position => ({
+      userId: "u", source: "first_payment", grantKey: "first_payment", position, orderId: "first-paid",
+    }));
+    assert.deepEqual(plain(f.passes), passes);
+    assert.equal(await f.handlePolarWebhook(delivery), first === "webhook" ? "duplicate" : "applied");
+    assert.deepEqual(plain(await f.reconcilePolarSubscriptions()), { checked: 1, failed: 0, purged: 3 });
+    assert.deepEqual(plain(f.passes), passes);
   }
 });

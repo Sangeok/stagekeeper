@@ -46,14 +46,14 @@ export function DocsAutomationPage(): ReactElement {
         <DocsHeading>Acceptance needs five checks</DocsHeading>
         <p className="mb-4">Accept is always part of a runnable pipeline. The main session reproduces these checks and records their result:</p>
         <ol className="list-decimal space-y-3 pl-5">{ACCEPTANCE_CHECKS.map((check) => <li key={check.number} className="font-medium">{check.name}</li>)}</ol>
-        <p className="mt-4">Done marks the end of implementation, while the acceptance record confirms the result. A recorded failure pauses acceptance. For an environment problem or missing push, choose <strong>Run acceptance again</strong> on the item page when it can run. For incorrect code, reopen planning or implementation with a note.</p>
+        <p className="mt-4">Implemented marks the end of implementation, while the acceptance record confirms the result. A recorded failure pauses acceptance. For an environment problem or missing push, choose <strong>Run acceptance again</strong> on the item page when it can run. For incorrect code, reopen planning or implementation with a note.</p>
         <p>The session waits for that owner action instead of repeatedly running failed acceptance checks.</p>
       </section>
       <section>
         <DocsHeading>Acceptance retry example</DocsHeading>
         <p>In this example, the approved change adds an install section to <Code>README.md</Code>. The project already has a <Code>node verify.mjs</Code> check that needs a local test fixture which is not committed.</p>
         <ol className="list-decimal space-y-3 pl-5">
-          <li><strong>Find what failed.</strong> Implementation is Done, but the verify command fails without its fixture. The item records a Verify command failure rather than an acceptance report. Check the item page for the failure reason.</li>
+          <li><strong>Find what failed.</strong> The item is Implemented, but the verify command fails without its fixture. The item records a Verify command failure rather than an acceptance report. Check the item page for the failure reason.</li>
           <li><strong>Fix the environment, then retry.</strong> Restore the fixture and choose <strong>Run acceptance again</strong> on the item page. This lets the session try again; it does not mark the item Accepted.</li>
           <li><strong>Read what passed.</strong> After the checks pass and the session records acceptance, open the report from the item. Compare its linked commit with the planned file change and check the verify result. If the code was wrong rather than the fixture missing, reopen work instead of just retrying.</li>
         </ol>

@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { billingPath, billingUnavailablePath } from "@/fsd/shared/routes/billing";
-import { requireUser } from "@/server/auth/guard";
+import { requireAccount, requireUser } from "@/server/auth/guard";
 import { openPortal, startCheckout } from "@/server/billing/api.server";
 import type { BillingRedirect, PaidPlan } from "@/server/billing/contracts";
 
@@ -30,6 +30,6 @@ export async function getMax(): Promise<void> {
 }
 
 export async function manageSubscription(): Promise<void> {
-  const { userId } = await requireUser();
+  const { userId } = await requireAccount();
   leave(await openPortal(userId));
 }

@@ -9,7 +9,7 @@ it("records user token use as an atomic, non-revoked, 60-second monotonic update
   const at = new Date("2026-10-02T03:04:05.678Z");
   await record("internal-id", at);
   assert.deepEqual(calls, [{
-    where: { id: "internal-id", revokedAt: null, AND: [
+    where: { id: "internal-id", revokedAt: null, user: { restrictedAt: null }, AND: [
       { OR: [{ expiresAt: null }, { expiresAt: { gt: at } }] },
       { OR: [{ lastUsedAt: null }, { lastUsedAt: { lte: new Date("2026-10-02T03:03:05.678Z") } }] },
     ] },

@@ -93,3 +93,12 @@ it("adds the runner's short form under the activity lines, with the host in mono
   assert.equal(text.match(/Runner:/g).length, 2, "nothing is added without a runner row or a pause");
   assert.equal(text.match(/Nothing open/g).length, 3);
 });
+
+it("offers the stable support ID outside the repository link even when disconnected", () => {
+  for (const disconnectedAt of [null, "2026-12-01T00:00:00.000Z"]) {
+    const row = project("a", { id: "fixed-project-id", available: !disconnectedAt, disconnectedAt });
+    const html = render({ ...base, projects: [row], connectedCount: Number(!disconnectedAt), availableCount: Number(!disconnectedAt) });
+    assert.match(html, /<summary[^>]*>Support ID<\/summary>.*<code[^>]*>fixed-project-id<\/code>.*>Copy<\/button>/s);
+    for (const anchor of html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)) assert.doesNotMatch(anchor[0], /Support ID/);
+  }
+});

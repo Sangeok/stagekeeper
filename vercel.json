@@ -2,7 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "harness/auto-fix-*": false
+      "harness/auto-fix-*": false,
+      "harness/screen-verdict-app": false,
+      "harness/screen-capture-records": false,
+      "harness/screen-verdict-wakeup": false
     }
   },
   "crons": [

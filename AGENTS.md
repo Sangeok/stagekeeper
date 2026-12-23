@@ -149,7 +149,7 @@ Evidence Registry.
   `node scripts/checks/verify-pr-screens.mjs --body <body file> --files <file of changed paths>`.
 - For a pull request that changes those files, the `screen-capture` workflow launches the base and the
   merge result, captures every page and every scene at 375px and 1280px and lists the screens that differ in one pull
-  request comment. Download the pictures with `gh run download <run id> --name screen-capture-<head sha>`,
+  request comment. Download the pictures with `gh run download <run id> --name screen-capture-<head sha>-attempt-<attempt>`,
   look at them and attach the ones that show the change; fix or explain any other screen in the list.
   It captures the demo data in the light theme only. To capture a state reached by clicking, typing or
   changing the demo data, add a scene, `tests/screens/<name>.json` (format in `docs/architecture/verification.md`).

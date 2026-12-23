@@ -20,6 +20,7 @@ export default async function Page(): Promise<ReactElement> {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(website).replace(/</g, "\\u003c") }} />
       <LandingPage
         signedIn={!!session?.user?.id}
+        restricted={session?.user?.restricted}
         signInAction={async () => {
           "use server";
           await signIn("github", { redirectTo: AFTER_SIGN_IN });

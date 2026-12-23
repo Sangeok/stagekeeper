@@ -8,6 +8,7 @@ import { checkCodexApiLogin, claudeModelEnvironment, discoverCodexModels } from 
 import { claudeExecutable } from "./model-process.mjs";
 import { connectionInput } from "./mcp-client.mjs";
 import { runnerHost } from "./runner-client.mjs";
+import { pluginVersionHeader } from "./plugin-version-header.mjs";
 import { gitRoot } from "./local-session.mjs";
 
 function claudeModels(cwd) {
@@ -41,7 +42,7 @@ export async function syncModelCatalog(values) {
     if (!inventory.models.length) throw new Error("No models were returned.");
     const catalog = { host: runnerHost(), client, ...inventory };
     const response = await fetch(input.server + "/api/runner/models", { method: "POST", redirect: "error", signal: AbortSignal.timeout(20000),
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + input.token }, body: JSON.stringify({ project: input.config.project.slug, catalog }) });
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + input.token, ...pluginVersionHeader(input.server, client, input.explicitLoopbackServer) }, body: JSON.stringify({ project: input.config.project.slug, catalog }) });
     if (!response.ok || (await response.json()).ok !== true) throw new Error("Model catalog publication refused.");
     return { event: "models-synced", ...catalog };
   } finally { rmSync(scratch, { recursive: true, force: true }); }

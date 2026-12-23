@@ -4,14 +4,17 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const directions = {
-  github: [], billing: ["projects"], account: ["github", "billing"], projects: [], tokens: ["projects"], usage: ["projects"], templates: ["projects"],
+  admin: ["usage", "projects", "pipeline", "runners", "operations", "account"],
+  measurement: [],
+  operations: [],
+  github: [], billing: ["projects"], account: ["github", "billing", "projects"], projects: [], tokens: ["projects"], usage: ["projects"], templates: ["projects"],
   pipeline: ["projects", "usage", "templates"], agents: ["projects", "usage", "templates", "pipeline"],
   auth: ["projects"], runners: ["projects"], rest: ["projects", "tokens", "usage", "templates", "runners"],
-  mcp: ["projects", "tokens", "usage", "templates", "agents", "pipeline"],
+  mcp: ["projects", "tokens", "usage", "templates", "agents", "pipeline", "operations"],
 };
 const rootFiles = new Set(["db.ts", "database-clock.ts", "public-url.ts", "result.ts"]);
 const authPublic = new Set(["auth/index.ts", "auth/guard.ts", "auth/config.base.ts"]);
-const authAssembly = new Set(["auth/guard.ts->auth/index.ts", "auth/config.ts->auth/config.base.ts"]);
+const authAssembly = new Set(["auth/guard.ts->auth/index.ts", "auth/config.ts->auth/config.base.ts", "auth/guard.ts->auth/config.base.ts"]);
 const runtimeAssembly = new Set([
   "rest/api.server.ts", "rest/templates.ts", "rest/runbook.ts", "rest/project-identity.ts", "rest/project-registration.ts", "rest/runner.ts", "rest/device-connect.ts",
   "mcp/api.server.ts", "mcp/deps.ts", "mcp/owner-deps.ts", "account/api.server.ts", "billing/api.server.ts", "auth/index.ts", "auth/guard.ts", "auth/config.ts",

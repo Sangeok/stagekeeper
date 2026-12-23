@@ -35,7 +35,8 @@ const holdsLease = (lock, session) => lock?.id === session && lock.runnerLease =
 
 async function beatOnCheck(event, files, input) {
   if (event.event !== "owned" || !holdsLease((await readStateWithGuard(files))?.lock, event.session)) return event;
-  const result = await runnerCallWithin({ server: input.server, token: input.token, project: input.config.project.slug },
+  const result = await runnerCallWithin({ server: input.server, token: input.token, project: input.config.project.slug, client: event.client,
+    explicitLoopbackServer: input.explicitLoopbackServer },
     { op: "beat", session: event.session, ...(event.client === "codex" ? { client: "codex" } : {}) }, RUNNER_TIMEOUT);
   if (event.client === "codex" && (result.kind !== "ok" || result.stop)) return { event: "error", session: event.session, code: "resident-lease-unconfirmed" };
   if (result.kind === "ok") return { ...event, paused: result.paused };
@@ -48,7 +49,7 @@ async function stopOnRelease(event, before) {
   if (event.event !== "released" || !holdsLease(before, event.session)) return;
   const { token } = resolveConnection({ server: before.binding.server });
   if (!parseBearer(`Bearer ${token}`)) return;
-  await runnerCallWithin({ server: before.binding.server, token, project: before.binding.project, client: before.client },
+  await runnerCallWithin({ server: before.binding.server, token, project: before.binding.project, client: before.client, explicitLoopbackServer: false },
     { op: "stop", session: event.session, reason: "owner" }, RUNNER_TIMEOUT);
 }
 

@@ -33,7 +33,7 @@ Preconditions: none beyond the baseline.
 ## Gotchas
 
 - Document links (Plan, reports) open GitHub at the demo repository and 404.
-- K-4 and K-5 are removed from the backlog because they are done; Reopen puts the backlog entry back
+- K-4, K-5 and K-8 are removed from the backlog because they are done; Reopen puts the backlog entry back
   (§3).
 - Change pipeline needs a Proposed item with a slots run; no seeded item has one, so the control is
   absent.

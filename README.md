@@ -133,9 +133,10 @@ records validation, and performs acceptance. Agents don't dispatch each other.
   on the ledger for the latest plan submission, and an implementation report only after a
   verify step. **Approve implementation** approves the recorded plan commit; edits made
   later must be committed and resubmitted.
-- **Done is not accepted.** `done` means the implementation span finished with evidence the
+- **Implemented is not accepted.** `done` (shown as Implemented) means the implementation span finished with evidence the
   server checked. Acceptance is a separate record (`acceptedAt`), written when the main loop
-  has reproduced the change, rerun the verify commands, and submitted its acceptance report.
+  has reproduced the change, rerun the verify commands, and submitted its acceptance report;
+  from then on the item reads Accepted.
   A failed acceptance is recorded and waits for you to retry or reopen on the web.
 - **At most two open items.** `board_propose` refuses a third, and an item on hold is
   resumed by you, not proposed again.
@@ -157,7 +158,7 @@ records validation, and performs acceptance. Agents don't dispatch each other.
 | `planning` | Planning | You requested a plan. dev is writing it |
 | `in_review` | In review | The plan is submitted. Waiting for validation and your approval |
 | `implementing` | Implementing | You approved. dev is changing code |
-| `done` | Done | dev reported it finished. Accepted once the acceptance record is in |
+| `done` | Implemented | dev reported it finished. Reads Accepted once the acceptance record is in |
 | `on_hold` | On hold | Parked. Resume to continue |
 
 Allowed transitions are defined in one place, `packages/app-core/pipeline/transitions.mjs`.

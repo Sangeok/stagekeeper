@@ -1,5 +1,6 @@
 export { AvailabilityConflict } from "./availability-service";
 export { changeUserPlan } from "./availability-service";
+export { prepareUserPlanChangeIn } from "./availability-service";
 export { loadProjectRoster } from "./repository-query";
 export { loadProjectView } from "./project-view-query";
 export { lockProjectOwnerIn } from "./availability-service";

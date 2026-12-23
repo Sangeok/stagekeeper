@@ -23,7 +23,7 @@ it("project and token runtime wrappers bind the injected database and preserve t
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     { where: { slug: "mine", ownerUserId: "u" }, select: { id: true } },
     { where: { id: "p" }, select: { repoOwner: true, repo: true, branch: true } },
-    { where: { hash: "hash" }, select: { id: true, userId: true, revokedAt: true, expiresAt: true, sessionApprovals: true, parentTokenId: true, parent: { select: { revokedAt: true, expiresAt: true } } } },
+    { where: { hash: "hash", user: { restrictedAt: null } }, select: { id: true, userId: true, revokedAt: true, expiresAt: true, sessionApprovals: true, parentTokenId: true, parent: { select: { revokedAt: true, expiresAt: true } } } },
   ]);
 });
 

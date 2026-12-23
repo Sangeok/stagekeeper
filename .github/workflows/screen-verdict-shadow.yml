@@ -1,0 +1,125 @@
+name: screen-verdict-shadow
+on:
+  workflow_run:
+    workflows: [screen-capture, screen-judge, screen-verdict-request]
+    types: [requested, in_progress, completed]
+  issue_comment:
+    types: [created, edited, deleted]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+    inputs:
+      judge_run:
+        description: Ordinary screen judge run ID (for automatic wakeup)
+        type: string
+      judge_attempt:
+        description: Ordinary screen judge run attempt (for automatic wakeup)
+        type: string
+
+permissions: {}
+jobs:
+  wait-for-judge:
+    name: Wait for the notified judge run to finish
+    if: >-
+      github.repository == 'Sangeok/stagekeeper' &&
+      github.repository_id == '1350406315' &&
+      github.repository_owner_id == '103489700' &&
+      github.ref == 'refs/heads/dev' &&
+      github.workflow_ref == 'Sangeok/stagekeeper/.github/workflows/screen-verdict-shadow.yml@refs/heads/dev' &&
+      github.event_name == 'workflow_dispatch' && (inputs.judge_run || inputs.judge_attempt)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for the exact current judge attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JUDGE_RUN: ${{ inputs.judge_run }}
+          JUDGE_ATTEMPT: ${{ inputs.judge_attempt }}
+        shell: bash
+        run: |
+          node <<'NODE'
+          const { spawnSync } = require("node:child_process");
+          const { setTimeout: sleep } = require("node:timers/promises");
+          const { JUDGE_RUN, JUDGE_ATTEMPT } = process.env;
+          const positiveId = value => typeof value === "string" && /^[1-9][0-9]*$/.test(value) && Number.isSafeInteger(Number(value));
+          const sameRepository = repo => repo?.full_name === "Sangeok/stagekeeper" &&
+            repo.id === 1350406315 && repo.owner?.id === 103489700;
+          const activeStatuses = ["queued", "in_progress", "requested", "waiting", "pending"];
+          const conclusions = ["success", "failure", "cancelled", "skipped", "neutral", "timed_out", "action_required", "stale", "startup_failure"];
+          async function waitForJudge() {
+            if (!positiveId(JUDGE_RUN) || !positiveId(JUDGE_ATTEMPT)) throw new Error("Both judge run and attempt must be positive decimal IDs");
+            for (let poll = 0; poll < 12; poll++) {
+              const response = spawnSync("gh", ["api", `repos/Sangeok/stagekeeper/actions/runs/${JUDGE_RUN}`],
+                { timeout: 10000, encoding: "utf8", maxBuffer: 1024 * 1024 });
+              if (!response.error && response.status === 0) {
+                let run;
+                try { run = JSON.parse(response.stdout); }
+                catch { throw new Error("Invalid judge run API response"); }
+                if (run?.id !== Number(JUDGE_RUN) || run.run_attempt !== Number(JUDGE_ATTEMPT) ||
+                    !sameRepository(run.repository) || !sameRepository(run.head_repository) ||
+                    run.path !== ".github/workflows/screen-judge.yml" || run.event !== "workflow_dispatch" ||
+                    run.head_branch !== "dev" || typeof run.head_sha !== "string" || !/^[a-f0-9]{40}$/.test(run.head_sha) ||
+                    typeof run.display_title !== "string" || !/^screen judge #[1-9][0-9]* [a-f0-9]{40}$/.test(run.display_title))
+                  throw new Error("Judge run identity or attempt did not match the notification");
+                if (run.status === "completed" && conclusions.includes(run.conclusion)) return;
+                if (!activeStatuses.includes(run.status) || run.conclusion !== null)
+                  throw new Error("Invalid judge run status or conclusion");
+              }
+              if (poll < 11) await sleep(5000);
+            }
+            throw new Error("Timed out waiting for the notified judge run to complete");
+          }
+          waitForJudge().catch(error => {
+            console.error(`::error::${error.message}`);
+            process.exitCode = 1;
+          });
+          NODE
+  reconcile:
+    needs: wait-for-judge
+    if: >-
+      !cancelled() &&
+      (needs.wait-for-judge.result == 'success' ||
+        (needs.wait-for-judge.result == 'skipped' &&
+          (github.event_name != 'workflow_dispatch' || (!inputs.judge_run && !inputs.judge_attempt)))) &&
+      github.repository == 'Sangeok/stagekeeper' &&
+      github.repository_id == '1350406315' &&
+      github.repository_owner_id == '103489700' &&
+      (
+        (github.ref == 'refs/heads/main' &&
+          github.workflow_ref == 'Sangeok/stagekeeper/.github/workflows/screen-verdict-shadow.yml@refs/heads/main' &&
+          (github.event_name == 'workflow_run' ||
+            (github.event_name == 'issue_comment' && github.event.issue.pull_request != null))) ||
+        (github.ref == 'refs/heads/dev' &&
+          github.workflow_ref == 'Sangeok/stagekeeper/.github/workflows/screen-verdict-shadow.yml@refs/heads/dev' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: screen-verdict-shadow
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      issues: read
+      statuses: read
+    environment:
+      name: screen-verdict-publisher
+      deployment: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          # Never load the PR's files, dependencies, commands or merge ref.
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+      - name: Reconcile from trusted run and artifact identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCREEN_VERDICT_APP_PRIVATE_KEY: ${{ secrets.SCREEN_VERDICT_APP_PRIVATE_KEY }}
+        run: node .github/actions/screen-judge/shadow.mjs

@@ -9,11 +9,13 @@ function load<T>(path: string, dependencies: Record<string, unknown>): T {
 
 function fixture() {
   let userId: string | null = "user", calls = 0, body: unknown, mode = "success";
+  let version = 0;
+  let restrictedAt: Date | null = null;
   const cookies = new Map<string, { value: string; options?: object }>();
   const helper = load<Record<string, unknown>>("src/app/api/github/request.ts", {
     "next/headers": { cookies: async () => ({ get: (name: string) => cookies.get(name), set: (name: string, value: string, options: object) => { cookies.set(name, { value, options }); } }) },
-    "@/server/auth": { auth: async () => userId ? { user: { id: userId } } : null },
-    "@/server/db": { prisma: { user: { findUnique: async () => ({ githubId: 7 }) } } },
+    "@/server/auth": { auth: async () => userId ? { user: { id: userId, webSessionVersion: 0 } } : null },
+    "@/server/db": { prisma: { user: { findUnique: async () => ({ githubId: 7, webSessionVersion: version, restrictedAt }) } } },
     "@/server/public-url": { siteUrl: () => new URL("https://stagekeeper.test") },
     "@/server/usage/api.server": { limitAccountRequest: async () => null },
   });
@@ -27,7 +29,7 @@ function fixture() {
   }); }
   const request = (path: string, value: unknown = {}) => new Request(`https://stagekeeper.test/api/github/${path}`, { method: "POST",
     headers: { origin: "https://stagekeeper.test", "content-type": "application/json", "x-stagekeeper-request": "repository-picker", "x-stagekeeper-user": "user" }, body: JSON.stringify(value) });
-  return { route, request, cookies, setUser: (value: string | null) => { userId = value; }, setMode: (value: string) => { mode = value; }, calls: () => calls, body: () => body };
+  return { route, request, cookies, restrict: () => { restrictedAt = new Date(0); }, endSessions: () => { version++; }, setUser: (value: string | null) => { userId = value; }, setMode: (value: string) => { mode = value; }, calls: () => calls, body: () => body };
 }
 
 it("starts through JSON and top-level navigation, preserves binding, and rejects cross-origin or changed-account mutations", async () => {
@@ -52,6 +54,31 @@ it("returns JSON 401 for direct API requests and strips callback secrets on sess
     assert.equal(response.status, 303); assert.equal(response.headers.get("location"), "https://stagekeeper.test/login");
   }
   assert.equal(f.calls(), 0);
+});
+
+it("rejects a direct connection mutation if the member version changed after authentication", async () => {
+  const f = fixture(), start = f.route("connection/start").POST!;
+  f.endSessions();
+  const response = await start(f.request("connection/start"));
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).code, "UNAUTHENTICATED");
+  assert.equal(f.calls(), 0);
+  assert.equal(f.cookies.size, 0);
+});
+
+it("blocks direct repository reads and connection mutations for a freshly authenticated restricted member", async () => {
+  const f = fixture();
+  f.restrict();
+  const responses = await Promise.all([
+    f.route("repositories").GET!(new Request("https://stagekeeper.test/api/github/repositories")),
+    f.route("connection/start").POST!(f.request("connection/start")),
+  ]);
+  for (const response of responses) {
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "PERMISSION_REQUIRED");
+  }
+  assert.equal(f.calls(), 0);
+  assert.equal(f.cookies.size, 0);
 });
 
 it("keeps callback failures on a fixed form URL and uses the revision-fenced disconnect result", async () => {

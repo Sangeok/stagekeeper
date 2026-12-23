@@ -116,39 +116,71 @@ function subscriptionWrite(toPlan: Plan, input: { note?: string | null; billing?
   };
 }
 
-export async function changeUserPlan(
-  client: TransactionHost,
-  input: { userId: string; plan: string; note?: string | null; billing?: PlanBilling },
-): Promise<{ plan: Plan; version: number; availableProjectIds: string[] }> {
-  if (!isPlan(input.plan)) throw new Error("Invalid plan.");
-  const toPlan = normalizePlan(input.plan);
-  return withAvailabilityTransaction(client, async (tx) => {
-    await lockProjectOwnerIn(tx, input.userId);
-    const owner = await readOwnerAvailabilityIn(tx, input.userId);
-    const current = owner.projects.filter((p) => p.available);
-    const runs = await tx.agentRun.findMany({
-      where: { projectId: { in: current.map((p) => p.id) } },
-      select: { projectId: true, openedAt: true, steps: { select: { at: true } } },
-    });
-    const activity = new Map<string, Date>();
-    for (const run of runs) {
-      let latest = run.openedAt;
-      for (const step of run.steps) if (step.at > latest) latest = step.at;
-      const before = activity.get(run.projectId);
-      if (!before || latest > before) activity.set(run.projectId, latest);
-    }
-    const decision = availabilityAfterPlanChange({
-      fromPlan: owner.plan, toPlan, currentIds: current.map((p) => p.id),
-      candidates: current.map((p) => ({ ...p, lastAgentActivityAt: activity.get(p.id) ?? null })),
-    });
+type PlanChangeInput = { userId: string; plan: string; note?: string | null; billing?: PlanBilling };
+
+async function preparePlanChangeIn(tx: Prisma.TransactionClient, input: PlanChangeInput, toPlan: Plan) {
+  await lockProjectOwnerIn(tx, input.userId);
+  const owner = await readOwnerAvailabilityIn(tx, input.userId);
+  const current = owner.projects.filter((p) => p.available);
+  const currentProjectIds = current.map((p) => p.id).sort();
+  const runs = await tx.agentRun.findMany({
+    where: { projectId: { in: currentProjectIds } },
+    select: { projectId: true, openedAt: true, steps: { select: { at: true } } },
+  });
+  const activity = new Map<string, Date>();
+  for (const run of runs) {
+    let latest = run.openedAt;
+    for (const step of run.steps) if (step.at > latest) latest = step.at;
+    const before = activity.get(run.projectId);
+    if (!before || latest > before) activity.set(run.projectId, latest);
+  }
+  const decision = availabilityAfterPlanChange({
+    fromPlan: owner.plan, toPlan, currentIds: currentProjectIds,
+    candidates: current.map((p) => ({ ...p, lastAgentActivityAt: activity.get(p.id) ?? null })),
+  });
+
+  async function applyIn() {
     const write = subscriptionWrite(toPlan, input);
-    await tx.subscription.upsert({ where: { userId: owner.userId }, create: { userId: owner.userId, ...write }, update: write });
     let version = owner.version;
     if (decision.changed) {
-      await tx.project.updateMany({ where: { ownerUserId: owner.userId, id: { in: decision.removedProjectIds } }, data: { available: false } });
+      const removed = await tx.project.updateMany({
+        where: { ownerUserId: owner.userId, available: true, id: { in: decision.removedProjectIds } },
+        data: { available: false },
+      });
+      if (removed.count !== decision.removedProjectIds.length) throw new AvailabilityConflict();
       version = await appendAvailabilityEventIn(tx, { owner, change: { ...decision, actor: "system", reason: "plan-downgrade", toPlan } });
     }
+    await tx.subscription.upsert({ where: { userId: owner.userId }, create: { userId: owner.userId, ...write }, update: write });
     return { plan: toPlan, version, availableProjectIds: decision.availableProjectIds };
+  }
+
+  return {
+    fromPlan: owner.plan,
+    version: owner.version,
+    currentProjectIds,
+    availableProjectIds: [...decision.availableProjectIds],
+    removedProjectIds: [...decision.removedProjectIds],
+    applyIn,
+  };
+}
+
+export async function prepareUserPlanChangeIn(
+  tx: Prisma.TransactionClient,
+  input: { userId: string; plan: string; note: string | null },
+) {
+  if (!isPlan(input.plan)) throw new Error("Invalid plan.");
+  return preparePlanChangeIn(tx, input, input.plan);
+}
+
+export async function changeUserPlan(
+  client: TransactionHost,
+  input: PlanChangeInput,
+): Promise<{ plan: Plan; version: number; availableProjectIds: string[] }> {
+  const { plan } = input;
+  if (!isPlan(plan)) throw new Error("Invalid plan.");
+  return withAvailabilityTransaction(client, async (tx) => {
+    const prepared = await preparePlanChangeIn(tx, input, plan);
+    return prepared.applyIn();
   });
 }
 

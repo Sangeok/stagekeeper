@@ -16,6 +16,8 @@ type BoardRow = {
   dispatched: boolean;
   activeAt: Date | null;
   acceptanceFailed?: boolean;
+  accepted?: boolean;
+  handoff?: boolean;
 };
 type Tone = "pending" | "active" | "done" | "hold" | "muted" | "risk";
 
@@ -23,6 +25,7 @@ export type ActivityItem = {
   pipelineName: string;
   key: string;
   status: string;
+  accepted: boolean;
   line: string;
   overBudget: boolean;
   tone: Tone;
@@ -47,14 +50,20 @@ function summaryLine(row: BoardRow): string {
   return firstSentence(source) || row.backlogItem.key;
 }
 
+const COMMIT_LINE = "waiting for your commit";
+
 function activityItem(row: BoardRow, today: Date): ActivityItem {
   const item = {
     pipelineName: row.pipelineName ?? "Default",
     key: row.backlogItem.key,
     status: row.status,
+    accepted: row.accepted === true,
     overBudget: isOverBudget([row.reason, ...row.results]),
   };
   if (row.acceptanceFailed) return { ...item, line: "failed acceptance", tone: "risk" };
+  if (row.handoff === true && row.status !== "on_hold") {
+    return { ...item, line: row.node === null ? COMMIT_LINE : `${COMMIT_LINE} · ${row.node}`, tone: "pending" };
+  }
   const slot = slotAgent(row.node);
   const isProjectAgentOrVerifier = slot !== null && (PROJECT_AGENTS.includes(slot) || ["qa-verifier", "impl-verifier"].includes(slot));
   if (isProjectAgentOrVerifier && row.status !== "on_hold") {
@@ -99,12 +108,18 @@ function assignmentState(rows: readonly BoardRow[]): string {
   return pending > 0 ? `${pending} awaiting your approval` : "No new proposals";
 }
 
+function agentState(rows: readonly BoardRow[], working: string): string | null {
+  const ready = rows.filter((row) => row.handoff !== true);
+  const current = ready.find((row) => row.dispatched);
+  if (current) return `${working} ${current.backlogItem.key}`;
+  const queued = ready[0];
+  if (queued) return `Ready for ${queued.backlogItem.key}`;
+  const waiting = rows.find((row) => row.handoff === true);
+  return waiting ? `Waiting for your commit on ${waiting.backlogItem.key}` : null;
+}
+
 function verifierState(rows: readonly BoardRow[]): string {
-  const atVerify = rows.filter((row) => row.node === "verify" && row.status !== "on_hold");
-  const working = atVerify.find((row) => row.dispatched);
-  if (working) return `Verifying ${working.backlogItem.key}`;
-  const queued = atVerify[0];
-  return queued ? `Ready for ${queued.backlogItem.key}` : "Idle";
+  return agentState(rows.filter((row) => row.node === "verify" && row.status !== "on_hold"), "Verifying") ?? "Idle";
 }
 
 function workerState(agent: string, rows: readonly BoardRow[]): string {
@@ -114,10 +129,8 @@ function workerState(agent: string, rows: readonly BoardRow[]): string {
     (row.status === "planning" || row.status === "implementing")
     && (row.node === "plan" || row.node === "implement")
     && dispatcherFor(row.node, row.agent) === agent);
-  const working = atWorkspaceNode.find((row) => row.dispatched);
-  if (working) return `Working on ${working.backlogItem.key}`;
-  const queued = atWorkspaceNode[0];
-  if (queued) return `Ready for ${queued.backlogItem.key}`;
+  const state = agentState(atWorkspaceNode, "Working on");
+  if (state !== null) return state;
   if (mine.some((row) => row.status === "on_hold")) return "On hold";
   if (mine.some((row) => row.status === "done")) return "Recently done";
   return "Idle";
@@ -126,8 +139,7 @@ function workerState(agent: string, rows: readonly BoardRow[]): string {
 function teamState(agent: string, rows: readonly BoardRow[]): string {
   if (PROJECT_AGENTS.includes(agent) || ["qa-verifier", "impl-verifier"].includes(agent)) {
     const eligible = rows.filter((row) => row.node && dispatcherFor(row.node, row.agent) === agent && row.status !== "on_hold");
-    const current = eligible.find((row) => row.dispatched) ?? eligible[0];
-    return current ? `${current.dispatched ? "Working on" : "Ready for"} ${current.backlogItem.key}` : "Idle";
+    return agentState(eligible, "Working on") ?? "Idle";
   }
   if (agent === "work-assigner") return assignmentState(rows);
   if (agent === "plan-verifier") return verifierState(rows);

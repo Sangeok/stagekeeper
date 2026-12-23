@@ -1,12 +1,13 @@
 import { parseBearer } from "../lib/tokens/format.mjs";
+import { pluginVersionHeader } from "./plugin-version-header.mjs";
 
 export const CREDENTIAL_RENEW_MS = 60 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const PARENT_REFUSED = new Set([401, 403]);
 
-export async function requestRunnerCredential({ server, token }, signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)) {
+export async function requestRunnerCredential({ server, token, explicitLoopbackServer }, signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS)) {
   const response = await fetch(`${server}/api/runner/credential`, { method: "POST", redirect: "error", signal,
-    headers: { Accept: "application/json", Authorization: `Bearer ${token}` } });
+    headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...pluginVersionHeader(server, undefined, explicitLoopbackServer) } });
   if (response.status !== 200) {
     await response.body?.cancel().catch(() => {});
     throw Object.assign(new Error(`Runner credential refused (HTTP ${response.status})`), { status: response.status });

@@ -13,6 +13,9 @@ import { preparePictures } from "./pictures.mjs";
 import { matchScreenChecks, matchingCapturePlan, readScreenChecks, REQUIRED_WIDTHS, screenCheckTargets, scopedMissingScenes, ScreenScopeError } from "./scope.mjs";
 import { JUDGED, UNJUDGED, basisDigest, decide, missingScenes, screenVerdict } from "./verdict.mjs";
 
+import { assertOrdinaryWorker, workerEnvironment } from "./status-publisher.mjs";
+import { captureName, makeReceipt } from "./shadow-policy.mjs";
+
 export const WORKFLOW = "screen-judge.yml";
 export const CAPTURE_WORKFLOW = ".github/workflows/screen-capture.yml";
 const OID = /^[0-9a-f]{40}$/;
@@ -39,7 +42,9 @@ export function readInputs({ pr, head, captureRun, runId }) {
 }
 
 export function githubPort(repo) {
-  const gh = (args, encoding = "utf8") => spawnSync("gh", args, { encoding, maxBuffer: 512 * 1024 * 1024 });
+  assertOrdinaryWorker(process.env);
+  const env = workerEnvironment(process.env);
+  const gh = (args, encoding = "utf8") => spawnSync("gh", args, { encoding, env, maxBuffer: 512 * 1024 * 1024 });
   const failed = (what, result) => new JudgeFailure(`${what} failed: ${String(result.stderr || result.stdout || result.error?.message || "").trim().slice(0, 200)}`);
   return {
     async get(suffix) {
@@ -58,7 +63,7 @@ export function githubPort(repo) {
       const result = gh(["api", `repos/${repo}/actions/artifacts/${artifactId}/zip`], "buffer");
       if (result.status !== 0) throw failed("downloading an artifact", { ...result, stderr: String(result.stderr ?? "") });
       writeFileSync(zip, result.stdout);
-      const unzip = spawnSync("unzip", ["-q", "-o", zip, "-d", dir], { encoding: "utf8" });
+      const unzip = spawnSync("unzip", ["-q", "-o", zip, "-d", dir], { encoding: "utf8", env });
       rmSync(zip, { force: true });
       if (unzip.status !== 0) throw failed("unpacking an artifact", unzip);
     },
@@ -251,6 +256,7 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
       basisWrittenHere: [], toolsChanged: false, unreadDocs: [], previousUnread: false,
       statements: [], dropped: [], screens: [], noScene: [], sourceNames: {}, failure: null,
     };
+    let capture, artifact, report;
     let sources = [];
     let checks = [];
     let scope = null;
@@ -258,14 +264,16 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     let calls = 0;
     try {
       if (pull.state !== "open" || pull.base?.ref !== "dev" || pull.head?.repo?.full_name !== repo) throw new JudgeFailure("the pull request is not an open pull request from this repository into dev");
-      const capture = await port.get(`/actions/runs/${captureRun}`);
+      capture = await port.get(`/actions/runs/${captureRun}`);
       if (capture?.path !== CAPTURE_WORKFLOW || capture?.event !== "pull_request" || capture?.head_sha !== head) throw new JudgeFailure("the capture run is not the screen-capture run of this head");
       const listed = await port.get(`/actions/runs/${captureRun}/artifacts?per_page=${PAGE}`);
-      const artifact = (listed?.artifacts ?? []).find(entry => entry.name === `screen-capture-${head}` && !entry.expired);
+      artifact = (listed?.artifacts ?? []).find(entry => entry.name === captureName(head, capture.run_attempt) && !entry.expired)
+        // Older runs are still readable by the existing judge but cannot pass the shadow gate.
+        ?? (listed?.artifacts ?? []).find(entry => entry.name === `screen-capture-${head}` && !entry.expired);
       if (!artifact) throw new JudgeFailure(`the capture run has no artifact screen-capture-${head}`);
       const captureDir = path.join(work, "capture");
       await port.download(artifact.id, captureDir);
-      const report = readReport(captureDir);
+      report = readReport(captureDir);
       if (!report) throw new JudgeFailure("the capture artifact has no report");
       if (report.headSha !== head) throw new JudgeFailure("the capture report is for another head");
       if (report.skipped !== true && report.errors?.length && !(report.results ?? []).length) {
@@ -330,6 +338,9 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     };
     mkdirSync(out, { recursive: true });
     writeFileSync(path.join(out, "judge.json"), `${JSON.stringify(judgment, null, 2)}\n`);
+    const receipt = makeReceipt({ pull, result, capture, report, artifact, runId,
+      runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT || 0), judgment });
+    writeFileSync(path.join(out, "receipt.json"), JSON.stringify(receipt));
     writeFileSync(path.join(out, "comment.md"), comment);
     await port.writeComment(pr, comment);
     return { outcome: result.decision.stop ? "stop" : "pass", exitCode: result.decision.stop ? 1 : 0, judgment };

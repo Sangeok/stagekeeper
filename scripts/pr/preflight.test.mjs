@@ -184,3 +184,22 @@ test("the wrapper rejects extra GitHub options and protected heads before runnin
   assert.throws(() => preflight(["edit", "--pr", "728", "--body-file", "body", "--title", "New title"], { run }), /Unknown option/);
   assert.throws(() => preflight(["create", "--head", "dev", "--title", TITLE, "--body-file", "body"], { run }), /harness\/<topic>/);
 });
+
+test("the dev checker runs when the temp directory is reached through a link", t => {
+  const f = fixture(t);
+  const real = mkdtempSync(path.join(tmpdir(), "pr-preflight-tmp-"));
+  const link = `${real}-link`;
+  symlinkSync(real, link, "junction");
+  const saved = { TMPDIR: process.env.TMPDIR, TMP: process.env.TMP, TEMP: process.env.TEMP };
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(link, { force: true });
+    rmSync(real, { recursive: true, force: true });
+  });
+  Object.assign(process.env, { TMPDIR: link, TMP: link, TEMP: link });
+  assert.equal(f.invoke(FIXED, f.create), 0);
+  assert.match(f.lines.join("\n"), /test-changes \(static only\): success/);
+});

@@ -33,12 +33,20 @@ function matches(row: Row, where: Where): boolean {
 
 const uniqueViolation = () => Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
 
-function connectStore(options: { collisions?: number; beforeReceive?: (requests: Row[]) => void } = {}) {
+function connectStore(options: { collisions?: number; beforeReceive?: (requests: Row[]) => void; afterLookup?: (requests: Row[]) => void } = {}) {
   let collisions = options.collisions ?? 0, sequence = 0;
   const requests: Row[] = [], tokens: Row[] = [];
   const createCalls: Where[] = [], locks: string[] = [];
+  const versions = new Map([["user-1", 0], ["user-2", 0]]);
+  const restricted = new Set<string>();
+  let databaseNow = at;
   const db = {
     $executeRaw: async (_strings: TemplateStringsArray, key: string) => { locks.push(key); return 1; },
+    $queryRaw: async (sql: TemplateStringsArray) => sql.join("").includes("clock_timestamp") ? [{ now: databaseNow }] : [],
+    user: { findUnique: async ({ where }: { where: { id: string } }) => {
+      const webSessionVersion = versions.get(where.id);
+      return webSessionVersion === undefined ? null : { webSessionVersion, restrictedAt: restricted.has(where.id) ? at : null };
+    } },
     deviceConnectRequest: {
       deleteMany: async ({ where }: { where: Where }) => {
         const removed = requests.filter((row) => matches(row, where));
@@ -50,7 +58,11 @@ function connectStore(options: { collisions?: number; beforeReceive?: (requests:
         if (orderBy) found.sort((a, b) => (a.createdAt as Date).getTime() - (b.createdAt as Date).getTime());
         return structuredClone(take === undefined ? found : found.slice(0, take));
       },
-      findUnique: async ({ where }: { where: Where }) => structuredClone(requests.find((row) => matches(row, where)) ?? null),
+      findUnique: async ({ where }: { where: Where }) => {
+        const row = structuredClone(requests.find((row) => matches(row, where)) ?? null);
+        options.afterLookup?.(requests);
+        return row;
+      },
       create: async ({ data }: { data: Where }) => {
         createCalls.push(structuredClone(data));
         if (collisions > 0) { collisions--; throw uniqueViolation(); }
@@ -83,11 +95,11 @@ function connectStore(options: { collisions?: number; beforeReceive?: (requests:
       }
     },
   };
-  return { db: db as unknown as ConnectDb, requests, tokens, createCalls, locks };
+  return { db: db as unknown as ConnectDb, requests, tokens, createCalls, locks, versions, restricted, setClock: (now: Date) => { databaseNow = now; } };
 }
 
-function seeded(overrides: Partial<Row> = {}) {
-  const store = connectStore();
+function seeded(overrides: Partial<Row> = {}, options?: Parameters<typeof connectStore>[0]) {
+  const store = connectStore(options);
   store.requests.push({
     id: "seeded", code: "KXRT4829", secretHash: hashToken("receive-secret"), deviceName: "studio-mac", deviceOs: "macos", clientKey: "client",
     state: "pending", createdAt: at, expiresAt: later(10 * MINUTE), polledAt: null, decidedAt: null, userId: null, tokenId: null, ...overrides,
@@ -253,7 +265,7 @@ it("returns the code budget refusal without looking the code up or deciding", as
   const budget = counter(limited);
 
   assert.deepEqual(await findConnectRequest(db, budget.limit, { userId: "user-1", code: "KXRT-4829" }, later(MINUTE)), limited);
-  assert.deepEqual(await decideConnectRequest(db, budget.limit, { userId: "user-1", code: "KXRT-4829", decision: "allow" }, later(MINUTE)), limited);
+  assert.deepEqual(await decideConnectRequest(db, budget.limit, { userId: "user-1", webSessionVersion: 0, code: "KXRT-4829", decision: "allow" }, later(MINUTE)), limited);
 
   assert.deepEqual(requests, before);
   assert.deepEqual(budget.calls, ["user-1", "user-1"]);
@@ -264,11 +276,11 @@ it("allows or denies a waiting request once, recording who decided and when", as
     const { db, requests } = seeded();
     const budget = counter();
 
-    assert.deepEqual(await decideConnectRequest(db, budget.limit, { userId: "user-1", code: "kxrt-4829", decision }, later(MINUTE)), { ok: true, item: null });
+    assert.deepEqual(await decideConnectRequest(db, budget.limit, { userId: "user-1", webSessionVersion: 0, code: "kxrt-4829", decision }, later(MINUTE)), { ok: true, item: null });
     assert.deepEqual([requests[0].state, requests[0].userId, requests[0].decidedAt], [state, "user-1", later(MINUTE)]);
 
     for (const second of ["allow", "deny"] as const) {
-      assert.deepEqual(await decideConnectRequest(db, budget.limit, { userId: "user-2", code: "KXRT4829", decision: second }, later(2 * MINUTE)), { ok: false, reason: "no-match" });
+      assert.deepEqual(await decideConnectRequest(db, budget.limit, { userId: "user-2", webSessionVersion: 0, code: "KXRT4829", decision: second }, later(2 * MINUTE)), { ok: false, reason: "no-match" });
     }
     assert.deepEqual([requests[0].state, requests[0].userId, requests[0].decidedAt], [state, "user-1", later(MINUTE)]);
     assert.deepEqual(budget.calls, ["user-1", "user-2", "user-2"]);
@@ -278,25 +290,55 @@ it("allows or denies a waiting request once, recording who decided and when", as
 it("refuses to decide an expired request and leaves it pending", async () => {
   const { db, requests } = seeded();
 
-  assert.deepEqual(await decideConnectRequest(db, counter().limit, { userId: "user-1", code: "KXRT-4829", decision: "allow" }, later(10 * MINUTE)), { ok: false, reason: "expired" });
+  assert.deepEqual(await decideConnectRequest(db, counter().limit, { userId: "user-1", webSessionVersion: 0, code: "KXRT-4829", decision: "allow" }, later(10 * MINUTE)), { ok: false, reason: "expired" });
 
   assert.deepEqual([requests[0].state, requests[0].userId, requests[0].decidedAt], ["pending", null, null]);
 });
 
 it("decides only once when another decision lands between the lookup and the update", async () => {
-  const { db, requests } = seeded();
-  const racing = {
-    ...db,
-    deviceConnectRequest: { ...db.deviceConnectRequest, findUnique: async (args: never) => {
-      const row = await db.deviceConnectRequest.findUnique(args);
-      Object.assign(requests[0], { state: "denied", userId: "user-2", decidedAt: at });
-      return row;
-    } },
-  } as unknown as ConnectDb;
-
-  assert.deepEqual(await decideConnectRequest(racing, counter().limit, { userId: "user-1", code: "KXRT-4829", decision: "allow" }, later(MINUTE)), { ok: false, reason: "no-match" });
+  const { requests, db } = seeded({}, { afterLookup: (rows) => Object.assign(rows[0], { state: "denied", userId: "user-2", decidedAt: at }) });
+  assert.deepEqual(await decideConnectRequest(db, counter().limit, { userId: "user-1", webSessionVersion: 0, code: "KXRT-4829", decision: "allow" }, later(MINUTE)), { ok: false, reason: "no-match" });
 
   assert.deepEqual([requests[0].state, requests[0].userId], ["denied", "user-2"]);
+});
+
+it("refuses to approve with an ended session while a new login can approve the same pending request", async () => {
+  const { db, requests, versions } = seeded();
+  versions.set("user-1", 1);
+  const input = { userId: "user-1", code: "KXRT-4829", decision: "allow" } as const;
+  assert.deepEqual(await decideConnectRequest(db, counter().limit, { ...input, webSessionVersion: 0 }, later(MINUTE)),
+    { ok: false, reason: "session-ended" });
+  assert.deepEqual([requests[0].state, requests[0].userId, requests[0].decidedAt], ["pending", null, null]);
+  assert.deepEqual(await decideConnectRequest(db, counter().limit, { ...input, webSessionVersion: 1 }, later(MINUTE)),
+    { ok: true, item: null });
+  assert.deepEqual([requests[0].state, requests[0].userId, requests[0].decidedAt], ["allowed", "user-1", later(MINUTE)]);
+});
+
+it("does not extend approval or receipt eligibility when the request expires at the database clock", async () => {
+  const approval = seeded();
+  const receipt = seeded({ state: "allowed", userId: "user-1", decidedAt: at });
+  const requestAt = later(10 * MINUTE - 1);
+  for (const store of [approval, receipt]) store.setClock(later(10 * MINUTE));
+  assert.deepEqual(await decideConnectRequest(approval.db, counter().limit, {
+    userId: "user-1", code: "KXRT-4829", decision: "allow", webSessionVersion: 0,
+  }, requestAt), { ok: false, reason: "expired" });
+  assert.deepEqual([approval.requests[0].state, approval.requests[0].userId], ["pending", null]);
+  assert.deepEqual(await receiveConnectRequest(receipt.db, { secret: "receive-secret" }, requestAt), { state: "expired" });
+  assert.deepEqual([receipt.requests[0].state, receipt.requests[0].polledAt], ["allowed", requestAt]);
+  assert.deepEqual(receipt.tokens, []);
+});
+
+it("blocks approval and receipt for a restricted account without touching the approval state or minting a token", async () => {
+  const approval = seeded();
+  const receipt = seeded({ state: "allowed", userId: "user-1", decidedAt: at });
+  for (const store of [approval, receipt]) store.restricted.add("user-1");
+  assert.deepEqual(await decideConnectRequest(approval.db, counter().limit, {
+    userId: "user-1", code: "KXRT-4829", decision: "allow", webSessionVersion: 0,
+  }, later(MINUTE)), { ok: false, reason: "account-restricted" });
+  assert.deepEqual([approval.requests[0].state, approval.requests[0].userId], ["pending", null]);
+  assert.deepEqual(await receiveConnectRequest(receipt.db, { secret: "receive-secret" }, later(MINUTE)), { state: "denied" });
+  assert.deepEqual([receipt.requests[0].state, receipt.requests[0].tokenId], ["allowed", null]);
+  assert.deepEqual(receipt.tokens, []);
 });
 
 it("rejects an unknown decision before consuming the budget", async () => {
@@ -304,7 +346,7 @@ it("rejects an unknown decision before consuming the budget", async () => {
   const before = structuredClone(requests);
   const budget = counter();
 
-  await assert.rejects(decideConnectRequest(db, budget.limit, { userId: "user-1", code: "KXRT-4829", decision: "maybe" as "allow" }, later(MINUTE)));
+  await assert.rejects(decideConnectRequest(db, budget.limit, { userId: "user-1", webSessionVersion: 0, code: "KXRT-4829", decision: "maybe" as "allow" }, later(MINUTE)));
 
   assert.deepEqual(budget.calls, []);
   assert.deepEqual(requests, before);
