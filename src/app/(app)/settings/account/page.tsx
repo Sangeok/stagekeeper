@@ -15,7 +15,7 @@ export default async function Page() {
   const [user, billing, inProgress] = await Promise.all([
     loadHeaderUser(userId),
     billingView(userId, restricted),
-    prisma.boardItem.count({ where: { status: { in: IN_PROGRESS }, project: { ownerUserId: userId, disconnectedAt: null } } }),
+    prisma.boardItem.count({ where: { status: { in: IN_PROGRESS }, discardedAt: null, project: { ownerUserId: userId, disconnectedAt: null } } }),
   ]);
   return (
     <>

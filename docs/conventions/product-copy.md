@@ -1778,7 +1778,7 @@ lines: the item key (the run ID before assignment) with `<step> · <role>` and t
 model reads **Client default**, a missing observed model **Unconfirmed**. The state is the stored value with a
 capital (Reserved · Running · Uncertain · Failed · Done · Paused · Retry); only **Failed** is risk. A stored reason
 shows under the row. A failed row has a model field (accessible name `Model for this retry`, placeholder
-"Same model") and **Retry**; an unknown outcome shows "Reload to check whether the retry was saved." Empty: "No
+"Same model") and **Retry**; a read-only project shows neither. An unknown outcome shows "Reload to check whether the retry was saved." Empty: "No
 model executions recorded." Paging: **Older model executions →**.
 
 In Events, **Key events** is the default filter; **All** includes the remaining transitions. Both omit duplicate `report` events

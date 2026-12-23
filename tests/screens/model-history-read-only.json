@@ -1,0 +1,11 @@
+{
+  "route": "/p/demo/history?mode=models",
+  "setup": "INSERT INTO \"ModelAttempt\" (id, \"projectId\", \"requestId\", \"tokenId\", \"proofHash\", session, host, \"ownerClient\", \"ownerMode\", \"runKind\", \"runId\", \"entryId\", slot, \"itemKey\", actor, round, client, \"requestedModel\", state, \"createdAt\", \"expiresAt\", reason) SELECT '11111111-1111-4111-8111-111111111111', id, 'demo-request', 'demo-token', 'demo-proof', 'demo-session', 'studio-mac', 'claude', 'foreground', 'item', 'demo-run', 'demo-entry', 'plan', 'K-2', 'dev', '1', 'claude', 'claude-opus-5-5', 'failed', TIMESTAMP '2026-12-10 09:08:00', TIMESTAMP '2026-12-10 10:08:00', 'The selected role stopped before completing the step.' FROM \"Project\" WHERE slug = 'demo'; UPDATE \"Project\" SET available = false, \"disconnectedAt\" = TIMESTAMP '2026-12-10 10:00:00' WHERE slug = 'demo';",
+  "steps": [
+    {
+      "wait": {
+        "text": "The selected role stopped before completing the step."
+      }
+    }
+  ]
+}
