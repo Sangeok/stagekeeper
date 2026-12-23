@@ -309,6 +309,25 @@ it("uses the A–M activation fixture, both setup orders and same-run completion
   assert.deepEqual(afterDelete.data.coverage, { firstConnectionDay: "2026-12-02", firstEditDay: null, firstPlanDay: "2026-12-02" });
 });
 
+it("counts a device connection after its expired connect request was deleted, but no other token", async t => {
+  const { db, read, account } = await analytics(t);
+  const joinedAt = iso("2026-12-02T00:00:00Z");
+  const token = (userId: string, fields: { deviceOs?: string; usageTrackingStartedAt?: Date; parentTokenId?: string }) => db.userToken.create({ data: {
+    userId, hash: randomUUID(), label: randomUUID(), createdAt: secondsAfter(joinedAt, 60), ...fields } });
+  const device = await account(joinedAt);
+  const parent = await token(device.id, { deviceOs: "macos", usageTrackingStartedAt: joinedAt });
+  const legacy = await account(joinedAt);
+  await token(legacy.id, {});
+  const runnerOnly = await account(joinedAt);
+  await token(runnerOnly.id, { parentTokenId: parent.id, usageTrackingStartedAt: joinedAt });
+
+  const { data } = await read(activationPeriod, iso("2026-12-12T00:00:00Z"));
+
+  assert.equal(data.activation.eligible, 3);
+  assert.equal(data.journey.connected, 1);
+  assert.equal(data.journey.medianMs.connected, 60_000);
+});
+
 it("deduplicates direct activity and measures D1, D7 and D30 after local midnight", async t => {
   const { db, read, account, project } = await analytics(t);
   const sunday = await account(iso("2025-02-02T14:59:59Z"));

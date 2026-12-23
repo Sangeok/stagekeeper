@@ -1,0 +1,24 @@
+{
+  "route": "/settings/account",
+  "steps": [
+    {
+      "fill": {
+        "role": "textbox",
+        "name": "Type demo-owner to confirm"
+      },
+      "value": "demo-owner"
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Delete account"
+      }
+    },
+    {
+      "wait": {
+        "role": "heading",
+        "name": "Your account was deleted."
+      }
+    }
+  ]
+}

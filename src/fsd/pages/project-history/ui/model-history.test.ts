@@ -12,7 +12,7 @@ const row = (id: string, fields: Partial<Page["rows"][number]> = {}): Page["rows
   id, runId: "run-" + id, itemKey: "K-1", createdAt: "2026-12-10T09:08:41.000Z", slot: "plan", actor: "dev", host: "macbook-pro", client: "claude",
   requestedModel: "claude-opus-5-5", observedModel: "claude-opus-5-5", state: "done", reason: null, revision: 1, ...fields,
 });
-const render = (page: Page) => renderToStaticMarkup(withAppRouterTestContext(createElement(ModelHistory, { slug: "sample", page, retry })));
+const render = (page: Page, canWrite = true) => renderToStaticMarkup(withAppRouterTestContext(createElement(ModelHistory, { slug: "sample", page, retry, canWrite })));
 const items = (html: string) => [...html.matchAll(/<li\b[\s\S]*?<\/li>/g)].map(([item]) => item);
 
 it("lists each model execution as one row with its work, role, client, host, models, UTC minute and state", () => {
@@ -35,6 +35,13 @@ it("offers Retry as a submit button with a model field on a failed execution onl
   assert.match(failed!, /<input\b[^>]*aria-label="Model for this retry"/);
   assert.match(failed!, /<button\b[^>]*type="submit"[^>]*>Retry<\/button>/);
   assert.doesNotMatch(done!, /<form\b|Retry/);
+});
+
+it("keeps a failed execution and its reason readable without Retry on a read-only project", () => {
+  const html = render({ next: null, rows: [row("failed", { state: "failed", reason: "The selected role stopped before completing the step." })] }, false);
+
+  assert.match(visibleText(html), /Failed.*The selected role stopped before completing the step\./);
+  assert.doesNotMatch(html, /<form\b|Retry/);
 });
 
 it("keeps the History heading, marks Models as the current view, and pages with the cursor", () => {
