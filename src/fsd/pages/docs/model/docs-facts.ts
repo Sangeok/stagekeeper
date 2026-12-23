@@ -9,7 +9,7 @@ import { installCommands } from "@/fsd/shared/config/plugin-install";
 const runtime = clientRuntime("claude");
 export const CLAUDE_COMMANDS = { init: runtime.init_command, watch: runtime.resume_command } as const;
 export const INSTALL_COMMANDS = installCommands;
-export const REPEATED_STEP_NAMES = PROJECT_AGENTS.map((agent) => nodeLabel(`${agent}#2`));
+export const REPEATED_STEP_NAMES = [...new Set(PROJECT_AGENTS.map((agent) => nodeLabel(`${agent}#2`)))];
 
 export const STEP_FACTS = STEP_KINDS.map((id) => ({
   id,

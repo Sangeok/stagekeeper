@@ -10,7 +10,7 @@ import { installCommands } from "@/fsd/shared/config/plugin-install";
 import { copyLock, lockFailure, missingUnits, visibleText } from "@/fsd/shared/lib/copy-lock";
 import type { DocsId } from "@/fsd/shared/routes/docs";
 
-import { CLAUDE_COMMANDS, PLAN_FACTS } from "../model/docs-facts";
+import { CLAUDE_COMMANDS, PLAN_FACTS, REPEATED_STEP_NAMES } from "../model/docs-facts";
 import { DOCS_PAGES } from "../model/docs-pages";
 import { DocsApprovalGatesPage } from "./approval-gates-page";
 import { DocsAutomationPage } from "./automation-page";
@@ -80,6 +80,24 @@ it("renders the actual default flows, allowances, commands and acceptance names"
   assert.deepEqual(Object.keys(ACCEPTANCE_CHECK_LABELS), ["1", "2", "3", "4", "5"]);
   for (const name of Object.values(ACCEPTANCE_CHECK_LABELS)) assert.ok(visibleText(automation).includes(name), name);
 
+});
+
+it("describes finding and assigning work as pipeline steps, not as separate switches", () => {
+  for (const page of DOCS_PAGES) assert.doesNotMatch(visibleText(render(page.id)), /scout|automatic picking|PM agent/i, page.id);
+  const automation = visibleText(render("automation"));
+  for (const fact of ["Discover work", "Assign work", "Selection policy"]) assert.ok(automation.includes(fact), fact);
+});
+
+it("names each repeatable step once in the repeated step example", () => {
+  assert.deepEqual(REPEATED_STEP_NAMES, ["Doc audit #2", "Discover work #2"]);
+});
+
+it("limits the required steps and acceptance to pipelines that take an item from planning to acceptance", () => {
+  for (const id of ["overview", "automation", "approval-gates"] as const) {
+    const text = visibleText(render(id));
+    assert.doesNotMatch(text, /every runnable pipeline|always part of a runnable pipeline/, id);
+    assert.match(text, /only some of the steps/, id);
+  }
 });
 
 it("describes one kind of token on every page", () => {

@@ -1962,7 +1962,8 @@ legal pages. **Stagekeeper** links to `/`; **Contact** is a `mailto:` link to th
 
 English only, public, static. The operator line is "Sangeok Ham, an individual based in the Republic of Korea"
 and the contact is the support address in `src/fsd/shared/config/operator.ts`. Both pages show
-"Effective {date}" under the description; change the date whenever the body changes.
+"Effective {date}" under the description. Each page has its own date in `legal-pages.ts`; change that page's date
+whenever its body changes.
 
 <!-- copy-lock:legal-meta -->
 > Privacy Policy
@@ -1983,8 +1984,8 @@ locked word for word:
   processor changes, change the policy in the same pull request.
 - The policy names Settings → Account as the way to delete an account, and keeps deletion by email within 30 days
   for a person who cannot sign in. It says the deletion record (time and a hash of the GitHub ID) is kept one year.
-- Both pages have two states. While checkout is closed they keep the effective date in `legal-pages.ts` and
-  speak of Polar in the future tense. When it is open, the effective date is `POLAR_OPENED_ON`, the terms say
+- Both pages have two states. While checkout is closed they keep their effective date in `legal-pages.ts` and
+  speak of Polar in the future tense. When it is open, the effective date is the later of `POLAR_OPENED_ON` and the page's own date, the terms say
   that plans are bought on the Plan page, managed under **Manage subscription**, and that deleting the account
   ends a subscription at once without a refund for the rest of the period; the policy names Polar as a
   processor, what is sent to it (the internal account ID and the IP address of the request that starts a
