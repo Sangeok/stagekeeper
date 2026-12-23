@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { applicability, basisKey, captureName, digest, evaluate, receiptName, waiting } from "./shadow-policy.mjs";
+import { applicability, basisKey, captureName, digest, evaluate, receiptName, reviewPrefix, waiting } from "./shadow-policy.mjs";
 
 import { confirmIntent, confirmedVerdict, controlRerun, currentVerdict, readRerunIntent, readScreenStatuses, rerunInputs, verdictWithIntent, writeRerunIntent } from "./rerun-intent.mjs";
 import { SCREEN_REPOSITORY, StatusPublicationError, consumePrivateKey, requireBotId, workerEnvironment } from "./status-publisher.mjs";
@@ -95,10 +95,11 @@ export async function observe(port, repo, pull) {
   if (!artifact || !safeId(artifact.size_in_bytes) || artifact.size_in_bytes > 32000) return done();
   inputs.receiptId = artifact.id;
   inputs.receipt = await port.receipt(artifact.id);
-  if (evaluate(inputs).token) {
+  const review = evaluate(inputs);
+  if (review.token) {
     const repository = await port.get("");
     if (repository.owner?.type === "User") inputs.ownerId = repository.owner.id;
-    const prefix = "/stagekeeper judge-wrong " + evaluate(inputs).token + " ";
+    const prefix = reviewPrefix(review.command, review.token);
     const comments = await pages(port,`/issues/${pr}/comments`);
     inputs.comments = await Promise.all(comments.filter(c => c.user?.id === inputs.ownerId && typeof c.body === "string" &&
       c.body.startsWith(prefix)).map(async c => ({ ...c, unedited: await port.unedited(c) })));
@@ -136,7 +137,7 @@ export async function reconcile(port, publisher, repo, url, log = console.log) {
       if (!currentVerdict(prior,botId) && intent && intent.phase !== "released") throw new Error("Missing trusted screen verdict status");
       const guarded = verdictWithIntent(value,final,capture,intent);
       value = guarded.value;
-      log(`PR #${entry.number} ${value.state}: ${value.description}` + (value.token ? " | review fingerprint: " + value.token : "") +
+      log(`PR #${entry.number} ${value.state}: ${value.description}` + (value.token ? " | review fingerprint: " + value.token + " | owner comment: " + reviewPrefix(value.command, value.token) + "<reason>" : "") +
         (value.approval ? " | approval comment: " + value.approval : ""));
       const stamp = digest([fingerprint,value]).slice(0,12);
       const tagged = { ...value, description: value.description + " [" + stamp + "]" };

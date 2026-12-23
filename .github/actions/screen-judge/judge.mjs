@@ -11,7 +11,7 @@ import { MARKER, renderComment } from "./comment.mjs";
 import { findStatements, judgeScreen, runClaude } from "./model.mjs";
 import { preparePictures } from "./pictures.mjs";
 import { matchScreenChecks, matchingCapturePlan, readScreenChecks, REQUIRED_WIDTHS, screenCheckTargets, scopedMissingScenes, ScreenScopeError } from "./scope.mjs";
-import { JUDGED, UNJUDGED, basisDigest, decide, missingScenes, screenVerdict } from "./verdict.mjs";
+import { JUDGED, UNJUDGED, basisChanges, basisDigest, decide, missingScenes, readHeldText, screenVerdict } from "./verdict.mjs";
 
 import { assertOrdinaryWorker, workerEnvironment } from "./status-publisher.mjs";
 import { captureName, makeReceipt } from "./shadow-policy.mjs";
@@ -228,7 +228,10 @@ export async function previousJudgment({ port, pr, runId, work }) {
     try {
       await port.download(artifact.id, dir);
       const judgment = JSON.parse(readFileSync(path.join(dir, "judge.json"), "utf8"));
-      if (judgment?.schemaVersion === 1) return { judgment: { runId: run.id, heldBasis: typeof judgment.heldBasis === "string" ? judgment.heldBasis : null }, unread: false };
+      if (judgment?.schemaVersion === 1) {
+        const heldBasis = typeof judgment.heldBasis === "string" ? judgment.heldBasis : null;
+        return { judgment: { runId: run.id, heldBasis, heldBasisText: heldBasis ? readHeldText(judgment) : null }, unread: false };
+      }
     } catch {
       unread = true;
     }
@@ -327,13 +330,18 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
       result.failure = "Screen checks: the pull request basis changed during judgment. Run the check again.";
       result.decision = decide({ screens: [], noScene: [], failure: result.failure, digest, previous });
     }
+    const basisText = { sources, ...(scope ? { screenChecks: scope } : {}) };
+    const { heldBasis } = result.decision;
+    let heldBasisText = null;
+    if (heldBasis) heldBasisText = heldBasis === digest ? basisText : previous?.heldBasisText ?? null;
+    if (result.decision.reasons.includes("basis-changed")) result.basisChanges = basisChanges(heldBasisText, basisText);
     const comment = renderComment(result);
     const judgment = {
       schemaVersion: 1, pr, head, captureRun, runId, previousRun: previous?.runId ?? null,
-      basis: { digest, sources, ...(scope ? { screenChecks: scope } : {}) },
+      basis: { digest, ...basisText },
       statements: result.statements, dropped: result.dropped, screens: result.screens,
       noScene: result.noScene.map(statement => statement.number), toolsChanged: result.toolsChanged, failure: result.failure,
-      decision: { stop: result.decision.stop, reasons: result.decision.reasons }, heldBasis: result.decision.heldBasis,
+      decision: { stop: result.decision.stop, reasons: result.decision.reasons }, heldBasis, heldBasisText,
       calls, costUsd: Number(cost.toFixed(4)), durationMs: clock() - started,
     };
     mkdirSync(out, { recursive: true });

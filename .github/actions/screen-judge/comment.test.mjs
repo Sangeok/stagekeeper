@@ -74,3 +74,15 @@ test("text from the pull request and the model cannot add markup, links or table
   assert.match(comment, /- "&lt;\/details&gt;&lt;script&gt;"/);
   assert.match(comment, /1: \\\| fake \\\| cell \\\| \|$/m);
 });
+
+test("a changed basis shows the removed and added lines escaped, the scenes that changed and how many lines were left out", () => {
+  const changed = basisChanges => renderComment(base({ basisChanges, decision: { stop: true, reasons: ["basis-changed"] } }));
+  const shown = changed({ sections: [{ name: "Summary", removed: ["Shows <b>K-1</b>."], added: ["Shows K-2."] }], scenes: ["scene:remove"] });
+  assert.ok(shown.includes('#### What changed since the stop\n\n- Summary\n  - Removed: "Shows &lt;b&gt;K-1&lt;/b&gt;."\n  - Added: "Shows K-2."\n- The steps or settings of `scene:remove` changed.\n'));
+  const long = changed({ sections: [{ name: "Summary", removed: [], added: Array.from({ length: 63 }, (_, index) => `Line ${index}.`) }], scenes: [] });
+  assert.equal(long.split("\n").filter(line => line.startsWith("  - Added: ")).length, 60);
+  assert.ok(long.includes("- 3 more changed lines are in `judge.json` of the judge run."));
+  assert.ok(changed(null).includes("The text of the earlier basis could not be read"));
+  assert.ok(changed({ sections: [], scenes: [] }).includes("Only the order, the spacing or the source of the lines changed."));
+  assert.ok(!renderComment(base({})).includes("What changed since the stop"));
+});
