@@ -1,0 +1,12 @@
+{
+  "route": "/settings/account",
+  "setup": "UPDATE \"BoardItem\" SET \"discardedAt\" = TIMESTAMP '2026-12-10 09:00:00' WHERE \"backlogItemId\" = (SELECT id FROM \"BacklogItem\" WHERE key = 'K-3')",
+  "steps": [
+    {
+      "wait": {
+        "role": "button",
+        "name": "Delete account"
+      }
+    }
+  ]
+}

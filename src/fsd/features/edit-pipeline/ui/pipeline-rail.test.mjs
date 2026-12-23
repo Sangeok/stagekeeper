@@ -35,6 +35,17 @@ it("says on hover what each gate card means, on read-only plans too", () => {
     "The item waits here until you press Approve implementation in the Inbox. Approving lets dev change code. Then continue in your coding client.",
   ]);
 });
+it("points gates of project work to the Run panel and item gates to the Inbox", () => {
+  const definition = { steps: ["discover-work", "assign-work", "plan", "implement", "accept", "discover-work#2"], gates: ["before-discover-work", "before-assign-work", "before-plan", "before-discover-work#2"] };
+  const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, definition, editable: false }));
+  const titles = [...html.matchAll(/<div[^>]*\btitle="(The [^"]*)"/g)].map((match) => match[1].replaceAll("&#x27;", "'").split(". ")[0]);
+  assert.deepEqual(titles, [
+    "The run waits here until you press Approve before Discover work in this pipeline's Run panel",
+    "The run waits here until you press Approve before Assign work in this pipeline's Run panel",
+    "The item waits here until you press Request plan in the Inbox",
+    "The item waits here until you press Continue to work discovery in the Inbox",
+  ]);
+});
 it("retains optional Remove and Swap actions on an editable graph", () => {
   const html = renderToStaticMarkup(createElement(PipelineRail, { ...props, editable: true }));
   assert.match(html, />Remove<\/button>/);

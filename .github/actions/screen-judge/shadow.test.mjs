@@ -167,3 +167,11 @@ test("reconciliation logs the owner command, publishes the confirmed success and
   assert.match(h.posted.at(-1).description,/^Owner confirmed this exact change of intent/);
   h.a.comments.length=0;await run();assert.equal(h.posted.at(-1).state,"failure");
 });
+test("a stopped commit that drops its screen scope stays blocked, and a commit that was never judged is exempt",async()=>{
+  const h=host(mismatch());h.files[0]={filename:"docs/example.md",status:"modified"};
+  const value=async()=>(await observe(h.port,repo,h.a.pull)).value;
+  assert.equal((await value()).state,"failure");assert.match((await value()).description,/left the screen scope/);
+  h.js[0].status="in_progress";assert.equal((await value()).state,"pending");
+  Object.assign(h.js[0],{status:"completed",conclusion:"success"});assert.equal((await value()).state,"success");
+  Object.assign(h.js[0],{conclusion:"failure",display_title:"screen judge #70 "+head});assert.equal((await value()).state,"success");
+});

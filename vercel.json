@@ -4,7 +4,7 @@
     "deploymentEnabled": {
       "harness/auto-fix-*": false,
       "harness/screen-verdict-app": false,
-      "harness/confirm-changed-screen-intent": false,
+      "harness/screen-judge-stop-exits": false,
       "harness/screen-verdict-wakeup": false
     }
   },

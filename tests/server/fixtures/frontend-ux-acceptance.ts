@@ -158,6 +158,33 @@ export async function runFrontendUxAcceptance(render: (mode: string) => void, cl
     check(!new URLSearchParams(location.search).has("pipeline"), "Catalog query did not restore");
   });
 
+  const openImported = async (): Promise<void> => {
+    await mount("ux-catalog"); await click("Default");
+    frontendUx.finishEditor("without-imported");
+    await waitFor(() => scope().querySelector('[aria-label="Pipeline steps"]'), "First editor load did not settle");
+    await click("← All pipelines"); frontendUx.addImported(); await frame(); await frame();
+    await click("Imported");
+  };
+  await run("newly added pipeline loading", "a pipeline added after the last editor read says it is loading until the next read arrives", async () => {
+    await openImported();
+    check(text(scope()).includes("Loading saved pipeline…") && !text(scope()).includes("no longer available"), "A pending read claimed the pipeline is gone");
+    frontendUx.finishEditor("current");
+    await waitFor(() => scope().querySelector('[aria-label="Pipeline steps"]'), "The added pipeline did not open");
+  });
+  await run("missing pipeline after loading", "a finished read without the pipeline says it is no longer available", async () => {
+    await openImported();
+    frontendUx.finishEditor("without-imported");
+    await waitFor(() => text(scope()).includes("This pipeline is no longer available."), "A missing pipeline kept loading");
+  });
+  await run("undone edit with stored model slots", "undoing an edit unlocks Run although stored model slots use another key order", async () => {
+    await openImported(); frontendUx.finishEditor("current");
+    await waitFor(() => scope().querySelector('[aria-label="Pipeline steps"]'), "The added pipeline did not open");
+    await addAudit();
+    check(button("Run").disabled && !button("Save").disabled, "The edit did not lock Run");
+    await click("Remove", referenceCard("Doc audit"));
+    check(!button("Run").disabled && button("Save").disabled && !text(scope()).includes("Save your changes before starting a run."), "An undone edit still locks Run");
+  });
+
   for (const change of ["project", "unmount"] as const) await run(`late save ${change}`, "settling an old request cannot refresh or replace the new target", async () => {
     await editor(); await addAudit(); await click("Save");
     if (change === "project") frontendUx.identity("two"); else frontendUx.hide();

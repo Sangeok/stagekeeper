@@ -11,7 +11,7 @@ type Row = { id: string; runId: string; itemKey: string | null; createdAt: strin
 
 const stateLabel = (state: string): string => state.charAt(0).toUpperCase() + state.slice(1);
 
-export function ModelHistory({ slug, page, retry }: { slug: string; page: { rows: Row[]; next: string | null }; retry: RetryModel }): ReactElement {
+export function ModelHistory({ slug, page, retry, canWrite }: { slug: string; page: { rows: Row[]; next: string | null }; retry: RetryModel; canWrite: boolean }): ReactElement {
   return <section className="flex min-w-0 flex-col gap-4">
     <HistoryHeader slug={slug} mode="models" />
     {page.rows.length === 0 ? <p className="rounded-lg border border-rule bg-paper px-3.5 py-6 text-sm text-quiet">No model executions recorded.</p> : (
@@ -25,7 +25,7 @@ export function ModelHistory({ slug, page, retry }: { slug: string; page: { rows
             {row.client} · {row.host} · {row.requestedModel ?? "Client default"} → {row.observedModel ?? "Unconfirmed"} · <time dateTime={row.createdAt}>{utcMinute(new Date(row.createdAt))}</time>
           </p>
           {row.reason ? <p className="text-sm">{row.reason}</p> : null}
-          {row.state === "failed" ? <RetryModelForm id={row.id} revision={row.revision} retry={retry} /> : null}
+          {canWrite && row.state === "failed" ? <RetryModelForm id={row.id} revision={row.revision} retry={retry} /> : null}
         </li>)}
       </ol>
     )}

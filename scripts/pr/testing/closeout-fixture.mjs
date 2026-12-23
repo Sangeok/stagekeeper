@@ -99,7 +99,7 @@ export function fixture(t, { native = false } = {}) {
     const head = git(["rev-parse", "HEAD"], task.path); git(["push", "origin", task.branchName], task.path); return head;
   }
   function pr(task, head) {
-    state.pr = { number: 1, state: "open", merged: false, draft: false, merge_commit_sha: null,
+    state.pr = { number: 1, created_at: "2026-01-01T00:00:00Z", body: "", state: "open", merged: false, draft: false, merge_commit_sha: null,
       head: { ref: task.branchName, sha: head, repo: repository }, base: { ref: "dev", repo: repository } };
   }
   function mergeRemote() {
