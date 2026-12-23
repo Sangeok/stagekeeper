@@ -175,6 +175,11 @@ Evidence Registry.
     `judge-wrong`: the judgment is wrong. `screen-wrong`: the screen is wrong but merges now; the pull request adds a
     bug record in `docs/bugs/active/`. `intent-changed`: the intent changed; fix the basis, judge again and have the user
     confirm the new intent. `not-capturable`: CI cannot show that state.
+  - The app status `stagekeeper/screen-verdict` does not read that flag. It accepts one comment of the repository owner on
+    the pull request, for one judgment: `/stagekeeper judge-wrong <fingerprint> <reason>` for a mismatch, or
+    `/stagekeeper intent-changed <fingerprint> <reason>` when only the changed basis stopped it and every screen matches.
+    The `screen-verdict-shadow` run log prints the command. Show the user that command and what changed in the basis; the
+    user writes the comment. Do not post it yourself: GitHub cannot tell your comment from the user's.
   - Rerun a failed judge once. When the head has no judge run, or a fixed basis needs a new judgment, start it:
     `gh workflow run screen-judge.yml --ref dev -f pr=<number> -f head=<head sha> -f capture_run=<screen-capture run id>`.
     The capture does not run when only the body changes, so editing the Summary does not judge again by itself.
