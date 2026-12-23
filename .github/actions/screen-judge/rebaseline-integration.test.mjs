@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { basisKey,captureName,digest,makeReceipt,receiptName,CONTEXT } from "./shadow-policy.mjs";
+import { captureName,digest,makeReceipt,receiptName,CONTEXT } from "./shadow-policy.mjs";
 import { basisDigest } from "./verdict.mjs";
 import { makeHeldEvidence } from "./held-evidence.mjs";
 import { inspectHeldChain } from "./held-chain.mjs";

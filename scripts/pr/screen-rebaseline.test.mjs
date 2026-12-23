@@ -178,3 +178,13 @@ test("unreadable or incomplete journal-free judge history cannot establish that 
     assert.equal(actual.refusal,"screen-judge-unverified");
   }
 });
+
+test("an incomplete title or a repeated unrelated judge ID on the next page cannot exempt local completion",async()=>{
+  const first=Array.from({length:100},(_,i)=>({id:i+1000,display_title:"other valid run "+i}));
+  for(const last of [{id:1200},{id:1200,display_title:"   "},first[0]]){
+    const outcome=await screenJudgeStatus({number:776,head,probeRebaseline:async()=>false,
+      ordinaryPull:async()=>({declaresScreens:false,createdAt:"2026-12-01T00:00:00Z"}),
+      get:async url=>url.includes("/files?")?[]:{total_count:101,workflow_runs:url.endsWith("page=1")?first:[last]}});
+    assert.equal(outcome.refusal,"screen-judge-unverified");
+  }
+});

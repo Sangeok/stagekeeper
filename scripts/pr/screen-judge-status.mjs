@@ -37,7 +37,8 @@ async function latestJudgment(get, number, head, since) {
       if (!Number.isSafeInteger(response.total_count) || response.total_count < 0 || total !== undefined && total !== response.total_count) return undefined;
       total = response.total_count;
       for (const row of runs) {
-        if (!Number.isSafeInteger(row?.id) || row.id <= 0 || seen.has(row.id)) return undefined;
+        if (!Number.isSafeInteger(row?.id) || row.id <= 0 || seen.has(row.id) ||
+          typeof row.display_title !== "string" || !row.display_title.trim()) return undefined;
         seen.add(row.id);
       }
       if (seen.size > total || runs.length < PAGE && seen.size !== total) return undefined;

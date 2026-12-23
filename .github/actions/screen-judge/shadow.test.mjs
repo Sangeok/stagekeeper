@@ -185,3 +185,12 @@ test("a never-judged docs-only head is exempt but removing declared screen scope
   await assert.rejects(observe(h.port,repo,h.a.pull),/Unverifiable screen judgment history for this head/);
   h.js.length=0;assert.equal((await observe(h.port,repo,h.a.pull)).value.state,"success");
 });
+
+test("missing titles and duplicate unrelated judge IDs across pages cannot exempt a docs-only commit",async()=>{
+  const first=Array.from({length:100},(_,i)=>({id:i+1000,display_title:"other valid run "+i}));
+  for(const last of [{id:1200},{id:1200,display_title:"   "},first[0]]){
+    const h=host();h.files[0]={filename:"README.md",status:"modified"};const get=h.port.get;
+    h.port.get=async url=>url.includes("/screen-judge.yml/runs?")?{total_count:101,workflow_runs:url.endsWith("page=1")?first:[last]}:get(url);
+    await assert.rejects(observe(h.port,repo,h.a.pull),/Unverifiable screen judgment history for this head/);
+  }
+});

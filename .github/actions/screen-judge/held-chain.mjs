@@ -67,7 +67,8 @@ export async function inspectHeldChain({repo,pull,runId,attempt,port,laterJudge=
   const prefix="screen judge #"+pr+" ";
   const getRuns=async()=>{
     const runs=await list(port,"/actions/workflows/screen-judge.yml/runs?event=workflow_dispatch&branch=dev&created="+encodeURIComponent(">="+pull.created_at),"workflow_runs",20);
-    return runs.filter(r=>typeof r.display_title==="string" && r.display_title.startsWith(prefix)).sort((a,b)=>b.id-a.id);
+    need(runs.every(r=>positive(r?.id) && typeof r.display_title==="string" && r.display_title.trim()),"unreadable judge history");
+    return runs.filter(r=>r.display_title.startsWith(prefix)).sort((a,b)=>b.id-a.id);
   };
   const ordered=await getRuns(), start=laterJudge ? 1 : 0;
   if(laterJudge)need(ordered[0]?.id===laterJudge.runId&&ordered[0].run_attempt===laterJudge.attempt&&ordered[0].display_title===prefix+pull.head.sha,"new judge identity changed");

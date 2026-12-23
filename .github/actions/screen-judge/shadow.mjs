@@ -81,7 +81,9 @@ export async function observe(port, repo, pull) {
     const title = "screen judge #" + pr + " " + head;
     const query = "event=workflow_dispatch&branch=dev&created=" + encodeURIComponent(">=" + pull.created_at);
     const records = await pages(port, "/actions/workflows/screen-judge.yml/runs?" + query, "workflow_runs", 10);
-    const matching = records.filter(r => r?.display_title === title);
+    if (records.some(r => !safeId(r?.id) || typeof r.display_title !== "string" || !r.display_title.trim()) ||
+      new Set(records.map(r=>r.id)).size !== records.length) throw new Error("Unverifiable screen judgment history for this head");
+    const matching = records.filter(r => r.display_title === title);
     if (matching.some(r => r.path !== ".github/workflows/screen-judge.yml" || r.repository?.full_name !== repo ||
       r.head_repository?.full_name !== repo || r.event !== "workflow_dispatch" || r.head_branch !== "dev" ||
       !safeId(r.id) || !safeId(r.run_attempt)) || new Set(matching.map(r=>r.id)).size !== matching.length)

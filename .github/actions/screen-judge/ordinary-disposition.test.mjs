@@ -73,7 +73,7 @@ test("v1 held, older indeterminate STOP, and concurrent mismatch on a changed ba
 test("unavailable archive, unseen predecessor, new attempt, or conflicting observed receipt cannot classify ordinary evidence",async()=>{
   for(const change of [
     f=>{f.files[0].expired=true;},f=>{f.files[1].workflow_run.id++;},f=>{f.files.push({...f.files[0],id:20});},
-    f=>{f.judges.push({...f.input.judge,id:39});},f=>{f.captures.push({...f.capture,id:45});},
+    f=>{f.judges.push({id:13});},f=>{f.judges.push({...f.input.judge,id:39});},f=>{f.captures.push({...f.capture,id:45});},
     f=>{f.caps[0].digest="missing";},f=>{f.input.receiptId++;},
     f=>{f.input.receipt={...f.receipt,verdict:"match"};},f=>{f.input.judge.workflow_id++;},
   ]){

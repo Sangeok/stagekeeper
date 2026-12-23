@@ -129,3 +129,8 @@ test("a legacy 780 changed-basis receipt is a historical STOP, never the complet
   assert.deepEqual(verified.lineage.map(row=>row.runId),[201,151,101]);
   e.runs.shift();await assert.rejects(inspectHeldChain({...e.input,runId:151}),/current exact scoped STOP required/);
 });
+
+test("a malformed title from the listed workflow is not an unrelated or absent predecessor",async()=>{
+  const e=example();e.runs.push({id:71,display_title:" "});
+  await assert.rejects(inspectHeldChain(e.input),/unreadable judge history/);
+});

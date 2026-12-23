@@ -87,7 +87,8 @@ export async function readOrdinaryDisposition({ port, repo, pull, judge, receipt
   const judgeList = await listed(port, "/actions/workflows/screen-judge.yml/runs?event=workflow_dispatch&branch=dev&created=" +
     encodeURIComponent(">=" + pull.created_at), "workflow_runs");
   const prefix = "screen judge #" + pr + " ";
-  const history = judgeList.filter(x => typeof x.display_title === "string" && x.display_title.startsWith(prefix)).sort((a,b)=>b.id-a.id);
+  need(judgeList.every(x => typeof x.display_title === "string" && x.display_title.trim()));
+  const history = judgeList.filter(x => x.display_title.startsWith(prefix)).sort((a,b)=>b.id-a.id);
   need(checkJudge(history[0]));
   const prior = history[1];
   need((prior?.id ?? null) === judgment.previousRun);
