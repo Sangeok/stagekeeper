@@ -15,7 +15,7 @@ import { PipelineRulesPanel } from "./pipeline-rules-panel";
 import { PipelineRunPanel } from "./pipeline-run-panel";
 import type { PipelineRunActions } from "../model/run-pipeline-input";
 import { ProjectModelDefaults, type ProjectModelSettings, type SaveModels } from "./pipeline-model-settings";
-import type { PipelineSnapshot } from "../model/rail-state";
+import type { LinkedRecipe, PipelineSnapshot } from "../model/rail-state";
 
 export type PipelineSettingsActions = {
   archive: (id: string) => Promise<ActionResult<null>>;
@@ -27,14 +27,14 @@ type PipelineSource =
   | { pipelines: PipelineSnapshot[]; catalog?: never; loadEditor?: never }
   | { pipelines?: never; catalog: PipelineCatalogSummary[]; loadEditor: () => Promise<PipelineSnapshot[]> };
 type Props = PipelineSource & {
-  projectId: string; linkedPipelineIds?: string[]; rules: Record<string, string>;
+  projectId: string; linkedRecipes?: LinkedRecipe[]; rules: Record<string, string>;
   now: Date; plan: string; roster: string[]; editable: boolean; unavailableReason?: string;
   save: SavePipelineAction; actions: PipelineSettingsActions; runActions?: PipelineRunActions; canRun?: boolean;
   targetKey?: string; modelSettings?: ProjectModelSettings; saveModels?: SaveModels;
 };
 type Panel = { kind: "closed" } | { kind: "rules" } | { kind: "run"; pipelineId: string; name: string };
 
-export function PipelineList({ projectId, pipelines: initialPipelines, catalog, loadEditor, linkedPipelineIds, rules, now, plan, roster, editable, unavailableReason, save, actions, runActions, canRun = editable, targetKey, modelSettings, saveModels }: Props) {
+export function PipelineList({ projectId, pipelines: initialPipelines, catalog, loadEditor, linkedRecipes, rules, now, plan, roster, editable, unavailableReason, save, actions, runActions, canRun = editable, targetKey, modelSettings, saveModels }: Props) {
   const router = useRouter();
   const [editor, setEditor] = useState<PipelineSnapshot[] | null>(null);
   const [editorError, setEditorError] = useState(false);
@@ -76,7 +76,7 @@ export function PipelineList({ projectId, pipelines: initialPipelines, catalog, 
     return () => { cancelled = true; };
   }, [isEditing, loadEditor, editorRequest]);
   const entries = useMemo(() => catalog ? summaryEntries(catalog) : catalogEntries(pipelines), [catalog, pipelines]);
-  const linked = !!current && linkedPipelineIds?.includes(current.id);
+  const linked = !!current && linkedRecipes?.some(recipe => recipe.pipelineId === current.id);
   const users = current ? pipelines.filter(pipeline => pipeline.definition.steps.includes(refStep(current.id))) : [];
   if (waitingFor !== null && pipelines.some(pipeline => pipeline.id === waitingFor)) setWaitingFor(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [view]);
@@ -142,7 +142,7 @@ export function PipelineList({ projectId, pipelines: initialPipelines, catalog, 
         {users.length ? <p className="text-xs text-quiet">Used in: {users.map((pipeline, index) => <span key={pipeline.id}>{index ? ", " : ""}<button type="button" className="font-medium text-ink disabled:opacity-50" disabled={busy} onClick={() => select(pipeline.id)}>{pipeline.name}</button></span>)}</p> : null}
         <PipelineRail key={`${projectId}:${selected ?? "new"}`} pipelineId={selected} name={draftName}
           definition={current?.definition ?? { steps: [], gates: [] }} expectedVersion={current?.saved?.version ?? 0}
-          pipelines={pipelines} rules={rules} plan={plan} roster={roster} modelSettings={modelSettings} editable={editable && !linked && !pending && !unknown}
+          pipelines={pipelines} linkedRecipes={linkedRecipes} rules={rules} plan={plan} roster={roster} modelSettings={modelSettings} editable={editable && !linked && !pending && !unknown}
           unavailableReason={linked ? "This shared link is read-only. Copy the published recipe to edit its steps." : unavailableReason} save={save} onSelect={select} onDirtyChange={setDirty} onBusyChange={setRailBusy}
           onSaved={id => { setDirty(false); setDraftName(""); if (view.kind === "new") { setWaitingFor(id); navigation.replace({ kind: "pipeline", id }); } reloadEditor(value => value + 1); router.refresh(); }} />
       </> : <p className="text-sm text-quiet">{editorError ? "Cannot load the editor. Refresh and try again." : (loadEditor && !editor) || waitingFor === selected ? "Loading saved pipeline…" : "This pipeline is no longer available. Choose another pipeline or return to the list."}</p>}

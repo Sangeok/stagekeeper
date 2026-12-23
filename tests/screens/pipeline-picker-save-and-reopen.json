@@ -1,0 +1,16 @@
+{
+  "route": "/p/demo/pipeline",
+  "steps": [
+    {"click": {"role": "button", "name": "Default"}},
+    {"click": {"role": "button", "name": "Insert before Accept"}},
+    {"click": {"role": "button", "name": "Review results"}},
+    {"fill": {"label": "Search steps and pipelines"}, "value": "quality assurance"},
+    {"click": {"role": "button", "name": "Add QA"}},
+    {"click": {"role": "button", "name": "Save"}},
+    {"wait": {"text": "Pipeline saved"}},
+    {"click": {"role": "button", "name": "← All pipelines"}},
+    {"click": {"role": "button", "name": "Default"}},
+    {"wait": {"role": "group", "name": "QA"}},
+    {"wait": {"text": "before Implement"}}
+  ]
+}
