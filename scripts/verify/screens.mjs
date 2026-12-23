@@ -10,7 +10,7 @@ import { pointerFile, readJson, runFiles } from "./run-files.mjs";
 import { captureScene, describeScene, readScenes, sceneDatabase, sceneRoute, sceneShotName } from "./scenes.mjs";
 
 export const WIDTHS = Object.freeze([375, 1280]);
-export const SAMPLES = Object.freeze({ slug: DEMO.slug, key: DEMO.itemKey });
+export const SAMPLES = Object.freeze({ slug: DEMO.slug, key: DEMO.itemKey, runId: DEMO.announcementRunId });
 export const MARKER = "<!-- screen-capture -->";
 const USAGE = [
   "usage: node scripts/verify/screens.mjs targets --files <file with one changed path per line>",
