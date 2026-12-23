@@ -165,7 +165,8 @@ Evidence Registry.
   Why: `docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md`.
 - `npm run pr -- complete` merges such a pull request only after the latest judge run of its head succeeded
   (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`). `SCREEN_JUDGE.enforced` in
-  `scripts/pr/screen-judge-status.mjs` turns this check off.
+  `scripts/pr/screen-judge-status.mjs` turns this check off. A `## Screen checks` section counts like a screen file. A pull
+  request that no longer has either still waits for its latest judgment of any head: a stop stays a stop.
   - While the head has no judgment, hold the user's merge approval for that head and wait.
   - After a stop, fix the screen and push, or add a scene for a no-scene statement. Merging a push made after a stop
     needs a new merge approval; without a stop, one approval per pull request still holds.
@@ -174,7 +175,8 @@ Evidence Registry.
     `--screen-judge-override <reason>` to `complete`, which reports it as `screenJudgeOverride`.
     `judge-wrong`: the judgment is wrong. `screen-wrong`: the screen is wrong but merges now; the pull request adds a
     bug record in `docs/bugs/active/`. `intent-changed`: the intent changed; fix the basis, judge again and have the user
-    confirm the new intent. `not-capturable`: CI cannot show that state.
+    confirm the new intent. It passes only when the latest judgment stopped on the changed basis alone
+    (`screen-judge-intent-unproven` otherwise). `not-capturable`: CI cannot show that state.
   - The app status `stagekeeper/screen-verdict` does not read that flag. It accepts one comment of the repository owner on
     the pull request, for one judgment: `/stagekeeper judge-wrong <fingerprint> <reason>` for a mismatch, or
     `/stagekeeper intent-changed <fingerprint> <reason>` when only the changed basis stopped it and every screen matches.
