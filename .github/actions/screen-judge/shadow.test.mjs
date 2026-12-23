@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applicability, captureName, evaluate, makeReceipt, ownerApproval, receiptName } from "./shadow-policy.mjs";
+import { applicability, captureName, digest, evaluate, makeReceipt, ownerApproval, receiptName } from "./shadow-policy.mjs";
 import { observe, reconcile } from "./shadow.mjs";
 import { SCREEN_REPOSITORY } from "./status-publisher.mjs";
 
@@ -52,7 +52,7 @@ test("every receipt coordinate matters; old head/base/basis/run/attempt/immutabl
 });
 function mismatch(){
   const {ctx,a}=sample();ctx.judgment.screens[0]={name:"save",verdict:"mismatch",answers:[{verdict:"not_held"}]};
-  ctx.judgment.decision={stop:true,reasons:["mismatch"]};a.receipt=makeReceipt(ctx);a.judge.conclusion="failure";return a;
+  ctx.judgment.decision={stop:true,reasons:["mismatch"]};ctx.judgment.heldBasis=ctx.judgment.basis.digest;a.ordinaryDisposition="mismatch";a.receipt=makeReceipt(ctx);a.judge.conclusion="failure";return a;
 }
 function comment(token){return {id:905,body:"/stagekeeper judge-wrong "+token+" Seen in the screenshot.",user:{type:"User",id:42},unedited:true,
   created_at:"2026-01-01T02:00:00Z",updated_at:"2026-01-01T02:00:00Z"};}
@@ -98,12 +98,14 @@ test("real status reconciliation ignores duplicate events, recalculates latest r
   h.files.length=0;await run();assert.match(h.posted.at(-1).description,/complete changed-file list/);
 });
 test("trusted workflow identity, PR association, present artifact and target SHA are independent of a display name",async()=>{
-  for(const f of [h=>{h.cs[0].path=".github/workflows/lookalike.yml";},h=>{h.js[0].event="push";},
+  for(const f of [h=>{h.cs[0].path=".github/workflows/lookalike.yml";},
     h=>{h.cs[0].pull_requests=[];},h=>{h.cs[0].head_repository={full_name:"someone/else"};},
     h=>{h.pulls.push({...h.a.pull,number:8});},h=>{h.caps[0].expired=true;},
     h=>{h.rs[0].name="receipt-for-another-attempt";}]){
     const h=host();f(h);assert.notEqual((await observe(h.port,repo,h.a.pull)).value.state,"success");
   }
+  const untrusted=host();untrusted.js[0].event="push";
+  await assert.rejects(observe(untrusted.port,repo,untrusted.a.pull),/Unverifiable screen judgment history for this head/);
 });
 test("an edit during reconciliation or a same-head rerun cannot publish the earlier success",async()=>{
   const h=host(),original=h.port.get;let reads=0;
@@ -120,9 +122,9 @@ test("a newer differently cased foreign success cannot deduplicate against an ol
   assert.deepEqual(h.posted.map(s=>s.state),["success","error","success"]);
 });
 test("a mismatch can be reviewed then returned to failure when its comment is deleted, without crediting generic CI",async()=>{
-  const h=host(mismatch()), c=comment(evaluate(h.a).token);const observeValue=async()=>(await observe(h.port,repo,h.a.pull)).value;
-  h.a.comments.push(c);assert.equal((await observeValue()).state,"success");c.unedited=false;assert.equal((await observeValue()).state,"failure");
-  c.unedited=true;h.a.comments=[];assert.equal((await observeValue()).state,"failure");
+  const a=mismatch(), c=comment(evaluate(a).token);a.comments=[c];
+  assert.equal(evaluate(a).state,"success");c.unedited=false;assert.equal(evaluate(a).state,"failure");
+  c.unedited=true;a.comments=[];assert.equal(evaluate(a).state,"failure");
 });
 
 function basisChanged(edit=()=>{}){
@@ -130,20 +132,22 @@ function basisChanged(edit=()=>{}){
   edit(ctx);a.receipt=makeReceipt(ctx);a.judge.conclusion="failure";return a;
 }
 const intentComment=(token,change={})=>({...comment(token),body:"/stagekeeper intent-changed "+token+" The new wording is right.",...change});
-test("a basis changed after a stop fails until the owner confirms that exact judgment with the intent-changed command",()=>{
-  const a=basisChanged(),value=evaluate(a);
-  assert.equal(value.state,"failure");assert.equal(value.command,"intent-changed");assert.match(value.token,/^[a-f0-9]{64}$/);
-  a.comments=[intentComment(value.token)];assert.equal(evaluate(a).approval,905);assert.equal(state(a),"success");
-  for(const change of [{user:{type:"Bot",id:42}},{user:{type:"User",id:55}},{unedited:false},{updated_at:finished},
-    {created_at:"2025-01-01",updated_at:"2025-01-01"},{body:"/stagekeeper intent-changed "+value.token+" "},
-    {body:"/stagekeeper intent-changed "+"0".repeat(64)+" reason"},{body:comment(value.token).body}]){
-    a.comments=[intentComment(value.token,change)];assert.equal(state(a),"failure",JSON.stringify(change));
+test("fresh marker and historical changed-basis v1 receipts cannot pass on an existing owner comment",()=>{
+  for(const historical of [false,true]){
+    const a=basisChanged();assert.equal(a.receipt.verdict,"indeterminate");assert.equal(a.receipt.holdReason,"basis-changed");
+    if(historical){delete a.receipt.holdReason;a.receipt.verdict="basis-changed";}
+    const oldToken=digest([repo,a.receiptId,a.receipt]);
+    for(const c of [intentComment(oldToken),intentComment(oldToken,{unedited:false}),intentComment(oldToken,{user:{id:55,type:"User"}}),
+      intentComment(oldToken,{created_at:"2025-01-01T00:00:00Z"}),comment(oldToken),intentComment("v2:"+oldToken)]){
+      a.comments=[c];const v=evaluate(a);assert.equal(v.state,"failure");assert.equal(v.token,undefined);
+      assert.match(v.description,/fresh verified screen rebaseline/);
+    }
   }
 });
-test("a confirmed change of intent does not carry over to another judgment, head, capture or description",()=>{
+test("old owner confirmation never carries over to another receipt, head, capture or description",()=>{
   for(const [change,expected] of [[a=>{a.receiptId++;},"failure"],[a=>{a.pull.head.sha=base;},"pending"],
     [a=>{a.capture.run_attempt++;},"pending"],[a=>{a.judge.run_attempt++;},"pending"],[a=>{a.pull.body+=" more";},"pending"]]){
-    const a=basisChanged();a.comments=[intentComment(evaluate(a).token)];assert.equal(state(a),"success");
+    const a=basisChanged();a.comments=[intentComment(digest([repo,a.receiptId,a.receipt]))];assert.equal(state(a),"failure");
     change(a);assert.equal(state(a),expected);
   }
 });
@@ -159,11 +163,25 @@ test("a mismatch cannot be confirmed as a change of intent",()=>{
   const a=mismatch(),value=evaluate(a);assert.equal(value.command,"judge-wrong");
   a.comments=[intentComment(value.token)];assert.equal(state(a),"failure");
 });
-test("reconciliation logs the owner command, publishes the confirmed success and revokes it when the comment is deleted",async()=>{
-  const h=host(basisChanged()),lines=[];const run=()=>reconcile(h.port,h.publisher,repo,"url",line=>lines.push(line));
-  await run();assert.equal(h.posted.at(-1).state,"failure");
-  const token=evaluate(h.a).token;assert.ok(lines[0].includes("/stagekeeper intent-changed "+token+" <reason>"));
-  h.a.comments.push(intentComment(token));await run();assert.equal(h.posted.at(-1).state,"success");
-  assert.match(h.posted.at(-1).description,/^Owner confirmed this exact change of intent/);
-  h.a.comments.length=0;await run();assert.equal(h.posted.at(-1).state,"failure");
+test("reconciliation invalidates an already published v1 confirmed-intent success before a reservation",async()=>{
+  const a=basisChanged();delete a.receipt.holdReason;a.receipt.verdict="basis-changed";
+  const h=host(a),lines=[];h.a.comments.push(intentComment(digest([repo,a.receiptId,a.receipt])));
+  await h.publisher.post(head,{state:"success",description:"Owner confirmed this exact change of intent"},"old",7);
+  await reconcile(h.port,h.publisher,repo,"url",line=>lines.push(line));
+  assert.equal(h.posted.at(-1).state,"failure");assert.match(h.posted.at(-1).description,/fresh verified screen rebaseline/);
+  assert.ok(lines.every(l=>!l.includes("owner comment:")));h.a.comments.length=0;
+  await reconcile(h.port,h.publisher,repo,"url");assert.equal(h.posted.at(-1).state,"failure");
+});
+
+test("a changed basis plus a newly visible mismatch cannot borrow the ordinary judge-wrong path",()=>{
+  const a=basisChanged(ctx=>{ctx.judgment.decision.reasons=["mismatch"];ctx.judgment.screens[0]={verdict:"mismatch",answers:[{number:1,verdict:"not_held"}]};});
+  assert.equal(a.receipt.verdict,"indeterminate");assert.equal(a.receipt.holdReason,"basis-changed");
+  a.comments=[comment(digest([repo,a.receiptId,a.receipt]))];assert.equal(state(a),"failure");assert.equal(evaluate(a).token,undefined);
+});
+test("a never-judged docs-only head is exempt but removing declared screen scope from a stopped head cannot free it",async()=>{
+  const h=host(basisChanged());h.files[0]={filename:"docs/example.md",status:"modified"};
+  const blocked=await observe(h.port,repo,h.a.pull);assert.equal(blocked.value.state,"failure");assert.match(blocked.value.description,/lost its screen scope/);
+  h.js[0].run_attempt=0;
+  await assert.rejects(observe(h.port,repo,h.a.pull),/Unverifiable screen judgment history for this head/);
+  h.js.length=0;assert.equal((await observe(h.port,repo,h.a.pull)).value.state,"success");
 });

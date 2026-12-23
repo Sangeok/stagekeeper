@@ -1,5 +1,5 @@
 name: screen-judge
-run-name: "${{ inputs.operation == 'controlled-rerun' && format('screen capture rerun #{0} {1}', inputs.pr, inputs.head) || format('screen judge #{0} {1}', inputs.pr, inputs.head) }}"
+run-name: "${{ inputs.operation == 'rebaseline' && format('screen rebaseline #{0} {1}', inputs.pr, inputs.head) || inputs.operation == 'controlled-rerun' && format('screen capture rerun #{0} {1}', inputs.pr, inputs.head) || format('screen judge #{0} {1}', inputs.pr, inputs.head) }}"
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
       operation:
         description: Judge existing evidence or request a controlled capture rerun
         type: choice
-        options: [judge, controlled-rerun]
+        options: [judge, controlled-rerun, rebaseline]
         default: judge
       pr:
         description: Pull request number
@@ -18,11 +18,24 @@ on:
         required: true
         type: string
       capture_run:
-        description: Id of the screen-capture run of that head
-        required: true
+        description: Id of the screen-capture run (judge or controlled-rerun)
+        required: false
         type: string
       capture_attempt:
         description: Current completed capture attempt (required only for controlled-rerun)
+        type: string
+
+      held_run:
+        description: Current held judge run (rebaseline only)
+        type: string
+      held_attempt:
+        description: Exact held judge attempt (rebaseline only)
+        type: string
+      held_fingerprint:
+        description: Independently verified full held-chain fingerprint
+        type: string
+      owner_comment:
+        description: Unedited owner consent to the exact fingerprint on this PR
         type: string
 
 permissions:
@@ -31,7 +44,7 @@ permissions:
 jobs:
   judge:
     name: judge
-    if: ${{ github.ref == 'refs/heads/dev' && inputs.operation != 'controlled-rerun' }}
+    if: ${{ github.ref == 'refs/heads/dev' && (inputs.operation == 'judge' || !inputs.operation) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -84,6 +97,15 @@ jobs:
           path: ${{ runner.temp }}/screen-judge/receipt.json
           if-no-files-found: ignore
           retention-days: 30
+      - name: Archive held judgment for this attempt (not an approval)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-held-${{ inputs.pr }}-${{ inputs.head }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/screen-judge/held-evidence.json
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: false
   controlled-rerun:
     name: Block before capture rerun
     if: >-
@@ -124,6 +146,49 @@ jobs:
           CAPTURE_RUN: ${{ inputs.capture_run }}
           CAPTURE_ATTEMPT: ${{ inputs.capture_attempt }}
         run: node .github/actions/screen-judge/shadow.mjs controlled-rerun
+  rebaseline:
+    name: Reserve one fresh rebaseline capture
+    if: >-
+      github.repository == 'Sangeok/stagekeeper' &&
+      github.repository_id == '1350406315' &&
+      github.repository_owner_id == '103489700' &&
+      github.ref == 'refs/heads/dev' &&
+      github.workflow_ref == 'Sangeok/stagekeeper/.github/workflows/screen-judge.yml@refs/heads/dev' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'rebaseline' &&
+      github.run_attempt == 1 && github.actor_id == '103489700' && github.triggering_actor == 'Sangeok'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: screen-verdict-shadow
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+      issues: read
+      statuses: read
+    environment:
+      name: screen-verdict-publisher
+      deployment: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+      - name: Verify exact owner approval and original and corrected evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCREEN_VERDICT_APP_PRIVATE_KEY: ${{ secrets.SCREEN_VERDICT_APP_PRIVATE_KEY }}
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head }}
+          HELD_RUN: ${{ inputs.held_run }}
+          HELD_ATTEMPT: ${{ inputs.held_attempt }}
+          HELD_FINGERPRINT: ${{ inputs.held_fingerprint }}
+          OWNER_COMMENT: ${{ inputs.owner_comment }}
+        run: node .github/actions/screen-judge/shadow.mjs rebaseline
   notify-shadow:
     name: Request reconciliation after judge
     needs: judge
@@ -134,7 +199,7 @@ jobs:
       github.repository_owner_id == '103489700' &&
       github.ref == 'refs/heads/dev' &&
       github.workflow_ref == 'Sangeok/stagekeeper/.github/workflows/screen-judge.yml@refs/heads/dev' &&
-      github.event_name == 'workflow_dispatch' && inputs.operation != 'controlled-rerun' &&
+      github.event_name == 'workflow_dispatch' && (inputs.operation == 'judge' || !inputs.operation) &&
       (needs.judge.result == 'success' || needs.judge.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 2

@@ -18,6 +18,8 @@ related:
   - "docs/architecture/verification.md"
 ---
 
+> #780의 원래 절차를 보존한 설계 기록이다. 기준 문구와 장면의 변경 표시를 계속 사용한다. 아래에 설명한 이미 끝난 판정에 대한 직접 승인과 CLI 예외는 변경된 기준의 실행 지침이 아니다. 현재 절차는 [일회성 재판정](../../architecture/verification.md#one-use-screen-rebaseline)이다.
+
 # 화면 판정이 멈춘 뒤 바뀐 기준을 소유자가 승인할 수 있게 한다
 
 ## Summary

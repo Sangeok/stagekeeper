@@ -166,6 +166,14 @@ Evidence Registry.
 - `npm run pr -- complete` merges such a pull request only after the latest judge run of its head succeeded
   (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`). `SCREEN_JUDGE.enforced` in
   `scripts/pr/screen-judge-status.mjs` turns this check off.
+  - A corrected basis can have a fresh, independently verified v2 rebaseline even though the ordinary run
+    still reports the earlier stop. For this path, use a clean trusted control checkout at the exact current,
+    identical `main` and `dev` commit, not the PR checkout. The helper loads the immutable verifier from
+    that commit, checks the owner reason and evidence, and checks them again immediately before the merge
+    request. Once a v2 journal exists for a head, an ordinary green result or an old override cannot
+    replace that verification. Missing evidence or a changed head/base means STOP. A v2 verdict is not
+    an approval to merge. GitHub atomically checks only the head SHA on the merge request; even a final
+    reread cannot exclude a simultaneous base-branch update or owner-comment change.
   - While the head has no judgment, hold the user's merge approval for that head and wait.
   - After a stop, fix the screen and push, or add a scene for a no-scene statement. Merging a push made after a stop
     needs a new merge approval; without a stop, one approval per pull request still holds.
@@ -175,11 +183,13 @@ Evidence Registry.
     `judge-wrong`: the judgment is wrong. `screen-wrong`: the screen is wrong but merges now; the pull request adds a
     bug record in `docs/bugs/active/`. `intent-changed`: the intent changed; fix the basis, judge again and have the user
     confirm the new intent. `not-capturable`: CI cannot show that state.
-  - The app status `stagekeeper/screen-verdict` does not read that flag. It accepts one comment of the repository owner on
-    the pull request, for one judgment: `/stagekeeper judge-wrong <fingerprint> <reason>` for a mismatch, or
-    `/stagekeeper intent-changed <fingerprint> <reason>` when only the changed basis stopped it and every screen matches.
-    The `screen-verdict-shadow` run log prints the command. Show the user that command and what changed in the basis; the
-    user writes the comment. Do not post it yourself: GitHub cannot tell your comment from the user's.
+  - A stopped judgment with a different acceptance basis is not a regular override, even when it also reports a mismatch.
+    Compare the old and new wording and scenes in the judgment. A single new owner comment authorizes a new test, not
+    the prior result. Generate the one-use command with the trusted [rebaseline guide](docs/architecture/verification.md#one-use-screen-rebaseline):
+    /stagekeeper intent-changed v2:<verified-chain-fingerprint> <reason>. Never write the owner comment yourself. A fresh capture and
+    separate complete judgment are required before this path can pass. Older receipt fingerprints, comments and CLI flags cannot substitute.
+  - A verified ordinary same-basis mismatch still uses the owner-only /stagekeeper judge-wrong <fingerprint> <reason>
+    review. Do not treat a screen-verdict status as a required GitHub rule unless the repository actually requires it.
   - Rerun a failed judge once. When the head has no judge run, or a fixed basis needs a new judgment, start it:
     `gh workflow run screen-judge.yml --ref dev -f pr=<number> -f head=<head sha> -f capture_run=<screen-capture run id>`.
     The capture does not run when only the body changes, so editing the Summary does not judge again by itself.

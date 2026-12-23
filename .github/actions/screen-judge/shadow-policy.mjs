@@ -34,24 +34,22 @@ export function makeReceipt({ pull, result, capture, report, artifact, runId, ru
     s.answers.length && s.answers.every(a => ["absent","held","not_held"].includes(a?.verdict)) &&
     s.answers.some(a => ["held","not_held"].includes(a.verdict)));
   let verdict = "indeterminate";
+  const sameBasis = /^[a-f0-9]{64}$/.test(judgment.heldBasis ?? "") && judgment.heldBasis === judgment.basis?.digest;
+  const changedHold = judgment.decision.stop && typeof judgment.heldBasis === "string" && !sameBasis;
   const reasons = judgment.decision.reasons;
   if (complete && checked && !judgment.failure && !judgment.noScene.length && judgment.basis.digest) {
     if (!judgment.decision.stop && !reasons.length && judgment.screens.every(s => s.verdict === "match")) verdict = "match";
-    if (judgment.decision.stop && reasons.length === 1 && reasons[0] === "mismatch" &&
+    if (sameBasis && judgment.decision.stop && reasons.length === 1 && reasons[0] === "mismatch" &&
         judgment.screens.some(s => s.verdict === "mismatch")) verdict = "mismatch";
-    if (judgment.decision.stop && reasons.length === 1 && reasons[0] === "basis-changed" && judgment.heldBasis &&
-        judgment.heldBasis !== judgment.basis.digest && judgment.screens.every(s => s.verdict === "match")) verdict = "basis-changed";
   }
   return { version: 1, pr: pull.number, head: pull.head.sha, base: pull.base.sha, basis: basisKey(pull),
     judgeRun: runId, judgeAttempt: runAttempt, captureRun: judgment.captureRun, captureAttempt: capture?.run_attempt ?? null,
-    captureArtifact: artifact?.id ?? null, judgment: digest(judgment), verdict };
+    captureArtifact: artifact?.id ?? null, judgment: digest(judgment), verdict, ...(changedHold ? {holdReason:"basis-changed"} : {}) };
 }
 
 const REVIEWS = Object.freeze({
   mismatch: { command: "judge-wrong", accepted: "Owner accepted this exact judgment as wrong",
     open: "Screen mismatch; see shadow run for the exact review fingerprint" },
-  "basis-changed": { command: "intent-changed", accepted: "Owner confirmed this exact change of intent",
-    open: "Basis changed after a stop; owner must confirm the new intent" },
 });
 export const reviewPrefix = (command, token) => "/stagekeeper " + command + " " + token + " ";
 
@@ -63,10 +61,11 @@ export function ownerApproval(comments, ownerId, token, finishedAt, command = "j
     c.body.slice(prefix.length).trim().length > 0 && !/[\r\n]/.test(c.body))?.id ?? null;
 }
 
-export function evaluate({ pull, repo, scope, collisions, capture, judge, artifactId, receipt, receiptId, comments = [], ownerId }) {
+export function evaluate({ pull, repo, scope, collisions, capture, judge, artifactId, receipt, receiptId, comments = [], ownerId, ordinaryDisposition }) {
   if (collisions !== 1) return blocked("Multiple open dev PRs share this commit; use a unique head");
   if (pull.state !== "open" || pull.draft || pull.base?.ref !== "dev") return waiting("PR is not open and ready for dev");
   if (scope === "unknown") return blocked("Cannot verify the complete changed-file list");
+  if (scope === "previously-judged") return blocked("Previously judged head has lost its screen scope; restore it or use a new verified revision");
   if (scope === "outside") return out("success","No screen verification required (verified changed files)");
   if (scope !== "target" || pull.head.repo?.full_name !== repo) return blocked("Target PR cannot be verified by this capture workflow");
   if (!capture || capture.status !== "completed") return waiting("Waiting for the current screen capture");
@@ -79,8 +78,12 @@ export function evaluate({ pull, repo, scope, collisions, capture, judge, artifa
     receipt.captureRun === capture.id && receipt.captureAttempt === capture.run_attempt && receipt.captureArtifact === artifactId &&
     receipt.judgeRun === judge.id && receipt.judgeAttempt === judge.run_attempt && /^[0-9a-f]{64}$/.test(receipt.judgment);
   if (!exact) return waiting("Evidence changed; capture or judge this revision again");
+  // Both a #780 receipt and a new informational marker remain stopped on their own.
+  // New receipts stay indeterminate even for an older default-branch publisher.
+  if (receipt.verdict === "basis-changed" || receipt.holdReason === "basis-changed")
+    return blocked("Changed acceptance basis; a fresh verified screen rebaseline is required");
   if (receipt.verdict === "match" && judge.conclusion === "success") return out("success","Screen verdict: match");
-  const review = Object.hasOwn(REVIEWS, receipt.verdict) ? REVIEWS[receipt.verdict] : null;
+  const review = ordinaryDisposition === "mismatch" && Object.hasOwn(REVIEWS, receipt.verdict) ? REVIEWS[receipt.verdict] : null;
   if (!review || judge.conclusion !== "failure") return blocked("No conclusive passing screen judgment");
   const token = digest([repo, receiptId, receipt]);
   const approval = ownerApproval(comments, ownerId, token, judge.updated_at, review.command);

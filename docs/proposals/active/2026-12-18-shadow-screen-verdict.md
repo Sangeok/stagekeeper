@@ -30,7 +30,7 @@ related:
 - 대상이면 dev에서 실행된 판정이 만든 영수증만 읽는다. PR 번호, 저장소, head·base SHA, 본문 해시, 캡처 실행·회차·artifact ID, 판정 실행·회차·판정 해시를 대조한다. 본문 전체를 보수적으로 해시하므로 사소한 수정 뒤에도 다시 판정해야 할 수 있다. 캡처는 회차별 별도 artifact를 만든다. 과거 artifact는 기존 판정에서는 읽을 수 있지만 shadow에서는 재사용하지 않는다.
 - 캡처 0장, 시간 초과, 누락·불안정·판정 불가, 증거 만료, 중단, 불완전한 파일 목록은 성공이 아니다. 전체가 동일해 실제로 검사한 화면이 0개인 경우도 대상 PR이면 통과시키지 않는다. 화면·상태를 정확하게 지정하거나 증거를 다시 만들어야 한다. 캡처 도구가 변경된 대상 PR이나 샘플이 없는 경로가 있으면 보수적으로 통과시키지 않는다.
 - 남은 문제가 실제 `mismatch` 하나일 때만 shadow 실행 로그에 64자리 확인값이 표시된다. 개인 저장소의 실제 소유자가 **이 PR 댓글**에 한 줄로 `/stagekeeper judge-wrong <확인값> <직접 확인한 사유>`를 새로 작성한 경우만 예외다. 저장소 소유자의 숫자 ID와 사용자 유형을 API로 확인하고 수정 여부·작성 시각을 확인한다. 조직 저장소, 봇, 수정·삭제된 댓글은 인정하지 않는다. 다른 PR·판정·캡처 회차에서 재사용되지 않는다. 로컬 승인 문자열이나 관리자 전체 우회로 대체하지 않는다.
-- 멈춘 뒤 기준이 바뀐 것만 문제이고 모든 화면이 맞는 판정은 같은 규칙의 `/stagekeeper intent-changed <확인값> <이유>` 댓글로 소유자가 승인한다([제안](confirm-changed-screen-intent.md)).
+- 변경된 기준은 [원안의 기준 비교 표시](confirm-changed-screen-intent.md)를 유지한다. 승인 시에는 [일회성 재판정](../../architecture/verification.md#one-use-screen-rebaseline)으로 새 캡처를 시작한다. 이미 끝난 판정의 댓글만으로 통과하지 않는다.
 - 이벤트는 합격 통보가 아니라 현재 상태를 다시 읽으라는 신호다. 저장소 단위로 직렬화하고 열린 dev PR을 다시 훑어서 합쳐진 이벤트를 놓치지 않게 한다. 이전 판정의 완료 이벤트도 최신 실행을 조회한다. 성공 전 재조회하고 같은 상태의 중복 게시는 생략한다. 서로 다른 열린 dev PR이 head SHA를 공유하면 구분할 수 없으므로 모두 막는다.
 - 발행 요청을 만드는 작업은 이벤트에 따라 승인된 main 또는 dev의 워크플로 커밋을 사용한다. PR 코드를 실행하지 않으며 판정 영수증은 크기를 제한해 JSON으로만 읽는다. 화면 판정은 임의 PR 코드가 만든 스크린샷 내용의 진실성까지 보증하지 않는다.
 
@@ -149,6 +149,30 @@ gh workflow run screen-judge.yml --ref dev -f operation=controlled-rerun -f pr=<
 - 본문 수정과 GitHub 기본 재실행 뒤 이전 상태가 약 30초 남는다. 그 사이의 병합을 막지 못한다.
 
 불일치한 판정의 소유자 승인 댓글, 이미 통과한 촬영의 기본 재실행, 응답 유실은 확인하지 않았다. 현재 필수 목록은 바꾸지 않았다.
+
+### Held evidence is not approval
+
+A stopped judgment with a verifiable capture and exact repository/PR/base/head is archived separately as
+`screen-held-<PR>-<head>-attempt-<judge-attempt>/held-evidence.json` under its producing workflow run.
+This attempt-specific artifact is not overwritten by the next judge attempt. It contains the unchanged
+judgment, the exact receipt, and a digest of the capture report. The held judgment's content digest is not
+the receipt's fingerprint of the PR body/base/head. Keep both. Retention is 30 days: if the original held
+evidence cannot be recovered and independently verified, it cannot authorize a change of basis.
+
+`all-scoped-assertions-observed` is a description of *this capture only*. It requires all explicit
+assertions to be held on their named screen at 375 and 1280 pixels; a changed but undeclared screen,
+a missing/duplicate/substituted row or answer, or an unchecked row cannot qualify. Unscoped legacy
+assertions or incomplete evidence are `not-proven`. Neither value clears the original STOP, constitutes
+owner approval, authorizes dispatch, makes a receipt pass, or changes the GitHub merge status. The
+previous run ID on its own is a navigation aid, not an authenticated chain of custody.
+
+The read-only history check compares each trusted dev judge’s exact receipt and judgment with the
+original capture ZIP’s `report.json` (head, base, run ID and archive digest). GitHub’s nested PR ref
+on a historical run can show the *current* PR commits. Its PR number, repository IDs and base branch
+identify the PR; the archived report, immutable capture head and trusted judge identity identify
+the historic commits. For the current candidate the nested refs must also match. Missing, expired,
+ambiguous or oversized archives are not reconstructed. A separately authenticated one-use authorization,
+new capture and independent judgment are still required for an actual rebaseline.
 
 ## Rollback
 
