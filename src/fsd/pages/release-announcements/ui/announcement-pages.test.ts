@@ -55,3 +55,40 @@ it("keeps a manually changed draft visible but offers no enabled approval path w
   assert.match(html, /<button[^>]*disabled[^>]*>Mark review passed/);
   assert.doesNotMatch(html, /Approve this revision for download|href="[^"]*\/download\?/);
 });
+
+function section(html: string, name: string) {
+  const match = Array.from(html.matchAll(/<section\b[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/section>/gu))
+    .find(parts => parts[1] === name);
+  assert.ok(match, 'Expected section: ' + name);
+  return { markup: match[2], index: match.index };
+}
+
+it("keeps each saved title, link, status and version together above the creation form", () => {
+  const html = renderToStaticMarkup(createElement(AnnouncementListPage, { create: action, runs: [
+    { id: "stage-search", title: "Find a stage by name.", phase: "review", version: 1 },
+    { id: "shortcuts", title: "New keyboard shortcuts.", phase: "approved", version: 6 },
+  ] }));
+  const saved = section(html, "Saved announcements");
+  assert.ok(saved.index < section(html, "Create a draft").index);
+  const rows = Array.from(saved.markup.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gu), match => match[1]);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /href="\/workflows\/announcements\/stage-search"[^>]*>Find a stage by name\.<\/a>/u);
+  assert.match(rows[0], /Needs review \u00b7 Version 1</u);
+  assert.doesNotMatch(rows[0], /Approved for download/u);
+  assert.match(rows[1], /href="\/workflows\/announcements\/shortcuts"[^>]*>New keyboard shortcuts\.<\/a>/u);
+  assert.match(rows[1], /Approved for download \u00b7 Version 6</u);
+});
+
+it("shows the first preview draft apart from private sources and offers review, not download", () => {
+  const text = "[1] Preview only (not released): supplied change \u201cSearch by stage name\u201d";
+  const html = detail({ ...run, version: 1, text });
+  assert.match(html, /Needs review \u00b7 Run version 1</u);
+  const draft = section(html, "Draft").markup;
+  assert.match(draft, /Draft revision 1 \u00b7 Assembled from your inputs/u);
+  assert.ok(draft.includes(text));
+  assert.doesNotMatch(draft, /Change 142|Owner recorded acceptance/u);
+  const review = section(html, "Review and approval").markup;
+  assert.match(review, /<button\b(?![^>]*\sdisabled="")[^>]*>Mark review passed<\/button>/u);
+  assert.match(review, /<button\b(?![^>]*\sdisabled="")[^>]*>Request changes<\/button>/u);
+  assert.doesNotMatch(review, /Record owner decision|Download approved text/u);
+});
