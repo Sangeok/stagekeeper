@@ -1,5 +1,6 @@
 "use client";
 import { useId, useState, useTransition } from "react";
+import { WorkflowDesignExamples } from "./workflow-design-examples";
 import { nodeLabel } from "@/fsd/entities/pipeline";
 import { Button } from "@/fsd/shared/ui/button";
 import { ConfirmPanel } from "@/fsd/shared/ui/confirm-panel";
@@ -89,6 +90,7 @@ export function SharedRecipeLibrary({ recipes, bindings, discovery, actions }: {
         <input aria-describedby={searchHintId} placeholder="Search recipes" value={query} onChange={event => { setQuery(event.target.value); setLimit(10); }} className="rounded border border-edge p-2" />
       </label>
       <p id={searchHintId} className="text-quiet">Search by name, purpose, domain tag, or required input.</p>
+      {availability === "all" ? <p className="text-quiet">For workflow design examples, you can also search by expected result.</p> : null}
       <div role="group" aria-label="Project availability" className="flex flex-wrap gap-2">
         {availabilityChoices.map(([value, title]) => <Button key={value} size="sm" type="button" aria-pressed={availability === value}
           variant={availability === value ? "mine-outline" : "quiet"}
@@ -110,6 +112,7 @@ export function SharedRecipeLibrary({ recipes, bindings, discovery, actions }: {
               onClick={() => openImport({ ref: { id: recipe.recipeId, revision: recipe.revision }, mode: "include" })}>Preview link</Button></div> : null}
         </li>)}</ul>}
       {matching.length > limit ? <Button size="sm" className="self-start" onClick={() => setLimit(current => current + 10)}>Show more recipes</Button> : null}
+      {availability === "all" ? <WorkflowDesignExamples query={query} /> : null}
       {bindings.length ? <ul className="flex flex-col gap-2" aria-label="Project recipe links">
         {bindings.map(binding => <li key={binding.pipelineId} className="flex flex-wrap items-center gap-2">
           <span>{binding.pipeline.name} · Revision {binding.revision}{binding.revokedAt ? " · Revoked" : binding.pipeline.archivedAt ? " · Archived" : ""}</span>
