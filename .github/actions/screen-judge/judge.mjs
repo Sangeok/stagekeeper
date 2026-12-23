@@ -349,6 +349,9 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     const receipt = makeReceipt({ pull, result, capture, report, artifact, runId,
       runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT || 0), judgment });
     writeFileSync(path.join(out, "receipt.json"), JSON.stringify(receipt));
+    const { stop, reasons } = result.decision;
+    if (stop && reasons.length === 1 && reasons[0] === "basis-changed")
+      writeFileSync(path.join(out, "basis-changed.json"), JSON.stringify({ pr, head, runId, heldBasis, basis: digest }));
     writeFileSync(path.join(out, "comment.md"), comment);
     await port.writeComment(pr, comment);
     return { outcome: result.decision.stop ? "stop" : "pass", exitCode: result.decision.stop ? 1 : 0, judgment };

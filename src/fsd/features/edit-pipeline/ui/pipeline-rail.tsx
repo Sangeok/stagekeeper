@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { DEFAULT_SELECTION_POLICY, STEP_KINDS, REQUIRED_NODES, TAIL_NODES, PROJECT_AGENTS, gateId, refId, expand, sequence, usersOf } from "@harness/app-core/pipeline/pipeline.mjs";
+import { DEFAULT_SELECTION_POLICY, STEP_KINDS, REQUIRED_NODES, TAIL_NODES, PROJECT_AGENTS, gateId, refId, expand, sequence, usersOf, workPrefix } from "@harness/app-core/pipeline/pipeline.mjs";
 import type { Definition } from "@harness/app-core/pipeline/pipeline.mjs";
 import { autoEdgeLabel, gateLabel, gateTooltip, nodeAgentLabel, nodeLabel } from "@/fsd/entities/pipeline";
 import { cn } from "@/fsd/shared/lib/class-name";
@@ -13,6 +13,7 @@ import { beginPipelineSave, createPipelineDraft, discardPipelineDraft, finishPip
 import { addNode, addSlot, check, hasUngatedRunnable, referencePickerChoice, isProjectSlot, moveSlot, insertGate, removeGate, removeNode, preview, swapTail, type CompositionContext, type LinkedRecipe, type PipelineSnapshot, type Step } from "../model/rail-state";
 import { findInsertionConflicts } from "../model/insertion-conflicts";
 import { gateDetails, pickerStepDetails, preferredPickerPurpose } from "../model/picker-catalog";
+import { ExpandedStep } from "./expanded-step";
 import { PipelinePicker, type PickerMove } from "./pipeline-picker";
 
 import { WorkflowModels, type ProjectModelSettings, editableModelPolicy } from "./pipeline-model-settings";
@@ -41,7 +42,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   const stepElements = useRef(new Map<string, HTMLDivElement>());
   const saving = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const draftDefinition = editor.definition, baseline = editor.baseline;
+  const draftDefinition = editor.definition;
   const busy = editor.request.status === "saving";
   const recoveryMessage = editor.request.status === "stale" ? PIPELINE_STALE
     : editor.request.status === "unknown" ? PIPELINE_UNKNOWN : null;
@@ -65,7 +66,9 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   const validation = check(draftDefinition, plan, context);
   const ungated = hasUngatedRunnable(draftComposition);
   const draftDefinitions = Object.assign(Object.create(null), definitions, { [id]: draftDefinition });
-  const expandedDraft = expanded ? expand(id, draftDefinitions) : null;
+  const expandedDraft = expand(id, draftDefinitions);
+  const expandedGates = expandedDraft.ok ? expandedDraft.graph.gates : [];
+  const workGates = expandedDraft.ok ? workPrefix(expandedDraft.graph).gates : [];
   const savedDefinitions = Object.assign(Object.create(null), definitions, { [id]: definition });
   const savedGraph = expand(id, savedDefinitions);
   const names = (target: string): string => pipelines.find(pipeline => pipeline.id === target)?.name ?? target;
@@ -148,7 +151,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
   const applyIfValid = (step: Step): void => {
     if (!editable || saving.current || !step.ok) return;
     setEditor(current => editPipelineDraft(current, step.definition)); setEdgeMenu({ kind: "closed" }); setConfirmingNoGate(false);
-    onDirtyChange?.(JSON.stringify(step.definition) !== JSON.stringify(baseline.definition));
+    onDirtyChange?.(isPipelineDirty(editPipelineDraft(editor, step.definition)));
   };
   const onSave = (): void => {
     if (!canEdit || !dirty || !validation.ok || saving.current || editor.request.status !== "idle") return;
@@ -177,8 +180,11 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
     });
   };
   const labelForGate = (gate: string): string => gateLabel(gate, names);
-  const tooltipForGate = (gate: string, block: ReturnType<typeof expand> | null): string =>
-    block === null ? gateTooltip(gate) : block.ok ? gateTooltip(gateId(block.graph.nodes[0])) : block.reason;
+  const tooltipForGate = (gate: string, block: ReturnType<typeof expand> | null): string => {
+    if (block && !block.ok) return block.reason;
+    const waitingGate = block ? gateId(block.graph.nodes[0]) : gate;
+    return gateTooltip(waitingGate, workGates.includes(waitingGate) ? "run" : "inbox");
+  };
   const insertPanel = edgeMenu.kind === "open" && !expanded ? <PipelinePicker
     key={JSON.stringify(edgeMenu.before)}
     location={edgeMenu.before === null ? "At end" : labelForGate(gateId(edgeMenu.before))}
@@ -209,16 +215,9 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
         const target = refId(kind);
         const block = target === null ? null : expand(target, draftDefinitions);
         const hasConflict = conflictingSteps.has(kind);
-        if (expanded) {
-          const nodes = block?.ok ? block.graph.nodes : target === null ? [kind] : [];
-          return <li key={kind}><div ref={element => registerStep(kind, element)}
-            className={cn("flex flex-col gap-2 rounded-lg border border-edge p-3", hasConflict && "border-risk bg-risk-soft")}
-            role="group" aria-label={target === null ? nodeLabel(kind) : names(target)} aria-describedby={hasConflict ? conflictDescriptionId : undefined}>
-            {target !== null ? <span className="text-xs text-quiet">{names(target)}</span> : null}
-            {nodes.map(node => <div key={node} className={cn("flex flex-wrap items-center gap-2 text-sm", conflictingNodes.has(node) && "text-risk")}>{expandedDraft?.ok && expandedDraft.graph.gates.includes(gateId(node)) ? <Chip tone="mine">{gateLabel(gateId(node))}</Chip> : null}<span>{nodeLabel(node)}</span>{conflictingNodes.has(node) ? <span className="text-xs">Already used</span> : null}</div>)}
-            {block && !block.ok ? <span className="text-xs text-risk">{block.reason}</span> : null}
-          </div></li>;
-        }
+        if (expanded) return <ExpandedStep key={kind} name={target === null ? nodeLabel(kind) : names(target)} isReference={target !== null}
+          nodes={block?.ok ? block.graph.nodes : target === null ? [kind] : []} gates={expandedGates} error={block && !block.ok ? block.reason : null}
+          conflictingNodes={conflictingNodes} conflictDescriptionId={hasConflict ? conflictDescriptionId : undefined} register={element => registerStep(kind, element)} />;
         const before = gateId(kind);
         const gate = draftDefinition.gates.includes(before) ? before : null;
         const removable = target !== null || !context.mustRun.includes(id) || !REQUIRED_NODES.includes(kind);
