@@ -71,10 +71,16 @@ export async function observe(port, repo, pull) {
   const fingerprint = () => JSON.stringify([basisKey(pull), collisions, scope, inputs.capture?.id, inputs.capture?.run_attempt,
     inputs.judge?.id, inputs.judge?.run_attempt, inputs.artifactId, inputs.receiptId, evaluate(inputs)]);
   const done = () => ({ value: evaluate(inputs), fingerprint: fingerprint(), capture: inputs.capture });
-  if (scope !== "target" || collisions !== 1 || pull.draft || pull.state !== "open" || pull.head.repo?.full_name !== repo) return done();
+  if (!["target","outside"].includes(scope) || collisions !== 1 || pull.draft || pull.state !== "open" || pull.head.repo?.full_name !== repo) return done();
   const runs = async (name, query) => (await pages(port, `/actions/workflows/${name}.yml/runs?${query}`, "workflow_runs", 10))
     .filter(r => r.path === `.github/workflows/${name}.yml` && r.repository?.full_name === repo && r.head_repository?.full_name === repo &&
       safeId(r.id) && safeId(r.run_attempt));
+  const lastJudge = async () => latest((await runs("screen-judge", "event=workflow_dispatch&branch=dev&created=" + encodeURIComponent(">=" + pull.created_at)))
+    .filter(r => r.event === "workflow_dispatch" && r.head_branch === "dev" && r.display_title === `screen judge #${pr} ${head}`));
+  if (scope === "outside") {
+    inputs.judge = await lastJudge();
+    return done();
+  }
   const captures = await runs("screen-capture", "event=pull_request&head_sha=" + head);
   // Empty/unmapped PR metadata cannot be assumed to refer to an older or another PR.
   const candidates = captures.filter(r => r.event === "pull_request" && r.head_sha === head &&
@@ -86,9 +92,7 @@ export async function observe(port, repo, pull) {
   const artifacts = id => pages(port, `/actions/runs/${id}/artifacts`, "artifacts", 3);
   inputs.artifactId = findArtifact(await artifacts(c.id), captureName(head,c.run_attempt))?.id;
   if (!inputs.artifactId) return done();
-  const judges = await runs("screen-judge", "event=workflow_dispatch&branch=dev&created=" + encodeURIComponent(">=" + pull.created_at));
-  inputs.judge = latest(judges.filter(r => r.event === "workflow_dispatch" && r.head_branch === "dev" &&
-    r.display_title === `screen judge #${pr} ${head}`));
+  inputs.judge = await lastJudge();
   const j = inputs.judge;
   if (j?.status !== "completed" || !["success","failure"].includes(j.conclusion)) return done();
   const artifact = findArtifact(await artifacts(j.id), receiptName(pr,head,j.run_attempt));

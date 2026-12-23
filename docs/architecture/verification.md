@@ -724,12 +724,16 @@ required가 아닌 관찰용 상태(`scripts/pr/screen-judge-status.mjs`의 `OBS
 `scripts/pr/hidden-eval-status.mjs`의 `HIDDEN_EVAL.enforced`가 켜져 있으면, 판정 기준 글이나 그 실행 코드
 (`evaluate.mjs`, `coverage.mjs`)를 바꾼 PR은 head에 App(`HIDDEN_EVAL.appLogin`)이 만든 가장 최근 `hidden-eval` 상태가
 성공이어야 병합한다(`hidden-eval-missing`). [숨긴 시험 제안](../proposals/active/hidden-weakening-eval.md) 7단계에서 켰다.
-화면 파일(`screenFiles()`와 같은 기준)을 바꾼 PR은 `dev`에서 돈 `screen-judge` 실행 가운데 이름이
+화면 파일(`screenFiles()`와 같은 기준)을 바꿨거나 본문에 `## Screen checks`가 있는 PR은 `dev`에서 돈 `screen-judge` 실행 가운데 이름이
 `screen judge #<번호> <head SHA>`인 최신 실행이 성공해야 병합한다
 (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`, 응답을 읽지 못하면 `screen-judge-unverified`).
+둘 다 없는 PR도 PR을 연 뒤 판정받은 적이 있으면 head와 관계없이 가장 최근 판정을 따른다. 멈춘 뒤 화면 파일이나
+`## Screen checks`를 빼는 것만으로는 멈춤이 풀리지 않는다. 앱 상태는 같은 head의 판정만 이렇게 본다.
 사용자가 그 PR에 대해 말한 뒤에만 `--screen-judge-override judge-wrong|screen-wrong|intent-changed|not-capturable`로
 `screen-judge-stopped`를 넘기고, 고른 이유는 결과의 `screenJudgeOverride`에 남는다. `screen-wrong`은 PR이
-`docs/bugs/active/`에 기록을 더해야 한다(`screen-judge-bug-missing`). `scripts/pr/screen-judge-status.mjs`의
+`docs/bugs/active/`에 기록을 더해야 한다(`screen-judge-bug-missing`). `intent-changed`는 그 판정 실행이
+`screen-basis-changed-<PR 번호>-<head SHA>-attempt-<회차>` artifact를 남겼을 때만 받는다(`screen-judge-intent-unproven`).
+판정기는 멈춘 이유가 기준 글 바뀜 하나일 때만 이 artifact를 남긴다. 30일이 지났거나 이 기능 전의 판정이면 다시 판정한다. `scripts/pr/screen-judge-status.mjs`의
 `SCREEN_JUDGE.enforced`를 끄면 이 확인을 하지 않는다([화면 판정 제안](../proposals/completed/2026-12-14-ci-screen-judge.md) 7단계에서 켰다).
 OPEN에만 readiness를 적용한다. MERGED는 정확한 head/merge SHA와 fresh GitHub dev ref,
 Git origin/dev 및 ancestry를 확인해 인수하고 다시 PUT하지 않는다. CLOSED-unmerged는

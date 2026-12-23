@@ -173,6 +173,8 @@ test("a pass under another basis than the one an earlier judgment of the pull re
   assert.equal(judgment.heldBasis, "f".repeat(64));
   assert.ok(!requests.includes("/actions/runs/300/artifacts?per_page=100"));
   assert.match(comments[0].text, /changed after a stop/);
+  assert.deepEqual(JSON.parse(readFileSync(join(out, "basis-changed.json"), "utf8")),
+    { pr: judgment.pr, head: judgment.head, runId: judgment.runId, heldBasis: "f".repeat(64), basis: judgment.basis.digest });
 });
 
 test("a linked document changed by the pull request is read at the head and flagged, as are changed capture tools", async t => {
@@ -209,6 +211,7 @@ test("a capture that compared no screens is a judge failure, while a capture wit
   assert.equal(calls.length, 1);
   assert.equal(result.exitCode, 1);
   assert.deepEqual(JSON.parse(readFileSync(join(same.out, "judge.json"), "utf8")).noScene, [1]);
+  assert.equal(existsSync(join(same.out, "basis-changed.json")), false);
 });
 
 test("a head that is not or no longer the pull request head writes nothing and succeeds", async t => {

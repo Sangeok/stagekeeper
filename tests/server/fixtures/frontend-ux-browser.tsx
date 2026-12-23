@@ -2,11 +2,12 @@ import { useEffect, useState, type ComponentType, type ReactElement } from "reac
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { ProjectPipelinePage } from "@/fsd/pages/project-pipeline";
+import { PipelineList } from "../../../src/fsd/features/edit-pipeline/ui/pipeline-list";
 import type { PipelineRunActions, PipelineSettingsActions, PipelineSnapshot, SavePipelineAction } from "@/fsd/features/edit-pipeline";
 import type { Definition } from "../../../packages/app-core/pipeline/pipeline.mjs";
 import type { ActionResult } from "@/fsd/shared/api/result";
 
-export type FrontendUxMode = "ux-pipeline" | "ux-rail";
+export type FrontendUxMode = "ux-pipeline" | "ux-rail" | "ux-catalog";
 export type FrontendUxOutcome = "success" | "error" | "stale" | "unknown";
 type RailProps = {
   pipelineId: string; definition: Definition; expectedVersion: number; pipelines: PipelineSnapshot[];
@@ -19,6 +20,11 @@ const initial: PipelineSnapshot[] = [
   { id: "check", name: "Check", isDefault: false, definition: { steps: ["qa"], gates: ["before-qa"] }, saved: { version: 1, createdAt: new Date(0) }, runnable: null },
   { id: "delivery", name: "Delivery", isDefault: false, definition: { steps: ["plan", "implement", "pipeline:check", "accept"], gates: ["before-plan"] }, saved: { version: 1, createdAt: new Date(0) }, runnable: { nodes: ["plan", "implement", "qa", "accept"], gates: ["before-plan", "before-qa"], format: "slots-v1" } },
 ];
+
+const imported: PipelineSnapshot = { id: "imported", name: "Imported", isDefault: false, saved: { version: 1, createdAt: new Date(0) },
+  definition: { steps: ["plan", "implement", "accept"], gates: ["before-plan"], modelPolicy: { version: 1, workflow: null, overrides: {},
+    slots: { accept: "11111111-1111-4111-8111-111111111111", plan: "22222222-2222-4222-8222-222222222222", implement: "33333333-3333-4333-8333-333333333333" } } },
+  runnable: { nodes: ["plan", "implement", "accept"], gates: ["before-plan"], format: "slots-v1" } };
 
 const pending = new Set<(outcome: FrontendUxOutcome) => void>();
 const originalUrl = location.href;
@@ -35,7 +41,26 @@ export const frontendUx = {
   access: (editable: boolean): void => { void editable; },
   identity: (projectId: string): void => { void projectId; },
   hide: (): void => {},
+  addImported: (): void => {},
+  finishEditor: (rows: "current" | "without-imported"): void => { void rows; },
 };
+
+function loadEditor(): Promise<PipelineSnapshot[]> {
+  frontendUx.calls.push({ kind: "editor", input: null });
+  return new Promise(resolve => {
+    frontendUx.finishEditor = rows => resolve(structuredClone(rows === "current" ? [...initial, imported] : initial));
+  });
+}
+
+function CatalogFixture(): ReactElement {
+  const [rows, setRows] = useState(initial);
+  useEffect(() => {
+    frontendUx.addImported = () => setRows([...initial, imported]);
+    return () => { frontendUx.addImported = () => {}; frontendUx.finishEditor = () => {}; };
+  }, []);
+  return <PipelineList projectId="one" catalog={rows.map(({ id, name, isDefault, runnable }) => ({ id, name, isDefault, nodes: runnable?.nodes ?? [], runnable: runnable !== null }))}
+    loadEditor={loadEditor} rules={{}} now={new Date(0)} plan="pro" roster={["dev"]} editable save={save} actions={settings} runActions={runActions} canRun />;
+}
 
 function request<T>(kind: string, input: unknown, outcomes: Record<Exclude<FrontendUxOutcome, "unknown">, T>): Promise<T> {
   frontendUx.calls.push({ kind, input });
@@ -132,7 +157,7 @@ export function FrontendUxFixture({ mode, Rail }: { mode: FrontendUxMode; Rail: 
   return <AppRouterContext.Provider value={router}>
     <SearchParamsContext.Provider value={new URLSearchParams(location.search)}>
       <div id="frontend-ux" data-project={projectId}>
-        {!visible ? <p>Fixture target unmounted</p> : mode === "ux-rail" ? <Rail
+        {!visible ? <p>Fixture target unmounted</p> : mode === "ux-catalog" ? <CatalogFixture /> : mode === "ux-rail" ? <Rail
           key={projectId} pipelineId="delivery" definition={delivery.definition} expectedVersion={delivery.saved!.version}
           pipelines={pipelines} rules={{}} plan="pro" roster={["dev"]} editable={editable}
           unavailableReason="Not selected" save={save} onSelect={id => { frontendUx.calls.push({ kind: "open", input: id }); }} />

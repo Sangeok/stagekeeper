@@ -53,6 +53,11 @@ it("locks all five metadata pairs and renders each real page with accessible nav
   }
 });
 
+it("sends the approval of project work to the Run panel", () => {
+  assert.match(visibleText(render("approval-gates")), /A gate before Discover work or Assign work, in a run that starts without an item, is approved only in the Run panel of the Pipeline tab\./);
+  assert.match(visibleText(render("automation")), /An approval gate waits for an action in the Inbox, your own authorized session or, before an item is chosen, the pipeline's Run panel\./);
+});
+
 it("renders the actual default flows, allowances, commands and acceptance names", () => {
   const overview = render("overview");
   const automation = render("automation");

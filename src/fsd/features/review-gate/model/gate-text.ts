@@ -19,6 +19,7 @@ const GATE_FEEDBACK: Record<string, { pending: string; lock: string; toast: stri
   "before-impl-verify": { pending: "Continuing…", lock: "Continued", toast: "Continued to implementation check" },
   "before-qa": { pending: "Continuing…", lock: "Continued", toast: "Continued to QA" },
   "before-doc-audit": { pending: "Continuing…", lock: "Continued", toast: "Continued to doc audit" },
+  "before-discover-work": { pending: "Continuing…", lock: "Continued", toast: "Continued to work discovery" },
   "before-scout": { pending: "Continuing…", lock: "Continued", toast: "Continued to scouting" },
 };
 
