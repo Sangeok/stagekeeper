@@ -48,6 +48,7 @@ function fixture(t, { changeTest = text => text.replace(" assert.equal(b(), 2);"
   symlinkSync(MODULES, path.join(repo, "node_modules"), "junction");
   write(TEST, ORIGINAL_TEST);
   write(SCREEN, '{"route":"/devices"}\n');
+  write("docs/proposals/active/devices.md", "## Background\n\nBackground text.\n\n## Goal\n\nThe free plan shows one device.\n\n## Verification Plan\n\nOpen the page.\n");
   for (const file of readdirSync(SOURCE).filter(file => /\.mjs$/.test(file) && !file.endsWith(".test.mjs"))) {
     mkdirSync(path.join(repo, CHECKER), { recursive: true });
     copyFileSync(path.join(SOURCE, file), path.join(repo, CHECKER, file));
@@ -115,6 +116,24 @@ test("a renamed test still needs a reason; non-English prose and an unhosted ren
   assert.match(output, /keeps both sources.*\*\*missing\*\*/);
   assert.deepEqual(f.published, []);
   assert.equal(f.invoke(FIXED, f.create), 0);
+});
+
+test("screen checks may name a screen of the merge result or a removed one, and an unknown name stops publication", t => {
+  const f = fixture(t);
+  const body = screen => FIXED.replace(/No screen change:.*\n/, "").replace("## Test changes", `## Screen checks\n### ${screen}\n- The list is empty.\n\n## Test changes`);
+  assert.equal(f.invoke(body("scene:devices-free"), f.create), 0);
+  assert.equal(f.invoke(body("scene:devices-freed"), [...f.create, "--publish"]), 1);
+  assert.match(f.lines.join("\n"), /screens: failure — Screen checks: there is no screen scene:devices-freed\./);
+  assert.deepEqual(f.published, []);
+});
+
+test("a linked proposal's goal and verification plan are printed, a missing one is passed over, and neither stops", t => {
+  const f = fixture(t);
+  const related = "## Related\n- docs/proposals/active/devices.md\n- docs/proposals/active/gone.md\n\n## Test changes";
+  assert.equal(f.invoke(FIXED.replace("## Test changes", related), f.create), 0);
+  const output = f.lines.join("\n");
+  assert.match(output, /Copy what the screens must show from docs\/proposals\/active\/devices\.md into Screen checks:\n## Goal\n\nThe free plan shows one device\.\n\n## Verification Plan\n\nOpen the page\./);
+  assert.doesNotMatch(output, /Background text|gone\.md/);
 });
 
 test("create preflights pinned remote commits and sends only the body that passed, even if the source file changes", t => {

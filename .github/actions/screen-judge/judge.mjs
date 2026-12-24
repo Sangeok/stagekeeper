@@ -4,19 +4,21 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { hasReason, screenFiles } from "../../../scripts/checks/verify-pr-screens.mjs";
 import { describeScene, parseScene, SCENES_DIR, sceneShotName } from "../../../scripts/verify/scenes.mjs";
 import { shotName } from "../../../scripts/verify/screens.mjs";
-import { docBasis, linkedDocs, section } from "./basis.mjs";
+import { expectedLines, linkedDocs, section } from "./basis.mjs";
 import { MARKER, renderComment } from "./comment.mjs";
-import { findStatements, judgeScreen, runClaude } from "./model.mjs";
+import { findWarnings, judgeScreenTwice, runClaude } from "./model.mjs";
 import { preparePictures } from "./pictures.mjs";
-import { matchScreenChecks, matchingCapturePlan, readScreenChecks, REQUIRED_WIDTHS, screenCheckTargets, scopedMissingScenes, ScreenScopeError } from "./scope.mjs";
-import { JUDGED, UNJUDGED, basisChanges, basisDigest, decide, missingScenes, readHeldText, screenVerdict } from "./verdict.mjs";
+import { checkKey, checksFor, readScreenChecks, screenCheckTargets, ScreenScopeError, unansweredChecks } from "./scope.mjs";
+import { UNJUDGED, basisDigest, decide, readHeld, screenVerdict } from "./verdict.mjs";
 
 import { assertOrdinaryWorker, workerEnvironment } from "./status-publisher.mjs";
 import { captureName, makeReceipt } from "./shadow-policy.mjs";
 
 export const WORKFLOW = "screen-judge.yml";
+const SCHEMA_VERSION = 2;
 export const CAPTURE_WORKFLOW = ".github/workflows/screen-capture.yml";
 const OID = /^[0-9a-f]{40}$/;
 const PAGE = 100;
@@ -98,62 +100,66 @@ async function readDoc(port, docPath, ref) {
   return Buffer.from(content.content, "base64").toString("utf8");
 }
 
-export async function readBasis({ port, pull, files }) {
+async function readUngraded({ port, pull, files }) {
   const sources = [];
   const summary = section(pull.body, "Summary");
-  if (summary) sources.push({ id: "summary", name: "Pull request Summary", path: null, writtenHere: false, text: summary });
-  const unreadDocs = [];
-  for (const docPath of linkedDocs(section(pull.body, "Related"))) {
+  if (summary) sources.push({ id: "summary", name: "Summary", text: summary });
+  const docs = linkedDocs(section(pull.body, "Related"));
+  for (const docPath of docs.filter(entry => entry.startsWith("docs/bugs/"))) {
     const writtenHere = files.some(file => file.path === docPath && file.status !== "removed");
-    const text = await readDoc(port, docPath, writtenHere ? pull.head.sha : pull.base.sha);
-    if (text === null) {
-      unreadDocs.push(docPath);
-      continue;
-    }
-    const basis = docBasis(docPath, text);
-    if (basis) sources.push({ id: `doc-${sources.filter(source => source.id !== "summary").length + 1}`, name: docPath, path: docPath, writtenHere, text: basis });
+    const expected = expectedLines(await readDoc(port, docPath, writtenHere ? pull.head.sha : pull.base.sha));
+    if (expected) sources.push({ id: `bug-${sources.length + 1}`, name: docPath, text: expected });
   }
-  return { sources, unreadDocs };
+  return { sources, proposals: docs.filter(entry => entry.startsWith("docs/proposals/")) };
 }
 
-async function readScreenScope({ port, head, checks, report }) {
-  if (!matchingCapturePlan(report, checks)) {
-    throw new ScreenScopeError("Screen checks: the capture does not match the current target list. Capture this PR again.");
+async function readWarnings({ port, pull, files, checks, run }) {
+  const items = [...new Map(checks.map(check => [check.number, check])).values()];
+  try {
+    const { sources, proposals } = await readUngraded({ port, pull, files });
+    if (!items.length && !sources.length) return { proposals, warnings: { items: [], unlisted: [] }, cost: 0, calls: 0 };
+    const { cost, calls, ...warnings } = await findWarnings({ items, sources, run });
+    return { proposals, warnings, cost, calls };
+  } catch {
+    return { proposals: linkedDocs(section(pull.body, "Related")).filter(entry => entry.startsWith("docs/proposals/")), warnings: null, cost: 0, calls: 0 };
   }
-  const subjects = await Promise.all(screenCheckTargets(checks).map(async target => {
-    if (!target.startsWith("scene:")) return { target, scene: null };
-    const name = target.slice("scene:".length);
-    const text = await readDoc(port, SCENES_DIR + "/" + name + ".json", head);
-    if (text === null) throw new ScreenScopeError("Screen checks: scene " + target + " does not exist at this head.");
-    try { return { target, scene: parseScene(JSON.parse(text)) }; }
-    catch { throw new ScreenScopeError("Screen checks: invalid scene definition for " + target + "."); }
-  }));
-  for (const { target, scene } of subjects) {
-    const expected = scene ? describeScene(scene) : null;
-    for (const width of REQUIRED_WIDTHS) {
-      const matches = (report.results ?? []).filter(entry => entry.route === target && entry.width === width);
-      const shot = matches[0];
-      const name = scene ? sceneShotName(target.slice("scene:".length), width) : shotName(target, width);
-      if (matches.length !== 1 || !["changed", "added", "same"].includes(shot?.result) ||
-        shot.name !== name || shot.pictures?.head !== "images/" + name + ".head.png") {
-        throw new ScreenScopeError("Screen checks: need one stable head picture for " + target + " at " + width + "px.");
-      }
-      const state = shot.scene?.head;
-      if (expected ? state?.route !== expected.route || JSON.stringify(state.steps) !== JSON.stringify(expected.steps) : shot.scene != null) {
-        throw new ScreenScopeError("Screen checks: the capture state for " + target + " at " + width + "px does not match the head definition.");
-      }
+}
+
+const gradedPart = pull => JSON.stringify([section(pull.body, "Screen checks"), hasReason(pull.body), pull.state, pull.base?.ref]);
+
+function capturedShot(report, { target, width }) {
+  const where = `${target} at ${width}px`;
+  const matches = (report.results ?? []).filter(entry => entry.route === target && entry.width === width);
+  if (matches.length !== 1) throw new ScreenScopeError(`Screen checks: the capture has no picture of ${where}. Name a captured screen, or push a commit to capture again.`);
+  const [shot] = matches;
+  if (UNJUDGED.includes(shot.result)) throw new ScreenScopeError(`Screen checks: the capture of ${where} is not usable. ${unjudgedReason(shot)}`);
+  const side = shot.result === "removed" ? "base" : "head";
+  const name = target.startsWith("scene:") ? sceneShotName(target.slice("scene:".length), width) : shotName(target, width);
+  if (shot.name !== name || shot.pictures?.[side] !== `images/${name}.${side}.png`) {
+    throw new ScreenScopeError(`Screen checks: the capture kept no picture of ${where}, because the section did not name it then. Push a commit to capture again.`);
+  }
+  return shot;
+}
+
+async function readCapturedScenes({ port, head, checks, report }) {
+  const scenes = {};
+  for (const target of screenCheckTargets(checks)) {
+    const widths = [...new Set(checks.filter(check => check.target === target).map(check => check.width))];
+    const shots = widths.map(width => capturedShot(report, { target, width })).filter(shot => shot.result !== "removed");
+    scenes[target] = null;
+    if (!target.startsWith("scene:") || !shots.length) continue;
+    const text = await readDoc(port, `${SCENES_DIR}/${target.slice("scene:".length)}.json`, head);
+    if (text === null) throw new ScreenScopeError(`Screen checks: ${target} does not exist at this head.`);
+    let scene;
+    try { scene = parseScene(JSON.parse(text)); }
+    catch { throw new ScreenScopeError(`Screen checks: invalid scene definition for ${target}.`); }
+    const expected = describeScene(scene);
+    if (shots.some(({ scene: sides }) => sides?.head?.route !== expected.route || JSON.stringify(sides.head.steps) !== JSON.stringify(expected.steps))) {
+      throw new ScreenScopeError(`Screen checks: the capture state of ${target} does not match its definition at this head.`);
     }
+    scenes[target] = createHash("sha256").update(JSON.stringify(scene)).digest("hex");
   }
-  return {
-    version: 1,
-    checks: [...checks].sort((a, b) => {
-      const left = JSON.stringify(a), right = JSON.stringify(b);
-      return left < right ? -1 : left > right ? 1 : 0;
-    }),
-    subjects: subjects.map(({ target, scene }) => ({
-      target, sceneDigest: scene ? createHash("sha256").update(JSON.stringify(scene)).digest("hex") : null,
-    })),
-  };
+  return scenes;
 }
 
 async function pool(items, limit, work) {
@@ -173,29 +179,22 @@ function unjudgedReason(entry) {
   return `Not captured on the ${entry.side ?? "one"} side: ${entry.reason ?? "no picture was taken"}`;
 }
 
-export async function judgeScreens({ report, captureDir, statements, work, run }) {
-  const scopedTargets = new Set(statements.flatMap(statement => statement.target ? [statement.target] : []));
-  const targets = (report.results ?? []).filter(entry => JUDGED.includes(entry.result) || UNJUDGED.includes(entry.result) ||
-    (entry.result === "same" && scopedTargets.has(entry.route)));
+export async function judgeScreens({ report, captureDir, checks, work, run }) {
+  const targets = (report.results ?? []).filter(entry => entry.result !== "same" || checksFor(checks, entry).length);
   let cost = 0;
   let calls = 0;
   const screens = await pool(targets, PARALLEL, async (entry, index) => {
     const base = { name: entry.name, route: entry.route, width: entry.width, result: entry.result };
     if (UNJUDGED.includes(entry.result)) return { ...base, verdict: "not-checked", reason: unjudgedReason(entry), answers: [] };
-    const applicable = statements.filter(statement => statement.target ? statement.target === entry.route : entry.result !== "same");
-    if (!applicable.length) return { ...base, verdict: "not-checked", reason: statements.length
-      ? "The description has no statement about this screen." : "The description has no statement about screens.", answers: [] };
+    const listed = checksFor(checks, entry);
+    if (!listed.length) return { ...base, verdict: "not-listed", reason: "This screen differs from the base, but no item of Screen checks names it at this width.", answers: [] };
     const cwd = path.join(work, "screens", String(index + 1));
-    const pictures = applicable.every(statement => statement.target) ? { head: entry.pictures?.head } : entry.pictures;
-    const { files, pieces } = await preparePictures({ pictures, from: captureDir, to: cwd });
-    if (!files.length) return { ...base, verdict: "not-checked", reason: "The capture kept no picture of this screen.", answers: [] };
-    const { answers, cost: spent } = await judgeScreen({ entry, files, statements: applicable, cwd, run });
+    const { files, pieces } = await preparePictures({ pictures: entry.pictures, from: captureDir, to: cwd });
+    if (!files.length) return { ...base, verdict: "incomplete", reason: "The capture kept no picture of this screen.", answers: [] };
+    const { answers, cost: spent, calls: made } = await judgeScreenTwice({ entry, files, statements: listed, cwd, run });
     cost += spent;
-    calls += 1;
-    const missing = answers.filter(answer => answer.verdict === "missing").map(answer => answer.number);
-    const screen = { ...base, pieces, verdict: screenVerdict(answers), answers };
-    if (missing.length) screen.reason = `${missing.length} missing ${missing.length === 1 ? "answer" : "answers"} (${missing.join(", ")}).`;
-    return screen;
+    calls += made;
+    return { ...base, pieces, verdict: screenVerdict(answers), answers };
   });
   return { screens, cost, calls };
 }
@@ -214,6 +213,7 @@ export async function previousJudgment({ port, pr, runId, work }) {
     .sort((a, b) => b.id - a.id)
     .slice(0, MAX_EARLIER);
   let unread = false;
+  let lostHold = false;
   for (const run of earlier) {
     const sha = String(run.display_title).slice(prefix.length);
     if (!OID.test(sha)) continue;
@@ -228,10 +228,11 @@ export async function previousJudgment({ port, pr, runId, work }) {
     try {
       await port.download(artifact.id, dir);
       const judgment = JSON.parse(readFileSync(path.join(dir, "judge.json"), "utf8"));
-      if (judgment?.schemaVersion === 1) {
-        const heldBasis = typeof judgment.heldBasis === "string" ? judgment.heldBasis : null;
-        return { judgment: { runId: run.id, heldBasis, heldBasisText: heldBasis ? readHeldText(judgment) : null }, unread: false };
-      }
+      const heldBasis = typeof judgment?.heldBasis === "string" ? judgment.heldBasis : null;
+      const held = heldBasis ? readHeld(judgment) : null;
+      if (held || !heldBasis) return { judgment: { runId: run.id, held, firstChecks: judgment?.firstChecks ?? null }, unread: lostHold };
+      unread = true;
+      lostHold = true;
     } catch {
       unread = true;
     }
@@ -256,13 +257,11 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     if (pull?.head?.sha !== head) return { outcome: "superseded", exitCode: 0 };
     const result = {
       head, captureUrl: `https://github.com/${repo}/actions/runs/${captureRun}`, runUrl,
-      basisWrittenHere: [], toolsChanged: false, unreadDocs: [], previousUnread: false,
-      statements: [], dropped: [], screens: [], noScene: [], sourceNames: {}, failure: null,
+      toolsChanged: false, previousUnread: false, checks: [], added: [], screens: [], unanswered: [],
+      undeclared: false, proposals: [], warnings: null, failure: null,
     };
     let capture, artifact, report;
-    let sources = [];
-    let checks = [];
-    let scope = null;
+    let current = null;
     let cost = 0;
     let calls = 0;
     try {
@@ -284,32 +283,20 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
       }
       const files = await changedFiles(port, pr);
       result.toolsChanged = files.some(file => CAPTURE_TOOLS(file.path) || (file.previous && CAPTURE_TOOLS(file.previous)));
-      const basis = await readBasis({ port, pull, files });
-      sources = basis.sources;
-      result.unreadDocs = basis.unreadDocs;
-      result.basisWrittenHere = sources.filter(source => source.writtenHere).map(source => source.path);
-      result.sourceNames = Object.fromEntries(sources.map(source => [source.id, source.name]));
-      checks = readScreenChecks(pull.body);
-      const { legacy, scoped } = matchScreenChecks(sources, checks);
-      if (!checks.length && report.retainedHeadTargets !== undefined) {
-        throw new ScreenScopeError("Screen checks: the capture has targets no longer declared on this pull request.");
-      }
-      scope = checks.length ? await readScreenScope({ port, head, checks, report }) : null;
-      const found = await findStatements({ sources: legacy, run });
-      result.statements = [...found.statements, ...scoped.map((statement, index) => ({
-        number: found.statements.length + index + 1, ...statement,
-      }))];
-      result.dropped = found.dropped;
-      cost += found.cost;
-      calls += found.calls;
-      const judged = await judgeScreens({ report: report.skipped === true ? { results: [] } : report, captureDir, statements: result.statements, work, run });
+      result.checks = readScreenChecks(pull.body);
+      result.undeclared = !result.checks.length && !hasReason(pull.body) && screenFiles(files.flatMap(file => [file.path, file.previous].filter(Boolean))).length > 0;
+      const shown = report.skipped === true ? { results: [] } : report;
+      current = { checks: result.checks, scenes: await readCapturedScenes({ port, head, checks: result.checks, report: shown }) };
+      const [judged, ungraded] = await Promise.all([
+        judgeScreens({ report: shown, captureDir, checks: result.checks, work, run }),
+        readWarnings({ port, pull, files, checks: result.checks, run }),
+      ]);
       result.screens = judged.screens;
-      cost += judged.cost;
-      calls += judged.calls;
-      result.noScene = [
-        ...missingScenes(found.statements, result.screens),
-        ...scopedMissingScenes(result.statements, result.screens),
-      ];
+      result.unanswered = unansweredChecks(result.checks, judged.screens);
+      result.proposals = ungraded.proposals;
+      result.warnings = ungraded.warnings;
+      cost += judged.cost + ungraded.cost;
+      calls += judged.calls + ungraded.calls;
     } catch (error) {
       result.failure = String(error?.message ?? error).split("\n")[0].slice(0, 300);
       if (!(error instanceof JudgeFailure || error instanceof ScreenScopeError)) console.error(error);
@@ -322,26 +309,26 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     } catch {
       result.previousUnread = true;
     }
-    const digest = sources.length || !result.failure ? basisDigest(sources, scope) : null;
-    result.decision = decide({ screens: result.screens, noScene: result.noScene, failure: result.failure, digest, previous });
+    const held = previous?.held ?? null;
+    const decideNow = () => decide({ ...result, current, held });
+    result.decision = decideNow();
     const latest = await port.get(`/pulls/${pr}`);
     if (latest?.head?.sha !== head) return { outcome: "superseded", exitCode: 0 };
-    if (checks.length && (latest.body !== pull.body || latest.base?.sha !== pull.base?.sha || latest.state !== pull.state)) {
-      result.failure = "Screen checks: the pull request basis changed during judgment. Run the check again.";
-      result.decision = decide({ screens: [], noScene: [], failure: result.failure, digest, previous });
+    if (!result.failure && gradedPart(latest) !== gradedPart(pull)) {
+      result.failure = "the Screen checks section, the reason line or the state of the pull request changed during judgment; run the judge again";
+      result.decision = decideNow();
     }
-    const basisText = { sources, ...(scope ? { screenChecks: scope } : {}) };
-    const { heldBasis } = result.decision;
-    let heldBasisText = null;
-    if (heldBasis) heldBasisText = heldBasis === digest ? basisText : previous?.heldBasisText ?? null;
-    if (result.decision.reasons.includes("basis-changed")) result.basisChanges = basisChanges(heldBasisText, basisText);
+    const firstChecks = previous?.firstChecks ?? (current ? current.checks.map(checkKey) : null);
+    if (firstChecks) result.added = result.checks.filter(check => !firstChecks.includes(checkKey(check))).map(checkKey);
+    const digest = current ? basisDigest(current) : null;
+    const heldNow = result.decision.held;
+    const heldBasis = heldNow ? basisDigest(heldNow) : null;
     const comment = renderComment(result);
     const judgment = {
-      schemaVersion: 1, pr, head, captureRun, runId, previousRun: previous?.runId ?? null,
-      basis: { digest, ...basisText },
-      statements: result.statements, dropped: result.dropped, screens: result.screens,
-      noScene: result.noScene.map(statement => statement.number), toolsChanged: result.toolsChanged, failure: result.failure,
-      decision: { stop: result.decision.stop, reasons: result.decision.reasons }, heldBasis, heldBasisText,
+      schemaVersion: SCHEMA_VERSION, pr, head, captureRun, runId, previousRun: previous?.runId ?? null,
+      basis: { digest, ...current }, screens: result.screens, noScene: result.unanswered, undeclared: result.undeclared,
+      toolsChanged: result.toolsChanged, failure: result.failure, warnings: result.warnings,
+      decision: { stop: result.decision.stop, reasons: result.decision.reasons }, heldBasis, held: heldNow, firstChecks,
       calls, costUsd: Number(cost.toFixed(4)), durationMs: clock() - started,
     };
     mkdirSync(out, { recursive: true });

@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { readScreenChecks, screenCheckTargets, ScreenScopeError } from "../../.github/actions/screen-judge/scope.mjs";
 import { screenFiles } from "../checks/verify-pr-screens.mjs";
-import { DEMO } from "./demo.mjs";
+import { byKey, pageRoutes } from "./routes.mjs";
 import { pointerFile, readJson, runFiles } from "./run-files.mjs";
 import { captureScene, describeScene, readScenes, sceneDatabase, sceneRoute, sceneShotName } from "./scenes.mjs";
 
+export { pageRoutes, routeOf, SAMPLES } from "./routes.mjs";
 export const WIDTHS = Object.freeze([375, 1280]);
-export const SAMPLES = Object.freeze({ slug: DEMO.slug, key: DEMO.itemKey });
 export const MARKER = "<!-- screen-capture -->";
 const USAGE = [
   "usage: node scripts/verify/screens.mjs targets --files <file with one changed path per line>",
@@ -19,43 +19,6 @@ const USAGE = [
   "       node scripts/verify/screens.mjs compare --base <dir> --head <dir> --out <dir> --base-sha <sha> --head-sha <sha> --run-id <id> --run-url <url> --artifact <name>",
 ].join("\n");
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
-const PAGE_FILE = /^page\.(?:tsx|ts|jsx|js)$/;
-const GROUP = /^\(.*\)$/;
-const DYNAMIC = /^\[{1,2}(?:\.\.\.)?([^\]]+)\]{1,2}$/;
-
-export function routeOf(file, samples = SAMPLES) {
-  const folders = file.split(/[\\/]/).slice(0, -1);
-  if (folders.some(folder => folder.startsWith("_"))) return null;
-  const segments = folders.filter(folder => !GROUP.test(folder) && !folder.startsWith("@"));
-  if (segments[0] === "api") return null;
-  const names = segments.map(segment => DYNAMIC.exec(segment)?.[1]);
-  const missing = names.filter(name => name !== undefined && !samples[name]);
-  if (missing.length) return { missing };
-  const route = `/${segments.map((segment, index) => (names[index] === undefined ? segment : samples[names[index]])).join("/")}`;
-  return { route, signedIn: folders.includes("(app)") };
-}
-
-const pageFiles = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-  const path = join(dir, entry.name);
-  if (entry.isDirectory()) return pageFiles(path);
-  return PAGE_FILE.test(entry.name) ? [path] : [];
-});
-
-const byKey = key => (a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0);
-
-export function pageRoutes(appDir, samples = SAMPLES) {
-  const routes = [];
-  const skipped = [];
-  for (const file of pageFiles(appDir)) {
-    const path = relative(appDir, file).split(/[\\/]/).join("/");
-    const found = routeOf(path, samples);
-    if (!found) continue;
-    if (found.missing) skipped.push({ file: `src/app/${path}`, missing: found.missing });
-    else routes.push(found);
-  }
-  return { routes: routes.sort(byKey("route")), skipped: skipped.sort(byKey("file")) };
-}
-
 export const shotName = (route, width) => `${route === "/" ? "home" : route.slice(1).replace(/[^\w.-]+/g, "_")}.${width}`;
 
 export function isLocalUrl(value) {

@@ -27,8 +27,7 @@ export function makeReceipt({ pull, result, capture, report, artifact, runId, ru
   const complete = report?.headSha === pull.head.sha && report?.baseSha === pull.base.sha &&
     String(report?.runId) === String(judgment.captureRun) && Array.isArray(report.errors) && !report.errors.length &&
     Array.isArray(entries) && entries.length > 0 && entries.every(e => ["added","removed","changed","same"].includes(e?.result)) &&
-    Array.isArray(report.skipped) && !report.skipped.length && !result.toolsChanged &&
-    result.unreadDocs.length === 0 && !result.previousUnread;
+    Array.isArray(report.skipped) && !report.skipped.length && !result.toolsChanged && !result.previousUnread;
   const checked = judgment.screens.length > 0 && judgment.screens.every(s =>
     (s.verdict === "match" || s.verdict === "mismatch") && Array.isArray(s.answers) &&
     s.answers.length && s.answers.every(a => ["absent","held","not_held"].includes(a?.verdict)) &&

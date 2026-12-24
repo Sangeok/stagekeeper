@@ -17,7 +17,7 @@ function sample() {
   const judge = { id:200,run_attempt:1,status:"completed",conclusion:"success",head_sha:base,head_branch:"dev",
     path:".github/workflows/screen-judge.yml",event:"workflow_dispatch",display_title:"screen judge #7 " + head,updated_at:finished,
     repository:{full_name:repo},head_repository:{full_name:repo} };
-  const ctx = {pull, capture, artifact:{id:555}, runId:200,runAttempt:1,result:{unreadDocs:[],previousUnread:false,toolsChanged:false},
+  const ctx = {pull, capture, artifact:{id:555}, runId:200,runAttempt:1,result:{previousUnread:false,toolsChanged:false},
     report:{baseSha:base,headSha:head,runId:"100",skipped:[],errors:[],results:[{name:"save",result:"added"}]},
     judgment:{captureRun:100,decision:{stop:false,reasons:[]},basis:{digest:"e".repeat(64)},noScene:[],failure:null,
       screens:[{name:"save",verdict:"match",answers:[{verdict:"held"}]}]}};

@@ -4,31 +4,41 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { foundIn, plain } from "./basis.mjs";
+import { foundIn } from "./basis.mjs";
 
 export const MODEL = "claude-sonnet-5-5";
 export const EFFORT = "medium";
+export const ITEM_PROBLEMS = Object.freeze(["several", "not_visible", "vague"]);
 export const VERDICTS = Object.freeze(["held", "not_held", "absent"]);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const STATEMENTS_PROMPT = path.join(HERE, "statements-prompt.md");
+export const WARNINGS_PROMPT = path.join(HERE, "warnings-prompt.md");
 export const SCREEN_PROMPT = path.join(HERE, "screen-prompt.md");
-const MAX_STATEMENTS = 40;
+const MAX_UNLISTED = 10;
 const MAX_TEXT = 600;
 const MAX_SEEN = 400;
 const CALL_TIMEOUT = 300_000;
 
-export const STATEMENTS_SCHEMA = Object.freeze({
+export const WARNINGS_SCHEMA = Object.freeze({
   type: "object",
   additionalProperties: false,
-  required: ["statements"],
+  required: ["items", "unlisted"],
   properties: {
-    statements: {
+    items: {
       type: "array",
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["source", "text", "changes", "before"],
-        properties: { source: { type: "string" }, text: { type: "string" }, changes: { type: "boolean" }, before: { type: "boolean" } },
+        required: ["number", "problem"],
+        properties: { number: { type: "integer" }, problem: { enum: [...ITEM_PROBLEMS] } },
+      },
+    },
+    unlisted: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["source", "text"],
+        properties: { source: { type: "string" }, text: { type: "string" } },
       },
     },
   },
@@ -44,8 +54,8 @@ export const ANSWERS_SCHEMA = Object.freeze({
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["number", "verdict", "seen"],
-        properties: { number: { type: "integer" }, verdict: { enum: [...VERDICTS] }, seen: { type: "string" } },
+        required: ["number", "seen", "verdict"],
+        properties: { number: { type: "integer" }, seen: { type: "string" }, verdict: { enum: [...VERDICTS] } },
       },
     },
   },
@@ -55,37 +65,30 @@ export class JudgeUnavailable extends Error {}
 
 const fence = (tag, attributes, text) => `<${tag} ${attributes}>\n${String(text).replaceAll(`</${tag}>`, `<\\/${tag}>`)}\n</${tag}>`;
 
-export function statementsMessage(sources) {
-  return ["List the screen statements of these sources.", ...sources.map(source => fence("source", `id="${source.id}" name="${source.name.replaceAll('"', "'")}"`, source.text))].join("\n\n");
+export function warningsMessage({ items, sources }) {
+  return ["Check these items and sources.",
+    fence("items", 'name="Screen checks"', items.map(item => `${item.number}. ${oneLine(item.text)}`).join("\n")),
+    ...sources.map(source => fence("source", `id="${source.id}" name="${source.name.replaceAll('"', "'")}"`, source.text))].join("\n\n");
 }
 
-export function numberStatements(sources, answer) {
+export function readWarnings({ items, sources }, answer) {
+  const numbers = new Set(items.map(item => item.number));
   const byId = new Map(sources.map(source => [source.id, source]));
-  const statements = [];
-  const dropped = [];
-  const seen = new Set();
-  for (const entry of Array.isArray(answer?.statements) ? answer.statements : []) {
+  const listed = value => (Array.isArray(value) ? value : []);
+  const problems = new Map();
+  for (const entry of listed(answer?.items)) {
+    if (numbers.has(entry?.number) && ITEM_PROBLEMS.includes(entry?.problem)) problems.set(`${entry.number} ${entry.problem}`, { number: entry.number, problem: entry.problem });
+  }
+  const unlisted = new Map();
+  for (const entry of listed(answer?.unlisted)) {
     const source = byId.get(entry?.source);
     const text = typeof entry?.text === "string" ? entry.text.trim() : "";
-    if (!source || !text || text.length > MAX_TEXT || !foundIn(text, source.text)) {
-      if (text) dropped.push({ source: source ? source.id : String(entry?.source ?? ""), text: text.slice(0, MAX_TEXT) });
-      continue;
-    }
-    const key = `${source.id} ${plain(text)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (statements.length >= MAX_STATEMENTS) {
-      dropped.push({ source: source.id, text, reason: "over the statement limit" });
-      continue;
-    }
-    statements.push({ number: statements.length + 1, source: source.id, text, summary: source.id === "summary", changes: entry.changes === true, before: source.id === "summary" && entry.before === true });
+    if (source && text && text.length <= MAX_TEXT && foundIn(text, source.text)) unlisted.set(`${source.id} ${text}`, { source: source.name, text });
   }
-  return { statements, dropped };
+  return { items: [...problems.values()].sort((a, b) => a.number - b.number), unlisted: [...unlisted.values()].slice(0, MAX_UNLISTED) };
 }
 
-export const BEFORE_MARK = "[before the change]";
-
-const RESULT_WORDS = { same: "stable screen (head picture retained for an explicit check)", changed: "changed (the before and after pictures differ)", added: "new screen (no before picture)", removed: "removed screen (no after picture)" };
+const RESULT_WORDS = { same: "stable screen (only the after picture is given)", changed: "changed (the before and after pictures differ)", added: "new screen (no before picture)", removed: "removed screen (no after picture)" };
 
 const oneLine = text => String(text).replace(/\s+/g, " ");
 
@@ -110,7 +113,7 @@ export function screenMessage({ entry, files, statements }) {
     `Pictures to read: ${files.map(file => file.name).join(", ")}`,
     "",
     "Statements:",
-    ...statements.map(statement => `${statement.number}. ${statement.before ? `${BEFORE_MARK} ` : ""}${statement.text.replace(/\s+/g, " ")}`),
+    ...statements.map(statement => `${statement.number}. ${oneLine(statement.text)}`),
   ].join("\n");
 }
 
@@ -126,6 +129,22 @@ export function readAnswers(statements, answer) {
     answers.set(entry.number, { verdict: entry.verdict, seen: String(entry.seen ?? "").slice(0, MAX_SEEN) });
   }
   return statements.map(statement => ({ number: statement.number, ...(answers.get(statement.number) ?? { verdict: "missing", seen: "" }) }));
+}
+
+const STRICTNESS = { missing: 0, held: 1, absent: 2, not_held: 3 };
+
+export function settle(first, second) {
+  return first.map((answer, index) => {
+    const other = second[index];
+    if (answer.verdict === other.verdict) return answer;
+    const kept = STRICTNESS[other.verdict] > STRICTNESS[answer.verdict] ? other : answer;
+    return { ...kept, split: [answer.verdict, other.verdict] };
+  });
+}
+
+export async function judgeScreenTwice(request) {
+  const [first, second] = await Promise.all([judgeScreen(request), judgeScreen(request)]);
+  return { answers: settle(first.answers, second.answers), cost: first.cost + second.cost, calls: 2 };
 }
 
 export function structured(output) {
@@ -181,12 +200,11 @@ async function call(run, { prompt, schema, tools, input, cwd }) {
   return structured(result.stdout);
 }
 
-export async function findStatements({ sources, run = runClaude }) {
-  if (sources.length === 0) return { statements: [], dropped: [], cost: 0, calls: 0 };
-  const cwd = mkdtempSync(path.join(os.tmpdir(), "screen-judge-statements-"));
+export async function findWarnings({ items, sources, run = runClaude }) {
+  const cwd = mkdtempSync(path.join(os.tmpdir(), "screen-judge-warnings-"));
   try {
-    const { answer, cost } = await call(run, { prompt: STATEMENTS_PROMPT, schema: STATEMENTS_SCHEMA, tools: "", input: statementsMessage(sources), cwd });
-    return { ...numberStatements(sources, answer), cost, calls: 1 };
+    const { answer, cost } = await call(run, { prompt: WARNINGS_PROMPT, schema: WARNINGS_SCHEMA, tools: "", input: warningsMessage({ items, sources }), cwd });
+    return { ...readWarnings({ items, sources }, answer), cost, calls: 1 };
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

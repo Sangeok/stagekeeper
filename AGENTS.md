@@ -142,8 +142,8 @@ Evidence Registry.
 - When a screen cannot be captured, write `Not captured: <reason>` in the Screens
   section. When nothing on screen changes, write `No screen change: <reason>`.
 - A pull request that changes a non-test file in `src/fsd` or in `src/app` outside
-  `src/app/api`, or a scene file in `tests/screens/`, needs an attachment or one of those two lines in its body. The
-  `pr-screens` workflow checks it and sets the commit status `screens`; while that
+  `src/app/api`, or a scene file in `tests/screens/`, needs a `## Screen checks` section or one of those two lines in its body. An attachment alone does not pass. The
+  `pr-screens` workflow checks it, refuses a section it cannot read and sets the commit status `screens`; while that
   status is not successful, `npm run pr -- complete` does not merge. Editing the body
   runs the check again. To check a body before opening the pull request, run
   `node scripts/checks/verify-pr-screens.mjs --body <body file> --files <file of changed paths>`.
@@ -153,29 +153,35 @@ Evidence Registry.
   look at them and attach the ones that show the change; fix or explain any other screen in the list.
   It captures the demo data in the light theme only. To capture a state reached by clicking, typing or
   changing the demo data, add a scene, `tests/screens/<name>.json` (format in `docs/architecture/verification.md`).
-  Capture the dark theme and states a scene cannot reach yourself with the verify-stagekeeper skill. It does not set `screens`; the attachment or reason line does.
+  Capture the dark theme and states a scene cannot reach yourself with the verify-stagekeeper skill. It does not set `screens`; the Screen checks or the reason line does.
 - After its comment, the capture starts the `screen-judge` workflow on `dev` for the same head (run name
-  `screen judge #<number> <head sha>`). It asks `claude-sonnet-5-5` whether each screen that differs shows what the
-  `## Summary` says and what the bug records and proposals linked in `## Related` expect, and writes one comment that marks
-  each screen 🔴 Mismatch, 🟠 No scene, 🟣 Not checked or 🟢 Match. The run fails on a mismatch, on a Summary statement
-  about a changed screen that no screen answered (no scene), on a basis that changed after a stop, and when the judge
-  fails. In the Summary, say what each changed screen shows; when it says what a screen shows after a click, add a scene.
-  For distinct initial and interaction states, bind each assertion to its page or scene with the optional
-  [Screen checks section](docs/architecture/verification.md#화면별-판정-기준-지정) before opening the pull request.
-  Why: `docs/ADR/0019-judge-captured-screens-against-the-pr-summary.md`.
+  `screen judge #<number> <head sha>`). It asks `claude-sonnet-5-5` whether each screen shows what the items of the body's
+  `## Screen checks` say about it, and nothing else: the Summary, bug records and proposals are not graded. One comment marks
+  each screen 🔴 Mismatch, 🟠 Not listed, 🟠 Not shown, 🟣 Not checked or 🟢 Match. The run fails on a mismatch, on a changed
+  screen no item names at that width, on an item its picture does not answer, on a pull request with screen files and neither
+  items nor a reason line, on an item removed or edited after a stop, and when the judge fails.
+  Why: `docs/ADR/0035-grade-only-the-screen-checklist.md`.
+- Before opening the pull request, write `## Screen checks`: `### <address or scene:<name>>` headings, each with one-line items
+  ([format](docs/architecture/verification.md#화면-체크리스트)). Name every screen the change can alter; for a state after a
+  click, add a scene. Look at your own capture while you write. One fact per item, only what the picture shows. Quote the
+  whole text on the screen, or write `starts with "…"` or `contains "…"`; a partial quote stops a right screen. Name a button by its exact
+  label. Put what the picture cannot show in the Summary. `npm run pr:preflight` prints the Goal and Verification Plan of
+  the linked proposals; copy what the screens must show into items.
 - `npm run pr -- complete` merges such a pull request only after the latest judge run of its head succeeded
   (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`). `SCREEN_JUDGE.enforced` in
   `scripts/pr/screen-judge-status.mjs` turns this check off. A `## Screen checks` section counts like a screen file. A pull
   request that no longer has either still waits for its latest judgment of any head: a stop stays a stop.
   - While the head has no judgment, hold the user's merge approval for that head and wait.
-  - After a stop, fix the screen and push, or add a scene for a no-scene statement. Merging a push made after a stop
+  - After a stop, fix the screen and push. For a screen that is not listed, add items for it to the body and start the judge again: added
+    items need no approval and are marked in the comment. Do not remove or edit an existing item, its screen or its width to
+    pass; that stops the next judgment until the user confirms the new intent. Merging a push made after a stop
     needs a new merge approval; without a stop, one approval per pull request still holds.
   - When you think the judge is wrong, show the user the table and the four reasons below. Pass a stop only after the
     user names the reason for that pull request: write it in a pull request comment, then add
     `--screen-judge-override <reason>` to `complete`, which reports it as `screenJudgeOverride`.
     `judge-wrong`: the judgment is wrong. `screen-wrong`: the screen is wrong but merges now; the pull request adds a
-    bug record in `docs/bugs/active/`. `intent-changed`: the intent changed; fix the basis, judge again and have the user
-    confirm the new intent. It passes only when the latest judgment stopped on the changed basis alone
+    bug record in `docs/bugs/active/`. `intent-changed`: the intent changed; fix Screen checks, judge again and have the user
+    confirm the new intent. It passes only when the latest judgment stopped on the changed items alone
     (`screen-judge-intent-unproven` otherwise). `not-capturable`: CI cannot show that state.
   - The app status `stagekeeper/screen-verdict` does not read that flag. It accepts one comment of the repository owner on
     the pull request, for one judgment: `/stagekeeper judge-wrong <fingerprint> <reason>` for a mismatch, or
@@ -184,7 +190,8 @@ Evidence Registry.
     user writes the comment. Do not post it yourself: GitHub cannot tell your comment from the user's.
   - Rerun a failed judge once. When the head has no judge run, or a fixed basis needs a new judgment, start it:
     `gh workflow run screen-judge.yml --ref dev -f pr=<number> -f head=<head sha> -f capture_run=<screen-capture run id>`.
-    The capture does not run when only the body changes, so editing the Summary does not judge again by itself.
+    The capture does not run when only the body changes, so editing Screen checks does not judge again by itself. A screen that did not change needs
+    a new capture when no item named it before.
 - The evidence behind these rules is in
   `docs/ADR/0011-attach-screen-media-to-pull-requests.md` and
   `docs/ADR/0013-check-screen-evidence-with-a-commit-status.md`.
