@@ -8,13 +8,8 @@ import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
 
 const head = "b".repeat(40);
-const checks = [
-  { source: "summary", statement: "The chosen item has a preview.", target: "scene:choose" },
-  { source: "summary", statement: "The library shows a list.", target: "/library" },
-  { source: "summary", statement: "The library shows a search box.", target: "/library" },
-];
-const summary = ["## Summary", ...checks.map(check => `- ${check.statement}`)].join("\n");
-const body = [summary, "## Screen checks", "```json", JSON.stringify({ version: 1, checks }), "```"].join("\n");
+const summary = "## Summary\n- The library shows a list.";
+const body = [summary, "## Screen checks", "### scene:choose, /library", "- The chosen item has a preview."].join("\n");
 
 function picture(red) {
   const image = new PNG({ width: 1, height: 1 });
@@ -64,7 +59,7 @@ test("the compare command keeps only requested same-screen head pictures at both
 });
 
 test("absent, malformed or stale screen checks do not retain unrelated pictures or discard the ordinary comparison", t => {
-  for (const [markdown, sha] of [[summary, head], [body.replace('"version":1', '"version":2'), head], [body.replace('"version":1', '"version":'), head], [body, "c".repeat(40)]]) {
+  for (const [markdown, sha] of [[summary, head], [body.replace("- The chosen", "The chosen"), head], [body.replace("scene:choose", "scene:choose-*"), head], [body, "c".repeat(40)]]) {
     const { out, report } = compare(t, markdown, sha);
     assert.deepEqual(readdirSync(join(out, "images")), []);
     assert.deepEqual(report.skipped, []);

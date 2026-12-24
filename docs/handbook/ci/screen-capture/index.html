@@ -58,29 +58,28 @@
           <thead><tr><th scope="col">이름</th><th scope="col">무엇인가</th><th scope="col">병합</th></tr></thead>
           <tbody>
             <tr><th scope="row"><code>screen-capture</code></th><td data-label="무엇인가">화면을 찍고 비교해 댓글을 쓰는 워크플로입니다. 두 작업은 결과와 관계없이 성공으로 끝나고, <code>check (required)</code>에 들어 있지 않습니다.</td><td class="hit" data-label="병합">막지 않음</td></tr>
-            <tr><th scope="row"><code>screen-judge</code></th><td data-label="무엇인가">바뀐 화면이 PR 설명대로인지 모델이 판정하는 워크플로입니다.</td><td class="miss" data-label="병합">멈추면 막음</td></tr>
-            <tr><th scope="row"><code>screens</code></th><td data-label="무엇인가">PR 본문을 보는 커밋 상태입니다. 올라간 사진이나 <code>Not captured:</code>, <code>No screen change:</code> 줄이 있으면 성공합니다. 본문을 고치면 다시 검사합니다.</td><td class="miss" data-label="병합">실패하면 막음</td></tr>
+            <tr><th scope="row"><code>screen-judge</code></th><td data-label="무엇인가">화면이 PR 본문의 <code>## Screen checks</code> 항목대로인지 모델이 판정하는 워크플로입니다.</td><td class="miss" data-label="병합">멈추면 막음</td></tr>
+            <tr><th scope="row"><code>screens</code></th><td data-label="무엇인가">PR 본문을 보는 커밋 상태입니다. <code>## Screen checks</code>의 항목이나 <code>Not captured:</code>, <code>No screen change:</code> 줄이 있으면 성공합니다. 사진만으로는 통과하지 않습니다. 본문을 고치면 다시 검사합니다.</td><td class="miss" data-label="병합">실패하면 막음</td></tr>
             <tr><th scope="row"><code>stagekeeper/screen-verdict</code></th><td data-label="무엇인가">판정 결과를 커밋 상태로 옮겨 보는 관찰용 상태입니다. 필수 검사는 아니고, 화면 파일이 없는 PR이면 성공입니다. 실패나 대기로 남아도 <code>complete</code>는 이 상태 때문에 멈추지 않습니다.</td><td class="hit" data-label="병합">막지 않음</td></tr>
-            <tr><th scope="row"><code>## Screens</code></th><td data-label="무엇인가">사진을 붙이는 PR 본문 절입니다. <code>screens</code>가 이 절을 봅니다.</td><td data-label="병합"></td></tr>
-            <tr><th scope="row"><code>## Screen checks</code></th><td data-label="무엇인가">문장마다 판정할 화면을 정하는 PR 본문 절입니다. 넣지 않아도 됩니다. <a href="#screen-checks">판정 대상 지정</a></td><td data-label="병합"></td></tr>
+            <tr><th scope="row"><code>## Screens</code></th><td data-label="무엇인가">사진이나 이유 줄을 적는 PR 본문 절입니다.</td><td data-label="병합"></td></tr>
+            <tr><th scope="row"><code>## Screen checks</code></th><td data-label="무엇인가">화면마다 확인할 항목을 적는 PR 본문 절입니다. 판정은 이 절만 채점합니다. <a href="#screen-checks">화면 체크리스트</a></td><td data-label="병합"></td></tr>
             <tr><th scope="row"><code>tests/screens/</code></th><td data-label="무엇인가">장면 파일을 두는 폴더입니다.</td><td data-label="병합"></td></tr>
             <tr><th scope="row">artifact</th><td data-label="무엇인가">촬영 사진은 <code>screen-capture-&lt;head SHA&gt;-attempt-&lt;회차&gt;</code>에, 판정 결과는 <code>screen-judge-&lt;PR 번호&gt;-&lt;head SHA&gt;</code>에 30일 동안 남습니다.</td><td data-label="병합"></td></tr>
           </tbody>
         </table>
       </div>
       <div class="callout">
-        <p>직접 찍은 사진은 <code>screens</code>를 통과시키지만 판정을 대신하지 못합니다. 최신 커밋의 판정 실행이 없으면 <code>complete</code>는 <code>screen-judge-missing</code>으로 멈춥니다. <code>screen-capture</code>를 꺼도 판정 확인은 꺼지지 않습니다.</p>
+        <p>직접 찍은 사진은 <code>screens</code>를 통과시키지 못하고 판정을 대신하지도 못합니다. 최신 커밋의 판정 실행이 없으면 <code>complete</code>는 <code>screen-judge-missing</code>으로 멈춥니다. <code>screen-capture</code>를 꺼도 판정 확인은 꺼지지 않습니다.</p>
       </div>
     </section>
 
     <section class="chapter">
       <h2 id="before-opening">PR을 열기 전에</h2>
-      <p>본문만 고치면 촬영이 다시 돌지 않고, 판정은 촬영 직후 그때의 본문으로 돕니다. 그래서 아래 네 가지를 PR을 열 때 끝내 둡니다. 판정이 멈춘 뒤에 Summary를 고치면 &ldquo;기준 글 바뀜&rdquo;으로 다시 멈춥니다.</p>
+      <p>본문만 고치면 촬영이 다시 돌지 않고, 판정은 촬영 직후 그때의 본문으로 돕니다. 그래서 아래 세 가지를 PR을 열 때 끝내 둡니다. Summary와 연결 문서는 채점하지 않습니다.</p>
       <ol class="sequence">
-        <li><strong>Summary에 바뀐 화면마다 무엇이 보이는지 적습니다.</strong> 판정은 이 문장을 사진과 비교합니다. 고치는 이유로 바뀌기 전 화면을 설명한 문장은 base 사진과 비교합니다. <a href="../../../../.github/pull_request_template.md">PR 템플릿</a>의 Summary 안내와 같습니다.</li>
-        <li><strong>클릭이나 입력 뒤의 상태를 말했다면 장면 파일을 커밋합니다.</strong> <code>tests/screens/&lt;이름&gt;.json</code>은 커밋된 뒤의 촬영부터 찍힙니다. 형식은 <a href="../../../architecture/verification.md#화면-촬영의-장면">verification.md</a>에 있습니다.</li>
-        <li><strong>처음 연 화면과 조작 뒤 화면이 서로 다른 조건을 만족해야 하면 <code>## Screen checks</code>를 넣습니다.</strong> 촬영 대상이 달라지므로 PR을 열 때 넣습니다. <a href="#screen-checks">판정 대상 지정</a></li>
-        <li><strong>Screens 칸을 채워 PR을 엽니다.</strong> 기본 명령 <code>npm run pr:preflight -- create … --publish</code>는 화면 PR의 본문에 올라간 사진이나 <code>Not captured:</code>, <code>No screen change:</code> 줄이 없으면 PR을 만들지 않습니다. CI 사진은 PR을 연 뒤에 생기므로, 처음에는 <a href="../../../../.claude/skills/verify-stagekeeper/SKILL.md">verify-stagekeeper 스킬</a>로 찍은 전후 사진을 올립니다. 찍을 수 없으면 <code>Not captured: &lt;이유&gt;</code>를 적습니다.
+        <li><strong>본문에 <code>## Screen checks</code>를 적습니다.</strong> 바뀔 수 있는 화면을 모두 적고, 화면마다 사진에서 보여야 할 것을 한 줄에 하나씩 적습니다. 직접 찍은 화면을 보면서 적습니다. <a href="#screen-checks">화면 체크리스트</a></li>
+        <li><strong>클릭이나 입력 뒤의 상태를 확인하려면 장면 파일을 커밋합니다.</strong> <code>tests/screens/&lt;이름&gt;.json</code>은 커밋된 뒤의 촬영부터 찍힙니다. 형식은 <a href="../../../architecture/verification.md#화면-촬영의-장면">verification.md</a>에 있습니다.</li>
+        <li><strong>Screens 칸을 채워 PR을 엽니다.</strong> 기본 명령 <code>npm run pr:preflight -- create … --publish</code>는 화면 PR의 본문에 Screen checks 항목이나 <code>Not captured:</code>, <code>No screen change:</code> 줄이 없거나, 항목의 형식이나 화면 이름이 틀리면 PR을 만들지 않습니다. 연결한 proposal의 목표와 검증 계획을 출력하므로, 화면에 보여야 할 것이 항목에 빠졌는지 견줍니다. CI 사진은 PR을 연 뒤에 생기므로, 처음에는 <a href="../../../../.claude/skills/verify-stagekeeper/SKILL.md">verify-stagekeeper 스킬</a>로 찍은 전후 사진을 올립니다. CI가 찍을 수 없는 상태면 <code>Not captured: &lt;이유&gt;</code>를 적습니다.
           <pre><code>gh pr create --base dev --title "&lt;제목&gt;" --body-file &lt;본문 파일&gt; --attach &lt;전 사진&gt; --attach &lt;후 사진&gt;</code></pre></li>
       </ol>
     </section>
@@ -123,11 +122,11 @@
         <table class="stack">
           <thead><tr><th scope="col">댓글의 Result</th><th scope="col">뜻</th><th scope="col">판정에서</th></tr></thead>
           <tbody>
-            <tr><th scope="row">표에 없음<br><span class="cell-note">(<code>… are the same in both</code>)</span></th><td data-label="뜻">같음. base와 head의 사진이 같습니다.</td><td data-label="판정에서">묻지 않습니다. <a href="#screen-checks">Screen checks</a>로 지정한 대상은 묻습니다.</td></tr>
+            <tr><th scope="row">표에 없음<br><span class="cell-note">(<code>… are the same in both</code>)</span></th><td data-label="뜻">같음. base와 head의 사진이 같습니다.</td><td data-label="판정에서">묻지 않습니다. <a href="#screen-checks">Screen checks</a>에 적은 화면은 묻습니다.</td></tr>
             <tr><th scope="row"><code>changed, &lt;수&gt; px</code></th><td data-label="뜻">다른 픽셀 수입니다. 크기가 달라지면 <code>(375x900 to 375x956)</code>처럼 크기도 적습니다.</td><td data-label="판정에서">묻습니다.</td></tr>
             <tr><th scope="row"><code>new screen</code></th><td data-label="뜻">head에만 있는 화면입니다.</td><td data-label="판정에서">묻습니다.</td></tr>
             <tr><th scope="row"><code>removed screen</code></th><td data-label="뜻">base에만 있는 화면입니다.</td><td data-label="판정에서">묻습니다.</td></tr>
-            <tr><th scope="row"><code>unstable: …</code></th><td data-label="뜻">base나 head에서 같은 화면을 두 번 찍은 사진이 서로 다릅니다. 시간이나 애니메이션에 따라 바뀌는 화면입니다.</td><td data-label="판정에서">묻지 않고 Not checked로 둡니다. Screen checks로 지정한 대상이면 판정 실패로 멈춥니다.</td></tr>
+            <tr><th scope="row"><code>unstable: …</code></th><td data-label="뜻">base나 head에서 같은 화면을 두 번 찍은 사진이 서로 다릅니다. 시간이나 애니메이션에 따라 바뀌는 화면입니다.</td><td data-label="판정에서">묻지 않고 Not checked로 둡니다. Screen checks에 적은 화면이면 판정 실패로 멈춥니다.</td></tr>
             <tr><th scope="row"><code>not captured in the …</code></th><td data-label="뜻">화면 하나를 열지 못했습니다. 뒤에 오류가 붙습니다.</td><td data-label="판정에서">위와 같습니다.</td></tr>
           </tbody>
         </table>
@@ -136,7 +135,7 @@
 
       <h3>판정 댓글</h3>
       <figure class="comment-sample">
-        <figcaption><a href="https://github.com/Sangeok/stagekeeper/pull/702#issuecomment-7701919170">PR #702의 판정 댓글</a> (일부를 줄임)</figcaption>
+        <figcaption><a href="https://github.com/Sangeok/stagekeeper/pull/702#issuecomment-7701919170">PR #702의 판정 댓글</a> (일부를 줄임, 체크리스트로 바꾸기 전의 판정)</figcaption>
         <p class="comment-title">Screen judge</p>
         <p class="comment-meta">Head <code>ae8c3f2</code> · capture run · judge run</p>
         <p><strong>🔴 Stop</strong>: 1 screen does not match the description.</p>
@@ -150,48 +149,43 @@
           </table>
         </div>
       </figure>
-      <p>표 위의 줄이 전체 결과입니다. <code>🔴 Stop</code>이면 멈춘 이유가 이어서 나오고, <code>🟣 Pass</code>는 통과했지만 Incomplete나 Not checked인 화면이 있다는 뜻입니다. <code>🟢 Pass</code>는 그런 화면도 없이 통과한 것입니다.</p>
+      <p>표 위의 줄이 전체 결과입니다. <code>🔴 Stop</code>이면 멈춘 이유가 이어서 나오고, <code>🟣 Pass</code>는 통과했지만 Not checked인 화면이 있다는 뜻입니다. <code>🟢 Pass</code>는 그런 화면도 없이 통과한 것입니다.</p>
       <div class="table-wrap">
         <table class="stack">
           <thead><tr><th scope="col">화면 표시</th><th scope="col">뜻</th><th scope="col">병합</th></tr></thead>
           <tbody>
-            <tr><th scope="row">🔴 Mismatch</th><td data-label="뜻">이 화면에 대한 문장 하나라도 사진과 다릅니다.</td><td class="miss" data-label="병합">멈춤</td></tr>
-            <tr><th scope="row">🟠 No scene</th><td data-label="뜻">Summary가 바뀐다고 한 문장에 답한 화면이 없습니다. Screen checks로 지정한 문장은 두 폭 가운데 하나라도 답이 없을 때입니다. 표 아래 목록으로 나옵니다.</td><td class="miss" data-label="병합">멈춤</td></tr>
-            <tr><th scope="row">🟣 Incomplete</th><td data-label="뜻">모델이 일부 문장에 유효한 답을 주지 않았습니다. 같은 화면에 맞지 않는 문장이 있으면 Mismatch로 표시합니다.</td><td data-label="병합">통과. 답을 받지 못한 문장이 No scene에 해당하면 멈춤</td></tr>
-            <tr><th scope="row">🟣 Not checked</th><td data-label="뜻">이 화면에 대한 문장이 없거나, 불안정하거나 찍지 못해서 묻지 않았습니다.</td><td class="hit" data-label="병합">통과</td></tr>
-            <tr><th scope="row">🟢 Match</th><td data-label="뜻">이 화면에 대한 문장이 모두 사진대로입니다.</td><td class="hit" data-label="병합">통과</td></tr>
+            <tr><th scope="row">🔴 Mismatch</th><td data-label="뜻">이 화면의 항목 하나라도 사진과 다릅니다.</td><td class="miss" data-label="병합">멈춤</td></tr>
+            <tr><th scope="row">🟠 Not listed</th><td data-label="뜻">base와 달라졌는데 그 폭에서 이 화면을 적은 항목이 없습니다. 이유 줄이 있어도 같습니다.</td><td class="miss" data-label="병합">멈춤</td></tr>
+            <tr><th scope="row">🟠 Not shown</th><td data-label="뜻">사진이 답하지 않은 항목이 있습니다. 모델이 답을 빠뜨린 때도 여기에 듭니다. 표 아래에 항목이 나옵니다.</td><td class="miss" data-label="병합">멈춤</td></tr>
+            <tr><th scope="row">🟣 Not checked</th><td data-label="뜻">불안정하거나 찍지 못해서 묻지 않았습니다.</td><td class="hit" data-label="병합">통과</td></tr>
+            <tr><th scope="row">🟢 Match</th><td data-label="뜻">이 화면의 항목이 모두 사진대로입니다.</td><td class="hit" data-label="병합">통과</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="note">화면 표 밖의 이유로도 멈춥니다. 멈춘 뒤 Summary나 연결 문서만 고치면 <code>the description or a linked document changed after a stop</code>(기준 글 바뀜)으로, 판정 자체가 실패하면 <code>the judge failed: …</code>로 멈춥니다. 판정 실패에는 모델 한도, 촬영 결과 없음, Screen checks 형식 오류가 있습니다.</p>
+      <p class="note">화면 표 밖의 이유로도 멈춥니다. 화면 파일을 바꿨는데 항목도 이유 줄도 없을 때, 멈춘 뒤 항목을 빼거나 고쳤을 때(<code>Screen checks changed after a stop</code>), 판정 자체가 실패했을 때(<code>the judge failed: …</code>)입니다. 판정 실패에는 모델 한도, 촬영 결과 없음, Screen checks 형식 오류가 있습니다.</p>
+      <p class="note">표 아래의 Warnings는 결과를 바꾸지 않습니다. 여러 내용을 담았거나 사진으로 알 수 없거나 모호한 항목, Summary나 bug 기록에만 있는 화면 문장, 채점하지 않는 proposal을 적습니다.</p>
     </section>
 
     <section class="chapter">
-      <h2 id="screen-checks">판정 대상 지정: <code>## Screen checks</code></h2>
-      <p>지정하지 않은 문장은 바뀐 화면마다 모델에 묻고, 모델이 그 화면과 무관한지도 답합니다. 처음 연 화면과 조작 뒤 화면이 서로 다른 조건을 만족해야 하면, PR을 열 때 본문에 <code>## Screen checks</code>를 한 번 넣어 문장마다 판정할 화면을 정합니다. 예를 들어 처음에는 K-7의 Remove 버튼이 보이고, 누른 뒤에만 확인 패널이 보이는 경우입니다.</p>
+      <h2 id="screen-checks">화면 체크리스트: <code>## Screen checks</code></h2>
+      <p>판정은 이 절에 적은 항목만 사진과 비교합니다. 화면마다 모델에 두 번 묻고, 두 답이 갈리면 멈추는 쪽을 씁니다. 예를 들어 처음에는 K-7의 Remove 버튼이 보이고, 누른 뒤에만 확인 패널이 보이는 변경은 이렇게 적습니다.</p>
       <pre><code>## Screen checks
 
-```json
-{
-  "version": 1,
-  "checks": [
-    { "source": "summary", "target": "/p/demo/backlog",
-      "statement": "The backlog shows a Remove button for K-7." },
-    { "source": "summary", "target": "scene:backlog-remove-confirm",
-      "statement": "After clicking Remove for K-7, a confirmation panel shows Remove item and Cancel." }
-  ]
-}
-```</code></pre>
+### /p/demo/backlog
+- The row of K-7 has a "Remove" button.
+- [1280] The "Backlog" tab is underlined.
+
+### scene:backlog-remove-confirm
+- The confirmation panel has the buttons "Remove item" and "Cancel".</code></pre>
       <ul class="sequence">
-        <li><code>source</code>는 <code>summary</code> 또는 <code>## Related</code>에 연결한 bug·proposal의 저장소 경로입니다.</li>
-        <li><code>statement</code>는 그 원문의 한 줄 전체를 글머리표 없이 그대로 옮깁니다. 같은 문장을 두 상태에 쓰지 않습니다.</li>
-        <li><code>target</code>은 촬영 목록에 있는 페이지 주소나 <code>scene:&lt;이름&gt;</code>입니다. 새 주소나 새 장면을 만들지 않습니다. 한 블록에 1~20개를 적습니다.</li>
-        <li>지정한 문장은 그 대상의 375px·1280px head 사진으로만 판정합니다. base와 같은 화면이어도 판정합니다.</li>
-        <li>한 폭이라도 사진이 없거나 불안정하면 판정 실패로, 답을 얻지 못하면 No scene으로 멈춥니다.</li>
-        <li>촬영은 지정한 대상의 사진을 따로 보관합니다. 대상을 바꾸면 새 커밋으로 다시 촬영해야 하고, 본문만 고쳐서는 다시 찍지 않습니다.</li>
-        <li>Screens 칸의 첨부나 사유 줄을 대신하지 않습니다.</li>
+        <li><code>###</code> 제목에는 촬영 목록의 정확한 주소나 <code>scene:&lt;이름&gt;</code>을 적습니다. 항목이 같은 화면은 쉼표로 묶되 하나씩 모두 적습니다.</li>
+        <li>항목은 375px와 1280px 둘 다에서 확인합니다. <code>[375]</code>나 <code>[1280]</code>으로 시작하면 그 폭만 확인합니다.</li>
+        <li>한 항목에 한 가지만, 바뀐 뒤 사진에서 보이는 것만 적습니다.</li>
+        <li>화면의 글은 전체를 따옴표로 옮기거나 <code>starts with "…"</code>, <code>contains "…"</code>라고 적습니다. 단추는 이름을 그대로 적습니다.</li>
+        <li>멈춘 뒤 빠진 화면의 항목을 더하는 데는 승인이 필요 없고, 댓글에 <code>added after the first judgment</code>로 표시됩니다. 있던 항목을 빼거나 고치면 소유자의 승인이 필요합니다.</li>
+        <li>바뀌지 않은 화면의 사진은 촬영할 때 항목에 있던 것만 남습니다. 그런 화면을 새로 적으면 새 커밋으로 다시 촬영합니다.</li>
       </ul>
-      <p class="note">전체 규칙은 <a href="../../../architecture/verification.md#화면별-판정-기준-지정">verification.md의 화면별 판정 기준 지정</a>에 있습니다.</p>
+      <p class="note">전체 규칙은 <a href="../../../architecture/verification.md#화면-체크리스트">verification.md의 화면 체크리스트</a>에 있습니다.</p>
     </section>
 
     <section class="chapter">
@@ -216,13 +210,14 @@
           <thead><tr><th scope="col">판정 댓글의 이유</th><th scope="col">할 일</th></tr></thead>
           <tbody>
             <tr><th scope="row">🔴 Mismatch</th><td data-label="할 일">화면을 고쳐 push합니다. 판정이 틀렸다고 보면 아래 &ldquo;판정을 넘길 때&rdquo;를 따릅니다.</td></tr>
-            <tr><th scope="row">🟠 No scene</th><td data-label="할 일">그 상태를 찍는 장면을 더해 push합니다. Screen checks로 지정한 문장이면 대상과 문장이 맞는지 확인합니다.</td></tr>
-            <tr><th scope="row">기준 글 바뀜</th><td data-label="할 일">화면 대신 설명을 바꿔 통과시키지 못하게 하는 장치입니다. 의도가 바뀌었으면 <code>intent-changed</code>로 넘깁니다. 판정 댓글의 What changed since the stop에서 빠진 줄과 더한 줄을 볼 수 있습니다.</td></tr>
+            <tr><th scope="row">🟠 Not listed</th><td data-label="할 일">뜻한 변화면 그 화면의 항목을 본문에 더하고 판정을 다시 시작합니다. 뜻하지 않은 변화면 화면을 고칩니다.</td></tr>
+            <tr><th scope="row">🟠 Not shown</th><td data-label="할 일">그 상태를 찍는 장면을 더해 push하고, 항목이 맞는 화면을 가리키는지 확인합니다.</td></tr>
+            <tr><th scope="row">항목 변경</th><td data-label="할 일">화면 대신 항목을 바꿔 통과시키지 못하게 하는 장치입니다. 의도가 바뀌었으면 <code>intent-changed</code>로 넘깁니다. 판정 댓글의 What changed since the stop에서 빠진 항목과 더한 항목을 볼 수 있습니다. 항목을 되돌리면 승인 없이 통과합니다.</td></tr>
             <tr><th scope="row">판정 실패</th><td data-label="할 일">판정 실행을 한 번 다시 돌립니다.</td></tr>
           </tbody>
         </table>
       </div>
-      <p>판정 실행이 없거나, 기준 글을 고쳐 새 판정이 필요하면 직접 시작합니다.</p>
+      <p>판정 실행이 없거나, 항목을 더해 새 판정이 필요하면 직접 시작합니다.</p>
       <pre><code>gh workflow run screen-judge.yml --ref dev -f pr=&lt;번호&gt; -f head=&lt;head SHA&gt; -f capture_run=&lt;촬영 실행 id&gt;</code></pre>
       <div class="callout">
         <p><strong>판정을 넘길 때</strong><span class="tag">사용자 결정</span></p>
@@ -230,7 +225,7 @@
         <dl class="override-reasons">
           <div><dt><code>judge-wrong</code></dt><dd>판정이 틀렸습니다.</dd></div>
           <div><dt><code>screen-wrong</code></dt><dd>화면이 틀렸지만 지금 병합합니다. PR이 <code>docs/bugs/active/</code>에 bug 기록을 더합니다.</dd></div>
-          <div><dt><code>intent-changed</code></dt><dd>의도가 바뀌었습니다. 기준 글을 고치고 다시 판정한 뒤, 사용자가 새 의도를 확인합니다. 최근 판정이 기준 글 바뀜 하나로만 멈췄을 때 쓸 수 있습니다.</dd></div>
+          <div><dt><code>intent-changed</code></dt><dd>의도가 바뀌었습니다. 항목을 고치고 다시 판정한 뒤, 사용자가 새 의도를 확인합니다. 최근 판정이 항목 변경 하나로만 멈췄을 때 쓸 수 있습니다.</dd></div>
           <div><dt><code>not-capturable</code></dt><dd>CI가 그 상태를 보여 줄 수 없습니다.</dd></div>
         </dl>
         <p>멈춘 뒤 push한 커밋을 병합하려면 새 병합 허락이 필요합니다. 멈춤이 없었다면 PR 하나에 허락 한 번이면 됩니다.</p>
@@ -244,7 +239,7 @@
           <thead><tr><th scope="col">PR</th><th scope="col">무엇을 볼 수 있나</th></tr></thead>
           <tbody>
             <tr><th scope="row"><a href="https://github.com/Sangeok/stagekeeper/pull/645">#645</a></th><td data-label="무엇을 볼 수 있나">첫 실제 화면 PR입니다. <a href="https://github.com/Sangeok/stagekeeper/pull/645#issuecomment-7572858751">촬영 댓글</a>에는 <code>/p/demo/history</code>만 두 폭에서 바뀌었고 나머지 34장은 같다고 나옵니다. 본문 Screens 칸에 촬영 사진 세 장이 붙어 있습니다.</td></tr>
-            <tr><th scope="row"><a href="https://github.com/Sangeok/stagekeeper/pull/702">#702</a></th><td data-label="무엇을 볼 수 있나">병합하지 않은 판정 연습 PR입니다. 장면 두 개를 찍었고, 연결한 bug 기록의 문장 하나가 375px에서 Mismatch로 멈췄습니다. 바뀌기 전을 설명한 문장을 base 사진으로 판정한 줄도 있습니다.</td></tr>
+            <tr><th scope="row"><a href="https://github.com/Sangeok/stagekeeper/pull/702">#702</a></th><td data-label="무엇을 볼 수 있나">체크리스트로 바꾸기 전에 만든, 병합하지 않은 판정 연습 PR입니다. 장면 두 개를 찍었고, 연결한 bug 기록의 문장 하나가 375px에서 Mismatch로 멈췄습니다. 바뀌기 전을 설명한 문장을 base 사진으로 판정한 줄도 있습니다.</td></tr>
             <tr><th scope="row"><a href="https://github.com/Sangeok/stagekeeper/pull/640">#640</a></th><td data-label="무엇을 볼 수 있나">병합하지 않은 촬영 연습 PR입니다. 다음을 확인했습니다.
               <ul>
                 <li>다시 돌려도 결과가 같습니다.</li>
@@ -293,9 +288,9 @@
           <div class="job-body">
             <p>촬영 댓글을 쓴 작업이 같은 head로 <code>screen-judge</code> 워크플로를 <code>dev</code>에서 시작합니다. 실행 이름은 <code>screen judge #&lt;PR 번호&gt; &lt;head SHA&gt;</code>입니다. 판정 코드는 늘 <code>dev</code>의 것이 돌기 때문에 PR이 자기 판정을 바꿀 수 없습니다.</p>
             <ol class="sequence">
-              <li><strong>기준 글을 읽습니다.</strong> PR 본문의 <code>## Summary</code>와, <code>## Related</code>에 연결된 bug 기록의 <code>- Expected:</code> 줄, proposal의 <code>## Goal</code>·<code>## Verification Plan</code>입니다. 연결 문서는 base 커밋에서 읽고, PR이 그 문서를 바꿨으면 head에서 읽은 뒤 댓글에 표시합니다.</li>
-              <li><strong>문장을 뽑습니다.</strong> 모델이 화면에 대한 문장을 원문 그대로 뽑고, 원문에서 찾지 못한 문장은 버립니다. Summary에서 바뀌기 전 화면을 설명한 문장에는 &ldquo;바뀌기 전&rdquo; 표시를 붙입니다. 코드와 diff는 모델에 주지 않습니다.</li>
-              <li><strong>화면마다 묻습니다.</strong> base·head·차이 사진과 문장 목록을 주고, 문장마다 맞음, 안 맞음, 이 화면과 무관 가운데 하나로 답하게 합니다. 장면이면 연 주소와 찍기 전에 거친 단계도 글로 줍니다. &ldquo;바뀌기 전&rdquo; 문장은 base 사진과, 나머지는 head 사진과 맞춥니다. 2,000px보다 긴 사진은 100px씩 겹쳐 잘라 줍니다.</li>
+              <li><strong>항목을 읽습니다.</strong> PR 본문의 <code>## Screen checks</code>만 읽습니다. 적은 화면의 사진이 없거나 불안정하면 모델을 부르지 않고 멈춥니다.</li>
+              <li><strong>화면마다 묻습니다.</strong> 그 화면과 폭을 적은 항목과 base·head·차이 사진을 주고, 항목마다 사진에서 본 것을 먼저 쓴 뒤 맞음, 안 맞음, 이 화면에 없음 가운데 하나로 답하게 합니다. 장면이면 연 주소와 찍기 전에 거친 단계도 글로 줍니다. 코드와 diff는 주지 않습니다. 2,000px보다 긴 사진은 100px씩 겹쳐 잘라 줍니다.</li>
+              <li><strong>쓰는 법을 봅니다.</strong> 항목, Summary, 연결된 bug 기록의 <code>- Expected:</code> 줄을 한 번 더 모델에 주고 경고를 받습니다. 결과는 바뀌지 않습니다.</li>
             </ol>
           </div>
         </details>
@@ -325,7 +320,8 @@
           <a href="../../../../scripts/verify/screens.mjs">screens.mjs</a>
           <a href="../../../../scripts/verify/scenes.mjs">scenes.mjs</a></p>
         <p><strong>판정</strong>
-          <a href="../../../ADR/0019-judge-captured-screens-against-the-pr-summary.md">ADR-0019</a>
+          <a href="../../../ADR/0035-grade-only-the-screen-checklist.md">ADR-0035</a>
+          <a href="../../../ADR/0019-judge-captured-screens-against-the-pr-summary.md">ADR-0019(이전 결정)</a>
           <a href="../../../proposals/completed/2026-12-14-ci-screen-judge.md">화면 판정 proposal</a>
           <a href="../../../../.github/workflows/screen-judge.yml">screen-judge.yml</a>
           <a href="../../../../.github/actions/screen-judge/judge.mjs">judge.mjs</a>
