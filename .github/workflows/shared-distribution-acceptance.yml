@@ -49,20 +49,12 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       FOREGROUND_TEMPLATES_SHA: 484c26bf8dac5273ee82f4d924d328170f726558
-    timeout-minutes: ${{ matrix.timeout }}
+      SMB_PG_PACKAGE: ${{ matrix.runner == 'windows-2022' && 'windows-x64' || matrix.runner == 'macos-15' && 'darwin-arm64' || 'darwin-x64' }}
+    timeout-minutes: ${{ matrix.runner == 'windows-2022' && 120 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-2022
-            pg: windows-x64
-            timeout: 120
-          - runner: macos-15
-            pg: darwin-arm64
-            timeout: 45
-          - runner: macos-15-intel
-            pg: darwin-x64
-            timeout: 45
+        runner: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-2022", "macos-15-intel"]' || '["windows-2022", "macos-15", "macos-15-intel"]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -163,7 +155,7 @@ jobs:
         if: steps.shared-inputs.outputs.ready == 'true'
         uses: ./.github/actions/smoke-database
         with:
-          pg-package: ${{ matrix.pg }}
+          pg-package: ${{ env.SMB_PG_PACKAGE }}
           port: '45432'
           database: stagekeeper_test_shared_distribution
           migration-directory: ${{ runner.temp }}/shared-previous
@@ -199,8 +191,6 @@ jobs:
       - name: Stop shared acceptance database
         if: always() && steps.shared-inputs.outputs.ready == 'true'
         shell: bash
-        env:
-          SMB_PG_PACKAGE: ${{ matrix.pg }}
         run: |
           if [ -f "$RUNNER_TEMP/pgdata/postmaster.pid" ]; then
             executable="$RUNNER_TEMP/pg/node_modules/@embedded-postgres/$SMB_PG_PACKAGE/native/bin/pg_ctl"

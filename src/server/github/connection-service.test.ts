@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { Draft } from "./contracts";
 import { completeAuthorization, completeInstallation, connectionDraft, disconnectList, startConnection } from "./connection-service";
+import { failure } from "./failure";
 import { githubFixture } from "./test-fixture";
 
 const browser = "a".repeat(43);
@@ -59,6 +60,15 @@ it("rejects account mismatch and a late successful exchange, revoking only its n
     const result = await completeAuthorization(f.deps, { userId: "u", githubId: "7", browser, state: new URL(start.value.redirectTo).searchParams.get("state")!, code: "code" });
     assert.equal(result.ok, false); assert.deepEqual(f.calls.revoke, ["ghu_new"]); assert.equal(f.current().revision, 4);
   }
+});
+
+it("reports a GitHub lookup failure as that failure instead of an account mismatch", async () => {
+  const f = githubFixture();
+  f.deps.provider.user = async () => failure("RATE_LIMITED", 30);
+  const start = await startConnection(f.deps, { userId: "u", githubId: "7", browser, body: { action: "authorize", draft } }); assert.ok(start.ok);
+  const result = await completeAuthorization(f.deps, { userId: "u", githubId: "7", browser, state: new URL(start.value.redirectTo).searchParams.get("state")!, code: "code" });
+  assert.deepEqual(result, failure("RATE_LIMITED", 30));
+  assert.equal(f.attempts.get(start.value.attemptId)?.outcome, "RATE_LIMITED"); assert.deepEqual(f.calls.revoke, ["ghu_new"]);
 });
 
 it("rejects stale disconnects and reports uncertain external revocation while preserving local stop", async () => {

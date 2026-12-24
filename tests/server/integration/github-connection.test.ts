@@ -52,6 +52,24 @@ it("deduplicates revocation transactionally and cascades all user-owned credenti
   } finally { await a.user.deleteMany({ where: { id: user.id } }); await a.gitHubWebhookDelivery.deleteMany({ where: { id: deliveryId } }); await pool.disconnect(); }
 });
 
+it("keeps an unfinished draft when an installation webhook changes repository access and clears it on revocation", async () => {
+  const pool = connections(1), db = pool.all[0], store = createGitHubStore(db);
+  const user = await db.user.create({ data: { login: randomUUID(), githubId: -Math.floor(Math.random() * 2_000_000_000) } });
+  const now = new Date(), expiresAt = new Date(now.getTime() + 600000), installationId = randomUUID(), deliveries = [randomUUID(), randomUUID()];
+  const attempt: Attempt = { id: randomUUID(), flowId: randomUUID(), userId: user.id, browserHash: "browser-hash", stateHash: randomUUID(), kind: "installation", status: "pending", expectedRevision: 0,
+    verifier: null, draft: "sealed-draft", outcome: null, expiresAt };
+  try {
+    await store.beginAttempt(attempt, String(user.githubId));
+    await db.gitHubInstallation.create({ data: { userId: user.id, installationId } });
+    const read = () => db.gitHubConnectAttempt.findUniqueOrThrow({ where: { id: attempt.id }, select: { status: true, draft: true } });
+    await store.applyWebhook({ deliveryId: deliveries[0], installationId, now, expiresAt });
+    assert.equal((await store.connection(user.id))?.revision, 1);
+    assert.deepEqual(await read(), { status: "pending", draft: "sealed-draft" });
+    await store.applyWebhook({ deliveryId: deliveries[1], githubId: String(user.githubId), now, expiresAt });
+    assert.deepEqual(await read(), { status: "cancelled", draft: null });
+  } finally { await db.user.delete({ where: { id: user.id } }); await db.gitHubWebhookDelivery.deleteMany({ where: { id: { in: deliveries } } }); await pool.disconnect(); }
+});
+
 it("physically deletes expired drafts and delivery IDs while rotating active ciphertext without changing selection revisions", async () => {
   const pool = connections(1), db = pool.all[0];
   const user = await db.user.create({ data: { login: randomUUID(), githubId: -Math.floor(Math.random() * 2_000_000_000) } });

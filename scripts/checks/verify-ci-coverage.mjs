@@ -11,6 +11,7 @@ const START = "<!-- ci-coverage:start -->";
 const END = "<!-- ci-coverage:end -->";
 const RUNNERS = [["windows-", "Windows"], ["macos-", "macOS"], ["ubuntu-", "Linux"]];
 const JOB_REFERENCE = /^[a-z0-9-]+\/[a-z0-9-]+$/;
+const PULL_REQUEST_SWITCH = /^\$\{\{ (fromJSON\()?github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)'\)? \}\}$/;
 const RECORD_ACTION = "./.github/actions/gate-record";
 
 function systemOf(runner, where) {
@@ -22,6 +23,15 @@ function systemOf(runner, where) {
 function listValues(raw) {
   const value = raw.trim();
   return value.startsWith("[") && value.endsWith("]") ? value.slice(1, -1).split(",").map(item => item.trim()).filter(Boolean) : [value];
+}
+
+function runnersOf(raw, where) {
+  const match = PULL_REQUEST_SWITCH.exec(raw.trim());
+  if (!match) return listValues(raw);
+  const [pullRequest, other] = [match[2], match[3]].map(value => match[1] ? JSON.parse(value) : [value]);
+  const systems = runners => [...new Set(runners.map(runner => systemOf(runner, where)))].sort().join(", ");
+  if (systems(pullRequest) !== systems(other)) throw new Error(`${where}: pull requests and other events must run on the same systems`);
+  return [...new Set([...pullRequest, ...other])];
 }
 
 function readMappingBlock(lines, key, indent, where) {
@@ -92,7 +102,7 @@ export function readWorkflow(name, text) {
     }
     const matrixKey = /^\$\{\{ matrix\.([a-z]+) \}\}$/.exec(runsOn)?.[1];
     const runners = matrixKey
-      ? readMatrixValues(matrixLines, includeLines, matrixKey).flatMap(listValues)
+      ? readMatrixValues(matrixLines, includeLines, matrixKey).flatMap(value => runnersOf(value, where))
       : listValues(runsOn);
     if (runners.length === 0) throw new Error(`${where}: no runners for matrix.${matrixKey}`);
     const matrixLegs = readMatrixValues(matrixLines, includeLines, "leg").map(value => readMatrixLeg(value, where));

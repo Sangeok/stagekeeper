@@ -85,6 +85,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `operations/contracts.ts` | `GuidanceSurface`, `ServiceNoticeKind`, `ServiceNoticeSurface`, `ServiceNoticeClosure`, `ServiceNoticeState`, `MaintenanceLead`, `ProjectGuide`, `ServiceDisplaySettingKey`, `ServiceDisplaySettingValue`, `ServiceDisplaySettingValues`, `ServiceDisplaySettingView` | 서비스 안내와 표시 설정의 타입만 제공한다. |
 | `operations/api.server.ts` | `serviceGuidanceEnabled`, `serviceGuidanceResponse` | Projects·Connected devices의 전용 표시와 `GET /api/service-guidance`. 스위치, 실제 DB·Host, 회원 버전과 제한 여부를 대조하고 시각과 현재 화면에서 노출 가능한 정보만 반환한다. |
 | `operations/api.server.ts` | `observeOperation`, `checkLocalOperations`, `OperationArea` | 지정 API Route Handler는 응답 뒤 합계와 판정을 남긴다. 단발 CLI는 같은 판정과 시험 수신을 독립 실행한다. |
+| `github/api.ts` | `browserCookie` | `browser-cookie`; 사이트 주소에 맞는 저장소 연결 cookie 이름과 secure 여부. GitHub Route Handler와 create-project adapter가 함께 쓴다 |
 | `github/api.server.ts` | `listPublicRepos`, `loadRepositoryConnection`, `startRepositoryConnection`, `completeRepositoryAuthorization`, `completeRepositoryInstallation`, `loadConnectionDraft`, `acknowledgeConnectionDraft`, `cancelRepositoryConnection`, `disconnectRepositoryList`, `listAuthorizedRepositories`, `validateRepositorySelection`, `handleGitHubWebhook`, `maintainGitHubConnections`, `endRepositoryConnection` | github 내부의 주입형 서비스·provider·vault·DB 바인딩; Next 진입점·create-project adapter·운영 maintenance 명령. `endRepositoryConnection`은 계정 삭제(`account/api.server.ts`)가 저장소 연결을 멈추고 토큰을 폐기할 때 쓴다 |
 | `account/api.server.ts` | `deleteUserAccount`, `purgeAccountDeletionRecords` | `deletion`; 계정 삭제 서버 Action(`features/delete-account`)·운영자 명령 `scripts/delete-account.ts`·하루 정리 route(`/api/cron/github-maintenance`). 먼저 `billing`의 `endPolarCustomer`로 Polar 구독을 끝내고, 실패하면 아무것도 지우지 않는다. 삭제 기록과 `User` 삭제, 회원·프로젝트를 참조하던 감사 연결 제거는 같은 트랜잭션이다. |
 | `account/api.ts` | `deleteAccountIn`, `deletionSecret`, `purgeDeletionRecords`, `DELETION_RECORD_RETENTION_MS` | 외부 처리가 필요한 계정에 대한 지원 삭제는 차단한다. 독립 요청 확인을 거친 합성 회원의 최종 DB 처리와 단발 정리에만 주입한다. 회원행을 먼저 잠그고 쓰기·승인·처리 결과를 같이 확정한다. |
@@ -247,6 +248,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `tests/server/integration/service-guidance.test.ts` | operations | 실제 본체 안내 조회의 화면·일정 경계와 제한 회원 거부, 관리 메타데이터 비노출을 검증 |
 | `tests/server/member-web-session.test.ts` | auth | Auth.js 세션 조회·갱신과 로그인 페이지에서 웹 세션 버전 무효화를 검증 |
 | `tests/server/integration/pipeline-shared-recipes.test.ts` | `pipeline` | 읽기 전용 카탈로그, 게시 리비전 불변과 하위 조각 철회를 실제 DB에서 검증 |
+| `tests/server/integration/pipeline-shared-recipe-binding.test.ts` | mcp | 격리 DB에서 실제 저장·경합·원자성 검증 (deps) |
 | `tests/server/integration/pipeline-shared-recipe-binding.test.ts` | `pipeline` | 로컬 큐레이션과 실제 프로젝트 권한·시작·리비전 고정을 연결해 증명 |
 <!-- server-internal-tests:end -->
 

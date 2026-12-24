@@ -1,6 +1,6 @@
 import { modelCommand, readModelAdvice, ManagedRunnerRequired, modelRoutingEnabled } from "@/server/pipeline/api";
 import { runtimeEcho } from "@harness/shared/execution/client-runtime.mjs";
-import { TemplateInstallationRequired, TemplateExecutionRejection } from "@/server/pipeline/api";
+import { PipelineRejection, TemplateInstallationRequired, TemplateExecutionRejection } from "@/server/pipeline/api";
 import { historyCutoff } from "@harness/app-core/plans/entitlement.mjs";
 import "server-only";
 import { recordTokenUsage } from "@/server/tokens/api.server";
@@ -33,7 +33,7 @@ export function createToolDeps(prisma: PrismaClient): ToolDeps {
     projectGet: (projectId) => loadProjectView((args) => prisma.project.findUniqueOrThrow(args), projectId),
     projectSync: (projectId, workspaces, language) => syncProject(prisma, { projectId, workspaces, language }),
     backlogAdd: (projectId, input) => board.addBacklog(projectId, { title: input.title, area: input.area, source: input.source,
-      type: input.type, addedBy: "work-discoverer", addedByRunId: input.runId }),
+      type: input.type, addedByRunId: input.runId }),
     backlogList: async (projectId, includeRemoved) => (await board.backlogWithStatus(projectId, includeRemoved)).map(backlogWithStatusView),
     backlogGet: async (projectId, key) => {
       const row = await prisma.backlogItem.findUnique({ where: { projectId_key: { projectId, key } } });
@@ -106,7 +106,11 @@ export function createToolDeps(prisma: PrismaClient): ToolDeps {
       const keys = [...new Set([...open.map((r) => r.backlogItem.key), ...(await board.walkingKeys(projectId))])];
       const items = [];
       for (const key of keys) {
-        const step = await itemNext(key); if (step && listedInOverview(step)) items.push(step);
+        const step = await itemNext(key).catch((error: unknown) => {
+          if (error instanceof PipelineRejection) return null;
+          throw error;
+        });
+        if (step && listedInOverview(step)) items.push(step);
       }
       const pending = await readModelAdvice(prisma, projectId, undefined, client, model?.control.host);
       let rawHead;

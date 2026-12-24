@@ -1,6 +1,5 @@
-import { blobHref, type RepoRef } from "@/fsd/entities/board-item";
+import { blobHref, openGateOf, type RepoRef } from "@/fsd/entities/board-item";
 import type { ActionResult } from "@/fsd/shared/api/result";
-import { isGateId } from "@harness/app-core/pipeline/pipeline.mjs";
 import { needsHumanDecision } from "./gate-source";
 import type { ApproveGateInput, DiscardInput, RetryAcceptanceInput, TransitionInput } from "./review-gate-input";
 
@@ -62,7 +61,7 @@ type BoardRow = {
 };
 
 export function toInboxItems(rows: readonly BoardRow[], repo: RepoRef): InboxItem[] {
-  const gateOf = (row: BoardRow) => (row.run && row.run.closedAt === null && isGateId(row.run.node) ? row.run.node : null);
+  const gateOf = (row: BoardRow) => (row.run && row.run.closedAt === null ? openGateOf(row.status, row.run.node) : null);
   return rows
     .filter((row) => needsHumanDecision({ status: row.status, gate: gateOf(row) }))
     .sort((a, b) => (INBOX_SORT[a.status] ?? 9) - (INBOX_SORT[b.status] ?? 9))

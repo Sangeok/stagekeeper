@@ -6,3 +6,5 @@ export type CreateProjectState =
   | { status: "created"; slug: string };
 
 export const IDLE: CreateProjectState = { status: "idle" };
+
+export const UNCONFIRMED_CREATION = "Couldn't confirm whether the project was created. Check Projects before trying again.";

@@ -25,7 +25,7 @@ export async function addBacklogItem(slug: string, _prev: BacklogFormState, form
   if (!access.ok) return { status: "error", error: access.reason };
   const added = await addBacklog(access.projectId, {
     title: field(form, "title"), area: field(form, "area"), source: field(form, "source"),
-    type: toItemType(field(form, "type")), addedBy: "owner", addedByRunId: null,
+    type: toItemType(field(form, "type")), addedByRunId: null,
   });
   if (!added.ok) return { status: "error", error: added.reason };
   revalidatePath(projectPath(slug, "/backlog"));

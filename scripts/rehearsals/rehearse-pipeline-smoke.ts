@@ -322,7 +322,7 @@ async function runPipelineSmoke(options: Options, databaseUrl: string, env: Node
       return project.id;
     }, databaseUrl));
     const itemKey = await run.step("backlog-added", () => withPrisma(async prisma => {
-      const added = await createBoardService(prisma).addBacklog(projectId, { ...scenario.item, addedBy: "owner", addedByRunId: null });
+      const added = await createBoardService(prisma).addBacklog(projectId, { ...scenario.item, addedByRunId: null });
       if (!added.ok) throw new Error(`backlog add: ${added.reason}`);
       return added.item.key;
     }, databaseUrl));

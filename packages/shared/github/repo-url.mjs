@@ -1,4 +1,4 @@
-export const SEGMENT = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$/;
+export const SEGMENT = /^(?!\.$)[A-Za-z0-9._](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$/;
 
 const PATTERNS = [
   /^git@github\.com:([^/]+)\/([^/]+?)(?:\.git)?\/?$/i,

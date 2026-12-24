@@ -225,3 +225,18 @@ for (const winner of ["close", "add"] as const) it(`run close/add race: ${winner
     assert.ok(closed.closedAt); assert.equal(closed.steps[0]?.accepted, true); assert.equal(closed.steps[0]?.outcome, "ok");
   } finally { try { paused.release(); rivalRead.release(); await Promise.allSettled(pending); await cleanup(a, f?.userId); } finally { await pool.disconnect(); } }
 });
+
+it("stores the agent of the open run that adds an item through the tool", async () => {
+  const pool = connections(1); const [db] = pool.all; let f: Fixture | undefined;
+  try {
+    f = await fixture(db); const tools = createToolDeps(db);
+    for (const agent of ["feature-scout", "work-discoverer"]) {
+      const run: { id: string } = await db.agentRun.create({ data: { projectId: f.projectId, agent, tokenId: "test", stepId: "report" } });
+      const added = await tools.backlogAdd(f.projectId, { title: "Found", area: "", source: "Evidence: our hole", type: "fix", runId: run.id });
+      assert.ok(added.ok);
+      const row: { addedBy: string; typeSetBy: string | null; addedByRunId: string | null } = await db.backlogItem.findUniqueOrThrow({ where: { projectId_key: { projectId: f.projectId, key: added.item.key } } });
+      assert.deepEqual([row.addedBy, row.typeSetBy, row.addedByRunId], [agent, agent, run.id]);
+      await db.agentRun.update({ where: { id: run.id }, data: { closedAt: new Date() } });
+    }
+  } finally { try { await cleanup(db, f?.userId); } finally { await pool.disconnect(); } }
+});

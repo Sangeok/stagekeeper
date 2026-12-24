@@ -27,7 +27,7 @@ type Props = {
 export function BacklogTable({ rows, renderRowActions, renderRowPanel, canWrite }: Props) {
   if (rows.length === 0) return (
     <p className="rounded-lg border border-rule bg-paper px-3.5 py-6 text-sm text-quiet">
-      {canWrite ? "No backlog items yet. Run the pipeline in your coding client and feature-scout adds the ones it has evidence for, or add one below." : "No backlog items yet."}
+      {canWrite ? "No backlog items yet. Run the pipeline in your coding client and work-discoverer adds the ones it has evidence for, or add one below." : "No backlog items yet."}
     </p>
   );
   return (
@@ -42,7 +42,7 @@ export function BacklogTable({ rows, renderRowActions, renderRowPanel, canWrite 
               </details>}
             </div>
             <p className="text-xs text-quiet">
-              Added by {row.addedBy === "feature-scout" ? "feature-scout" : "You"}
+              Added by {row.addedBy === "owner" ? "You" : row.addedBy}
               {row.area ? <> · <span className="font-mono">{row.area}</span></> : null}
               {" · "}{row.status ? `On board: ${itemStateLabel(row.status, row.accepted)}` : statusLabel(null)}
             </p>

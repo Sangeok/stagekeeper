@@ -25,8 +25,8 @@ export function DocsApprovalGatesPage(): ReactElement {
       <section>
         <DocsHeading>Edit a pipeline</DocsHeading>
         <p>The Pipeline tab lists named pipelines. Choose a default, route item types to a pipeline, or select a runnable pipeline when putting an item on the board.</p>
-        <p>Pro and Max can edit steps and gates, reuse a pipeline as a block, and repeat Doc audit or Scout steps. Repeated steps keep separate names, such as <strong>{REPEATED_STEP_NAMES.join(" and ")}</strong>.</p>
-        <p>The expanded pipeline that runs an item must contain <strong>{requiredSteps.join(" → ")}</strong> exactly once in that order. A reusable block can contain only part of that sequence. Verify, Implementation check, and QA depend on your plan and chosen steps.</p>
+        <p>Pro and Max can edit steps and gates, reuse a pipeline as a block, and repeat Doc audit or Discover work steps. Repeated steps keep separate names, such as <strong>{REPEATED_STEP_NAMES.join(" and ")}</strong>.</p>
+        <p>A default pipeline, or one chosen for an item type, must contain <strong>{requiredSteps.join(" → ")}</strong> exactly once in that order. A reusable block, or a pipeline you start yourself on existing work, can contain only some of the steps. Verify, Implementation check, and QA depend on your plan and chosen steps.</p>
         <p>Saved changes apply to newly proposed items. An item already running keeps its execution version. The web can change a Proposed item&apos;s pipeline only while its run is still open and no agent has started work for that run.</p>
       </section>
       <section>

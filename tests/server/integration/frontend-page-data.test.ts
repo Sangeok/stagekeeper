@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { it } from "node:test";
 import { loadBoardItemPage } from "@/fsd/pages/board-item/index.server";
 import { loadProjectBacklogPage } from "@/fsd/pages/project-backlog/index.server";
+import { loadProjectBoard } from "@/fsd/pages/project-board/index.server";
 import { loadTurn } from "@/fsd/widgets/turn-banner/index.server";
 import { cleanup, connections, fixture, seedPipelineVersion, type Fixture } from "./support";
 
@@ -52,7 +53,11 @@ it("page loaders preserve isolated stored evidence and never materialize or muta
     await db.transitionEvent.create({ data: { boardItemId: owner.boardItemId, actor: "human", from: "planning", to: "in_review", note: `pipeline-changed:${version.id}:${nextVersion.id}`, at } });
     const failure = await db.acceptanceFailure.create({ data: { boardItemId: owner.boardItemId, checks: [3], note: "Acceptance evidence", at } });
 
+    await db.pipelineRun.create({ data: { boardItemId: owner.boardItemId, versionId: nextVersion.id, node: "plan", entryId: randomUUID(), closedAt: at } });
     const before = await snapshot();
+    const board = await loadProjectBoard(owner.projectId, at);
+    assert.ok(JSON.stringify(board).includes('"pipelineName":"Default"'));
+    assert.ok(!JSON.stringify(board).includes('"pipelineName":"Alternative"'));
     const detail = await loadBoardItemPage(owner.projectId, owner.key);
     assert.ok(detail);
     assert.equal(detail.canWrite, true);

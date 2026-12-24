@@ -1,7 +1,7 @@
 import { slotAgent, dispatcherFor, isGateId, PROJECT_AGENTS } from "@harness/app-core/pipeline/pipeline.mjs";
 import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
 import { canPropose, isOpen } from "@harness/app-core/pipeline/transitions.mjs";
-import { isAcceptanceFailed, isAwaitingAcceptance, pendingInboxCount } from "@/fsd/entities/board-item";
+import { isAcceptanceFailed, isAwaitingAcceptance, openGateOf, pendingInboxCount } from "@/fsd/entities/board-item";
 import { gateLabel, ranRecently } from "@/fsd/entities/pipeline";
 import { agoLabel } from "@/fsd/shared/lib/relative-time";
 import { runnerMovesWork, type RunnerFacts } from "./runner";
@@ -171,7 +171,7 @@ function isProjectSlot(node: string | null): boolean {
 }
 
 function isPending(i: TurnItem): boolean {
-  return i.gate !== null || i.acceptanceFailed || i.handoff !== null;
+  return i.status !== "on_hold" && (i.gate !== null || i.acceptanceFailed || i.handoff !== null);
 }
 
 function isSessionWork(i: TurnItem): boolean {
@@ -188,7 +188,7 @@ const NODE_LINE: Record<string, (item: TurnItem) => string> = {
   scout: () => "feature-scout scouts",
 };
 export function nextStepLine(item: TurnItem): string | null {
-  if (item.acceptanceFailed) return null;
+  if (item.status === "on_hold" || item.acceptanceFailed) return null;
   if (item.handoff !== null) {
     return `Commit ${item.handoff.note ?? "the prepared file"}, then continue the pipeline for ${item.key}.`;
   }
@@ -262,7 +262,7 @@ export function turnItemOf(row: ItemRow, execution: ItemExecution | undefined, f
     accepted: row.acceptedAt !== null,
     acceptanceFailed: isAcceptanceFailed({ status: row.status, accepted: row.acceptedAt !== null, node, hasActiveFailure: failed }),
     handoff: execution?.handoff ?? null,
-    gate: at !== null && isGateId(at) ? at : null,
+    gate: openGateOf(row.status, at),
     node,
     dispatched: (execution?.turnDispatched ?? false) && ranRecently(execution?.activeAt ?? null, now),
     activeAt: execution?.activeAt?.toISOString() ?? null,

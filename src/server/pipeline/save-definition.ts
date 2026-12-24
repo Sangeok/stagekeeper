@@ -1,4 +1,4 @@
-import { checkCatalogChoices, modelRoutingEnabled, storeSlotIdentities } from "./model-routing";
+import { checkCatalogChoices, modelRoutingEnabled, storedRouting, storeSlotIdentities } from "./model-routing";
 import { routingIdentity, validModelPolicy } from "@harness/app-core/pipeline/model-policy.mjs";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -112,8 +112,11 @@ export async function savePipelineDefinition(client: PrismaClient, input: SaveIn
       }
       for (const target of linked) await ensureExecutionVersion(tx, input.projectId, target);
       const affectedIds = [...new Set([pipelineId, ...Object.keys(composed.runnable)])];
-      const active = await tx.pipelineWorkRun.findMany({ where: { projectId: input.projectId, closedAt: null, assignedBoardItemId: null, version: { pipelineId: { in: affectedIds } } }, select: { id: true } });
-      const workRunIds = active.map(run => run.id);
+      const active = await tx.pipelineWorkRun.findMany({ where: { projectId: input.projectId, closedAt: null, assignedBoardItemId: null, version: { pipelineId: { in: affectedIds } } }, include: { version: true } });
+      const workRunIds = active.filter(({ version }) => {
+        const graph = version.pipelineId === null ? null : composed.runnable[version.pipelineId];
+        return !graph || !sameGraph({ ...version, ...storedRouting(version.modelRouting) }, graph);
+      }).map(run => run.id);
       const modelOnly = current && routingIdentity({ ...current.definition, modelPolicy: null }) === routingIdentity({ ...input.definition, modelPolicy: null })
         && routingIdentity(current.definition.modelPolicy) !== routingIdentity(input.definition.modelPolicy);
       if (workRunIds.length && !modelOnly) {
