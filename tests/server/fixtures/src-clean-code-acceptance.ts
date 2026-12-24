@@ -431,6 +431,7 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     controls.finishAction("success"); await tick();
   });
   }
+  const sessionChecks = () => githubControls.requestRecords.filter(request => request.method === "GET" && request.path.endsWith("/connection/draft") && request.search === "").length;
   const initialLists = () => githubControls.requestRecords.filter(request => request.path.endsWith("/repositories"));
   const releaseInitial = async (...args: Parameters<typeof githubControls.releaseInitial>) => {
     githubControls.releaseInitial(...args); await tick(); await tick();
@@ -631,15 +632,16 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
       check(document.querySelector<HTMLInputElement>('input[name="repositoryId"]')?.value === "99", "partial list selection failed");
     }
   });
-  await run("initial unmount and event cleanup", "unmount aborts initial I/O and remount has exactly one listener for each refresh event", async () => {
+  await run("initial unmount and event cleanup", "unmount aborts initial I/O and remount has exactly one session check for each refresh event", async () => {
     await mount("private-initial-both");
     const oldRequests = [...githubControls.requestRecords], oldPending = githubControls.pendingCount;
     await mount("private-initial-ready");
     check(oldRequests.length === 2 && oldRequests.every(request => request.aborted && request.settled) && oldPending() === 0, "old initial requests survived unmount");
     for (const event of ["focus", "pageshow", "visibilitychange"]) {
-      const before = initialLists().length;
+      const before = sessionChecks(), lists = initialLists().length;
       (event === "visibilitychange" ? document : window).dispatchEvent(new Event(event)); await tick();
-      check(initialLists().length === before + 1, `${event} retained or duplicated an old listener`);
+      check(sessionChecks() === before + 1, `${event} retained or duplicated an old listener`);
+      check(initialLists().length === lists, `${event} reloaded the list`);
     }
   });
   await run("initial strict effect lifetime", "StrictMode discards the first effect lifetime and the current lifetime settles without duplicate completion reloads", async () => {
@@ -651,10 +653,10 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     check(githubControls.pendingCount() === 2, "StrictMode retained old draft or list requests");
     await releaseInitial("list"); await releaseInitial("draft");
     check(initialLists().length === 1 && githubControls.pendingCount() === 0 && document.querySelector<HTMLInputElement>('input[name="slug"]')?.value === "saved-slug", "current StrictMode lifetime failed to settle");
-    const before = initialLists().length;
+    const before = sessionChecks();
     window.dispatchEvent(new Event("focus")); await tick();
-    check(initialLists().length === before + 1, "StrictMode duplicated refresh listeners");
-    await releaseInitial("list");
+    check(sessionChecks() === before + 1, "StrictMode duplicated refresh listeners");
+    check(initialLists().length === 1, "StrictMode focus reloaded the list");
   });
   await run("private consent and form isolation", "consent is explicit and helper buttons never submit registration", async () => {
     await mount("private-consent");
@@ -714,6 +716,25 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     await click("Disconnect repository list"); await click("Confirm list disconnect");
     check(!document.querySelector('input[name="repositoryId"]') && document.querySelector<HTMLInputElement>('input[name="owner"]')?.value === "" && document.querySelector<HTMLInputElement>('input[name="name"]')?.value === "Keep name", "disconnect retained private selection or erased project details");
   });
+  await run("private focus keeps the selection", "returning to the tab checks the session without a list request or a lost selection", async () => {
+    await mount("private-ready"); await click("private-org/private-service · Private release");
+    const lists = initialLists().length;
+    for (const event of ["focus", "pageshow", "visibilitychange"]) {
+      const before = sessionChecks();
+      (event === "visibilitychange" ? document : window).dispatchEvent(new Event(event));
+      check(document.querySelector<HTMLInputElement>('input[name="repositoryId"]')?.value === "99", `${event} dropped the selection before the response`);
+      await tick();
+      check(sessionChecks() === before + 1 && initialLists().length === lists, `${event} skipped the session check or reloaded the list`);
+      check(document.querySelector<HTMLInputElement>('input[name="repositoryId"]')?.value === "99" && !find("Create project").disabled, `${event} dropped the selection`);
+    }
+  });
+  await run("private branch after leaving a picked repository", "pasting a URL or disconnecting drops the picked branch", async () => {
+    await mount("private-ready"); await click("private-org/private-service · Private release"); await click("Paste a repository URL");
+    check(document.querySelector<HTMLInputElement>('input[name="branch"]')?.value === "main", "the picked branch survived a pasted URL");
+    await mount("private-ready"); await click("private-org/private-service · Private release");
+    await click("Disconnect repository list"); await click("Confirm list disconnect");
+    check(document.querySelector<HTMLInputElement>('input[name="branch"]')?.value === "main", "the picked branch survived a disconnect");
+  });
   const listRequests = () => githubControls.requests.filter(path => path === "GET /api/github/repositories").length;
   const beginCooldown = async () => {
     await mount("private-cooldown"); await click("private-org/private-service · Private release");
@@ -755,10 +776,11 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     await click("Start over"); githubControls.releaseProbe(); await tick();
     check(!document.body.textContent?.includes("Sign in again before creating a project") && find("Reload repository list").disabled, "stale probe replaced the current form");
   });
-  await run("private cooldown delayed timer", "an elapsed absolute deadline allows refresh even before the delayed timer fires", async () => {
+  await run("private cooldown delayed timer", "an elapsed absolute deadline unlocks Reload on focus even before the delayed timer fires", async () => {
     await beginCooldown(); const calls = listRequests();
     githubControls.allowList(); githubControls.elapseCooldown(); window.dispatchEvent(new Event("focus")); await tick();
-    check(listRequests() === calls + 1 && !find("Reload repository list").disabled && githubControls.cooldownTimerCount() === 0, "delayed timer trapped the list");
+    check(listRequests() === calls && !find("Reload repository list").disabled && githubControls.cooldownTimerCount() === 0, "delayed timer trapped the list or focus reloaded it");
+    await click("Reload repository list"); check(listRequests() === calls + 1, "unlocked Reload did not request the list");
   });
   await run("private cooldown unmount cleanup", "unmount cancels the deadline and held probe; the next form starts without stale state", async () => {
     await beginCooldown(); githubControls.holdProbe(); window.dispatchEvent(new Event("focus")); await tick();

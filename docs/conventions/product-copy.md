@@ -747,6 +747,7 @@ from the shared plugin-install config (`installCommands`, `codexInstallCommands`
     Existing authorization shows **Manage repository access** and **Disconnect repository list**. The latter preserves projects. Its confirmation: "Disconnect this repository list? Existing projects will stay as they are."
     Pending authorization says "Opening repository connection…"; pending disconnection says "Disconnecting repository list…".
     Search says "Search 20 loaded repositories" and covers only loaded rows; **Load more** and **Reload repository list** are explicit actions.
+    Returning to the tab only checks the session and keeps the loaded list and the selection; repository access changed on GitHub appears after **Reload repository list**.
     Authorized rows show `owner/name`, **Private** when applicable, and the known default branch. A missing default requires explicit branch input.
     A failed or partial reload takes precedence over old restoration success guidance. **Start over** suppresses old draft restoration even when server cancellation cannot be confirmed.
   - Paste mode: **Repository URL** (placeholder `https://github.com/owner/repo`) · link **Pick

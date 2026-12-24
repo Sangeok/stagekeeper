@@ -5,6 +5,7 @@ import { auth } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { siteUrl } from "@/server/public-url";
 import { limitAccountRequest } from "@/server/usage/api.server";
+import { browserCookie } from "@/server/github/api";
 import type { Result } from "@/server/github/contracts";
 
 export const PRIVATE_HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
@@ -37,8 +38,7 @@ export async function requestIdentity(request: Request, mutation = false): Promi
 }
 
 export async function browserBinding(create = false): Promise<string | null> {
-  const secure = new URL(siteUrl()).protocol === "https:";
-  const name = secure ? "__Host-stagekeeper-github" : "stagekeeper-github";
+  const { name, secure } = browserCookie(siteUrl());
   const jar = await cookies();
   const value = jar.get(name)?.value;
   if (value && /^[A-Za-z0-9_-]{43}$/.test(value)) {
