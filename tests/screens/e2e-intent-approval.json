@@ -1,0 +1,11 @@
+{
+  "route": "/settings/devices",
+  "steps": [
+    {
+      "wait": {
+        "role": "heading",
+        "name": "Connected devices"
+      }
+    }
+  ]
+}
