@@ -50,6 +50,17 @@ export async function seedDemo(connectionString: string) {
       { recipeId: "demo-handbook-revision", revision: 2, title: "Handbook revision check",
         purpose: "Check citations and accessibility notes.", tags: ["documentation", "quality"], slots },
     ] });
+    const announcementInput = {
+      changes: [{ statement: "Find a stage by name.", source: "Demo change 12", approval: "Demo review 12", release: "preview" }],
+      audience: "Project editors", brandRevision: "Demo guide 1", brandGuidance: "Use plain language.",
+    };
+    const localWorkspace = await tx.workflowWorkspace.create({ data: { ownerUserId: user.id } });
+    await tx.workflowInstance.create({ data: {
+      id: DEMO.announcementRunId, workspaceId: localWorkspace.id, requestId: "f3e5700a-9134-49d0-842f-46ee8d5f0322",
+      recipe: "release-announcement", recipeRevision: 1, version: 1, phase: "review", artifactVersion: 1,
+      artifacts: { create: { revision: 1, input: announcementInput, text: "[1] Preview only (not released): supplied change “Find a stage by name.”",
+        entries: { create: { version: 1, contract: "announcement-draft", contractRevision: 1, actor: "local-composer", purpose: "compose-draft", choice: "draft" } } } },
+    } });
     const project = await tx.project.create({ data: {
       slug: DEMO.slug, name: DEMO.name, repoOwner: DEMO.repoOwner, repo: DEMO.repo, branch: "main", language: "en", ownerUserId: user.id,
     } });
