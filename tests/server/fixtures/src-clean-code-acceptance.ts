@@ -1,7 +1,7 @@
 type Outcome = "success" | "error" | "stale" | "unknown";
 import { PIPELINE_STALE, PIPELINE_UNKNOWN } from "../../../src/fsd/features/edit-pipeline/model/pipeline-save-state";
 import { githubControls } from "./github-picker-browser";
-type Controls = { writes: string[]; payloads: unknown[]; submissions: Record<string, FormDataEntryValue>[]; refreshes: number; duplicateKeyWarnings: number; finishCopy: (success: boolean) => void; finishAction: (outcome: Outcome) => void; finishRegistration: () => void; setRoster: (roster: string[]) => void; setPickerUser: (userKey: string) => void; remountPicker: () => void; unmountPicker: () => void };
+type Controls = { writes: string[]; payloads: unknown[]; submissions: Record<string, FormDataEntryValue>[]; refreshes: number; duplicateKeyWarnings: number; finishCopy: (success: boolean) => void; finishAction: (outcome: Outcome) => void; finishRegistration: () => void; setRoster: (roster: string[]) => void; setPipelines: (pipelines: { id: string; name: string }[]) => void; registration: "created" | "existing" | "disconnected" | "unknown"; setPickerUser: (userKey: string) => void; remountPicker: () => void; unmountPicker: () => void };
 type Result = { case: string; expected: string; observed: string; status: "Pass" | "Fail" };
 const tick = () => new Promise(resolve => setTimeout(resolve, 80));
 const check = (condition: unknown, message: string) => { if (!condition) throw new Error(message); };
@@ -120,6 +120,37 @@ export async function runAcceptance(render: (mode: string, picker?: boolean) => 
     await click("Put on the board"); check(controls.payloads.length === 2, "retry not submitted");
     check(JSON.stringify(controls.payloads[1]) === JSON.stringify({ key: "KEY", agent: "other", reason: "captured evidence", pipelineId: "default" }), "retry uses stale roster");
     controls.finishAction("success"); await tick();
+  });
+  await run("propose without a runnable pipeline", "the button is off with a reason until a pipeline can run", async () => {
+    await mount("propose"); controls.setRoster(["dev"]); controls.setPipelines([]); await tick(); await click("Put on the board");
+    check(find("Put on the board").disabled && document.body.textContent?.includes("No pipeline can run. Check the steps in the Pipeline tab."), "a missing pipeline is not explained");
+    controls.setPipelines([{ id: "fixed", name: "Fixed" }]); await tick();
+    check(!find("Put on the board").disabled && !document.body.textContent?.includes("No pipeline can run."), "a runnable pipeline did not enable the button");
+    await click("Put on the board");
+    check((controls.payloads[0] as { pipelineId: string }).pipelineId === "fixed", "the listed pipeline was not sent");
+    controls.finishAction("success"); await tick();
+  });
+  await run("backlog add unknown", "a lost answer keeps the title, says it may have been saved and sends nothing again", async () => {
+    await mount("backlog-form"); input('input[name="title"]', "Keep this title"); await tick(); await click("Add");
+    controls.finishAction("unknown"); await tick();
+    check(document.querySelector('[role="alert"]')?.textContent === "This may have been saved. Check the Backlog list in another tab before trying again.", "the uncertain save is not explained");
+    check(document.querySelector<HTMLInputElement>('input[name="title"]')?.value === "Keep this title", "the title was lost");
+    check(controls.payloads.length === 1 && !find("Add").disabled, "the request was repeated or the form stayed locked");
+  });
+  await run("item send back unknown", "a lost answer keeps the note open and sends nothing again", async () => {
+    await mount("item-actions"); await click("More actions"); await click("Send back");
+    input('input[maxlength]', "Keep this note"); await tick();
+    const send = buttons().filter(button => button.textContent === "Send back").at(-1)!;
+    send.click(); await tick(); controls.finishAction("unknown"); await tick();
+    check(document.querySelector<HTMLInputElement>('input[maxlength]')?.value === "Keep this note", "the note was lost");
+    check(controls.payloads.length === 1 && controls.refreshes === 0, "the request was repeated");
+  });
+  await run("project create unknown", "a lost answer keeps the form and asks to check Projects", async () => {
+    await mount("form"); controls.registration = "unknown";
+    input('input[placeholder*="github.com"]', "https://github.com/acme/widget"); await tick(); await click("Create project");
+    controls.finishRegistration(); await tick();
+    check(document.body.textContent?.includes("Couldn't confirm whether the project was created. Check Projects before trying again."), "the uncertain creation is not explained");
+    check(document.querySelector<HTMLInputElement>('input[name="slug"]')?.value === "widget" && controls.submissions.length === 1, "the draft was lost or sent again");
   });
   for (const picker of [true, false]) await run(`form name reset ${picker ? "picker" : "manual"}`, "only Start over clears name in the same DOM input; ordinary selection/edit changes keep it and B submits an empty name", async () => {
     await mount("form", picker);

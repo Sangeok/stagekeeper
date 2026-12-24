@@ -441,7 +441,8 @@ or replace the body with "Implemented" or "On hold".
   isn't approved. Under the path/commit row: "Opens the recorded commit on GitHub. If it
   404s, that commit is not pushed yet." Pushing is the owner's job and no pipeline step grants
   it, so the link can point at a commit that only exists locally.
-- On hold: **Your note** row → Resume buttons (§3). When an agent put the item on hold — dev's
+- On hold: **Your note** row → Resume buttons (§3), with no approval button even when the run
+  stopped at a gate. After Resume the button shows again if the run is at a gate. When an agent put the item on hold — dev's
   open decision, a scope blocker — the row is the agent's: **web-dev's note**. An old hold
   outside the event window keeps **Your note**.
 - Over-budget badge after the status line: **Over 150 characters** — tooltip "This summary is
@@ -509,19 +510,21 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
 
 - Title **Backlog**. Toggle **Show removed** / **Hide removed**.
 - One list row per item, framed like History. First line: Key (mono, never wraps) · Title · a
-  Type chip (feat/fix/refactor/docs; no chip when unset). Second line, quiet: "Added by You" or
-  "Added by feature-scout" · Area (mono; left out when empty) · "On board: <state label>" or
+  Type chip (feat/fix/refactor/docs; no chip when unset). Second line, quiet: "Added by You" for the
+  owner or "Added by <agent>" with the agent that added it (work-discoverer, feature-scout) · Area (mono; left out when empty) · "On board: <state label>" or
   "Not on board". Removed rows read quiet and show Implemented (Accepted once the acceptance record is in) / Removed / Discarded on the right
   (legacy unknown removal: Removed). Other rows carry their actions on the right, side by side:
   **Edit** (accessible name `Edit {key}`), **Put on the board** on rows that are not on the board
   yet, then **Remove** (accessible name `Remove {key}`). The title is plain text, not a link. A row whose item is open on the board (any state but On hold, Implemented and Accepted) has no
   **Remove**, because the server refuses it. Empty:
-  "No backlog items yet. Run the pipeline in your coding client and feature-scout adds the ones it has evidence for, or add one below."
+  "No backlog items yet. Run the pipeline in your coding client and work-discoverer adds the ones it has evidence for, or add one below."
 - **Put on the board** opens a small form on the row: the assignee (a select over the workspace
   roster) and the evidence (default "owner", 150 characters). Toast on success:
   "Put on the board · ITEM-01". The server's own sentences are shown as they are
   ("open items: 2 (max 2)"), and a write that loses the race says
-  "The board changed. Refresh and try again."
+  "The board changed. Refresh and try again." The pipeline starts on the one the item's type is routed
+  to, or on the default; when that one can't run, it starts on one that can. With none that can run,
+  the button is off and says "No pipeline can run. Check the steps in the Pipeline tab."
 
 - **Remove** opens a confirmation on the row: **Remove ITEM-01 from the backlog?** · "It leaves the
   list and can't be put back. You can still see it under Show removed." · **Remove item** /
@@ -544,6 +547,11 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
 - Errors: "Title is required." · "ITEM-01 doesn't exist." · "The item changed. Refresh and
   try again." · "ITEM-01 is open on the board. Finish or discard it before removing." ·
   "Couldn't remove it. Try again." (uncaught failure, shown in the confirmation).
+  When the answer to a save is lost, the form keeps what was typed and says "This may have been saved.
+  Check the Backlog list in another tab before trying again." Nothing is sent again by itself. The item
+  page's Send back, Hold and Discard keep the note and say "This may have been saved. Check the item in
+  another tab before trying again." New project keeps its form and says "Couldn't confirm whether the
+  project was created. Check Projects before trying again."
 
 Malformed backlog keys are refused with "Invalid backlog key."
 
@@ -907,6 +915,7 @@ are terse on purpose — agents parse them.
 | `Session approvals are off for this device. Turn them on in Settings → Connected devices on the Stagekeeper web, or approve in the Inbox.` (owner server: 기기의 **Session approvals** 스위치가 꺼져 있을 때, 플랜 검사보다 먼저) | — |
 | `session approvals are not on the free plan — approve in the Inbox, or upgrade the plan` (owner server) | — |
 | `not a gate: <id>` (owner server · web gate) | — |
+| `This item is on hold. Resume it before approving.` (owner server · web gate) | — |
 | `not waiting at before-implement — the item is at before-plan` (owner server · web gate) | — |
 | `not allowed: human planning → implementing` (boundary gate whose status does not match) | — |
 | `no validation record — a session approves implementation only after plan-verifier's pass is recorded; approve in the Inbox to override` (owner server) | — |
@@ -1717,7 +1726,11 @@ never existed look the same from here.
   button and its next-step hint (§3, §7), so the two screens use the same words. A repeated slot
   (**Doc audit #2**, **Discover work #3**) uses its original slot's words. For example, before Plan: "The
   item waits here until you press Request plan in the Inbox. Requesting lets dev write a plan. Then
-  continue in your coding client. Nothing changes in the code yet." A disabled **Remove** on the card keeps its own tooltip, the reason it can't be
+  continue in your coding client. Nothing changes in the code yet." A gate that a project run reaches,
+  up to and including Assign work, is approved in the Run panel instead: "The run waits here until you
+  press Approve before Assign work in this pipeline's Run panel. work-assigner picks a backlog item and
+  puts it on the board." A **Discover work** gate that an item reaches reads **Continue to work discovery**
+  in the Inbox. A disabled **Remove** on the card keeps its own tooltip, the reason it can't be
   removed. Edge text, the **+** panel, and **Read as text** carry no gate tooltip.
 - Each edge carries a **+**. It opens one **Add to this pipeline** picker right under that edge and pushes the cards below it down. Only one is open; the **+** is marked expanded. The picker names the position, lets the owner search by name or purpose, and offers purpose filters such as **Find work**, **Review results**, and **Require approval**. It prioritizes steps that fit the position while keeping exact name matches visible, and shows ten matches at a time with **Show more**. **Steps** and **Pipelines** narrow the same list. A result describes what a step does or names directly included steps in a project pipeline. Nested steps are not indexed in this picker; a pipeline can always be found by name. The picker does not promise that a particular work item can run there.
 - The picker keeps **Add gate**, **Add Doc audit here** / **Add Discover work here**, **Move `<id>` here**, and **Add `<Node>`** for a missing optional node. Choosing a compatible result changes only the draft and closes the picker. **Close picker** or Escape returns to the opening button without changing the draft.
@@ -1775,7 +1788,7 @@ lines: the item key (the run ID before assignment) with `<step> · <role>` and t
 model reads **Client default**, a missing observed model **Unconfirmed**. The state is the stored value with a
 capital (Reserved · Running · Uncertain · Failed · Done · Paused · Retry); only **Failed** is risk. A stored reason
 shows under the row. A failed row has a model field (accessible name `Model for this retry`, placeholder
-"Same model") and **Retry**; an unknown outcome shows "Reload to check whether the retry was saved." Empty: "No
+"Same model") and **Retry**; a read-only project shows neither. An unknown outcome shows "Reload to check whether the retry was saved." Empty: "No
 model executions recorded." Paging: **Older model executions →**.
 
 In Events, **Key events** is the default filter; **All** includes the remaining transitions. Both omit duplicate `report` events
@@ -1963,7 +1976,8 @@ legal pages. **Stagekeeper** links to `/`; **Contact** is a `mailto:` link to th
 
 English only, public, static. The operator line is "Sangeok Ham, an individual based in the Republic of Korea"
 and the contact is the support address in `src/fsd/shared/config/operator.ts`. Both pages show
-"Effective {date}" under the description; change the date whenever the body changes.
+"Effective {date}" under the description. Each page has its own date in `legal-pages.ts`; change that page's date
+whenever its body changes.
 
 <!-- copy-lock:legal-meta -->
 > Privacy Policy
@@ -1984,8 +1998,8 @@ locked word for word:
   processor changes, change the policy in the same pull request.
 - The policy names Settings → Account as the way to delete an account, and keeps deletion by email within 30 days
   for a person who cannot sign in. It says the deletion record (time and a hash of the GitHub ID) is kept one year.
-- Both pages have two states. While checkout is closed they keep the effective date in `legal-pages.ts` and
-  speak of Polar in the future tense. When it is open, the effective date is `POLAR_OPENED_ON`, the terms say
+- Both pages have two states. While checkout is closed they keep their effective date in `legal-pages.ts` and
+  speak of Polar in the future tense. When it is open, the effective date is the later of `POLAR_OPENED_ON` and the page's own date, the terms say
   that plans are bought on the Plan page, managed under **Manage subscription**, and that deleting the account
   ends a subscription at once without a refund for the rest of the period; the policy names Polar as a
   processor, what is sent to it (the internal account ID and the IP address of the request that starts a

@@ -19,6 +19,7 @@ const GATE_FEEDBACK: Record<string, { pending: string; lock: string; toast: stri
   "before-impl-verify": { pending: "Continuing…", lock: "Continued", toast: "Continued to implementation check" },
   "before-qa": { pending: "Continuing…", lock: "Continued", toast: "Continued to QA" },
   "before-doc-audit": { pending: "Continuing…", lock: "Continued", toast: "Continued to doc audit" },
+  "before-discover-work": { pending: "Continuing…", lock: "Continued", toast: "Continued to work discovery" },
   "before-scout": { pending: "Continuing…", lock: "Continued", toast: "Continued to scouting" },
 };
 
@@ -80,6 +81,7 @@ export function reopenHint(to: string): string {
 export const REOPEN_NOTE_REQUIRED = "Add a note — which check failed.";
 
 export const ITEM_ACTIONS_LABEL = "Hold, send back or discard";
+export const UNCONFIRMED_ITEM_ACTION = "This may have been saved. Check the item in another tab before trying again.";
 export const ITEM_ACTIONS_HINT = "For work the pipeline can't move forward, such as a plan that keeps failing verification. Send back makes dev rewrite the plan. Put on hold parks it until you resume it from the Inbox.";
 
 const REJECT: Record<RejectAction, { label: string; pending: string; lock: string }> = {

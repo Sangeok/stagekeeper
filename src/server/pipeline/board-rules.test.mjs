@@ -182,6 +182,11 @@ describe("decideGate — 웹과 세션이 같이 쓰는 게이트 판정", () =>
     assert.equal(g({ channel: "web", validation: null, claimedPlanCommit: undefined }).ok, true);
     assert.deepEqual(g().value.boundary, { from: "in_review", to: "implementing" });
   });
+  it("보류 중인 항목은 경계 게이트든 아니든 승인을 거부하고 재개를 안내한다", () => {
+    for (const gate of ["before-plan", "before-verify", "before-implement", "before-accept"]) for (const channel of ["web", "session"]) {
+      assert.deepEqual(g({ gate, cursor: gate, status: "on_hold", channel }), { ok: false, reason: "This item is on hold. Resume it before approving." });
+    }
+  });
   it("비경계 게이트는 boundary가 null이고 상태를 묻지 않는다", () => {
     const r = decideGate({ gate: "before-verify", cursor: "before-verify", status: "in_review", validation: null, planCommit: null, claimedPlanCommit: undefined, channel: "session" });
     assert.equal(r.ok, true);

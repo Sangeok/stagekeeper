@@ -67,6 +67,8 @@ export function evaluate({ pull, repo, scope, collisions, capture, judge, artifa
   if (collisions !== 1) return blocked("Multiple open dev PRs share this commit; use a unique head");
   if (pull.state !== "open" || pull.draft || pull.base?.ref !== "dev") return waiting("PR is not open and ready for dev");
   if (scope === "unknown") return blocked("Cannot verify the complete changed-file list");
+  if (scope === "outside" && judge && judge.status !== "completed") return waiting("Waiting for the current screen judgment");
+  if (scope === "outside" && judge && judge.conclusion !== "success") return blocked("Judged commit left the screen scope after a stop; restore its Screen checks");
   if (scope === "outside") return out("success","No screen verification required (verified changed files)");
   if (scope !== "target" || pull.head.repo?.full_name !== repo) return blocked("Target PR cannot be verified by this capture workflow");
   if (!capture || capture.status !== "completed") return waiting("Waiting for the current screen capture");

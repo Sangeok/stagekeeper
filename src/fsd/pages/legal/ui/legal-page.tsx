@@ -24,7 +24,7 @@ function LegalPage({ id, checkoutOpenedOn }: Props & { id: LegalId }): ReactElem
           <header className="border-b border-rule pb-8">
             <h1 className="text-display text-balance">{page.title}</h1>
             <p className="mt-5 max-w-[65ch] text-lead leading-7 text-quiet">{page.description}</p>
-            <p className="mt-3 text-sm text-quiet">Effective {effectiveDate(checkoutOpenedOn)}</p>
+            <p className="mt-3 text-sm text-quiet">Effective {effectiveDate(id, checkoutOpenedOn)}</p>
           </header>
           <div className="mt-9 space-y-10 text-lead leading-7">
             {SECTIONS[id](checkoutOpenedOn !== null).map((section) => (

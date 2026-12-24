@@ -40,7 +40,7 @@ export function privacySections(checkoutOpen: boolean): LegalSection[] {
   {
     heading: "Cookies",
     blocks: [
-      "Stagekeeper sets one sign-in session cookie, which lasts up to 8 hours, and the short-lived cookies that signing in with GitHub needs. There are no analytics or advertising cookies and no third-party trackers.",
+      "Stagekeeper sets one sign-in session cookie, which expires after 8 hours without use, and the short-lived cookies that signing in with GitHub needs. There are no analytics or advertising cookies and no third-party trackers.",
     ],
   },
   {

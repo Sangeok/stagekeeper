@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/fsd/shared/ui/button";
+import { Select } from "@/fsd/shared/ui/field";
 import { replacementSummary, selectionIsFull, STALE_SELECTION_MESSAGE, type ProjectSelectionModel, type SelectProjectAction } from "../model/select-project-state";
 
 type Props = { targetId: string; model: ProjectSelectionModel; action: SelectProjectAction };
@@ -50,10 +51,10 @@ export function UseProjectControl({ targetId, model, action }: Props) {
       </Button> : (
         <div className="order-last flex w-full flex-col gap-3 rounded-lg border border-rule bg-paper p-3 text-sm">
           {model.plan === "pro" ? <label className="flex flex-col gap-1">Replace a project
-            <select className="rounded border border-edge bg-paper p-2" value={replacementId} disabled={isPending} onChange={(e) => setReplacementId(e.target.value)}>
+            <Select value={replacementId} disabled={isPending} onChange={(e) => setReplacementId(e.target.value)}>
               <option value="">Choose a project</option>
               {availableProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            </Select>
           </label> : null}
           {replacement ? <p>{`${replacementSummary(replacement)} Data and run cursors are kept. Requests already approved may finish; new agent requests and web changes will stop.`}</p> : null}
           <div className="flex gap-2">

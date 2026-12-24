@@ -1,35 +1,42 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { screenFiles } from "../checks/verify-pr-screens.mjs";
 import { parseArgs } from "./index.mjs";
 import { CONTEXT } from "../../.github/actions/screen-judge/shadow-policy.mjs";
 import { RERUN_CONTEXT } from "../../.github/actions/screen-judge/rerun-intent.mjs";
-import { OBSERVATIONAL_STATUSES, OVERRIDES, SCREEN_JUDGE, WORKFLOW_PATH, isScreenFile, judgeRunName, screenJudgeStatus } from "./screen-judge-status.mjs";
+import { OBSERVATIONAL_STATUSES, OVERRIDES, SCREEN_JUDGE, WORKFLOW_PATH, basisChangedArtifact, isScreenFile, judgeRunName, screenJudgeStatus } from "./screen-judge-status.mjs";
 
 const HEAD = "a".repeat(40);
 const ENFORCED = { enforced: true };
-const run = overrides => ({ display_title: judgeRunName(7, HEAD), event: "workflow_dispatch", head_branch: "dev", path: WORKFLOW_PATH, status: "completed", conclusion: "success", ...overrides });
+const run = overrides => ({ id: 70, run_attempt: 1, display_title: judgeRunName(7, HEAD), event: "workflow_dispatch", head_branch: "dev", path: WORKFLOW_PATH, status: "completed", conclusion: "success", ...overrides });
 
-async function refusal({ files = [{ filename: "src/fsd/pages/billing/ui/billing-page.tsx", status: "modified" }], runs = [run()], override, config = ENFORCED, fail } = {}) {
+async function refusal({ files = [{ filename: "src/fsd/pages/billing/ui/billing-page.tsx", status: "modified" }], runs = [run()], override, config = ENFORCED, fail, artifacts = [], pull = {} } = {}) {
   const calls = [];
   const get = async suffix => {
     calls.push(suffix);
     if (fail?.(suffix)) throw new Error("GitHub API unavailable");
     if (suffix.startsWith("/pulls/7/files")) return suffix.endsWith("page=1") ? files : [];
+    if (suffix === "/pulls/7") return { number: 7, created_at: "2026-12-20T00:00:00Z", body: "## Summary", ...pull };
     if (suffix.startsWith("/actions/workflows/screen-judge.yml/runs")) return { workflow_runs: runs };
+    if (suffix.startsWith("/actions/runs/70/artifacts?name=")) return { artifacts };
     throw new Error(`unexpected ${suffix}`);
   };
   const status = await screenJudgeStatus({ get, number: 7, head: HEAD, override, config });
   return { reason: status.refusal, override: status.override, calls };
 }
 
-test("the judge check is on, asks nothing when turned off and only lists the files of a pull request without screen files", async () => {
+test("the judge check is on, asks nothing when turned off and passes a pull request without screen files that was never judged", async () => {
   assert.equal(SCREEN_JUDGE.enforced, true);
   assert.deepEqual(await refusal({ config: { enforced: false }, override: "judge-wrong" }), { reason: null, override: null, calls: [] });
-  const { reason, calls } = await refusal({ files: [{ filename: "scripts/pr/index.mjs", status: "modified" }, { filename: "src/fsd/x.test.ts", status: "added" }] });
-  assert.equal(reason, null);
-  assert.deepEqual(calls, ["/pulls/7/files?per_page=100&page=1"]);
+  const files = [{ filename: "scripts/pr/index.mjs", status: "modified" }, { filename: "src/fsd/x.test.ts", status: "added" }];
+  for (const runs of [[], [run({ display_title: judgeRunName(70, HEAD), conclusion: "failure" })]]) {
+    const { reason, calls } = await refusal({ files, runs });
+    assert.equal(reason, null);
+    assert.deepEqual(calls, ["/pulls/7/files?per_page=100&page=1", "/pulls/7",
+      "/actions/workflows/screen-judge.yml/runs?event=workflow_dispatch&branch=dev&created=%3E%3D2026-12-20T00%3A00%3A00Z&per_page=100&page=1"]);
+  }
 });
 
 test("a screen pull request merges only after the latest dev judgment of its head succeeded", async () => {
@@ -47,7 +54,7 @@ test("a screen pull request merges only after the latest dev judgment of its hea
 
 test("a stop is passed only with a named reason, and screen-wrong only when the pull request adds a bug record", async () => {
   const stopped = [run({ conclusion: "failure" })];
-  for (const override of OVERRIDES.filter(reason => reason !== "screen-wrong")) {
+  for (const override of OVERRIDES.filter(reason => !["screen-wrong", "intent-changed"].includes(reason))) {
     const result = await refusal({ runs: stopped, override });
     assert.deepEqual([result.reason, result.override], [null, override]);
   }
@@ -60,10 +67,40 @@ test("a stop is passed only with a named reason, and screen-wrong only when the 
   assert.equal((await refusal({ runs: [run({ status: "queued" })], override: "judge-wrong" })).reason, "screen-judge-running");
 });
 
+test("a pull request cannot leave a stop by dropping its screen scope, on the same head or with a new commit", async () => {
+  const docs = [{ filename: "docs/x.md", status: "modified" }];
+  const earlier = judgeRunName(7, "b".repeat(40));
+  for (const stopped of [run({ conclusion: "failure" }), run({ conclusion: "failure", display_title: earlier })]) {
+    assert.equal((await refusal({ files: docs, runs: [stopped] })).reason, "screen-judge-stopped");
+    assert.deepEqual(await refusal({ files: docs, runs: [stopped], override: "not-capturable" }).then(({ reason, override }) => [reason, override]), [null, "not-capturable"]);
+  }
+  assert.equal((await refusal({ files: docs, runs: [run({ status: "in_progress", conclusion: null })] })).reason, "screen-judge-running");
+  assert.equal((await refusal({ files: docs, runs: [run({ display_title: earlier }), run({ conclusion: "failure" })] })).reason, null);
+  const declared = { body: "## Summary\n\n## Screen checks\n" };
+  assert.equal((await refusal({ files: docs, pull: declared, runs: [] })).reason, "screen-judge-missing");
+  assert.equal((await refusal({ files: docs, pull: declared, runs: [run({ display_title: earlier })] })).reason, "screen-judge-missing");
+  assert.equal((await refusal({ files: docs, pull: declared })).reason, null);
+  const busy = Array.from({ length: 100 }, () => run({ display_title: judgeRunName(8, HEAD) }));
+  assert.equal((await refusal({ files: docs, runs: busy })).reason, "screen-judge-unverified");
+});
+
+test("intent-changed passes only a stop that the judge itself recorded as a changed basis alone", async () => {
+  const stopped = [run({ conclusion: "failure", run_attempt: 2 })];
+  const recorded = { name: basisChangedArtifact(7, HEAD, 2), expired: false };
+  const reason = options => refusal({ runs: stopped, override: "intent-changed", ...options }).then(result => result.reason);
+  assert.equal(await reason({ artifacts: [recorded] }), null);
+  for (const artifacts of [[], [{ ...recorded, expired: true }], [{ ...recorded, name: basisChangedArtifact(7, HEAD, 1) }],
+    [{ ...recorded, name: basisChangedArtifact(7, "b".repeat(40), 2) }], "none"])
+    assert.equal(await reason({ artifacts }), "screen-judge-intent-unproven");
+  assert.equal(await reason({ fail: suffix => suffix.includes("/artifacts") }), "screen-judge-unverified");
+  assert.equal(await reason({ runs: [run()] }), null);
+});
+
 test("an unreadable answer from GitHub is unverified, never a pass", async () => {
   assert.equal((await refusal({ fail: suffix => suffix.startsWith("/pulls") })).reason, "screen-judge-unverified");
   assert.equal((await refusal({ fail: suffix => suffix.includes("/runs") })).reason, "screen-judge-unverified");
   assert.equal((await refusal({ files: [{ filename: 7 }] })).reason, "screen-judge-unverified");
+  for (const pull of [{ number: 8 }, { created_at: "soon" }, { body: 7 }]) assert.equal((await refusal({ pull })).reason, "screen-judge-unverified");
   assert.equal((await refusal({ runs: "none" })).reason, "screen-judge-unverified");
 });
 
@@ -88,4 +125,10 @@ test("complete takes one of the named override reasons and no other command take
 
 test("complete treats as observational exactly the statuses the screen verdict shadow writes", () => {
   assert.deepEqual([...OBSERVATIONAL_STATUSES].sort(), [CONTEXT, RERUN_CONTEXT].sort());
+});
+
+test("the judge workflow uploads the changed-basis record under the name complete looks for", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/screen-judge.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const name = basisChangedArtifact("${{ inputs.pr }}", "${{ inputs.head }}", "${{ github.run_attempt }}");
+  assert.ok(workflow.includes(`          name: ${name}\n          path: \${{ runner.temp }}/screen-judge/basis-changed.json\n          if-no-files-found: ignore\n`));
 });

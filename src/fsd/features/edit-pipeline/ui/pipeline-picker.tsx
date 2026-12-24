@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/fsd/shared/ui/button";
+import { Select } from "@/fsd/shared/ui/field";
 import { PICKER_PAGE_SIZE, pickerPurposes, selectPickerEntries, type PickerEntry, type PickerPurpose } from "../model/picker-catalog";
 
 export type PickerMove = PickerEntry & { output?: string; runHint?: string; reason?: string; conflict?: boolean; conflictReason?: () => string | undefined };
@@ -50,10 +51,9 @@ export function PipelinePicker({ location, moves, preferred, editable, inspected
         variant={purpose === id ? "mine-outline" : "quiet"} onClick={() => { setPurpose(id); setLimit(PICKER_PAGE_SIZE); }}>{title}</Button>)}
     </div> : null}
     <label className="flex flex-wrap items-center gap-2 text-xs">Show
-      <select value={kind} onChange={event => { setKind(event.target.value === "step" || event.target.value === "pipeline" ? event.target.value : ""); setLimit(PICKER_PAGE_SIZE); }}
-        className="rounded-md border border-edge bg-paper px-2 py-1 text-xs">
+      <Select value={kind} onChange={event => { setKind(event.target.value === "step" || event.target.value === "pipeline" ? event.target.value : ""); setLimit(PICKER_PAGE_SIZE); }}>
         <option value="">Steps and pipelines</option><option value="step">Steps</option><option value="pipeline">Pipelines</option>
-      </select>
+      </Select>
     </label>
     <p className="text-xs text-quiet">Find a project pipeline by its name or the steps it directly includes.</p>
     <p className="text-xs text-quiet">This checks what fits here. Run checks the selected work’s inputs and access.</p>

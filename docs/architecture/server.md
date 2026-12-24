@@ -248,6 +248,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `tests/server/integration/service-guidance.test.ts` | operations | 실제 본체 안내 조회의 화면·일정 경계와 제한 회원 거부, 관리 메타데이터 비노출을 검증 |
 | `tests/server/member-web-session.test.ts` | auth | Auth.js 세션 조회·갱신과 로그인 페이지에서 웹 세션 버전 무효화를 검증 |
 | `tests/server/integration/pipeline-shared-recipes.test.ts` | `pipeline` | 읽기 전용 카탈로그, 게시 리비전 불변과 하위 조각 철회를 실제 DB에서 검증 |
+| `tests/server/integration/pipeline-shared-recipe-binding.test.ts` | mcp | 격리 DB에서 실제 저장·경합·원자성 검증 (deps) |
 | `tests/server/integration/pipeline-shared-recipe-binding.test.ts` | `pipeline` | 로컬 큐레이션과 실제 프로젝트 권한·시작·리비전 고정을 연결해 증명 |
 <!-- server-internal-tests:end -->
 

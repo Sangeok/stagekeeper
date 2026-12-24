@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { clientRuntime } from "@harness/shared/execution/client-runtime.mjs";
+import { unstable_rethrow } from "next/navigation";
 
 import { devicesInstallPath } from "@/fsd/shared/routes/devices";
 import { projectPath } from "@/fsd/shared/routes/project";
@@ -8,7 +9,7 @@ import { Button, ButtonLink } from "@/fsd/shared/ui/button";
 import { CodeBlock } from "@/fsd/shared/ui/code";
 import { CopyButton } from "@/fsd/shared/ui/copy-button";
 import { Field, Input } from "@/fsd/shared/ui/field";
-import { IDLE, type CreateProjectState } from "../model/create-project-state";
+import { IDLE, UNCONFIRMED_CREATION, type CreateProjectState } from "../model/create-project-state";
 import { SLUG_HINT } from "../model/project-slug";
 import type { RepoOption } from "../model/repo-url";
 import { selectedRepository } from "../model/repository-selection";
@@ -78,7 +79,13 @@ export function NewProjectForm(props: Props): ReactElement {
 }
 
 function NewProjectFormContents({ action, defaultOwner, repos, repoLoadFailed, picker = OFF_PICKER, expireSession }: Props & { expireSession: () => void }): ReactElement {
-  const [state, formAction, pending] = useActionState(action, IDLE);
+  const [state, formAction, pending] = useActionState(async (previous: CreateProjectState, form: FormData): Promise<CreateProjectState> => {
+    try { return await action(previous, form); }
+    catch (error) {
+      unstable_rethrow(error);
+      return { status: "error", error: UNCONFIRMED_CREATION };
+    }
+  }, IDLE);
   const [entry, setEntry] = useState(() => initialRepositoryEntry(repos.length === 0 && !(picker.connection.available && picker.connection.status === "connected")));
   const { selection, manual: isManualEntry, editing: isEditing, query, urlDraft: urlText } = entry;
   const [slug, setSlug] = useState("");

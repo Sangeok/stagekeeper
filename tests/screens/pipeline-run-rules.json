@@ -1,0 +1,16 @@
+{
+  "route": "/p/demo/pipeline",
+  "steps": [
+    {
+      "click": {
+        "role": "button",
+        "name": "Run rules"
+      }
+    },
+    {
+      "wait": {
+        "text": "Type overrides"
+      }
+    }
+  ]
+}

@@ -25,8 +25,8 @@ export function DocsApprovalGatesPage(): ReactElement {
       <section>
         <DocsHeading>Edit a pipeline</DocsHeading>
         <p>The Pipeline tab lists named pipelines. Choose a default, route item types to a pipeline, or select a runnable pipeline when putting an item on the board.</p>
-        <p>Pro and Max can edit steps and gates, reuse a pipeline as a block, and repeat Doc audit or Scout steps. Repeated steps keep separate names, such as <strong>{REPEATED_STEP_NAMES.join(" and ")}</strong>.</p>
-        <p>The expanded pipeline that runs an item must contain <strong>{requiredSteps.join(" → ")}</strong> exactly once in that order. A reusable block can contain only part of that sequence. Verify, Implementation check, and QA depend on your plan and chosen steps.</p>
+        <p>Pro and Max can edit steps and gates, reuse a pipeline as a block, and repeat Doc audit or Discover work steps. Repeated steps keep separate names, such as <strong>{REPEATED_STEP_NAMES.join(" and ")}</strong>.</p>
+        <p>A default pipeline, or one chosen for an item type, must contain <strong>{requiredSteps.join(" → ")}</strong> exactly once in that order. A reusable block, or a pipeline you start yourself on existing work, can contain only some of the steps. Verify, Implementation check, and QA depend on your plan and chosen steps.</p>
         <p>Saved changes apply to newly proposed items. An item already running keeps its execution version. The web can change a Proposed item&apos;s pipeline only while its run is still open and no agent has started work for that run.</p>
       </section>
       <section>
@@ -45,7 +45,8 @@ export function DocsApprovalGatesPage(): ReactElement {
             </tbody>
           </table>
         </div>
-        <p className="mt-4">The project must also be available for use. A disconnected or not selected project remains read only.</p>
+        <p className="mt-4">A gate before Discover work or Assign work, in a run that starts without an item, is approved only in the Run panel of the Pipeline tab.</p>
+        <p>The project must also be available for use. A disconnected or not selected project remains read only.</p>
         <p>A session approval goes through the separate approval connection, and only while session approvals are on for that computer in Settings → Connected devices. Implementation approval from a session also requires a validation record and the exact plan commit being approved. The Inbox can approve without those two extra conditions. Both paths check the current gate and execution entry.</p>
         <p>If an error says the gate approval was recorded but the next instruction could not be loaded, read the current pipeline state before trying again. Do not repeat the approval blindly.</p>
         <p><DocsLink href={docsPath("security")}>Understand the approval connection and device permissions</DocsLink>.</p>

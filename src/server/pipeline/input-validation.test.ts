@@ -21,6 +21,13 @@ it("a partial implementation requires a verified plan unless it verifies that pl
   assert.match(pipelineInputReason({ nodes: ["plan"], gates: [] }, implemented) ?? "", /new work/);
 });
 
+it("a pipeline that ends at Assign work names the missing task steps instead of starting on existing work", () => {
+  const target = { ...implemented, status: "in_review", hasImplementation: false };
+  const reason = "Assign work needs subsequent task steps or a Run rule pointing to a task pipeline.";
+  for (const nodes of [["assign-work"], ["discover-work", "assign-work"]]) assert.equal(pipelineInputReason({ nodes, gates: [] }, target), reason);
+  assert.equal(pipelineInputReason({ nodes: ["assign-work", "verify"], gates: [] }, target), null);
+});
+
 it("standalone execution retains ordering, duplicate, entitlement and gate validation", () => {
   for (const graph of [
     { nodes: ["qa", "impl-verify"], gates: [] }, { nodes: ["qa", "qa"], gates: [] },

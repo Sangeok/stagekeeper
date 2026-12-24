@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { copyLock } from "@/fsd/shared/lib/copy-lock";
 import type { RunnerFacts, TurnRunner } from "./runner";
-import { WATCH_LINE, deriveTurn, nextStepLine, turnView, type TurnItem } from "./turn";
+import { WATCH_LINE, deriveTurn, nextStepLine, turnItemOf, turnView, type TurnItem } from "./turn";
 
 const ready = { tokenIssued: true, rosterSynced: true };
 const cursorFor = (status: string, validation: string | null): { gate: string | null; node: string | null } => {
@@ -168,6 +168,20 @@ describe("deriveTurn — mine", () => {
     const withGate = deriveTurn([held, item("FEAT-01", "proposed")], ready);
     if (withGate.kind !== "mine") assert.fail(withGate.kind);
     assert.equal(withGate.count, 1);
+  });
+
+  it("a held item stopped at a gate or a commit is nobody's turn until it resumes", () => {
+    const execution = { cursorNode: "before-verify", handoff: null, turnDispatched: false, activeAt: null };
+    const row = { key: "FEAT-05", status: "on_hold", agent: "dev", acceptedAt: null, updatedAt: new Date("2026-10-01T00:00:00.000Z") };
+    const held = turnItemOf(row, execution, false, 0);
+    assert.equal(held.gate, null);
+    assert.equal(deriveTurn([held], ready).kind, "none");
+    const committed = turnItemOf(row, { ...execution, cursorNode: "plan", handoff: { step: "plan", note: "plan.md" } }, false, 0);
+    assert.equal(deriveTurn([committed], ready).kind, "none");
+    assert.equal(nextStepLine(committed), null);
+    const resumed = deriveTurn([turnItemOf({ ...row, status: "in_review" }, execution, false, 0)], ready);
+    if (resumed.kind !== "mine") assert.fail(resumed.kind);
+    assert.equal(resumed.detail, "FEAT-05 is waiting before Verify");
   });
 });
 

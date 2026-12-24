@@ -124,7 +124,10 @@ export async function milestones(tx: DB, memberRef: string, now: Date) {
   const user = await tx.user.findUnique({ where: { id: memberRef }, select: { createdAt: true } });
   if (!user) return null;
   const device = await tx.userToken.findFirst({
-    where: { userId: memberRef, parentTokenId: null, connectRequest: { is: { state: "received" } } },
+    where: { userId: memberRef, parentTokenId: null, OR: [
+      { connectRequest: { is: { state: "received" } } },
+      { deviceOs: { not: null }, usageTrackingStartedAt: { not: null } },
+    ] },
     orderBy: { createdAt: "asc" },
     select: { createdAt: true },
   });

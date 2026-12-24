@@ -1,0 +1,4 @@
+{
+  "route": "/p/demo",
+  "setup": "UPDATE \"BoardItem\" SET status = 'on_hold' WHERE \"backlogItemId\" = (SELECT id FROM \"BacklogItem\" WHERE key = 'K-2')"
+}

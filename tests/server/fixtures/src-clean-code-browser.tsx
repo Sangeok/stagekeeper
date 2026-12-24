@@ -9,6 +9,7 @@ import { NextStepContent } from "../../../src/fsd/widgets/turn-banner/ui/next-st
 import { TurnBanner } from "../../../src/fsd/widgets/turn-banner/ui/turn-banner";
 import { deriveTurn, turnItemOf, type Turn } from "../../../src/fsd/widgets/turn-banner/model/turn";
 import { projectPath, type ProjectTabSegment } from "../../../src/fsd/shared/routes/project";
+import { BacklogForm } from "@/fsd/features/edit-backlog";
 import { InboxCardBoundary } from "../../../src/fsd/features/review-gate/ui/inbox-card-boundary";
 import { ProjectPipelinePage } from "@/fsd/pages/project-pipeline";
 import { PipelineRail } from "../../../src/fsd/features/edit-pipeline/ui/pipeline-rail";
@@ -30,12 +31,13 @@ const controls = {
   writes: [] as string[],
   finishCopy: (success: boolean) => { void success; },
   finishRegistration: () => {},
-  registration: "created" as "created" | "existing" | "disconnected",
+  registration: "created" as "created" | "existing" | "disconnected" | "unknown",
   payloads: [] as unknown[],
   refreshes: 0,
   duplicateKeyWarnings: 0,
   finishAction: (outcome: "success" | "error" | "stale" | "unknown") => { void outcome; },
   setRoster: (roster: string[]) => { void roster; },
+  setPipelines: (pipelines: { id: string; name: string }[]) => { void pipelines; },
   setPickerUser: (userKey: string) => { void userKey; },
   remountPicker: () => {},
   unmountPicker: () => {},
@@ -129,6 +131,7 @@ function FormFixture() {
     action={async (_previous, data) => {
       controls.submissions.push(Object.fromEntries(data.entries()));
       await new Promise<void>(resolve => { pending.add(resolve); controls.finishRegistration = () => { pending.delete(resolve); resolve(); }; });
+      if (controls.registration === "unknown") throw new Error("local response lost");
       return controls.registration === "created"
         ? { status: "created", slug: "actual-slug" }
         : { status: controls.registration, slug: "actual-slug" };
@@ -271,20 +274,27 @@ function cleanupFixture() {
   if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard); else Reflect.deleteProperty(navigator, "clipboard");
 }
 
+function BacklogFormFixture() {
+  return <BacklogForm action={(_previous, form) => action(Object.fromEntries(form.entries()), {
+    success: { status: "saved" }, error: { status: "error", error: "Refused" }, stale: { status: "error", error: "stale" },
+  })} />;
+}
+
 function ProposeFixture() {
   const [roster, setRoster] = useState<string[]>([]);
+  const [pipelines, setPipelines] = useState([{ id: "default", name: "Default" }]);
   useEffect(() => {
-    controls.setRoster = setRoster;
-    return () => { controls.setRoster = () => {}; };
+    controls.setRoster = setRoster; controls.setPipelines = setPipelines;
+    return () => { controls.setRoster = () => {}; controls.setPipelines = () => {}; };
   }, []);
-  return <ProposeButton pipelines={[{ id: "default", name: "Default" }]} preselected="default" itemKey="KEY" roster={roster} propose={input => action(input, {
+  return <ProposeButton pipelines={pipelines} preselected={pipelines[0]?.id ?? ""} itemKey="KEY" roster={roster} propose={input => action(input, {
     success: { success: true, data: undefined }, error: { success: false, error: "Refused" }, stale: { success: false, error: "stale" },
   })} />;
 }
 function renderMode(mode: string, picker = false) {
   cleanupFixture(); fixturePicker = picker;
   if (mode.startsWith("private-")) githubFixture = installGitHubPickerFixture(mode);
-  controls.writes.length = 0; controls.payloads.length = 0; controls.submissions.length = 0; controls.refreshes = 0; controls.duplicateKeyWarnings = 0;
+  controls.writes.length = 0; controls.payloads.length = 0; controls.submissions.length = 0; controls.refreshes = 0; controls.registration = "created"; controls.duplicateKeyWarnings = 0;
   installClipboard();
   if (mode === "documents") {
     const originalError = console.error;
@@ -301,8 +311,8 @@ function renderMode(mode: string, picker = false) {
     restorePipelineLocation = () => history.replaceState(previousState, "", previousUrl);
   }
   root = createRoot(document.getElementById("root")!);
-  frontendMode = mode === "ux-pipeline" || mode === "ux-rail";
-  const content = <AppRouterContext.Provider value={router}>{mode === "ux-pipeline" || mode === "ux-rail" ? <FrontendUxFixture mode={mode} Rail={PipelineRail} /> : mode === "documents" ? <DocumentsFixture /> : mode === "item-actions" ? <ItemActionsFixture /> : mode === "token-rename" ? <TokenRenameFixture /> : mode === "copy" ? <CopyFixture /> : mode === "turn" ? <TurnFixture /> : mode.startsWith("pipeline-page") ? <SearchParamsContext.Provider value={new URLSearchParams(location.search)}><PipelinePageFixture unsaved={mode !== "pipeline-page"} initialPlan={mode === "pipeline-page-free-default" ? "free" : "pro"} /></SearchParamsContext.Provider> : mode === "pipeline" ? <PipelineFixture /> : mode === "connection" ? <ConnectionFixture /> : mode === "resume" ? <ResumeFixture /> : mode === "propose" ? <ProposeFixture /> : mode === "boundary" ? <BoundaryFixture /> : <FormFixture />}</AppRouterContext.Provider>;
+  frontendMode = mode === "ux-pipeline" || mode === "ux-rail" || mode === "ux-catalog";
+  const content = <AppRouterContext.Provider value={router}>{mode === "ux-pipeline" || mode === "ux-rail" || mode === "ux-catalog" ? <FrontendUxFixture mode={mode} Rail={PipelineRail} /> : mode === "documents" ? <DocumentsFixture /> : mode === "backlog-form" ? <BacklogFormFixture /> : mode === "item-actions" ? <ItemActionsFixture /> : mode === "token-rename" ? <TokenRenameFixture /> : mode === "copy" ? <CopyFixture /> : mode === "turn" ? <TurnFixture /> : mode.startsWith("pipeline-page") ? <SearchParamsContext.Provider value={new URLSearchParams(location.search)}><PipelinePageFixture unsaved={mode !== "pipeline-page"} initialPlan={mode === "pipeline-page-free-default" ? "free" : "pro"} /></SearchParamsContext.Provider> : mode === "pipeline" ? <PipelineFixture /> : mode === "connection" ? <ConnectionFixture /> : mode === "resume" ? <ResumeFixture /> : mode === "propose" ? <ProposeFixture /> : mode === "boundary" ? <BoundaryFixture /> : <FormFixture />}</AppRouterContext.Provider>;
   const view = mode === "private-initial-strict" || mode === "private-ack-strict" ? <React.StrictMode>{content}</React.StrictMode> : content;
   root.render(view);
   controls.unmountPicker = () => { root?.unmount(); root = undefined; };

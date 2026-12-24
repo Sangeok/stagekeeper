@@ -172,6 +172,7 @@ export type GatePatch = { boundary: { from: string; to: string } | null };
 
 export function decideGate(i: GateInput): Decision<GatePatch> {
   if (!isGateId(i.gate)) return { ok: false, reason: `not a gate: ${i.gate}` };
+  if (i.status === "on_hold") return { ok: false, reason: "This item is on hold. Resume it before approving." };
   if (i.cursor !== i.gate) {
     return { ok: false, reason: `not waiting at ${i.gate} — the item is at ${i.cursor ?? "the end of the pipeline"}` };
   }
