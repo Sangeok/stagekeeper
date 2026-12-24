@@ -159,6 +159,34 @@ it("rejects unsupported matrix leg values instead of silently dropping them", ()
   }
 });
 
+const switched = matrix => readWorkflow("smoke", `${head}  gate:
+    runs-on: \${{ matrix.os }}
+    strategy:
+      matrix:
+        ${matrix}
+    steps: []
+`);
+const pullRequest = "github.event_name == 'pull_request'";
+
+it("reads the runners of both sides of a pull request switch", () => {
+  const single = `include:\n          - os: windows-2022\n          - os: \${{ ${pullRequest} && 'macos-15-intel' || 'macos-15' }}`;
+  const list = `os: \${{ fromJSON(${pullRequest} && '["windows-2022", "macos-15-intel"]' || '["windows-2022", "macos-15", "macos-15-intel"]') }}`;
+
+  assert.deepEqual(switched(single)[0].systems, ["Windows", "macOS"]);
+  assert.deepEqual(switched(list)[0].systems, ["Windows", "macOS"]);
+});
+
+it("refuses a pull request switch that covers different systems or that it cannot read", () => {
+  for (const os of [
+    `\${{ ${pullRequest} && 'ubuntu-latest' || 'macos-15' }}`,
+    `\${{ fromJSON(${pullRequest} && '["windows-2022"]' || '["windows-2022", "macos-15"]') }}`,
+    `\${{ fromJSON(${pullRequest} && '["windows-2022", "macos-15"]' || '["windows-2022"]') }}`,
+  ]) assert.throws(() => switched(`os: ${os}`), /smoke\/gate: pull requests and other events must run on the same systems/);
+  for (const os of ["${{ inputs.os }}", "${{ github.event_name == 'push' && 'macos-15' || 'macos-15-intel' }}"]) {
+    assert.throws(() => switched(`os: ${os}`), /not a Windows, macOS or Ubuntu runner/);
+  }
+});
+
 it("rejects matrix exclusions and inline mappings it cannot interpret", () => {
   const matrices = [
     "      matrix:\n        os: [windows-2022, macos-15]\n        exclude:\n          - os: macos-15",

@@ -220,7 +220,8 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   `macos-runtime-contracts`)은 전체 이력을 가져오고 `STAGEKEEPER_RELEASED_READERS=required`로 이력 누락을 실패로
   만든다. 이력이 없는 로컬 환경(얕게 받은 checkout 등)에서는 출시 판 시험만 skip한다.
 - [macOS runtime contracts](../../.github/workflows/macos-runtime-contracts.yml)는 같은 패턴을
-  `macos-15`(arm64)와 `macos-15-intel`(x64)의 Node 22에서 직렬 실행한다. 모델·client 인증 없이
+  `macos-15`(arm64)와 `macos-15-intel`(x64)의 Node 22에서 직렬 실행한다. PR에서는
+  [Intel만 쓴다](#pr의-macos-runner). 모델·client 인증 없이
   공통 런타임과 fake client 계약을 검사하며 Windows 전용 native 시험은 skip한다.
   고정된 Node 22.23.3 공식 archive의 hash를 확인하고 대상 아키텍처의 scanner를 빌드한 뒤
   native 파일·network 경계, detached 후손·supervisor 사망 복구, 구현 mutation 시험을 실행한다.
@@ -282,7 +283,7 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   private 원본을 제공하지 않는 공개 CI의 통과가 이 검증을 대신하지 않는다.
 - [client-init-smoke](../../.github/workflows/client-init-smoke.yml)는 모델 없이 실제 클라이언트 설치와 init 흐름을
   확인한다. 파이프라인은 실행하지 않는다.
-  `windows-2022`·`macos-15` × `new-user`·`update` 네 job이 동시에 돈다. 각 job은 일회용 PostgreSQL 18
+  `windows-2022`·`macos-15`([PR에서는 `macos-15-intel`](#pr의-macos-runner)) × `new-user`·`update` 네 job이 동시에 돈다. 각 job은 일회용 PostgreSQL 18
   (`.github/actions/smoke-database`, `pipeline-smoke`와 공유)과 `next start` 위에서 비공개 템플릿을 시드하고,
   GitHub 브랜치로 설치한 Claude 플러그인으로
   `scripts/rehearsals/rehearse-client-init-smoke.ts`를 실행한다. `update`는 `origin/main`의 플러그인으로 먼저 연결한 뒤
@@ -664,9 +665,31 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 적은 runner 또는 `strategy.matrix`의 값이라는 지금의 모양만 읽는다. matrix의 runner·leg는
 해당 블록의 직접 속성과 `include` 항목에서만 읽으며, job·step의 `env`·`with` 값은 포함하지 않는다.
 `leg`는 작은따옴표·큰따옴표 유무와 항목 내 속성 순서에 관계없이 읽는다. 해석하지 못하는 leg 값,
-matrix의 인라인 매핑·`include` 형식과 `exclude`는 실패로 처리한다. 새 모양이
+matrix의 인라인 매핑·`include` 형식과 `exclude`는 실패로 처리한다. PR과 그 밖의 실행이 다른 runner를
+쓰는 조건식은 아래 [PR의 macOS runner](#pr의-macos-runner)의 두 모양만 읽고, 두 쪽의 OS 종류가 다르면
+실패로 처리한다. 새 모양이
 필요하면 검사의 읽기 코드를 같은 변경에서 고친다. 두 job이 같은 것을 보는지와 분류가 맞는지는 검사가
 판정하지 않는다. 리뷰에서 본다.
+
+### PR의 macOS runner
+
+PR의 macOS 검사는 GitHub의 Intel runner `macos-15-intel`에서만 돈다. 2026년 12월 GitHub 전체에서
+Apple 칩 runner(`macos-15`)가 부족해, 배정을 기다리던 job이 시작도 못 하고 취소되는 일이 되풀이됐다.
+`complete`는 필수가 아닌 검사까지 모두 끝나야 병합하므로 이런 job 하나가 PR 전체를 막는다.
+
+| 검사 | PR | PR이 아닌 실행 |
+| --- | --- | --- |
+| `check/task-worktrees` | Intel | `dev`·`main` push에서 Apple 칩 |
+| `macos-runtime-contracts/contracts` | Intel | `dev` push와 수동 실행에서 Apple 칩과 Intel |
+| `shared-distribution-acceptance/acceptance` | Intel | `dev` push와 수동 실행에서 Apple 칩과 Intel |
+| `client-init-smoke/claude` | Intel | 승격 전 수동 실행에서 Apple 칩 |
+
+Apple 칩에서만 나는 문제는 병합 뒤에 드러난다. `dev` push에서 실패하면 `[post-merge]` 이슈로 남고,
+`client-init-smoke`는 승격 전 실행에서 드러난다. 승격 조건은 그대로 Apple 칩 결과를 요구한다.
+
+runner는 matrix 값에서 `github.event_name == 'pull_request'`로 고른다. runner 하나는
+`${{ github.event_name == 'pull_request' && '<PR>' || '<그 밖>' }}`, 목록은 같은 조건에 JSON 배열을 넣고
+`fromJSON(...)`으로 감싼다. GitHub의 Apple 칩 배정이 정상으로 돌아오면 조건식을 걷어 내고 PR에서도 다시 돌린다.
 
 ## 작업 브랜치 정리
 
