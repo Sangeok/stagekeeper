@@ -284,6 +284,7 @@ test("items without a usable picture of exactly their screen fail before any mod
     ["a same screen the capture kept no picture of", { body: BODY.replace("### /billing", "### /") }, /kept no picture of \/ at 375px/],
     ["an unstable screen", { body: BODY.replace("### /billing", "### /privacy") }, /capture of \/privacy at 375px is not usable/],
     ["the picture of another screen", { amend: report => { report.results[0].pictures.head = "images/scene-remove.375.head.png"; } }, /kept no picture of \/billing/],
+    ["a picture recorded under another name", { amend: report => { report.results[0].name = "billing.1280"; } }, /kept no picture of \/billing/],
     ["other steps than the scene has", { definition: { route: "/billing", steps: [] } }, /capture state of scene:remove/],
     ["a malformed section", { body: BODY.replace("### /billing", "### scene:remove-*") }, /exact address or scene/],
   ];
