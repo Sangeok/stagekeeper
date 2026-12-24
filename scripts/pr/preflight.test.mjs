@@ -120,7 +120,7 @@ test("a renamed test still needs a reason; non-English prose and an unhosted ren
 
 test("screen checks may name a screen of the merge result or a removed one, and an unknown name stops publication", t => {
   const f = fixture(t);
-  const body = screen => FIXED.replace(/No screen change:.*\n/, "").replace("## Test changes", `## Screen checks\n### ${screen}\n- The list is empty.\n\n## Test changes`);
+  const body = screen => FIXED.replace(/No screen change:.*\n/, "").replace("## Test changes", `## Screen checks\n### ${screen}\n- [look] The list is empty.\n\n## Test changes`);
   assert.equal(f.invoke(body("scene:devices-free"), f.create), 0);
   assert.equal(f.invoke(body("scene:devices-freed"), [...f.create, "--publish"]), 1);
   assert.match(f.lines.join("\n"), /screens: failure — Screen checks: there is no screen scene:devices-freed\./);

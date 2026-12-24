@@ -172,16 +172,17 @@
       <pre><code>## Screen checks
 
 ### /p/demo/backlog
-- The row of K-7 has a "Remove" button.
-- [1280] The "Backlog" tab is underlined.
+- A button on the row of K-7 is exactly "Remove".
+- [1280] [look] The "Backlog" tab is underlined.
 
 ### scene:backlog-remove-confirm
-- The confirmation panel has the buttons "Remove item" and "Cancel".</code></pre>
+- A button in the confirmation panel is exactly "Remove item".
+- The confirmation panel contains "K-7".</code></pre>
       <ul class="sequence">
         <li><code>###</code> 제목에는 촬영 목록의 정확한 주소나 <code>scene:&lt;이름&gt;</code>을 적습니다. 항목이 같은 화면은 쉼표로 묶되 하나씩 모두 적습니다.</li>
         <li>항목은 375px와 1280px 둘 다에서 확인합니다. <code>[375]</code>나 <code>[1280]</code>으로 시작하면 그 폭만 확인합니다.</li>
         <li>한 항목에 한 가지만, 바뀐 뒤 사진에서 보이는 것만 적습니다.</li>
-        <li>화면의 글은 전체를 따옴표로 옮기거나 <code>starts with "…"</code>, <code>contains "…"</code>라고 적습니다. 단추는 이름을 그대로 적습니다.</li>
+        <li>글은 <code>is exactly "…"</code>, <code>starts with "…"</code>, <code>contains "…"</code>, <code>does not contain "…"</code> 가운데 하나로 끝나는 문장으로 적습니다. 단추와 라벨은 <code>is exactly</code>로 이름 전체를 적습니다. 색이나 위치처럼 글로 옮길 수 없는 것만 <code>[look]</code>을 붙여 적습니다. 다른 문장은 PR을 열기 전에 막힙니다.</li>
         <li>멈춘 뒤 빠진 화면의 항목을 더하는 데는 승인이 필요 없고, 댓글에 <code>added after the first judgment</code>로 표시됩니다. 있던 항목을 빼거나 고치면 소유자의 승인이 필요합니다.</li>
         <li>바뀌지 않은 화면의 사진은 촬영할 때 항목에 있던 것만 남습니다. 그런 화면을 새로 적으면 새 커밋으로 다시 촬영합니다.</li>
       </ul>

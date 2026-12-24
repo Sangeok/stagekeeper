@@ -18,6 +18,15 @@ Judge exactly what the statement names:
 - When it names a part of the screen, such as a heading, a button or one line, judge that part only. When the picture does not have that part, the answer is "not_held", even when another part gives similar information. Text in another part neither proves nor disproves the statement.
 - When it quotes a button or another label, a label with extra or different words is another label.
 
+Most statements name a part of the screen and compare its text with the quoted text. Compare the words themselves, ignore where a line wraps, and do not accept other words with the same meaning:
+- is exactly "…": the whole text of the part is the quoted text, with nothing before or after it.
+- starts with "…": the text of the part begins with the quoted text. More text may follow.
+- contains "…": the quoted text appears somewhere in the text of the part. More text may stand around it.
+- does not contain "…": the part is there and the quoted text appears nowhere in it.
+When the picture does not have the part, each of these is "not_held".
+
+A statement that starts with [look] is about how the screen looks, such as a color, a size, a position or a state. Judge what is visible, and answer "not_held" when the picture shows it otherwise.
+
 For each statement, first write "seen": find the named part and say what it shows. Then choose the verdict that follows from "seen".
 
 When a screen was removed, a statement that says it is removed is "held".

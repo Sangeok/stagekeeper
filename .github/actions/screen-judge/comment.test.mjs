@@ -93,3 +93,10 @@ test("an item whose two answers differed says so next to what the picture shows"
   assert.match(shown({ split: ["held", "not_held"] }), /1: a dialog \(the two answers differed; the stricter one counts\) \|/);
   assert.doesNotMatch(shown({}), /two answers differed/);
 });
+
+test("items judged by appearance are named for a person to look at", () => {
+  const look = { number: 3, target: "/z", text: "[look] The tab is underlined." };
+  const comment = renderComment(base({ checks: [...checks, { ...look, width: 375 }, { ...look, width: 1280 }] }));
+  assert.match(comment, /\nLook at the pictures of item 3 yourself: `\[look\]` items are judged by appearance, not by text\.\n/);
+  assert.doesNotMatch(renderComment(base({})), /yourself/);
+});

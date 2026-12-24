@@ -1,4 +1,4 @@
-import { checkKey } from "./scope.mjs";
+import { LOOK, checkKey } from "./scope.mjs";
 
 export const MARKER = "<!-- screen-judge -->";
 const LABEL = {
@@ -109,6 +109,8 @@ export function renderComment(result) {
   }
   for (const check of result.unanswered) lines.push(`- ${LABEL["not-shown"]}: ${quote(check)} on \`${codeText(check.target)}\` at ${check.width}`);
   if (result.unanswered.length) lines.push("");
+  const looks = [...new Set(result.checks.filter(check => LOOK.test(check.text)).map(check => check.number))];
+  if (looks.length) lines.push(`Look at the pictures of ${looks.length === 1 ? "item" : "items"} ${looks.join(", ")} yourself: \`[look]\` items are judged by appearance, not by text.`, "");
   if (result.checks.length) lines.push("<details><summary>Screen checks</summary>", "", ...listedChecks(result.checks, result.added), "", "</details>", "");
   if (!result.failure) lines.push(...warningLines(result));
   return `${lines.join("\n").trimEnd()}\n`;

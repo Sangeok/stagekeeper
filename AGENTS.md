@@ -163,9 +163,10 @@ Evidence Registry.
   Why: `docs/ADR/0035-grade-only-the-screen-checklist.md`.
 - Before opening the pull request, write `## Screen checks`: `### <address or scene:<name>>` headings, each with one-line items
   ([format](docs/architecture/verification.md#화면-체크리스트)). Name every screen the change can alter; for a state after a
-  click, add a scene. Look at your own capture while you write. One fact per item, only what the picture shows. Quote the
-  whole text on the screen, or write `starts with "…"` or `contains "…"`; a partial quote stops a right screen. Name a button by its exact
-  label. Put what the picture cannot show in the Summary. `npm run pr:preflight` prints the Goal and Verification Plan of
+  click, add a scene. Look at your own capture while you write. End each item with one comparison of the text on the
+  screen: `is exactly "…"`, `starts with "…"`, `contains "…"` or `does not contain "…"`. Use `is exactly` with the whole
+  label for a button, link, tab or other label. Start an item with `[look]` only for what no text can show, such as a color or
+  a position. Preflight and `screens` refuse any other sentence. Put what the picture cannot show in the Summary. `npm run pr:preflight` prints the Goal and Verification Plan of
   the linked proposals; copy what the screens must show into items.
 - `npm run pr -- complete` merges such a pull request only after the latest judge run of its head succeeded
   (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`). `SCREEN_JUDGE.enforced` in

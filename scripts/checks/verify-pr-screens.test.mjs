@@ -57,7 +57,7 @@ test("passes a pull request that changes no screen file whatever its body says",
 
 test("passes a screen change with screen checks or a reason line anywhere outside comments, and fails it otherwise, attachments included", () => {
   const cases = [
-    ["screen checks", TEMPLATE.replace("## Verification", "## Screen checks\n### /billing\n- The table is short.\n\n## Verification"), "Screen checks listed"],
+    ["screen checks", TEMPLATE.replace("## Verification", "## Screen checks\n### /billing\n- [look] The table is short.\n\n## Verification"), "Screen checks listed"],
     ["markdown image", `${TEMPLATE}\n![before](https://github.com/user-attachments/assets/0f3c9a1e-2222-4a8e-9b51-5c2d7e9a4b10)`, null],
     ["bare video address", `${TEMPLATE}\nhttps://github.com/user-attachments/assets/0f3c9a1e-3333-4a8e-9b51-5c2d7e9a4b10\n`, null],
     ["no screen change with a reason", TEMPLATE.replace("## Verification", "No screen change: renames an internal helper only.\n\n## Verification"), "Reason given instead of screen checks"],
@@ -85,10 +85,10 @@ test("a section that cannot be graded fails with its first problem, whether or n
   const checks = (...lines) => ["## Screen checks", ...lines].join("\n");
   for (const files of [SCREEN, ["docs/a.md"]]) {
     const judged = body => judgeScreens({ body, files, known });
-    assert.equal(judged(checks("### /billings", "- A.")).description, "Screen checks: there is no screen /billings.");
+    assert.equal(judged(checks("### /billings", "- [look] A.")).description, "Screen checks: there is no screen /billings.");
     assert.equal(judged(checks("### /billing")).state, "failure");
-    assert.ok(judged(checks(`### /${"a".repeat(170)}`, "- A.")).description.length <= 140);
-    assert.equal(judged(checks("### /billing, scene:remove", "- A.")).state, "success");
+    assert.ok(judged(checks(`### /${"a".repeat(170)}`, "- [look] A.")).description.length <= 140);
+    assert.equal(judged(checks("### /billing, scene:remove", "- [look] A.")).state, "success");
   }
 });
 
@@ -104,7 +104,7 @@ test("the command knows the screens of its folder and of the changed paths, prin
       return { code: error.status, out: JSON.parse(error.stdout) };
     }
   };
-  const checks = screen => `## Screen checks\n### ${screen}\n- A.\n`;
+  const checks = screen => `## Screen checks\n### ${screen}\n- [look] A.\n`;
   try {
     mkdirSync(join(root, "src/app/(app)/p/[slug]"), { recursive: true });
     writeFileSync(join(root, "src/app/(app)/p/[slug]/page.tsx"), "");

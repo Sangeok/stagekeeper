@@ -9,7 +9,7 @@ import { PNG } from "pngjs";
 
 const head = "b".repeat(40);
 const summary = "## Summary\n- The library shows a list.";
-const body = [summary, "## Screen checks", "### scene:choose, /library", "- The chosen item has a preview."].join("\n");
+const body = [summary, "## Screen checks", "### scene:choose, /library", "- [look] The chosen item has a preview."].join("\n");
 
 function picture(red) {
   const image = new PNG({ width: 1, height: 1 });
@@ -59,7 +59,7 @@ test("the compare command keeps only requested same-screen head pictures at both
 });
 
 test("absent, malformed or stale screen checks do not retain unrelated pictures or discard the ordinary comparison", t => {
-  for (const [markdown, sha] of [[summary, head], [body.replace("- The chosen", "The chosen"), head], [body.replace("scene:choose", "scene:choose-*"), head], [body, "c".repeat(40)]]) {
+  for (const [markdown, sha] of [[summary, head], [body.replace("- [look]", "[look]"), head], [body.replace("scene:choose", "scene:choose-*"), head], [body, "c".repeat(40)]]) {
     const { out, report } = compare(t, markdown, sha);
     assert.deepEqual(readdirSync(join(out, "images")), []);
     assert.deepEqual(report.skipped, []);

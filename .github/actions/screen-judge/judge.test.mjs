@@ -27,11 +27,11 @@ const BODY = `## Summary
 ## Screen checks
 
 ### scene:remove
-- [375] The Remove button opens a confirm panel under the row.
-- [375] The panel names the item.
+- [375] [look] A confirm panel is open under the row.
+- [375] The panel contains "K-7".
 
 ### /billing
-- [375] The billing page shows the plan table.
+- [375] [look] The billing page shows the plan table.
 `;
 const DEFINITION = { route: "/billing", steps: [{ click: { role: "button", name: "Remove" } }] };
 const without = line => BODY.replace(`${line}\n`, "");
@@ -161,7 +161,7 @@ test("sentences outside Screen checks never stop a pull request: they are shown 
   const { run, calls } = model(allHeld, warnings);
   const { outcome, comment } = await perform(t, {}, run);
   assert.equal(outcome, "pass");
-  assert.match(comment, /- Item 2\. "The panel names the item\." is vague/);
+  assert.match(comment, /- Item 2\. "The panel contains "K-7"\." is vague/);
   assert.match(comment, /- Not graded, only in docs\/bugs\/active\/remove-confirm\.md: "The panel names the item before it is removed\."/);
   assert.doesNotMatch(comment, /Made up/);
   assert.match(comment, /Linked proposals are not graded: `docs\/proposals\/active\/remove-confirm\.md`/);
@@ -181,15 +181,15 @@ test("a wrong item and an item its picture does not answer both stop the merge a
     const { exitCode, judgment, comment } = await perform(t, {}, run);
     assert.equal(exitCode, 1);
     assert.deepEqual(judgment.decision, { stop: true, reasons: ["mismatch", "no-scene"] });
-    assert.deepEqual(judgment.noScene, [{ number: 2, target: "scene:remove", width: 375, text: "The panel names the item." }]);
+    assert.deepEqual(judgment.noScene, [{ number: 2, target: "scene:remove", width: 375, text: 'The panel contains "K-7".' }]);
     assert.equal(judgment.heldBasis, judgment.basis.digest);
-    assert.match(comment, /🔴 Mismatch \| `\/billing` \| 375 \| 3\. "The billing page shows the plan table\." \| 3: the table is gone/);
-    assert.match(comment, /- 🟠 Not shown: 2\. "The panel names the item\." on `scene:remove` at 375/);
+    assert.match(comment, /🔴 Mismatch \| `\/billing` \| 375 \| 3\. "\\\[look\\\] The billing page shows the plan table\." \| 3: the table is gone/);
+    assert.match(comment, /- 🟠 Not shown: 2\. "The panel contains "K-7"\." on `scene:remove` at 375/);
   }
 });
 
 test("a changed screen that no item names stops the pull request, even with a reason line", async t => {
-  const body = BODY.replace("### /billing\n- [375] The billing page shows the plan table.\n", "") + "\nNot captured: the billing page needs a real card.\n";
+  const body = BODY.replace("### /billing\n- [375] [look] The billing page shows the plan table.\n", "") + "\nNot captured: the billing page needs a real card.\n";
   const { run, screenCalls } = model(allHeld);
   const { outcome, judgment, comment } = await perform(t, { body }, run);
   assert.equal(outcome, "stop");
@@ -200,7 +200,7 @@ test("a changed screen that no item names stops the pull request, even with a re
 
 test("an item limited to the other width does not cover a changed screen", async t => {
   const { judgment } = await perform(t, {
-    body: BODY.replace("- [375] The billing", "- [1280] The billing"),
+    body: BODY.replace("- [375] [look] The billing", "- [1280] [look] The billing"),
     amend: report => {
       const { diff } = report.results[0].pictures;
       report.results.push({ ...report.results[0], name: "billing.1280", width: 1280, pictures: { diff, head: "images/billing.1280.head.png" } });
@@ -228,25 +228,25 @@ const stopped = async t => (await perform(t, {}, model(() => [...held(1, 2), { n
 
 test("after a stop an added item needs no approval and is marked, while a removed or reworded item stops until the owner confirms it", async t => {
   const first = await stopped(t);
-  const added = await perform(t, { previous: first, body: `${BODY}- [375] The billing page shows the price.\n` }, model(() => held(1, 2, 3, 4)).run);
+  const added = await perform(t, { previous: first, body: `${BODY}- [375] [look] The billing page shows the price.\n` }, model(() => held(1, 2, 3, 4)).run);
   assert.equal(added.outcome, "pass");
   assert.equal(added.judgment.previousRun, 400);
-  assert.match(added.comment, /- 4\. "The billing page shows the price\." · `\/billing` · 375 · \*\*added after the first judgment\*\*/);
+  assert.match(added.comment, /- 4\. "\\\[look\\\] The billing page shows the price\." · `\/billing` · 375 · \*\*added after the first judgment\*\*/);
   assert.equal(added.comment.match(/added after the first judgment/g).length, 1);
 
   let previous = first;
   for (const attempt of ["first", "second"]) {
-    const reworded = await perform(t, { previous, body: BODY.replace("- [375] The billing page shows the plan table.", "- [375] The billing page shows a dialog.") });
+    const reworded = await perform(t, { previous, body: BODY.replace("- [375] [look] The billing page shows the plan table.", "- [375] [look] The billing page shows a dialog.") });
     previous = reworded.judgment;
     assert.deepEqual(previous.decision.reasons, ["basis-changed"], attempt);
     assert.equal(previous.heldBasis, first.heldBasis, attempt);
-    assert.match(reworded.comment, /Removed: "\/billing at 375px: The billing page shows the plan table\."/, attempt);
-    assert.match(reworded.comment, /Added: "\/billing at 375px: The billing page shows a dialog\."/, attempt);
+    assert.match(reworded.comment, /Removed: "\/billing at 375px: \\\[look\\\] The billing page shows the plan table\."/, attempt);
+    assert.match(reworded.comment, /Added: "\/billing at 375px: \\\[look\\\] The billing page shows a dialog\."/, attempt);
     assert.deepEqual(JSON.parse(readFileSync(join(reworded.out, "basis-changed.json"), "utf8")),
       { pr: 7, head: HEAD, runId: 500, heldBasis: first.heldBasis, basis: previous.basis.digest });
   }
   assert.equal((await perform(t, { previous })).outcome, "pass");
-  const limited = await perform(t, { previous: first, body: without("- [375] The panel names the item.") }, model(() => held(1, 2)).run);
+  const limited = await perform(t, { previous: first, body: without('- [375] The panel contains "K-7".') }, model(() => held(1, 2)).run);
   assert.deepEqual(limited.judgment.decision.reasons, ["basis-changed"]);
 });
 
@@ -271,7 +271,7 @@ test("an earlier stop that cannot be read is reported instead of forgotten, and 
 });
 
 test("Screen checks edited during the judgment cannot publish its result, while another part of the description can change", async t => {
-  const edited = await perform(t, { nextBody: without("- [375] The panel names the item.") });
+  const edited = await perform(t, { nextBody: without('- [375] The panel contains "K-7".') });
   assert.equal(edited.outcome, "stop");
   assert.match(edited.judgment.failure, /changed during judgment/);
   assert.equal((await perform(t, { nextBody: BODY.replace("## Summary\n", "## Summary\n\nMore words.\n") })).outcome, "pass");
@@ -280,7 +280,7 @@ test("Screen checks edited during the judgment cannot publish its result, while 
 test("items without a usable picture of exactly their screen fail before any model call", async t => {
   const cases = [
     ["an unknown screen", { body: BODY.replace("### /billing", "### /billings") }, /no picture of \/billings at 375px/],
-    ["a width that was not captured", { body: BODY.replace("- [375] The billing", "- The billing") }, /no picture of \/billing at 1280px/],
+    ["a width that was not captured", { body: BODY.replace("- [375] [look] The billing", "- [look] The billing") }, /no picture of \/billing at 1280px/],
     ["a same screen the capture kept no picture of", { body: BODY.replace("### /billing", "### /") }, /kept no picture of \/ at 375px/],
     ["an unstable screen", { body: BODY.replace("### /billing", "### /privacy") }, /capture of \/privacy at 375px is not usable/],
     ["the picture of another screen", { amend: report => { report.results[0].pictures.head = "images/scene-remove.375.head.png"; } }, /kept no picture of \/billing/],

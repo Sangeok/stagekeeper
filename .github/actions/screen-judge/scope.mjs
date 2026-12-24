@@ -4,9 +4,16 @@ const SCENE = /^scene:[a-z0-9][a-z0-9-]*$/;
 const ROUTE = /^\/(?:[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)?$/;
 const ITEM = /^[-*+]\s+(?:\[(\d+)\]\s*)?(\S.*)$/;
 const CHECKBOX = /^[-*+]\s+\[[ xX]\](?:\s|$)/;
-const MAX_ITEMS = 40;
+const MAX_ITEMS = 60;
 const MAX_TEXT = 600;
 const MAX_TARGET_LENGTH = 180;
+export const LOOK = /^\[look\]\s+(?=\S)/;
+const COMPARISON = /^(\S.*?)\s+(is exactly|starts with|contains|does not contain)\s+(?:"([^"]*)"|“([^“”]*)”)\.?$/;
+const COMPARES = /\b(?:is exactly|starts with|contains?|does not contain)\s+["“]/;
+const QUOTED = /"[^"]*"|“[^”]*”/g;
+const TELLS_TEXT = /\b(?:says?|reads|mentions?|describes?|explains?|titled|labell?ed)\b|\b(?:names|states|lists)\s+(?:["“A-Z0-9]|(?:the|that|an?)\b)/;
+const PLACE = /\s(?:under|below|above|in|inside|on|of|at|near|next to|beside|beneath|with|for|from|to)\s.*$/;
+const LABEL_PART = /\b(?:button|link|tab|label|chip|badge|option|checkbox|toggle)s?$/i;
 export const REASON = /^[ \t>*-]*(?:No screen change|Not captured):[ \t]*\S/im;
 export const REQUIRED_WIDTHS = Object.freeze([375, 1280]);
 
@@ -16,6 +23,23 @@ function invalid(reason) { throw new ScreenScopeError("Screen checks: " + reason
 
 const validTarget = target => target.length <= MAX_TARGET_LENGTH &&
   (SCENE.test(target) || (ROUTE.test(target) && !target.split("/").some(piece => piece === "." || piece === "..")));
+
+function checkForm(text) {
+  const shown = JSON.stringify(text.slice(0, 60));
+  if (LOOK.test(text)) {
+    const words = text.replace(LOOK, "");
+    if (/^\[\d+\]/.test(words)) invalid("write the width before [look] in " + shown + ".");
+    if (COMPARES.test(words) || TELLS_TEXT.test(words.replace(QUOTED, '""'))) invalid("[look] is for color, size, position and state. Compare the text on the screen without [look] in " + shown + ".");
+    return;
+  }
+  const compared = COMPARISON.exec(text);
+  if (!compared) invalid('end each item with one of: is exactly "…", starts with "…", contains "…", does not contain "…"; or start it with [look] when no text can show it. Not ' + shown + ".");
+  const [, part, relation, straight, curly] = compared;
+  if (COMPARES.test(part)) invalid("compare one text in each item, not several in " + shown + ".");
+  if (!(straight ?? curly).trim()) invalid("the quoted text is empty in " + shown + ".");
+  const named = part.replace(QUOTED, '""').replace(PLACE, "").trim();
+  if ((relation === "starts with" || relation === "contains") && LABEL_PART.test(named)) invalid('compare a button or another label with is exactly "…" in ' + shown + ".");
+}
 
 function sectionLines(markdown) {
   const lines = String(markdown ?? "").replace(/<!--[\s\S]*?(?:-->|$)/g, "").split(/\r?\n/);
@@ -72,6 +96,7 @@ export function readScreenChecks(markdown, known = null) {
     if (width && !REQUIRED_WIDTHS.includes(Number(width))) invalid("the width of an item is [375] or [1280].");
     if (text.length > MAX_TEXT) invalid("an item is longer than " + MAX_TEXT + " characters.");
     if (/^\[before the change\]/i.test(text)) invalid("say what the screen shows after the change.");
+    checkForm(text);
     number += 1;
     itemsInGroup += 1;
     if (number > MAX_ITEMS) invalid("write at most " + MAX_ITEMS + " items.");

@@ -509,18 +509,24 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
 ## Screen checks
 
 ### /p/demo/backlog
-- The row of K-7 has a "Remove" button.
-- [1280] The "Backlog" tab is underlined.
+- A button on the row of K-7 is exactly "Remove".
+- [1280] [look] The "Backlog" tab is underlined.
 
 ### scene:backlog-remove-confirm
-- The confirmation panel has the buttons "Remove item" and "Cancel".
+- A button in the confirmation panel is exactly "Remove item".
+- The confirmation panel contains "K-7".
 ```
 
 형식:
 
 - `###` 제목에는 촬영 목록의 정확한 주소나 `scene:<이름>`을 적는다. 항목이 같은 화면은 쉼표로 묶되 하나씩 모두 적는다.
 - 항목은 한 줄 목록이다. 375px와 1280px 둘 다에서 확인하고, `[375]`나 `[1280]`으로 시작하면 그 폭만 확인한다.
-  바뀐 화면은 바뀐 폭마다 항목이 하나 이상 있어야 한다. 항목은 40개, 한 항목은 600자까지다.
+  바뀐 화면은 바뀐 폭마다 항목이 하나 이상 있어야 한다. 항목은 60개, 한 항목은 600자까지다.
+- 항목은 다음 두 형식 가운데 하나다. 다른 문장은 형식 오류다.
+  - 글: `<화면의 부분> <비교> "<화면의 글>"`. 비교는 `is exactly`, `starts with`, `contains`, `does not contain` 가운데 하나이고 문장 끝에
+    한 번만 쓴다. 단추, 링크, 탭, 라벨, 칩, 배지, 선택지에는 `starts with`와 `contains`를 쓰지 못한다. 글 안에 `"`가 있으면 `“…”`로 감싼다.
+  - 모양: `[look] <모양>`. 색, 크기, 위치, 선택됨처럼 글로 옮길 수 없는 것만 적는다. 폭을 적으면 폭 다음에 쓴다. 판정 댓글이 이 항목의
+    사진은 사람이 직접 보라고 적는다.
 - 없는 화면 이름, 항목 없는 제목, 같은 화면과 폭에 되풀이한 항목, 목록이 아닌 글은 형식 오류다. `pr:preflight`와 `screens`가 막는다.
 - 화면이 바뀌지 않거나 CI가 그 상태를 보일 수 없으면 절 대신 `No screen change: <이유>`나 `Not captured: <이유>`를 적는다.
   이유가 있어도 실제로 달라진 화면이 항목에 없으면 멈춘다.
@@ -529,8 +535,9 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
 
 - 한 항목에 한 가지만 적고, 바뀐 뒤 사진에서 보이는 것만 적는다. 저장, 속도, 누른 뒤의 일은 Summary에 적는다.
   누른 뒤의 상태는 [장면](#화면-촬영의-장면)을 더해 그 장면의 항목으로 적는다.
-- 화면의 글은 전체를 따옴표로 옮기거나 `starts with "…"`, `contains "…"`라고 적는다. 일부만 옮긴 인용은 맞는 화면을 멈춘 적이 있다.
-- 단추와 표시는 이름을 그대로 적는다. "banner"처럼 가리키는 것이 분명하지 않은 말은 피한다.
+- `is exactly`는 그 부분의 글 전체를 옮겼을 때만 쓴다. 일부만 옮긴 인용은 맞는 화면을 멈춘 적이 있다.
+- 화면의 부분은 다른 사람이 사진에서 찾을 수 있게 적는다. 단추가 있는지는 `A button on K-2's card is exactly "…"`로 적는다. 카드나 줄이
+  `contains "…"`라고 적으면 이름이 더 긴 다른 단추도 맞는 것이 된다.
 - 연결한 proposal의 Goal과 Verification Plan은 채점하지 않는다. `pr:preflight`가 출력하는 그 글에서 화면에 보여야 할 것을 항목으로 옮긴다.
 
 멈춘 뒤:

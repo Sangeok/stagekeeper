@@ -27,10 +27,12 @@ screen judge compares only these items with the pictures CI takes at 375px and 1
 every screen the change can alter, by its address or scene:<name>, before you open the pull
 request. For a state after a click, add a scene in tests/screens. Example, without the backticks:
   `### /p/demo/backlog, scene:backlog-remove-confirm`
-  `- The row of K-7 has a "Remove" button.`
-  `- [1280] The "Backlog" tab is underlined.`
-One fact per item, one line, only what the picture shows. Quote the whole text on the screen,
-or write: starts with "..." or contains "...". Start an item with [375] or [1280] when it holds at one width.
+  `- A button on the row of K-7 is exactly "Remove".`
+  `- [1280] [look] The "Backlog" tab is underlined.`
+End each item with one comparison: is exactly "...", starts with "...", contains "..." or
+does not contain "...". Compare a button or another label with is exactly. Start an item with
+[look] only for what no text can show, such as a color or a position. Any other sentence is
+refused. Put [375] or [1280] first when an item holds at one width.
 After the judge stops, adding items is free; removing or editing one needs the owner.
 If nothing on screen changes, or CI cannot show it, delete this section and write the reason
 line in Screens. A changed screen that no item names still stops the pull request.
