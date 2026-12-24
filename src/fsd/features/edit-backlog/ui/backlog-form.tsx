@@ -1,12 +1,12 @@
 "use client";
 import { ITEM_TYPES } from "@harness/app-core/pipeline/backlog.mjs";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 
 import { Button, ButtonLink } from "@/fsd/shared/ui/button";
 import { cardClass } from "@/fsd/shared/ui/card";
 import { Field, Input, Select, Textarea } from "@/fsd/shared/ui/field";
-import { IDLE, SOURCE_HELP, type BacklogFormAction, type BacklogFormState } from "../model/backlog-form-state";
+import { IDLE, SOURCE_HELP, UNCONFIRMED_SAVE, type BacklogFormAction, type BacklogFormState } from "../model/backlog-form-state";
 
 type Values = { title: string; area: string; source: string; type: string };
 
@@ -30,8 +30,13 @@ export function BacklogForm({ action, item, closeHref }: Props) {
   const [values, setValues] = useState<Values>(item ? { ...item, type: item.type ?? "" } : EMPTY);
   const [typeBefore, setTypeBefore] = useState(item?.type ?? "");
   const [showsDetails, setShowsDetails] = useState(isEditing);
-  const [state, formAction, pending] = useActionState(async (prev: BacklogFormState, form: FormData) => {
-    const next = await action(prev, form);
+  const [state, formAction, pending] = useActionState(async (prev: BacklogFormState, form: FormData): Promise<BacklogFormState> => {
+    let next: BacklogFormState;
+    try { next = await action(prev, form); }
+    catch (error) {
+      unstable_rethrow(error);
+      return { status: "error", error: UNCONFIRMED_SAVE };
+    }
     if (next.status === "saved") {
       if (!isEditing) { setValues(EMPTY); setShowsDetails(false); }
       else if (form.get("type") !== form.get("typeBefore")) setTypeBefore(String(form.get("type") ?? ""));

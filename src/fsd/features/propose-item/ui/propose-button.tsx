@@ -90,7 +90,7 @@ export function ProposeButton({ itemKey, roster, propose, pipelines, preselected
         <Button
           size="sm"
           variant="mine"
-          disabled={pending || agent === ""}
+          disabled={pending || agent === "" || pipelines.length === 0}
           onClick={handlePropose}
         >
           {pending ? "Putting…" : "Put on the board"}
@@ -99,6 +99,7 @@ export function ProposeButton({ itemKey, roster, propose, pipelines, preselected
           Cancel
         </Button>
       </div>
+      {pipelines.length === 0 ? <p className="text-xs text-quiet">No pipeline can run. Check the steps in the Pipeline tab.</p> : null}
       {error ? <p className="text-xs text-risk">{error}</p> : null}
     </div>
   );

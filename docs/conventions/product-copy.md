@@ -510,19 +510,21 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
 
 - Title **Backlog**. Toggle **Show removed** / **Hide removed**.
 - One list row per item, framed like History. First line: Key (mono, never wraps) · Title · a
-  Type chip (feat/fix/refactor/docs; no chip when unset). Second line, quiet: "Added by You" or
-  "Added by feature-scout" · Area (mono; left out when empty) · "On board: <state label>" or
+  Type chip (feat/fix/refactor/docs; no chip when unset). Second line, quiet: "Added by You" for the
+  owner or "Added by <agent>" with the agent that added it (work-discoverer, feature-scout) · Area (mono; left out when empty) · "On board: <state label>" or
   "Not on board". Removed rows read quiet and show Implemented (Accepted once the acceptance record is in) / Removed / Discarded on the right
   (legacy unknown removal: Removed). Other rows carry their actions on the right, side by side:
   **Edit** (accessible name `Edit {key}`), **Put on the board** on rows that are not on the board
   yet, then **Remove** (accessible name `Remove {key}`). The title is plain text, not a link. A row whose item is open on the board (any state but On hold, Implemented and Accepted) has no
   **Remove**, because the server refuses it. Empty:
-  "No backlog items yet. Run the pipeline in your coding client and feature-scout adds the ones it has evidence for, or add one below."
+  "No backlog items yet. Run the pipeline in your coding client and work-discoverer adds the ones it has evidence for, or add one below."
 - **Put on the board** opens a small form on the row: the assignee (a select over the workspace
   roster) and the evidence (default "owner", 150 characters). Toast on success:
   "Put on the board · ITEM-01". The server's own sentences are shown as they are
   ("open items: 2 (max 2)"), and a write that loses the race says
-  "The board changed. Refresh and try again."
+  "The board changed. Refresh and try again." The pipeline starts on the one the item's type is routed
+  to, or on the default; when that one can't run, it starts on one that can. With none that can run,
+  the button is off and says "No pipeline can run. Check the steps in the Pipeline tab."
 
 - **Remove** opens a confirmation on the row: **Remove ITEM-01 from the backlog?** · "It leaves the
   list and can't be put back. You can still see it under Show removed." · **Remove item** /
@@ -545,6 +547,11 @@ The decision card header also shows the backlog type (feat/fix/refactor/docs) wh
 - Errors: "Title is required." · "ITEM-01 doesn't exist." · "The item changed. Refresh and
   try again." · "ITEM-01 is open on the board. Finish or discard it before removing." ·
   "Couldn't remove it. Try again." (uncaught failure, shown in the confirmation).
+  When the answer to a save is lost, the form keeps what was typed and says "This may have been saved.
+  Check the Backlog list in another tab before trying again." Nothing is sent again by itself. The item
+  page's Send back, Hold and Discard keep the note and say "This may have been saved. Check the item in
+  another tab before trying again." New project keeps its form and says "Couldn't confirm whether the
+  project was created. Check Projects before trying again."
 
 Malformed backlog keys are refused with "Invalid backlog key."
 

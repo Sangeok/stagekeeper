@@ -22,14 +22,22 @@ export async function loadProjectBacklogPage(projectId: string, query: BacklogQu
     acceptedBacklogItemIds(projectId),
   ]);
   const access = await projectAccess(projectId);
+  const pipelines = view.pipelines.filter(pipeline => pipeline.runnable).map(({ id, name }) => ({ id, name }));
+  const defaultPipelineId = view.pipelines.find(pipeline => pipeline.isDefault)!.id;
+  const choosable = (id: string): boolean => pipelines.some(pipeline => pipeline.id === id);
+  const fallback = choosable(defaultPipelineId) ? defaultPipelineId : pipelines[0]?.id ?? "";
+  const preselect = (type: string | null): string => {
+    const routed = routePipeline(type, view.rules, defaultPipelineId);
+    return choosable(routed) ? routed : fallback;
+  };
   const editing = items.find(item => item.key === query.editKey);
   return {
     canWrite: access.available,
     rows: items.map(({ id, key, title, area, source, status, removedAt, type, addedBy, removedReason }) => ({ key, title, area, source, status, accepted: accepted.has(id), removedAt, type, addedBy, removedReason })),
     editingItem: editing ? { key: editing.key, title: editing.title, area: editing.area, source: editing.source, type: editing.type } : undefined,
     roster,
-    pipelines: view.pipelines.filter(pipeline => pipeline.runnable).map(({ id, name }) => ({ id, name })),
-    preselected: Object.fromEntries(items.map(item => [item.key, routePipeline(item.type, view.rules, view.pipelines.find(pipeline => pipeline.isDefault)!.id)])),
+    pipelines,
+    preselected: Object.fromEntries(items.map(item => [item.key, preselect(item.type)])),
   };
 }
 

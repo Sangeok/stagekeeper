@@ -35,7 +35,7 @@ it("disabling closes only unbound scout runs, blocks their additions and new ins
     assert.ok((await db.agentRun.findUniqueOrThrow({ where: { id: head.id } })).closedAt);
     assert.equal((await db.agentRun.findUniqueOrThrow({ where: { id: bound.id } })).closedAt, null);
     assert.equal((await db.agentRun.findUniqueOrThrow({ where: { id: pm.id } })).closedAt, null);
-    const add = (runId: string) => createBoardQueries(db).addBacklog(f!.projectId, { title: "Evidence", area: "web", source: "test", type: "fix", addedBy: "feature-scout", addedByRunId: runId });
+    const add = (runId: string) => createBoardQueries(db).addBacklog(f!.projectId, { title: "Evidence", area: "web", source: "test", type: "fix", addedByRunId: runId });
     assert.equal((await add(head.id)).ok, false);
     assert.equal((await add(bound.id)).ok, true);
     const execute = createNextDeps(db).withCursor!;
@@ -77,7 +77,7 @@ it("preserves a legacy Scout slot's shared run while automatic head scouting is 
     assert.equal((await execute({ projectId: f.projectId, tokenId: "t" }, { agent: "feature-scout" }, null, work)).ok, true);
     await db.boardItem.create({ data: { projectId: f.projectId, backlogItemId: f.backlogItemId, agent: "dev", status: "proposed", reason: "New round" } });
     assert.deepEqual(await execute({ projectId: f.projectId, tokenId: "t" }, { agent: "feature-scout" }, null, work), { ok: false, reason: AUTO_SCOUT_DISABLED_REASON });
-    const add = await createBoardQueries(db).addBacklog(f.projectId, { title: "Old result", area: "web", source: "test", type: "fix", addedBy: "feature-scout", addedByRunId: scout.id });
+    const add = await createBoardQueries(db).addBacklog(f.projectId, { title: "Old result", area: "web", source: "test", type: "fix", addedByRunId: scout.id });
     assert.deepEqual(add, { ok: false, reason: AUTO_SCOUT_DISABLED_REASON });
   } finally { try { await cleanup(db, f?.userId); } finally { await pool.disconnect(); } }
 });
@@ -94,7 +94,7 @@ it("a stale backlog_add queued behind disabling cannot add an item after the swi
     saving = setAutomaticScout(gated, { projectId: f.projectId, userId: f.userId, enabled: false });
     await saveGate.entered();
     adding = createBoardQueries(afterProjectRead(b, addReached.hook)).addBacklog(f.projectId,
-      { title: "Late result", area: "web", source: "test", type: "fix", addedBy: "feature-scout", addedByRunId: run.id });
+      { title: "Late result", area: "web", source: "test", type: "fix", addedByRunId: run.id });
     await addReached.entered(); addReached.release(); saveGate.release();
     assert.equal((await saving).ok, true);
     const refused = await adding; assert.equal(refused.ok, false);
