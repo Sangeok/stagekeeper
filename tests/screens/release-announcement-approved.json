@@ -1,0 +1,39 @@
+{
+  "route": "/workflows/announcements/demo-release-announcement",
+  "steps": [
+    {
+      "fill": {
+        "label": "Review notes"
+      },
+      "value": "Checked the claim against demo change 12 and the brand guide."
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Mark review passed"
+      }
+    },
+    {
+      "fill": {
+        "label": "Decision note"
+      },
+      "value": "Approve this preview text for a local download only."
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Approve this revision for download"
+      }
+    },
+    {
+      "wait": {
+        "role": "link",
+        "name": "Download approved text"
+      }
+    }
+  ],
+  "shot": {
+    "role": "region",
+    "name": "Review and approval"
+  }
+}

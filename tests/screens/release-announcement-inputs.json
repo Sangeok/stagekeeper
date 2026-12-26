@@ -1,0 +1,14 @@
+{
+  "route": "/workflows/announcements",
+  "steps": [
+    {
+      "wait": {
+        "text": "Create a draft"
+      }
+    }
+  ],
+  "shot": {
+    "role": "region",
+    "name": "Create a draft"
+  }
+}

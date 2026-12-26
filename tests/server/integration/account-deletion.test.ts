@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { it } from "node:test";
 import { deleteAccount, githubIdHash } from "../../../src/server/account/deletion";
 import { DELETION_RECORD_RETENTION_MS, deleteAccountIn, purgeDeletionRecords } from "../../../src/server/account/api";
+import {
+  advanceAnnouncementRun, createAnnouncementRun, downloadAnnouncement, getAnnouncementRun,
+} from "../../../src/server/pipeline/api";
 import { connections, fixture, seedPipelineVersion } from "./support";
 
 const secret = "account-deletion-test-secret-".repeat(2);
@@ -101,5 +104,74 @@ it("preserves audit results and unrelated subjects with the same strings when de
       await db.accountDeletion.deleteMany({ where: { githubIdHash: hash } });
       await db.user.deleteMany({ where: { id: { in: [f.userId, other.userId] } } });
     } finally { await pool.disconnect(); }
+  }
+});
+
+it("account deletion removes only its announcement inputs, revisions and decisions and leaves the deletion receipt", async () => {
+  const pool = connections(2);
+  const [db, fresh] = pool.all;
+  const users: string[] = [];
+  const account = async () => {
+    const u = await db.user.create({ data: { login: randomUUID(), githubId: -randomInt(1, 2_000_000_000) } });
+    users.push(u.id);
+    return { userId: u.id, webSessionVersion: u.webSessionVersion };
+  };
+  try {
+    const owner = await account();
+    const other = await account();
+    const source = {
+      changes: [{
+        statement: "Find pipeline stages by name.",
+        source: "https://example.invalid/changes/104",
+        approval: "Owner approved change 104, revision 7.",
+        release: "preview" as const,
+      }],
+      audience: "Pipeline editors",
+      brandRevision: "style-1",
+      brandGuidance: "Use short factual sentences.",
+    };
+    const passReview = { kind: "review", choice: "pass", note: "Compared the draft with change 104 and style-1." } as const;
+    const approve = { kind: "decide", choice: "approve", note: "Approve this revision for local download." } as const;
+    async function approvedRun(session: typeof owner) {
+      const draft = await createAnnouncementRun(db, session, source);
+      const reviewed = await advanceAnnouncementRun(db, session, draft.id, draft.version, passReview);
+      return advanceAnnouncementRun(db, session, draft.id, reviewed.version, approve);
+    }
+    const victim = await approvedRun(owner);
+    const survivor = await approvedRun(other);
+    const victimText = await downloadAnnouncement(fresh, owner, victim.id, victim.version);
+    await advanceAnnouncementRun(db, owner, victim.id, victim.version, {
+      kind: "revise", input: { ...source, brandRevision: "style-2" }, text: victimText,
+    });
+    const before = await getAnnouncementRun(fresh, other, survivor.id);
+    assert.equal(before?.phase, "approved");
+    const counts = (userId: string, runId: string) => Promise.all([
+      fresh.workflowWorkspace.count({ where: { ownerUserId: userId } }),
+      fresh.workflowInstance.count({ where: { id: runId } }),
+      fresh.workflowArtifact.count({ where: { runId } }),
+      fresh.workflowEntry.count({ where: { runId } }),
+    ]);
+    assert.deepEqual(await counts(owner.userId, victim.id), [1, 1, 2, 4]);
+    assert.deepEqual(await counts(other.userId, survivor.id), [1, 1, 1, 3]);
+    const { githubId } = await db.user.findUniqueOrThrow({ where: { id: owner.userId }, select: { githubId: true } });
+    const secret = "announcement-deletion-fixture-".repeat(2);
+    const hash = githubIdHash(secret, githubId);
+    const now = new Date("2026-12-26T00:00:00Z");
+    try {
+      assert.deepEqual(await deleteAccount(db, { userId: owner.userId, secret, now }), { deleted: true });
+      assert.deepEqual(await counts(owner.userId, victim.id), [0, 0, 0, 0]);
+      assert.deepEqual(await counts(other.userId, survivor.id), [1, 1, 1, 3]);
+      assert.deepEqual(await getAnnouncementRun(fresh, other, survivor.id), before);
+      assert.equal(await downloadAnnouncement(fresh, other, survivor.id, survivor.version), before?.text);
+      const receipts = await fresh.accountDeletion.findMany({
+        where: { githubIdHash: hash }, select: { githubIdHash: true, deletedAt: true },
+      });
+      assert.deepEqual(receipts, [{ githubIdHash: hash, deletedAt: now }]);
+    } finally {
+      await db.accountDeletion.deleteMany({ where: { githubIdHash: hash } });
+    }
+  } finally {
+    try { await db.user.deleteMany({ where: { id: { in: users } } }); }
+    finally { await pool.disconnect(); }
   }
 });
