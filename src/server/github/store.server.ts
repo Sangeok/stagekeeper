@@ -117,8 +117,10 @@ export function createGitHubStore(client: PrismaClient): Store {
           for (const connection of connections) {
             await lockConnection(tx, connection.userId);
             await tx.gitHubConnection.update({ where: { userId: connection.userId }, data: input.githubId ? stoppedConnection(input.now) : { revision: { increment: 1 } } });
-            await tx.gitHubConnectAttempt.updateMany({ where: { userId: connection.userId }, data: { status: "cancelled", draft: null, verifier: null } });
-            if (input.githubId) await tx.gitHubInstallation.deleteMany({ where: { userId: connection.userId } });
+            if (input.githubId) {
+              await tx.gitHubConnectAttempt.updateMany({ where: { userId: connection.userId }, data: { status: "cancelled", draft: null, verifier: null } });
+              await tx.gitHubInstallation.deleteMany({ where: { userId: connection.userId } });
+            }
           }
         });
       } catch (error) {

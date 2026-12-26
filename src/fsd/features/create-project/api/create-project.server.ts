@@ -2,7 +2,7 @@
 import { requireUser } from "@/server/auth/guard";
 import { registerWebProject } from "@/server/projects/api.server";
 import { validateRepositorySelection } from "@/server/github/api.server";
-import type { CreateProjectState } from "../model/create-project-state";
+import { UNCONFIRMED_CREATION, type CreateProjectState } from "../model/create-project-state";
 import { RESERVED_SLUGS, SLUG_ERROR, SLUG_RE } from "../model/project-slug";
 import { SEGMENT } from "../model/repo-url";
 import { toCreateProjectState } from "../model/create-project-result";
@@ -44,7 +44,7 @@ export async function createProject(_prev: CreateProjectState, form: FormData): 
   catch (error) {
     if (source !== "authorized") throw error;
     console.error("project registration", { source, outcome: "unconfirmed", durationMs: Date.now() - startedAt });
-    return { status: "error", error: "Couldn't confirm whether the project was created. Check Projects before trying again." };
+    return { status: "error", error: UNCONFIRMED_CREATION };
   }
   console.info("project registration", { source, outcome: result.ok ? result.item.status : "rejected", durationMs: Date.now() - startedAt });
   return result.ok ? toCreateProjectState(result.item) : { status: "error", error: result.reason };

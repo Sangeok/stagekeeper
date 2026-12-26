@@ -23,7 +23,7 @@ import { implementationReport } from "./qa-query";
 import { readPlanHandoffIn, type PlanHandoff } from "./plan-handoff-query";
 import { IMPL_VERIFIER, IMPL_VERIFY_PENDING, implVerifierReportPath } from "./impl-verify-query";
 import { ensureExecutionVersion, loadPipelinesViewIn } from "./run-service";
-import { pipelineInputReason } from "./input-validation";
+import { ITEM_STEPS_REQUIRED, pipelineInputReason } from "./input-validation";
 import { executionKey, readExecutionGraph, type StartPipelineInput } from "./run-request";
 
 import { PipelineRejection, rethrowPipelineConflict } from "./lock-pipeline";
@@ -84,15 +84,17 @@ async function inProjectTransaction<Result>(projectId: string, work: (tx: Prisma
 }
 async function addBacklog(projectId: string, input: {
   title: string; area: string; source: string; type: string | null;
-  addedBy: "owner" | "feature-scout" | "work-discoverer"; addedByRunId: string | null;
+  addedByRunId: string | null;
 }): Promise<ServerResult<{ key: string }>> {
   if (!input.title.trim()) return fail("Title is required.");
   return inProjectTransaction(projectId, async (tx) => {
+    let addedBy = "owner";
     if (input.addedByRunId !== null) {
       const run = await tx.agentRun.findFirst({ where: {
         id: input.addedByRunId, projectId, agent: { in: ["feature-scout", "work-discoverer"] }, closedAt: null,
       }, select: { id: true, agent: true, pipelineRunId: true, pipelineEntryId: true, workRunId: true, workEntryId: true, workRun: true, project: { select: { autoScoutEnabled: true } } } });
       if (!run) return fail("backlog_add needs an open feature-scout run");
+      addedBy = run.agent;
       if (run.workRun && (run.workRun.closedAt || run.workEntryId !== run.workRun.entryId)) return fail("This Discover work run is no longer current.");
       if (run.agent === "feature-scout" && run.pipelineRunId === null && run.pipelineEntryId === null && run.workRunId === null && run.workEntryId === null && !run.project.autoScoutEnabled
         && !await hasActiveLegacyScoutSlot(tx, projectId)) return fail(AUTO_SCOUT_DISABLED_REASON);
@@ -109,7 +111,8 @@ async function addBacklog(projectId: string, input: {
     const key = nextItemKey(keys.map((row) => row.key));
     const type = toItemType(input.type);
     await tx.backlogItem.create({ data: {
-      ...input, title: input.title.trim(), projectId, key, type, typeSetBy: type === null ? null : input.addedBy,
+      title: input.title.trim(), area: input.area, source: input.source, projectId, key, type,
+      typeSetBy: type === null ? null : addedBy, addedBy, addedByRunId: input.addedByRunId,
     } });
     return { ok: true, item: { key } };
   });
@@ -390,7 +393,7 @@ async function proposeIn(tx: Prisma.TransactionClient, projectId: string, input:
       if (reason) return fail(reason);
     }
     const graph = executionVersion ? itemGraph(executionVersion) : itemGraph(await readExecutionGraph(tx, projectId, pipelineId, "max"));
-    if (!graph.nodes.length) return fail("Assign work needs subsequent task steps or a Run rule pointing to a task pipeline.");
+    if (!graph.nodes.length) return fail(ITEM_STEPS_REQUIRED);
     const unrunnable = pipelineInputReason(graph, { status: "proposed", active: false, hasPlan: false, hasValidation: false, hasImplementation: false });
     if (unrunnable !== null) return fail(unrunnable);
     const item = await tx.boardItem.create({

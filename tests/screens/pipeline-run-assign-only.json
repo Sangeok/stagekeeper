@@ -1,0 +1,23 @@
+{
+  "route": "/p/demo/pipeline?work=K-5",
+  "setup": "UPDATE \"PipelineDefinition\" SET steps = ARRAY['assign-work'], gates = ARRAY[]::text[] WHERE \"pipelineId\" LIKE 'implementation_check_%'",
+  "steps": [
+    {
+      "click": {
+        "role": "button",
+        "name": "Implementation check"
+      }
+    },
+    {
+      "click": {
+        "role": "button",
+        "name": "Run"
+      }
+    },
+    {
+      "wait": {
+        "text": "Assign work needs subsequent task steps or a Run rule pointing to a task pipeline."
+      }
+    }
+  ]
+}

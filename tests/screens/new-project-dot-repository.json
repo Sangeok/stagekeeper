@@ -1,0 +1,18 @@
+{
+  "route": "/p/new",
+  "steps": [
+    {
+      "fill": {
+        "role": "textbox",
+        "name": "Repository URL"
+      },
+      "value": "https://github.com/acme/.github"
+    },
+    {
+      "wait": {
+        "role": "button",
+        "name": "Edit"
+      }
+    }
+  ]
+}

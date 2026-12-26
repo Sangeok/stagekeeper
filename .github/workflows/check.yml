@@ -28,7 +28,7 @@ jobs:
             shard: 3
           - os: windows-2022
             shard: 4
-          - os: macos-15
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
     steps:
       - uses: actions/checkout@v5
         with:

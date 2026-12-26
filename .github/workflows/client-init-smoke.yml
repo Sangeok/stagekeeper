@@ -59,13 +59,13 @@ jobs:
             scenario: update
             pg: windows-x64
             leg: windows_update
-          - os: macos-15
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
             scenario: new-user
-            pg: darwin-arm64
+            pg: ${{ github.event_name == 'pull_request' && 'darwin-x64' || 'darwin-arm64' }}
             leg: macos_new_user
-          - os: macos-15
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
             scenario: update
-            pg: darwin-arm64
+            pg: ${{ github.event_name == 'pull_request' && 'darwin-x64' || 'darwin-arm64' }}
             leg: macos_update
     outputs:
       summary_windows_new_user: ${{ steps.smoke.outputs.summary_windows_new_user }}

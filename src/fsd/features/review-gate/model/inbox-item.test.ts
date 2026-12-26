@@ -45,6 +45,15 @@ describe("toInboxItems", () => {
     assert.equal(held?.key, "FEAT-01");
   });
 
+  it("a held item keeps its Inbox card but offers no approval until the owner resumes it", () => {
+    const run = { node: "before-verify", closedAt: null };
+    const [held] = toInboxItems([boardRow({ status: "on_hold", run })], repo);
+    assert.equal(held?.key, "FEAT-01");
+    assert.equal(held?.gate, null);
+    const [resumed] = toInboxItems([boardRow({ status: "planning", run })], repo);
+    assert.equal(resumed?.gate, "before-verify");
+  });
+
   it("statusSince reads the real transition, not a newer same-status event", () => {
     const [item] = toInboxItems([boardRow({
       events: [

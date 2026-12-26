@@ -30,17 +30,19 @@ export function privacySections(checkoutOpen: boolean): LegalSection[] {
         "GitHub connection: if you connect repositories, the access and refresh tokens GitHub issues and the installation ID. They are used to read repository names, owners and default branches.",
         "Connected computers: the name and operating system each computer reports, a hash of its connection secret, and when it was last used. When a computer asks to connect, a one-way hash of its IP address is stored with the request to limit repeated requests.",
         "Project records: the repository name, owner and branch; backlog items; board status and history; notes; the file paths and commit hashes of plans and reports; pipeline settings; workspace paths; and the background runner's status, including the computer's host name and a short status text.",
+        "Release announcements: the approved changes, sources and approval evidence you enter, the intended audience, and your brand guidance and its version.",
+        "Announcement history: draft text and its revisions, review and approval decisions and notes, and the account and time of each review or decision.",
         "Plan: the name of your plan and how it was granted.",
         ...(checkoutOpen ? [SUBSCRIPTION_STORED] : []),
       ],
-      "Stagekeeper does not store your source code. Agents read and change code on your computer, in your repository. The records above point to files and commits by path and hash.",
+      "Stagekeeper does not store your source code. Agents read and change code on your computer, in your repository. Project plan and report records point to files and commits by path and hash.",
       "The hosting provider records the IP address, browser and time of each request in its logs.",
     ],
   },
   {
     heading: "Cookies",
     blocks: [
-      "Stagekeeper sets one sign-in session cookie, which lasts up to 8 hours, and the short-lived cookies that signing in with GitHub needs. There are no analytics or advertising cookies and no third-party trackers.",
+      "Stagekeeper sets one sign-in session cookie, which expires after 8 hours without use, and the short-lived cookies that signing in with GitHub needs. There are no analytics or advertising cookies and no third-party trackers.",
     ],
   },
   {

@@ -50,8 +50,20 @@ it("lists each item as one row: key, title and type first, then author, area and
   for (const key of ["ITEM-01", "ITEM-02"]) assert.match(html, new RegExp(`<span class="[^"]*\\bwhitespace-nowrap\\b[^"]*">${key}</span>`));
 });
 
+it("names the agent that added an item and says You only for the owner", () => {
+  const rows = ["owner", "work-discoverer", "feature-scout"].map((addedBy, i) => ({
+    key: `ITEM-0${i + 1}`, title: "title", type: null, addedBy, area: "", source: "", removedAt: null, removedReason: null, status: null,
+  }));
+  const html = renderToStaticMarkup(createElement(BacklogTable, { slug: "test", canWrite: true, rows }));
+  assert.deepEqual(rowTexts(html), [
+    "ITEM-01 title Added by You · Not on board",
+    "ITEM-02 title Added by work-discoverer · Not on board",
+    "ITEM-03 title Added by feature-scout · Not on board",
+  ]);
+});
+
 it("says the backlog is empty inside the same frame", () => {
-  for (const [canWrite, sentence] of [[true, "No backlog items yet. Run the pipeline in your coding client and feature-scout adds the ones it has evidence for, or add one below."], [false, "No backlog items yet."]]) {
+  for (const [canWrite, sentence] of [[true, "No backlog items yet. Run the pipeline in your coding client and work-discoverer adds the ones it has evidence for, or add one below."], [false, "No backlog items yet."]]) {
     const html = renderToStaticMarkup(createElement(BacklogTable, { slug: "test", canWrite, rows: [] }));
     assert.ok(html.includes(sentence));
     assert.doesNotMatch(html, /<table|<li/);

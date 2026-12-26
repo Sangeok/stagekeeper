@@ -50,12 +50,22 @@ test("API routes and private folders are not screens, and a dynamic segment with
   assert.deepEqual(routeOf("(app)/p/[slug]/runs/[runId]/page.tsx", samples), { missing: ["runId"] });
 });
 
+test("the default run sample resolves a signed-in workflow detail page when the page exists", t => {
+  const app = mkdtempSync(join(tmpdir(), "screens-route-sample-"));
+  t.after(() => rmSync(app, { recursive: true, force: true }));
+  const detail = join(app, "(app)", "workflows", "announcements", "[runId]");
+  mkdirSync(detail, { recursive: true });
+  writeFileSync(join(detail, "page.tsx"), "");
+  const { routes, skipped } = pageRoutes(app);
+  assert.deepEqual(skipped, []);
+  assert.deepEqual(routes, [{ route: "/workflows/announcements/demo-release-announcement", signedIn: true }]);
+});
+
 test("every page under src/app has a route with the demo samples", () => {
   const { routes, skipped } = pageRoutes(join(repository, "src", "app"));
   assert.deepEqual(skipped, []);
   const byRoute = new Map(routes.map(entry => [entry.route, entry.signedIn]));
   assert.equal(byRoute.get("/p/demo/items/K-4"), true);
-  assert.equal(byRoute.get("/workflows/announcements/demo-release-announcement"), true);
   assert.equal(byRoute.get("/p/demo/backlog"), true);
   assert.equal(byRoute.get("/login"), false);
   assert.equal(byRoute.get("/"), false);

@@ -1,19 +1,20 @@
 ---
-status: "pending"
-stage: "approved"
+status: "completed"
+stage: null
 proposal-size: "standard"
 created-at: "2026-12-23"
 approved-by: "user"
 approved-at: "2026-12-23"
 approval-scope: "src 검토에서 확인한 26건의 수정, 아래 D1~D10의 동작 결정, 수정 PR 7개 생성. 각 PR의 dev 병합은 별도로 승인받는다."
-completed-at: null
-verification-summary: null
+completed-at: "2026-12-24"
+verification-summary: "26건을 PR 7개로 모두 고쳐 dev에 병합했다. 합쳐진 dev(a97504a1)에서 check·test·test:fsd·test:server·build를 통과했다. 화면 판정은 PR 7개 모두 멈춰, 사용자가 사유를 정한 뒤 병합했다."
 closed-at: null
 closed-by: null
 closed-reason: null
 owners: ["maintainers"]
 related:
   - "https://github.com/Sangeok/stagekeeper/pull/743"
+  - "https://github.com/Sangeok/stagekeeper/pull/777"
 ---
 
 # src 검토에서 확인한 26건 수정
@@ -183,17 +184,46 @@ npm run build
 
 ## Verification Results
 
-| 묶음 | 결과 | 비고 |
+26건을 모두 고쳤다. 재현되지 않아 닫은 항목은 없다.
+
+| 묶음 | 항목 | PR | `dev` 병합 커밋 | 화면 판정을 넘긴 사유 |
+| --- | --- | --- | --- | --- |
+| 1 승인·실행 흐름 | 5, 6, 19, 25 | [#778](https://github.com/Sangeok/stagekeeper/pull/778) | `63b334bf` | `not-capturable` |
+| 2 백로그·보드 | 4, 7, 8, 17 | [#797](https://github.com/Sangeok/stagekeeper/pull/797) | `58b2c229` | `not-capturable` |
+| 3 파이프라인 편집 | 2, 11, 12, 18 | [#786](https://github.com/Sangeok/stagekeeper/pull/786) | `e9e3721c` | `judge-wrong` |
+| 4 새 프로젝트·GitHub | 3, 14, 15, 20, 24, 26 | [#785](https://github.com/Sangeok/stagekeeper/pull/785) | `a97504a1` | `intent-changed` |
+| 5 계정·어드민·기록 | 1, 10, 16, 21 | [#782](https://github.com/Sangeok/stagekeeper/pull/782) | `fc25a01e` | `intent-changed` |
+| 6 공개 문서·방침 | 9, 22, 23 | [#783](https://github.com/Sangeok/stagekeeper/pull/783) | `afc586ec` | `judge-wrong` |
+| 7 공용 Select | 13 | [#792](https://github.com/Sangeok/stagekeeper/pull/792) | `5dd2c75c` | `judge-wrong` |
+
+사유는 PR마다 사용자가 정했고 PR 댓글에 남겼다.
+
+2026-12-24, 일곱 묶음이 모두 들어간 `dev`(`a97504a1`)를 macOS에서 확인했다.
+
+| 명령 | 결과 | 비고 |
 | --- | --- | --- |
-| 1~7 | Not run yet | PR별로 기록한다 |
+| `npm run check` | 통과 | 1198개 통과, 8개 건너뜀 |
+| `npm test` | 통과 | 1082개 통과, 69개 건너뜀 |
+| `npm run test:fsd` | 통과 | 542개 |
+| `npm run test:server` | 통과 | 644개 + 213개 |
+| `npm run build` | 통과 | — |
+| DB 통합 시험 | CI에서 통과 | 로컬에는 Postgres가 없다. 각 PR의 `check`가 실행했다 |
+| 브라우저 시험 | 새 실패 없음 | 파이프라인 편집기의 스크롤 정렬 1건과 이름 변경·연결 배너·파이프라인 화면의 17건은 수정 전에도 실패한다 |
+
+확인하지 않은 것:
+
+- 실제 GitHub App 연결과 실제 webhook
+- 어두운 테마
+- 배정만 있는 파이프라인(25)의 수정 전 요청을 처음부터 끝까지 재현하는 것. 코드와 단위 테스트로 확인했다
 
 ## Risks and Rollback
 
 잔여 리스크:
 
-- "코드"로만 확인한 항목은 재현 과정에서 원인이나 범위가 달라질 수 있다.
 - 10은 이미 지워진 요청 행을 복구하지 못한다. 토큰에 남은 기록으로 셀 수 있는 연결만 돌아온다.
 - 20은 플러그인 새 버전이 배포될 때까지 설치된 플러그인에 반영되지 않는다.
+- 8은 이미 feature-scout로 저장된 항목의 이름을 바꾸지 않는다.
+- 23의 개인정보처리방침 시행일은 2026-12-23이다. 운영 배포일을 시행일로 삼으려면 `main` 승격 전에 고친다.
 
 롤백 방법:
 
@@ -201,4 +231,11 @@ npm run build
 
 ## Completion or Closure Notes
 
-완료 후 작성한다.
+- completed-at: 2026-12-24
+- verification-summary: front matter와 같다.
+- implementation PR/commit: 위 Verification Results의 표
+- 진행 중 달라진 것: 구조 정리 항목의 기준을 Goal과 Verification Plan에서 별도 절로 옮겼다([#787](https://github.com/Sangeok/stagekeeper/pull/787)).
+  이 기준이 다른 묶음의 화면 판정까지 멈추게 했기 때문이다.
+- remaining follow-up: 운영 화면과 서버에는 다음 `main` 승격 때, 20의 플러그인 쪽에는 다음 플러그인 배포 때 반영된다.
+
+닫힘 기록: 해당 없음

@@ -2,9 +2,9 @@ import type { ComponentProps, ReactNode, TextareaHTMLAttributes } from "react";
 
 import { cn } from "@/fsd/shared/lib/class-name";
 
-const INPUT_CLASS =
-  "w-full rounded-md border border-edge bg-paper px-2.5 py-[7px] text-sm leading-5 text-ink " +
-  "placeholder:text-quiet disabled:opacity-50";
+const CONTROL_CLASS =
+  "rounded-md border border-edge bg-paper px-2.5 py-[7px] text-sm leading-5 text-ink disabled:opacity-50";
+const INPUT_CLASS = cn(CONTROL_CLASS, "w-full placeholder:text-quiet");
 
 export function Input({ className, ...rest }: ComponentProps<"input">) {
   return <input className={cn(INPUT_CLASS, className)} {...rest} />;
@@ -12,6 +12,10 @@ export function Input({ className, ...rest }: ComponentProps<"input">) {
 
 export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea className={cn(INPUT_CLASS, className)} {...rest} />;
+}
+
+export function Select({ className, ...rest }: ComponentProps<"select">) {
+  return <select className={cn(CONTROL_CLASS, className)} {...rest} />;
 }
 
 export function Field({

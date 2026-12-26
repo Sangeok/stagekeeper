@@ -4,7 +4,7 @@ import { initialRepositoryEntry, transitionRepositoryEntry } from "./repository-
 import { selectedRepository } from "./repository-selection";
 
 it("preserves editing and URL draft through picker selection and collapse", () => {
-  const context = { defaultOwner: "me", slugTouched: false };
+  const context = { defaultOwner: "me", slugTouched: false, branchTouched: false };
   let state = initialRepositoryEntry(true);
   state = transitionRepositoryEntry(state, { type: "paste", value: "https://github.com/o/original" }, context).state;
   state = transitionRepositoryEntry(state, { type: "edit" }, context).state;
@@ -19,7 +19,7 @@ it("preserves editing and URL draft through picker selection and collapse", () =
 });
 
 it("invalid URL cannot reuse an old repository, and reset preserves entry mode", () => {
-  const context = { defaultOwner: "me", slugTouched: true };
+  const context = { defaultOwner: "me", slugTouched: true, branchTouched: false };
   const valid = transitionRepositoryEntry(initialRepositoryEntry(true), { type: "paste", value: "https://github.com/o/r" }, context);
   assert.equal(valid.slug, undefined);
   const invalid = transitionRepositoryEntry(valid.state, { type: "paste", value: "invalid" }, context);
@@ -28,5 +28,16 @@ it("invalid URL cannot reuse an old repository, and reset preserves entry mode",
     const reset = transitionRepositoryEntry({ ...invalid.state, manual, editing: true, query: "q" }, { type: "reset" }, context);
     assert.deepEqual(reset.state, initialRepositoryEntry(manual));
     assert.equal(reset.slug, ""); assert.equal(reset.branch, "main"); assert.ok(reset.resetDetails);
+  }
+});
+
+it("leaving a picked repository drops its branch but keeps a typed one", () => {
+  const picked = { source: "public" as const, repositoryId: "1", owner: "me", name: "chosen", defaultBranch: "release" };
+  for (const type of ["manual", "picker"] as const) for (const edited of [false, true]) {
+    const context = { defaultOwner: "me", slugTouched: false, branchTouched: false };
+    let state = transitionRepositoryEntry(initialRepositoryEntry(false), { type: "pick", option: picked }, context).state;
+    if (edited) state = transitionRepositoryEntry(state, { type: "edit" }, context).state;
+    assert.equal(transitionRepositoryEntry(state, { type }, context).branch, "main");
+    assert.equal(transitionRepositoryEntry(state, { type }, { ...context, branchTouched: true }).branch, undefined);
   }
 });

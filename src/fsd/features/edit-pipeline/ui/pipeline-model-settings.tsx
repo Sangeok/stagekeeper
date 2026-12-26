@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/fsd/shared/ui/button";
+import { Select } from "@/fsd/shared/ui/field";
 import { dispatcherFor, expand, type Definition, type Definitions } from "@harness/app-core/pipeline/pipeline.mjs";
 import { legacySlotId, type ModelPolicy } from "@harness/app-core/pipeline/model-policy.mjs";
 import { resolveModelTarget, type ModelDefaults, type ModelTarget, type ExecutionClient } from "@harness/shared/execution/model-selection.mjs";
@@ -15,16 +16,15 @@ export type ProjectModelSettings = {
 };
 export type SaveModels = (revision: number, defaults: ModelDefaults) => Promise<ActionResult<number>>;
 const names = { claude: "Claude Code", codex: "Codex" };
-const selectClass = "rounded border border-edge bg-paper px-2 py-1 text-sm";
 
 function ModelSelect({ client, value, settings, disabled, onChange }: {
   client: ExecutionClient; value: string | null; settings: ProjectModelSettings; disabled: boolean; onChange: (model: string | null) => void;
 }) {
   const models = [...new Set(settings.catalogs.filter(row => row.client === client).flatMap(row => row.models))];
   if (value && !models.includes(value)) models.push(value);
-  return <select aria-label={names[client] + " model"} className={selectClass} disabled={disabled} value={value ?? ""} onChange={event => onChange(event.target.value || null)}>
+  return <Select aria-label={names[client] + " model"} disabled={disabled} value={value ?? ""} onChange={event => onChange(event.target.value || null)}>
     <option value="">Default model</option>{models.map(id => <option key={id}>{id}</option>)}
-  </select>;
+  </Select>;
 }
 
 export function ProjectModelDefaults({ settings, save, editable }: { settings: ProjectModelSettings; save: SaveModels; editable: boolean }) {
@@ -60,10 +60,10 @@ function TargetSelect({ label, inherit, value, settings, disabled, onChange }: {
 }) {
   return <fieldset disabled={disabled} className="flex flex-wrap items-center gap-2">
     <legend className="text-sm font-medium">{label}</legend>
-    <select className={selectClass} aria-label={label + " client"} value={value?.client ?? ""} onChange={event => {
+    <Select aria-label={label + " client"} value={value?.client ?? ""} onChange={event => {
       const client = event.target.value;
       onChange(client === "claude" || client === "codex" ? { client, model: null } : null);
-    }}><option value="">{inherit}</option><option value="claude">Claude Code</option><option value="codex">Codex</option></select>
+    }}><option value="">{inherit}</option><option value="claude">Claude Code</option><option value="codex">Codex</option></Select>
     {value && <ModelSelect client={value.client} value={value.model} settings={settings} disabled={disabled} onChange={model => onChange({ ...value, model })} />}
   </fieldset>;
 }

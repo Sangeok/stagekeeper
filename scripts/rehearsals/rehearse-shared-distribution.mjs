@@ -39,6 +39,7 @@ const reviewedMigrations = [
   ["20261216120000_shared_pipeline_recipe", "ea2b567141bdca6a92e81a117f3f52e0f7885769"],
   ["20261216130000_pipeline_recipe_binding", "c88461efefdf7f0da2026f696e673ac556a9ccb9"],
   ["20261216140000_first_party_pipeline_recipes", "630a19554e0281c8aab964203e86a8ca1ab18a92"],
+  ["20261223080000_workflow_artifacts", "ff6841d8720fd5155473815cce73aaa1977ef9b5"],
 ];
 const migrationFile = name => `prisma/migrations/${name}/migration.sql`;
 const reviewedMigrationNotes = [
@@ -136,7 +137,7 @@ export function assertReviewedCandidateSchema(root, sourceCommit) {
     assert.equal(git(root, ["ls-tree", sourceCommit, "--", file]), `100644 blob ${blob}\t${file}`, "A reviewed migration file changed: " + file);
   }
   assert.equal(git(root, ["ls-tree", sourceCommit, "--", "prisma/schema.prisma"]),
-    "100644 blob 2be9751b9de1b283a2d5d0fbe367b3762eea90e3\tprisma/schema.prisma", "The candidate schema needs a matching upgrade rehearsal");
+    "100644 blob 27da7dbe014b2800760074284e6dcc6d2eefd8d5\tprisma/schema.prisma", "The candidate schema needs a matching upgrade rehearsal");
 }
 
 export async function readPrivatePipelineUpgradeState(client, projectId, runId) {
@@ -387,6 +388,12 @@ console.log(JSON.stringify(value));`;
       })) assert.equal(await table.count(), 0, name + " must start empty");
     });
     passed("migration-preserves-member-access-and-starts-admin-data-empty");
+    await db(async client => {
+      for (const name of ["workflowWorkspace", "workflowInstance", "workflowArtifact", "workflowEntry"]) {
+        assert.equal(await client[name].count(), 0, name + " must start empty");
+      }
+    });
+    passed("migration-starts-workflow-storage-empty");
     await db(client => assertSharedRecipeUpgrade(client, projectRow.id, privateBefore));
     passed("migration-preserves-private-pipeline-and-seeds-exact-recipes");
     assert.deepEqual(await db(client => client.userToken.findMany({ where: { userId }, select: { sessionApprovals: true, parentTokenId: true } })),

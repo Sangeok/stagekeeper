@@ -125,10 +125,10 @@ export function useRepositoryPicker(initial: PickerInitialState, restore: (draft
     if (!connection.available) return;
     let live = true;
     let controller: AbortController | null = null;
-    const refresh = () => {
+    const checkSession = () => {
       if (document.visibilityState !== "visible") return;
       controller?.abort();
-      if (connection.status === "connected" && retryDeadline.current <= Date.now()) { void load(); return; }
+      if (retryDeadline.current && retryDeadline.current <= Date.now()) updateRetryDeadline(0);
       const request = new AbortController();
       controller = request;
       const version = flowGeneration.current;
@@ -136,11 +136,11 @@ export function useRepositoryPicker(initial: PickerInitialState, restore: (draft
         if (live && !request.signal.aborted && version === flowGeneration.current && !result.ok && result.code === "UNAUTHENTICATED") lostSession();
       }).catch(() => undefined);
     };
-    window.addEventListener("focus", refresh);
-    window.addEventListener("pageshow", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => { live = false; controller?.abort(); window.removeEventListener("focus", refresh); window.removeEventListener("pageshow", refresh); document.removeEventListener("visibilitychange", refresh); };
-  }, [connection.available, connection.status, initial.userKey, load, lostSession]);
+    window.addEventListener("focus", checkSession);
+    window.addEventListener("pageshow", checkSession);
+    document.addEventListener("visibilitychange", checkSession);
+    return () => { live = false; controller?.abort(); window.removeEventListener("focus", checkSession); window.removeEventListener("pageshow", checkSession); document.removeEventListener("visibilitychange", checkSession); };
+  }, [connection.available, initial.userKey, lostSession, updateRetryDeadline]);
 
   useEffect(() => {
     if (!applied) return;

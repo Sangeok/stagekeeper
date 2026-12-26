@@ -18,7 +18,7 @@ export function DocsOverviewPage(): ReactElement {
       </section>
       <section>
         <DocsHeading>Steps and responsibilities</DocsHeading>
-        <p className="mb-4">The pipeline decides the order. Required steps stay in every runnable pipeline; other steps depend on the plan and the saved definition.</p>
+        <p className="mb-4">The pipeline decides the order. A default pipeline, or one chosen for an item type, keeps every required step. A pipeline you start yourself can contain only some of the steps. Other steps depend on the plan and the saved definition.</p>
         <div role="region" aria-label="Pipeline steps" tabIndex={0} className="overflow-x-auto">
           <table className="w-full min-w-[560px] border-collapse text-sm">
             <thead>
@@ -41,7 +41,7 @@ export function DocsOverviewPage(): ReactElement {
             </tbody>
           </table>
         </div>
-        <p className="mt-4">Availability means the step is permitted by your plan. Free keeps its default pipeline; editing opens on Pro. Automatic scouting is separate from an item&apos;s Scout step.</p>
+        <p className="mt-4">Availability means the step is permitted by your plan. Free keeps its default pipeline; editing opens on Pro.</p>
         <p>The workspace dev agent writes the plan and implementation. Accept is your main session reproducing the result and recording the five acceptance checks. It is separate from an approval gate.</p>
       </section>
       <section>

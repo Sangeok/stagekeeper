@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "../../src/generated/prisma/client";
 import { withPrisma } from "../lib/prisma";
 import { DEMO } from "./demo.mjs";
-import { composeAnnouncement, type AnnouncementInput } from "../../packages/app-core/pipeline/announcement";
 
 const PLAN_COMMIT = "4f6c2a9e8b1d3c5f7a9e0b2d4c6f8a1e3b5d7c9f";
 const MINUTE = 60_000;
@@ -51,7 +50,7 @@ export async function seedDemo(connectionString: string) {
       { recipeId: "demo-handbook-revision", revision: 2, title: "Handbook revision check",
         purpose: "Check citations and accessibility notes.", tags: ["documentation", "quality"], slots },
     ] });
-    const announcementInput: AnnouncementInput = {
+    const announcementInput = {
       changes: [{ statement: "Find a stage by name.", source: "Demo change 12", approval: "Demo review 12", release: "preview" }],
       audience: "Project editors", brandRevision: "Demo guide 1", brandGuidance: "Use plain language.",
     };
@@ -59,7 +58,7 @@ export async function seedDemo(connectionString: string) {
     await tx.workflowInstance.create({ data: {
       id: DEMO.announcementRunId, workspaceId: localWorkspace.id, requestId: "f3e5700a-9134-49d0-842f-46ee8d5f0322",
       recipe: "release-announcement", recipeRevision: 1, version: 1, phase: "review", artifactVersion: 1,
-      artifacts: { create: { revision: 1, input: announcementInput, text: composeAnnouncement(announcementInput),
+      artifacts: { create: { revision: 1, input: announcementInput, text: "[1] Preview only (not released): supplied change “Find a stage by name.”",
         entries: { create: { version: 1, contract: "announcement-draft", contractRevision: 1, actor: "local-composer", purpose: "compose-draft", choice: "draft" } } } },
     } });
     const project = await tx.project.create({ data: {
