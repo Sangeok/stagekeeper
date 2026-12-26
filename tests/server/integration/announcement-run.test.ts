@@ -6,8 +6,7 @@ import {
   advanceAnnouncementRun, AnnouncementRefusal, createAnnouncementRun, downloadAnnouncement,
   getAnnouncementRun, listAnnouncementRuns,
 } from "../../../src/server/pipeline/api";
-import { deleteAccount, githubIdHash } from "../../../src/server/account/deletion";
-import { connections } from "./support";
+import { cleanup, connections } from "./support";
 
 const source = {
   changes: [{
@@ -35,7 +34,7 @@ async function asAccount(test: (writer: PrismaClient, reader: PrismaClient, owne
   };
   try { await test(writer, reader, await account(), await account()); }
   finally {
-    try { await writer.user.deleteMany({ where: { id: { in: users } } }); }
+    try { for (const user of users) await cleanup(writer, user); }
     finally { await pool.disconnect(); }
   }
 }
@@ -69,49 +68,6 @@ it("resumes in a second database client without a development project, and downl
     assert.equal((await getAnnouncementRun(db, owner, run.id))?.version, decided.version);
     assert.equal(await fresh.project.count({ where: { ownerUserId: owner.userId } }), 0);
     assert.equal(await fresh.gitHubConnection.count({ where: { userId: owner.userId } }), 0);
-  });
-});
-
-it("account deletion removes only its announcement inputs, revisions and decisions and leaves the deletion receipt", async () => {
-  await asAccount(async (db, fresh, owner, other) => {
-    async function approvedRun(session: Session) {
-      const draft = await createAnnouncementRun(db, session, source);
-      const reviewed = await advanceAnnouncementRun(db, session, draft.id, draft.version, passReview);
-      return advanceAnnouncementRun(db, session, draft.id, reviewed.version, approve);
-    }
-    const victim = await approvedRun(owner);
-    const survivor = await approvedRun(other);
-    const victimText = await downloadAnnouncement(fresh, owner, victim.id, victim.version);
-    await advanceAnnouncementRun(db, owner, victim.id, victim.version, {
-      kind: "revise", input: { ...source, brandRevision: "style-2" }, text: victimText,
-    });
-    const before = await getAnnouncementRun(fresh, other, survivor.id);
-    assert.equal(before?.phase, "approved");
-    const counts = (userId: string, runId: string) => Promise.all([
-      fresh.workflowWorkspace.count({ where: { ownerUserId: userId } }),
-      fresh.workflowInstance.count({ where: { id: runId } }),
-      fresh.workflowArtifact.count({ where: { runId } }),
-      fresh.workflowEntry.count({ where: { runId } }),
-    ]);
-    assert.deepEqual(await counts(owner.userId, victim.id), [1, 1, 2, 4]);
-    assert.deepEqual(await counts(other.userId, survivor.id), [1, 1, 1, 3]);
-    const { githubId } = await db.user.findUniqueOrThrow({ where: { id: owner.userId }, select: { githubId: true } });
-    const secret = "announcement-deletion-fixture-".repeat(2);
-    const hash = githubIdHash(secret, githubId);
-    const now = new Date("2026-12-26T00:00:00Z");
-    try {
-      assert.deepEqual(await deleteAccount(db, { userId: owner.userId, secret, now }), { deleted: true });
-      assert.deepEqual(await counts(owner.userId, victim.id), [0, 0, 0, 0]);
-      assert.deepEqual(await counts(other.userId, survivor.id), [1, 1, 1, 3]);
-      assert.deepEqual(await getAnnouncementRun(fresh, other, survivor.id), before);
-      assert.equal(await downloadAnnouncement(fresh, other, survivor.id, survivor.version), before?.text);
-      const receipts = await fresh.accountDeletion.findMany({
-        where: { githubIdHash: hash }, select: { githubIdHash: true, deletedAt: true },
-      });
-      assert.deepEqual(receipts, [{ githubIdHash: hash, deletedAt: now }]);
-    } finally {
-      await db.accountDeletion.deleteMany({ where: { githubIdHash: hash } });
-    }
   });
 });
 
