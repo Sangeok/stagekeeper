@@ -1,0 +1,9 @@
+# Native Apple Silicon installation check
+
+A manual GitHub Actions run uses one standard `macos-15` ARM64 machine for the new-user and update scenarios. The scenarios share the kernel, network, and installed system tools; these are not two fresh VMs. They run with distinct non-admin UIDs, private homes, default keychains, user settings, temporary directories, CLI installations, PostgreSQL clusters and ports. The update begins with the exact previous main commit. Both use the event commit and pinned template commit.
+
+The probe checks the owning PostgreSQL process and authenticated endpoint on startup. After stopping the owned server, it checks for a stopped cluster, an absent PID file, and connection refusal. Ambiguous setup or teardown prevents the next scenario. An ordinary assertion failure still permits the second scenario after safe setup and cleanup, but neither result can grant a partial pass. Only validated metadata leaves the runner. The user accounts are discarded with the hosted VM.
+
+Pull requests retain their Windows and Intel macOS jobs. A manual dev or main run records four logical outcomes on #319 only after checking exact run/attempt, native job outcomes, plugin version, platform, ordered assertions (23 new-user / 22 update), previous commit and template commit. Missing, skipped, cancelled, stale or malformed evidence is not a pass. Re-running only failed jobs can leave prior-attempt evidence; use a new complete run to obtain a new release receipt.
+
+To verify before merge, the repository owner can manually dispatch the open same-repository development PR's branch with `verification_sha` set to its exact head and the default pinned template. A preview cannot write a release receipt. No modeled Claude prompt is issued by these installation checks. One lease reduces allocation requests but cannot guarantee runner capacity.

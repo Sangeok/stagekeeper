@@ -641,6 +641,9 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | 설치와 init | OS별 | `client-init-smoke/claude` | `client-init-smoke/claude` | | | `scripts/rehearsals/rehearse-client-init-smoke.ts` |
 | init 스킬의 모델 동작 | 공통 | | `agent-eval/init-skill` | | | 모델 동작은 OS와 무관하다. eval은 셸 명령을 가두는 샌드박스가 있는 OS에서만 돌고 Windows에는 없다 |
 | 파이프라인 전체 | OS별 | `pipeline-smoke/pipeline` | `pipeline-smoke/pipeline` | | | `scripts/rehearsals/rehearse-pipeline-smoke.ts` |
+| Native Windows installation on dispatch | 단일 OS | `client-init-smoke/native-windows` | | | | Windows fresh-install and update evidence. |
+| Native Apple Silicon installation on dispatch | 단일 OS | | `client-init-smoke/native-arm` | | | Independent users on one Apple Silicon host. |
+| Native installation provenance and aggregation | 공통 | | | `client-init-smoke/plan`, `client-init-smoke/installation-gate` | | |
 | 게이트 실행 기록 | 공통 | | | `client-init-smoke/record`, `agent-eval/record`, `pipeline-smoke/record` | | |
 | 병합 후 실패 기록 | 공통 | | | `post-merge-failure-record/record` | | |
 | 병합 후 실패 자동 수정 | 공통 | `post-merge-auto-fix/reproduce`, `post-merge-auto-fix/fix`, `post-merge-auto-fix/measure`, `post-merge-auto-fix/full-windows` | `post-merge-auto-fix/reproduce`, `post-merge-auto-fix/fix`, `post-merge-auto-fix/measure`, `post-merge-auto-fix/full-macos` | `post-merge-auto-fix/plan`, `post-merge-auto-fix/reproduce`, `post-merge-auto-fix/reproduction`, `post-merge-auto-fix/fix`, `post-merge-auto-fix/change`, `post-merge-auto-fix/measure`, `post-merge-auto-fix/branch`, `post-merge-auto-fix/pull-request`, `post-merge-auto-fix/record` | | 손으로 실행한다. 재현과 측정은 실패한 잡과 같은 종류의 러너에서만 돌고, `full-windows`와 `full-macos`는 그 OS의 검사 workflow를 수정 브랜치의 코드로 부른다 |
@@ -682,7 +685,7 @@ Apple 칩 runner(`macos-15`)가 부족해, 배정을 기다리던 job이 시작�
 | `check/task-worktrees` | Intel | `dev`·`main` push에서 Apple 칩 |
 | `macos-runtime-contracts/contracts` | Intel | `dev` push와 수동 실행에서 Apple 칩과 Intel |
 | `shared-distribution-acceptance/acceptance` | Intel | `dev` push와 수동 실행에서 Apple 칩과 Intel |
-| `client-init-smoke/claude` | Intel | 승격 전 수동 실행에서 Apple 칩 |
+| `client-init-smoke/claude` | Intel | 승격 전 수동 실행은 `client-init-smoke/native-arm`에서 Apple Silicon 러너 하나로 신규 설치와 업데이트를 검증한다. |
 
 Apple 칩에서만 나는 문제는 병합 뒤에 드러난다. `dev` push에서 실패하면 `[post-merge]` 이슈로 남고,
 `client-init-smoke`는 승격 전 실행에서 드러난다. 승격 조건은 그대로 Apple 칩 결과를 요구한다.
