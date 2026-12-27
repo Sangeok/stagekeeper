@@ -90,8 +90,11 @@ jobs:
           UNTRUSTED_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           FIX_BRANCH: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'harness/auto-fix-') }}
         run: |
-          if [ "$FIX_BRANCH" = "true" ] || [ "$UNTRUSTED_PR" = "true" ]; then
-            echo "::notice::This untrusted or automatic-fix pull request does not receive the private templates, so the client smoke is skipped"
+          if [ "$FIX_BRANCH" = "true" ]; then
+            echo "::notice::An automatic-fix pull request does not receive the private templates"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ "$UNTRUSTED_PR" = "true" ]; then
+            echo "::notice::A fork pull request does not receive the private templates"
             echo "ready=false" >> "$GITHUB_OUTPUT"
           elif [ -z "$TEMPLATES_TOKEN" ]; then
             echo "::notice::E2E_TEMPLATES_TOKEN is not available to this run, so the client smoke is skipped"
@@ -215,6 +218,7 @@ jobs:
           [[ "$TEMPLATE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
           case "$GITHUB_REF" in
             refs/heads/dev|refs/heads/main) [[ -z "$VERIFY_SHA" ]];;
+            refs/heads/harness/auto-fix-*) exit 1;;
             refs/heads/harness/*)
               [[ "$VERIFY_SHA" == "$GITHUB_SHA" && "$GITHUB_ACTOR" == "$GITHUB_REPOSITORY_OWNER" && "$TRIGGERING_ACTOR" == "$GITHUB_REPOSITORY_OWNER" ]]
               [[ "$TEMPLATE_COMMIT" == "7b3370fa27df1a5702b80eb0cb8962cbde70a154" ]]
@@ -272,7 +276,17 @@ jobs:
           bash -n scripts/rehearsals/client-init/native-arm/run.sh
           bash -n scripts/rehearsals/client-init/native-arm/scenario.sh
           node --test scripts/rehearsals/client-init/native-arm/*.test.mjs
+      - name: Require trusted dispatch before private template checkout
+        id: gate
+        shell: bash
+        env:
+          TRUSTED_PLAN: ${{ needs.plan.result }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$TRUSTED_PLAN" == success ]]
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Check out the selected private smoke template
+        if: steps.gate.outputs.ready == 'true'
         uses: actions/checkout@v5
         with:
           repository: Sangeok/harness-templates
