@@ -44,6 +44,7 @@ concurrency:
 
 jobs:
   claude:
+    if: ${{ github.ref != 'refs/heads/harness/arm64-single-lease-trial' }}
     name: claude (${{ matrix.os }}, ${{ matrix.scenario }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -174,6 +175,64 @@ jobs:
             "summary_$($env:LEG)=$line" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           }
           exit $code
+  single-arm-trial:
+    name: Single ARM lease experiment (not a release gate)
+    if: ${{ github.ref == 'refs/heads/harness/arm64-single-lease-trial' && github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      summary_macos_new_user: ${{ steps.trial.outputs.summary_macos_new_user }}
+      summary_macos_update: ${{ steps.trial.outputs.summary_macos_update }}
+    steps:
+      - name: Guard the one-time owner-dispatched branch trial
+        shell: bash
+        env:
+          REPOSITORY_ID: ${{ github.repository_id }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          TEMPLATE_COMMIT: ${{ inputs.template_commit }}
+          HOSTED_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          [[ "$REPOSITORY_ID" == 1350406315 && "$OWNER_ID" == 103489700 && "$GITHUB_ACTOR" == Sangeok && "$TRIGGERING_ACTOR" == Sangeok ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+          [[ "$GITHUB_REF" == refs/heads/harness/arm64-single-lease-trial && "$WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          [[ "$WORKFLOW_REF" == Sangeok/stagekeeper/.github/workflows/client-init-smoke.yml@refs/heads/harness/arm64-single-lease-trial ]]
+          [[ "$TEMPLATE_COMMIT" == 7b3370fa27df1a5702b80eb0cb8962cbde70a154 ]]
+          [[ "$HOSTED_ENVIRONMENT" == github-hosted && "$(uname -m)" == arm64 && "$(sw_vers -productVersion)" == 15.* ]]
+          echo "GitHub-hosted ARM64 macOS 15, exact owner and branch; no release receipt."
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check shell syntax and strict aggregation contract
+        shell: bash
+        run: |
+          bash -n scripts/rehearsals/client-init/single-lease-trial/run.sh
+          bash -n scripts/rehearsals/client-init/single-lease-trial/scenario.sh
+          node --test scripts/rehearsals/client-init/single-lease-trial/validate.test.mjs
+      - name: Check out only the existing private smoke templates
+        uses: actions/checkout@v5
+        with:
+          ref: 7b3370fa27df1a5702b80eb0cb8962cbde70a154
+          repository: Sangeok/harness-templates
+          token: ${{ secrets.E2E_TEMPLATES_TOKEN }}
+          path: .trial-private-templates
+          persist-credentials: false
+      - name: Run independent native user scenarios
+        id: trial
+        shell: bash
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          TEMPLATE_COMMIT: ${{ inputs.template_commit }}
+        run: bash scripts/rehearsals/client-init/single-lease-trial/run.sh
   record:
     name: record
     needs: [claude]
