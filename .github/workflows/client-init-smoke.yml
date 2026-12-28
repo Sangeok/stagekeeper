@@ -1,292 +1,66 @@
-name: client-init-smoke
-
+name: client-init-smoke (macOS 26 diagnostic only)
 on:
-  pull_request:
-    branches: [dev]
-    paths:
-      - "scripts/rehearsals/smoke-server*"
-      - "plugin/**"
-      - "src/server/**"
-      - "src/app/api/**"
-      - "prisma/**"
-      - "scripts/rehearsals/rehearse-client-init-smoke.ts"
-      - "scripts/rehearsals/support/**"
-      - "scripts/rehearsals/client-init/**"
-      - "scripts/rehearsals/rehearsal-compatibility.test.mjs"
-      - "scripts/checks/rehearsal-boundaries.test.mjs"
-      - "scripts/rehearsals/client-init-smoke-steps.mjs"
-      - "scripts/rehearsals/gate-environment.mjs"
-      - "scripts/rehearsals/rehearse-codex-macos.mjs"
-      - "scripts/rehearsals/codex-init-eval.mjs"
-      - "scripts/rehearsals/agent-eval/codex-init-eval*.mjs"
-      - "scripts/rehearsals/agent-eval/stagekeeper-eval-dry-run"
-      - "scripts/rehearsals/client-ci-contract.mjs"
-      - "scripts/rehearsals/gate-record.mjs"
-      - "scripts/windows/package-windows-plugin.mjs"
-      - "scripts/macos/package-plugin.mjs"
-      - ".github/actions/gate-record/**"
-      - ".github/workflows/client-init-smoke.yml"
-      - ".github/actions/smoke-database/**"
   workflow_dispatch:
     inputs:
-      template_commit:
-        description: Full private template commit SHA
-        required: true
-        default: 7b3370fa27df1a5702b80eb0cb8962cbde70a154
-        type: string
       verification_sha:
-        description: Exact head SHA of an owner-dispatched, non-recording development PR preview
-        required: false
+        description: Exact diagnostic verifier commit SHA
+        required: true
         type: string
-
+      template_commit:
+        description: Pinned private template commit
+        required: true
+        type: string
 permissions:
   contents: read
-
-concurrency:
-  group: client-init-smoke-${{ github.ref }}
-  cancel-in-progress: true
-
+  pull-requests: read
 jobs:
-  claude:
-    if: github.event_name == 'pull_request'
-    name: claude (${{ matrix.os }}, ${{ matrix.scenario }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2022
-            scenario: new-user
-            pg: windows-x64
-            leg: windows_new_user
-          - os: windows-2022
-            scenario: update
-            pg: windows-x64
-            leg: windows_update
-          - os: macos-15-intel
-            scenario: new-user
-            pg: darwin-x64
-            leg: macos_new_user
-          - os: macos-15-intel
-            scenario: update
-            pg: darwin-x64
-            leg: macos_update
-    outputs:
-      summary_windows_new_user: ${{ steps.smoke.outputs.summary_windows_new_user }}
-      summary_windows_update: ${{ steps.smoke.outputs.summary_windows_update }}
-      summary_macos_new_user: ${{ steps.smoke.outputs.summary_macos_new_user }}
-      summary_macos_update: ${{ steps.smoke.outputs.summary_macos_update }}
-    env: &client_install_env
-      PG_PORT: "45432"
-      TEST_DB: postgresql://postgres@127.0.0.1:45432/stagekeeper_test_e2e
-      DISABLE_AUTOUPDATER: "1"
-    steps: &client_install_steps
-      - name: Check that the smoke secrets are available
-        id: gate
-        shell: bash
-        env:
-          TEMPLATES_TOKEN: ${{ secrets.E2E_TEMPLATES_TOKEN }}
-          UNTRUSTED_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-          FIX_BRANCH: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'harness/auto-fix-') }}
-        run: |
-          if [ "$FIX_BRANCH" = "true" ]; then
-            echo "::notice::An automatic-fix pull request does not receive the private templates"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          elif [ "$UNTRUSTED_PR" = "true" ]; then
-            echo "::notice::A fork pull request does not receive the private templates"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          elif [ -z "$TEMPLATES_TOKEN" ]; then
-            echo "::notice::E2E_TEMPLATES_TOKEN is not available to this run, so the client smoke is skipped"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/checkout@v5
-        if: steps.gate.outputs.ready == 'true'
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        if: steps.gate.outputs.ready == 'true'
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install dependencies
-        if: steps.gate.outputs.ready == 'true'
-        run: npm ci --no-audit --no-fund
-      - name: Generate Prisma client
-        if: steps.gate.outputs.ready == 'true'
-        run: npm run db:generate
-      - name: Prepare the smoke database
-        if: steps.gate.outputs.ready == 'true'
-        uses: ./.github/actions/smoke-database
-        with:
-          pg-package: ${{ matrix.pg }}
-          port: ${{ env.PG_PORT }}
-          database: stagekeeper_test_e2e
-      - name: Build the server
-        if: steps.gate.outputs.ready == 'true'
-        shell: bash
-        run: DATABASE_URL="$TEST_DB" npm run build
-      - name: Check out the private templates
-        if: steps.gate.outputs.ready == 'true'
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.template_commit || '7b3370fa27df1a5702b80eb0cb8962cbde70a154' }}
-          repository: Sangeok/harness-templates
-          token: ${{ secrets.E2E_TEMPLATES_TOKEN }}
-          path: plugin/templates
-          persist-credentials: false
-      - name: Install Claude Code (Windows)
-        if: steps.gate.outputs.ready == 'true' && runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          irm https://claude.ai/install.ps1 | iex
-          "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - name: Install Claude Code (macOS)
-        if: steps.gate.outputs.ready == 'true' && runner.os == 'macOS'
-        shell: bash
-        run: |
-          curl -fsSL https://claude.ai/install.sh | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Resolve the previous release
-        id: previous
-        env:
-          RELEASE_PREVIOUS: ${{ needs.plan.outputs.previous }}
-        if: steps.gate.outputs.ready == 'true' && matrix.scenario == 'update'
-        shell: bash
-        run: node scripts/rehearsals/client-init/resolve-previous.mjs
-      - name: Run the client init smoke
-        id: smoke
-        if: steps.gate.outputs.ready == 'true'
-        shell: pwsh
-        env:
-          LEG: ${{ matrix.leg }}
-          TEST_DATABASE_URL: ${{ env.TEST_DB }}
-          PLUGIN_BRANCH: ${{ github.head_ref || github.ref_name }}
-          PLUGIN_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          SCENARIO: ${{ matrix.scenario }}
-          TEMPLATE_COMMIT: ${{ inputs.template_commit || '7b3370fa27df1a5702b80eb0cb8962cbde70a154' }}
-          PREVIOUS_REF: ${{ steps.previous.outputs.commit }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $false
-          claude --version
-          $templates = Join-Path $env:GITHUB_WORKSPACE 'plugin/templates'
-          $summary = Join-Path $env:RUNNER_TEMP 'smoke-summary.json'
-          $arguments = @('--import', 'tsx', 'scripts/rehearsals/rehearse-client-init-smoke.ts', '--client', 'claude', '--scenario', $env:SCENARIO, '--templates', $templates, '--template-commit', $env:TEMPLATE_COMMIT, '--plugin-source', 'github-branch', '--plugin-branch', $env:PLUGIN_BRANCH, '--plugin-commit', $env:PLUGIN_COMMIT)
-          if ($env:PREVIOUS_REF) { $arguments += @('--previous-ref', $env:PREVIOUS_REF) }
-          node @arguments | Tee-Object -FilePath $summary
-          $code = $LASTEXITCODE
-          if (Test-Path $summary) {
-            $line = Get-Content $summary | Select-Object -Last 1
-            "``````json`n$line`n``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            "summary_$($env:LEG)=$line" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          }
-          if ($code -eq 0 -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
-            "provenance_$($env:LEG)=$($env:GITHUB_RUN_ID):$($env:GITHUB_RUN_ATTEMPT):$($env:PLUGIN_COMMIT)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          }
-          exit $code
-  plan:
-    name: Resolve exact native installation inputs
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      previous: ${{ steps.refs.outputs.previous }}
-      version: ${{ steps.refs.outputs.version }}
+  native-arm-diagnostic26:
+    name: macOS 26 ARM64 non-recording native installation diagnostic
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 2
           persist-credentials: false
-      - name: Validate the release or exact owner-dispatched PR preview
-        id: refs
+      - name: Pin product and verifier, confirm trusted owner dispatch and native platform
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TEMPLATE_COMMIT: ${{ inputs.template_commit }}
           VERIFY_SHA: ${{ inputs.verification_sha }}
+          TEMPLATE_COMMIT: ${{ inputs.template_commit }}
           WORKFLOW_SHA: ${{ github.workflow_sha }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          HOSTED_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REPOSITORY" == Sangeok/stagekeeper && "$GITHUB_REF_TYPE" == branch ]]
-          [[ "$GITHUB_SHA" == "$WORKFLOW_SHA" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          [[ "$TEMPLATE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
-          case "$GITHUB_REF" in
-            refs/heads/dev|refs/heads/main) [[ -z "$VERIFY_SHA" ]];;
-            refs/heads/harness/auto-fix-*) exit 1;;
-            refs/heads/harness/*)
-              [[ "$VERIFY_SHA" == "$GITHUB_SHA" && "$GITHUB_ACTOR" == "$GITHUB_REPOSITORY_OWNER" && "$TRIGGERING_ACTOR" == "$GITHUB_REPOSITORY_OWNER" ]]
-              [[ "$TEMPLATE_COMMIT" == "7b3370fa27df1a5702b80eb0cb8962cbde70a154" ]]
-              head="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f base=dev -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq 'if length == 1 and .[0].head.repo.full_name == .[0].base.repo.full_name and .[0].user.login == .[0].base.repo.owner.login then .[0].head.sha else "" end')"
-              [[ "$head" == "$GITHUB_SHA" ]];;
-            *) exit 1;;
-          esac
-          head="$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)"
-          previous="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
-          version="$(node -p 'require("./plugin/.claude-plugin/plugin.json").version')"
-          [[ "$head" == "$GITHUB_SHA" && "$previous" =~ ^[a-f0-9]{40}$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          printf 'previous=%s\nversion=%s\n' "$previous" "$version" >> "$GITHUB_OUTPUT"
-  native-windows:
-    name: Native Windows installation (${{ matrix.scenario }})
-    needs: [plan]
-    runs-on: windows-2022
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - scenario: new-user
-            pg: windows-x64
-            leg: windows_new_user
-          - scenario: update
-            pg: windows-x64
-            leg: windows_update
-    outputs:
-      summary_windows_new_user: ${{ steps.smoke.outputs.summary_windows_new_user }}
-      summary_windows_update: ${{ steps.smoke.outputs.summary_windows_update }}
-      provenance_windows_new_user: ${{ steps.smoke.outputs.provenance_windows_new_user }}
-      provenance_windows_update: ${{ steps.smoke.outputs.provenance_windows_update }}
-    env: *client_install_env
-    steps: *client_install_steps
-  native-arm:
-    name: Native Apple Silicon installation (new user and update)
-    needs: [plan]
-    runs-on: macos-15
-    timeout-minutes: 45
-    outputs:
-      summary_macos_new_user: ${{ steps.smoke.outputs.summary_macos_new_user }}
-      summary_macos_update: ${{ steps.smoke.outputs.summary_macos_update }}
-      provenance: ${{ steps.smoke.outputs.provenance }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
+          [[ "$GITHUB_REPOSITORY" == Sangeok/stagekeeper && "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_TYPE" == branch ]]
+          [[ "$GITHUB_ACTOR" == Sangeok && "$TRIGGERING_ACTOR" == Sangeok && "$GITHUB_REPOSITORY_OWNER" == Sangeok ]]
+          [[ "$GITHUB_REF" == refs/heads/harness/arm64-macos26-diagnostic-20261229 && "$GITHUB_REF_NAME" == harness/arm64-macos26-diagnostic-20261229 ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$VERIFY_SHA" == "$GITHUB_SHA" && "$WORKFLOW_SHA" == "$GITHUB_SHA" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$TEMPLATE_COMMIT" == 7b3370fa27df1a5702b80eb0cb8962cbde70a154 ]]
+          [[ "$(git rev-parse HEAD^)" == 0a22986b84de46d0c8d72923cfcaeeff45188738 ]]
+          [[ "$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)" == "$GITHUB_SHA" ]]
+          [[ "$(git ls-remote --exit-code origin refs/heads/harness/arm64-native-install-gate | cut -f1)" == 0a22986b84de46d0c8d72923cfcaeeff45188738 ]]
+          [[ "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" == afc586ec0821478caafe1cc72e3b3c7ea60f8ffe ]]
+          [[ "$(git ls-remote --exit-code origin refs/heads/dev | cut -f1)" == 93e60daef260d8959a78c260c2a2a7f7617789a6 ]]
+          gh api repos/Sangeok/stagekeeper/pulls/808 --jq '. | select(.state == "open" and .head.sha == "0a22986b84de46d0c8d72923cfcaeeff45188738" and .head.ref == "harness/arm64-native-install-gate" and .head.repo.full_name == "Sangeok/stagekeeper" and .base.ref == "dev" and .base.sha == "93e60daef260d8959a78c260c2a2a7f7617789a6" and .user.login == "Sangeok") | .head.sha' | grep -Fx 0a22986b84de46d0c8d72923cfcaeeff45188738
+          expected="$(printf '%s\n' .github/workflows/client-init-smoke.yml scripts/rehearsals/client-init/native-arm-diagnostic26/run.sh scripts/rehearsals/client-init/native-arm-diagnostic26/scenario.sh scripts/rehearsals/client-init/native-arm-diagnostic26/validate.mjs scripts/rehearsals/client-init/native-arm-diagnostic26/validate.test.mjs scripts/rehearsals/client-init/native-arm-diagnostic26/tcp-port.mjs | LC_ALL=C sort)"
+          [[ "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" == "$expected" ]]
+          [[ "$HOSTED_ENVIRONMENT" == github-hosted && "$(uname -m)" == arm64 && "$(sw_vers -productVersion)" == 26.* ]]
+          printf 'Diagnostic only; product %s, verifier %s, previous %s, template %s; OS %s / %s\n' 0a22986b84de46d0c8d72923cfcaeeff45188738 "$GITHUB_SHA" afc586ec0821478caafe1cc72e3b3c7ea60f8ffe "$TEMPLATE_COMMIT" "$(sw_vers -productVersion)" "$(uname -m)"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Check the native receipt contract
+      - name: Verify diagnostic receipt contract and identical assertion logic
         shell: bash
-        run: |
-          bash -n scripts/rehearsals/client-init/native-arm/run.sh
-          bash -n scripts/rehearsals/client-init/native-arm/scenario.sh
-          node --test scripts/rehearsals/client-init/native-arm/*.test.mjs
-      - name: Require trusted dispatch before private template checkout
-        id: gate
-        shell: bash
-        env:
-          TRUSTED_PLAN: ${{ needs.plan.result }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$TRUSTED_PLAN" == success ]]
-          echo "ready=true" >> "$GITHUB_OUTPUT"
+          bash -n scripts/rehearsals/client-init/native-arm-diagnostic26/run.sh
+          bash -n scripts/rehearsals/client-init/native-arm-diagnostic26/scenario.sh
+          node --test scripts/rehearsals/client-init/native-arm-diagnostic26/validate.test.mjs
       - name: Check out the selected private smoke template
-        if: steps.gate.outputs.ready == 'true'
         uses: actions/checkout@v5
         with:
           repository: Sangeok/harness-templates
@@ -294,59 +68,13 @@ jobs:
           token: ${{ secrets.E2E_TEMPLATES_TOKEN }}
           path: .native-smoke-templates
           persist-credentials: false
-      - name: Run two isolated macOS user installations
-        id: smoke
+      - name: Run two isolated no-model macOS 26 native user installations
         shell: bash
         env:
-          PREVIOUS_COMMIT: ${{ needs.plan.outputs.previous }}
+          DIAGNOSTIC_PRODUCT_SHA: 0a22986b84de46d0c8d72923cfcaeeff45188738
+          PRODUCT_BRANCH: harness/arm64-native-install-gate
+          PREVIOUS_COMMIT: afc586ec0821478caafe1cc72e3b3c7ea60f8ffe
           TEMPLATE_COMMIT: ${{ inputs.template_commit }}
           WORKFLOW_SHA: ${{ github.workflow_sha }}
           HOSTED_ENVIRONMENT: ${{ runner.environment }}
-        run: bash scripts/rehearsals/client-init/native-arm/run.sh
-  installation-gate:
-    name: Validate all four native installation receipts
-    if: always() && github.event_name == 'workflow_dispatch'
-    needs: [plan, native-windows, native-arm]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      summary_windows_new_user: ${{ steps.aggregate.outputs.summary_windows_new_user }}
-      summary_windows_update: ${{ steps.aggregate.outputs.summary_windows_update }}
-      summary_macos_new_user: ${{ steps.aggregate.outputs.summary_macos_new_user }}
-      summary_macos_update: ${{ steps.aggregate.outputs.summary_macos_update }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - name: Validate raw job outcomes, run provenance and ordered assertions
-        id: aggregate
-        env:
-          INSTALL_NEEDS: ${{ toJSON(needs) }}
-          TEMPLATE_COMMIT: ${{ inputs.template_commit }}
-        run: node scripts/rehearsals/client-init/native-arm/aggregate.mjs
-  record:
-    name: record
-    needs: [installation-gate]
-    if: ${{ always() && github.repository == 'Sangeok/stagekeeper' && github.event_name == 'workflow_dispatch' && !inputs.verification_sha && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - uses: ./.github/actions/gate-record
-        with:
-          workflow: client-init-smoke
-          result: ${{ needs.installation-gate.result }}
-          summaries: ${{ toJSON(needs.installation-gate.outputs) }}
-          legs: windows_new_user,windows_update,macos_new_user,macos_update
+        run: bash scripts/rehearsals/client-init/native-arm-diagnostic26/run.sh
