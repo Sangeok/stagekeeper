@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { DEMO } from "./demo.mjs";
 import { sceneRoute } from "./scenes.mjs";
 
-export const SAMPLES = Object.freeze({ slug: DEMO.slug, key: DEMO.itemKey });
+export const SAMPLES = Object.freeze({ slug: DEMO.slug, key: DEMO.itemKey, runId: DEMO.announcementRunId });
 const APP = "src/app/";
 const SCENE_FILE = /^tests\/screens\/([^/]+)\.json$/;
 const PAGE_FILE = /^page\.(?:tsx|ts|jsx|js)$/;

@@ -2138,3 +2138,11 @@ Mark anything that reads wrong here; it gets fixed in this file first, then in c
 - Workspace conflict: "workspace sync conflicted; retry project_sync"
 
 Each outcome counts against its actual caller token, including in-scope rejected attempts. Query-only calls produce no outcome ledger row.
+
+
+## Release announcements (local file only)
+
+- Projects entry: **Workflows without a repository** → **Open release announcements**. No repository or development board is required.
+- **Release announcements** lists **Saved announcements** by title, version and state. Account storage keeps the inputs, draft revisions and review notes; only the approved draft text is downloaded. **Create draft** assembles text from the **Approved change**, **Source**, **Approval evidence**, **Intended audience**, **Brand revision** and **Brand guidance** supplied by the owner. Scope is always **Preview only**. Approval of a change or a merge does not prove it was released. There is no Released option. Adding inputs is a user assertion, not automated proof or publication.
+- **Review notes** → **Mark review passed** or **Request changes**. Successful review moves the draft to **Waiting for owner approval**; it does not authorize a file. **Decision note** → **Approve this revision for download** or **Send back to drafting**.
+- **Download approved text** downloads the displayed version; it does not send or post an announcement. **Revise inputs or draft** offers **Save new revision** (manually entered text) or **Rebuild from inputs** (local assembly); either requires a fresh review and decision. Show the stored draft revision separately from the run version. Only a draft matching the approved statements and release labels can pass review; correct a source statement and rebuild to change the final wording. The example workflow designs remain read-only.

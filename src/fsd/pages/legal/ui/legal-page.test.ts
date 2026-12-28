@@ -11,7 +11,7 @@ import { GOVERNING_LAW, REFUND_TERMS } from "../model/terms-sections";
 import { PrivacyPage, TermsPage } from "./legal-page";
 
 const OPENED_ON = "2026-12-20";
-const PRIVACY_DATE = "Effective December 23, 2026";
+const PRIVACY_DATE = "Effective December 26, 2026";
 const TERMS_DATE = "Effective December 11, 2026";
 const privacy = (checkoutOpenedOn: string | null = null) => visibleText(renderToStaticMarkup(createElement(PrivacyPage, { checkoutOpenedOn })));
 const terms = (checkoutOpenedOn: string | null = null) => visibleText(renderToStaticMarkup(createElement(TermsPage, { checkoutOpenedOn })));
@@ -49,6 +49,17 @@ it("the privacy policy names what is stored, who processes it, where, and how to
     "one-way hash of the GitHub numeric ID for one year",
     "under 16",
   ]) assert.ok(text.includes(fact), fact);
+});
+
+it("names the announcement inputs, revisions and recorded decisions whether checkout is open or closed", () => {
+  for (const text of [privacy(), privacy(OPENED_ON)]) {
+    for (const fact of [
+      "approved changes, sources and approval evidence you enter",
+      "the intended audience, and your brand guidance and its version",
+      "draft text and its revisions, review and approval decisions and notes",
+      "the account and time of each review or decision",
+    ]) assert.ok(text.includes(fact), fact);
+  }
 });
 
 it("the terms carry the decided refund rule and governing law word for word", () => {

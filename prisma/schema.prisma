@@ -22,6 +22,7 @@ model User {
   usageWindowStartedAt DateTime?
   usageRunCount Int @default(0)
   usageResetPasses UsageResetPass[]
+  workflowSpace WorkflowWorkspace?
   ownedProjects Project[] @relation("ProjectOwner")
   projectAvailabilityEvents ProjectAvailabilityEvent[]
   requestRateWindows RequestRateWindow[]
@@ -1061,4 +1062,59 @@ model PipelineRecipeBinding {
   revokedAt  DateTime?
   pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
   recipe     SharedPipelineRecipe @relation(fields: [recipeId, revision], references: [recipeId, revision], onDelete: Restrict)
+}
+
+model WorkflowWorkspace {
+  id          String @id @default(cuid())
+  ownerUserId String @unique
+  owner       User   @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  runs        WorkflowInstance[]
+}
+
+model WorkflowInstance {
+  id              String @id @default(cuid())
+  workspaceId     String
+  requestId       String
+  recipe          String
+  recipeRevision  Int
+  version         Int
+  phase           String
+  artifactVersion Int
+  reviewVersion   Int?
+  decisionVersion Int?
+  createdAt       DateTime @default(now())
+  workspace       WorkflowWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  artifacts       WorkflowArtifact[]
+
+  @@unique([workspaceId, requestId])
+  @@index([workspaceId, recipe, createdAt])
+}
+
+model WorkflowArtifact {
+  runId    String
+  revision Int
+  input    Json
+  text     String
+  run      WorkflowInstance @relation(fields: [runId], references: [id], onDelete: Cascade)
+  entries  WorkflowEntry[]
+
+  @@id([runId, revision])
+}
+
+model WorkflowEntry {
+  runId           String
+  version         Int
+  artifactVersion Int
+  contract        String
+  contractRevision Int
+  actor           String
+  purpose         String
+  choice          String
+  note            String?
+  basedOnVersion  Int?
+  createdAt       DateTime @default(now())
+  artifact        WorkflowArtifact @relation(fields: [runId, artifactVersion], references: [runId, revision], onDelete: Cascade)
+
+  @@id([runId, version])
+  @@index([runId, artifactVersion])
 }
