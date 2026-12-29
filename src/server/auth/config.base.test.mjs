@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AFTER_SIGN_IN, authConfigBase, signInDestination } from "./config.base";
 
-const call = (pathname, user, method = "GET") =>
-  authConfigBase.callbacks.authorized({ auth: user ? { user } : null, request: { method, nextUrl: new URL(`http://h.local${pathname}`) } });
+const call = (pathname, user, method = "GET", headers = {}) =>
+  authConfigBase.callbacks.authorized({ auth: user ? { user } : null, request: { method, headers: new Headers(headers), nextUrl: new URL(`http://h.local${pathname}`) } });
 
 function assertSignInRedirect(response, callbackUrl, status = 307) {
   assert.ok(response instanceof Response);
@@ -51,6 +51,16 @@ describe("authorized", () => {
     for (const method of ["POST", "PUT", "DELETE", "OPTIONS"]) {
       assertSignInRedirect(call("/connect?from=terminal", null, method), "/connect", 303);
     }
+  });
+  it("lets a signed-out Server Action request reach the sign-in check inside the action", () => {
+    for (const path of ["/projects", "/p/x/pipeline", "/settings/account"]) {
+      assert.equal(call(path, null, "POST", { "Next-Action": "fixture" }), true, path);
+    }
+  });
+  it("keeps every other signed-out request to a protected page at the proxy", () => {
+    assertSignInRedirect(call("/projects", null, "GET", { "Next-Action": "fixture" }), "http://h.local/projects");
+    assertSignInRedirect(call("/projects", null, "POST"), "http://h.local/projects");
+    assertSignInRedirect(call("/connect", null, "POST", { "Next-Action": "fixture" }), "/connect", 303);
   });
   it("routes a restricted device request to the account settings without its query", () => {
     for (const [method, status] of [["GET", 307], ["HEAD", 307], ["POST", 303]]) {
