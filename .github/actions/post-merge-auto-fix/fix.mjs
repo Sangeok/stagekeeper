@@ -37,6 +37,7 @@ export const CHECK_SCRIPTS = Object.freeze([
   "scripts/rehearsals/agent-eval/agent-eval-summary.mjs",
   "scripts/rehearsals/client-init/native-arm/aggregate.mjs",
   "scripts/rehearsals/client-init/native-arm/run.sh",
+  "scripts/rehearsals/client-init/native-arm/runner-policy.mjs",
   "scripts/rehearsals/client-init/native-arm/scenario.sh",
   "scripts/rehearsals/client-init/resolve-previous.mjs",
   "scripts/rehearsals/rehearse-client-init-smoke.ts",
