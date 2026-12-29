@@ -387,6 +387,8 @@ commits that were already green on `dev`.
   Read the other open `[gate]` issues too, and stop when one concerns a change in this
   promotion. When only the `record` job of a gate run failed, re-run that job; it
   reuses the gate job's outputs and starts no model.
+  When `abandoned` or `cancelled` is the only problem in a manual `client-init-smoke`
+  installation, the record keeps valid receipts and opens no issue. Promotion stays blocked.
 - A post-merge run on `dev` or `main` that fails is rerun once by the
   `post-merge-failure-record` workflow, and the failure and the rerun result are
   recorded in a `[post-merge] <workflow>/<job>: <step>` issue. Triage that issue.
@@ -415,6 +417,12 @@ commits that were already green on `dev`.
   when shipped `plugin/` files changed. Stop unless every job is green, and promote
   only the commit their summaries name. Both check plugin installation and init
   only; neither runs the pipeline.
+  If a native installation job in a manual `client-init-smoke` run fails or never
+  gets a runner, dispatch the full workflow again for the same commit with the same
+  inputs. The installation gate requires all four receipts to match the current run
+  ID, attempt and commit. `gh run rerun --failed` starts a new attempt and can reuse
+  receipts from successful jobs in the earlier attempt. The gate rejects those receipts
+  even when the run ID and commit match. If only `record` failed, use the exception above.
 - Before promoting, confirm a green `shared-distribution-acceptance` run on the `dev`
   commit being promoted (`gh run list --workflow shared-distribution-acceptance.yml
   --commit <sha>`). It installs and updates the real Codex bundle on Windows and macOS

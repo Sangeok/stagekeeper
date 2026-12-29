@@ -330,6 +330,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      record_conclusion: ${{ steps.aggregate.outputs.record_conclusion }}
       summary_windows_new_user: ${{ steps.aggregate.outputs.summary_windows_new_user }}
       summary_windows_update: ${{ steps.aggregate.outputs.summary_windows_update }}
       summary_macos_new_user: ${{ steps.aggregate.outputs.summary_macos_new_user }}
@@ -368,6 +369,12 @@ jobs:
       - uses: ./.github/actions/gate-record
         with:
           workflow: client-init-smoke
-          result: ${{ needs.installation-gate.result }}
+          result: >-
+            ${{ needs.installation-gate.result == 'success' && needs.installation-gate.outputs.record_conclusion == 'success' && 'success'
+                || needs.installation-gate.result == 'failure' && (needs.installation-gate.outputs.record_conclusion == 'abandoned'
+                || needs.installation-gate.outputs.record_conclusion == 'cancelled') && needs.installation-gate.outputs.record_conclusion
+                || !needs.installation-gate.outputs.record_conclusion && (needs.installation-gate.result == 'abandoned'
+                || needs.installation-gate.result == 'cancelled') && needs.installation-gate.result
+                || 'failure' }}
           summaries: ${{ toJSON(needs.installation-gate.outputs) }}
           legs: windows_new_user,windows_update,macos_new_user,macos_update
