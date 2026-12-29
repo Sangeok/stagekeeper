@@ -1,6 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { z } from "zod";
-import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 import { billingFacts } from "./evidence-facts";
 import { evidenceId, InvalidBillingEvidence, readPolarEvidence, type EvidenceTransport } from "./evidence-source";
 
@@ -18,9 +18,10 @@ const observation = z.object({
   observedAt: z.date().refine(value => value.getTime() <= Date.now()).transform(value => new Date(value.getTime())),
 });
 
-type SourceConfig = z.input<typeof sourceConfig>;
+export type SourceConfig = z.input<typeof sourceConfig>;
 type Observation = z.input<typeof observation>;
 type Outcome = "applied" | "unchanged" | "stale" | "conflict" | "unavailable" | "invalid" | "closed" | "missing_member";
+type Facts = ReturnType<typeof billingFacts>;
 
 export function localBillingTarget(env: Readonly<Record<string, string | undefined>>) {
   const connectionString = env.DATABASE_URL;
@@ -29,11 +30,28 @@ export function localBillingTarget(env: Readonly<Record<string, string | undefin
     const url = new URL(connectionString);
     const database = url.pathname.slice(1);
     if (!["postgres:", "postgresql:"].includes(url.protocol) || !LOOPBACK_HOSTS.has(url.hostname.toLowerCase())
-      || !SYNTHETIC_DATABASES.has(database) || url.search || url.hash) return null;
+      || !SYNTHETIC_DATABASES.has(database) || /[?#]/.test(connectionString) || url.port === "0") return null;
     return { connectionString: url.href, database };
   } catch {
     return null;
   }
+}
+
+export function evidenceDatabase(connectionString: string) {
+  return new PrismaClient({ adapter: new PrismaPg({
+    connectionString, connectionTimeoutMillis: DATABASE_TIMEOUT_MS, statement_timeout: DATABASE_TIMEOUT_MS,
+  }) });
+}
+
+async function retainsHistory(tx: Prisma.TransactionClient, userId: string, { agreements, movements }: Facts) {
+  const missingAgreement = await tx.billingAgreement.findFirst({
+    where: { userId, key: { notIn: agreements.map(row => row.key) } }, select: { key: true },
+  });
+  if (missingAgreement) return false;
+  const missingMovement = await tx.billingMovement.findFirst({
+    where: { agreement: { userId }, key: { notIn: movements.map(row => row.key) } }, select: { key: true },
+  });
+  return !missingMovement;
 }
 
 async function storeFacts(
@@ -41,8 +59,10 @@ async function storeFacts(
   userId: string,
   memberCreatedAt: Date,
   observedAt: Date,
-  { digest, agreements, movements }: ReturnType<typeof billingFacts>,
+  facts: Facts,
+  preserveHistory: boolean,
 ): Promise<Outcome> {
+  const { digest, agreements, movements } = facts;
   return db.$transaction(async tx => {
     const [member] = await tx.$queryRaw<{ createdAt: Date }[]>`
       SELECT "createdAt" FROM "User" WHERE "id" = ${userId} FOR UPDATE
@@ -52,6 +72,7 @@ async function storeFacts(
     if (previous) {
       if (previous.observedAt > observedAt) return "stale";
       if (previous.observedAt.getTime() === observedAt.getTime()) return previous.digest === digest ? "unchanged" : "conflict";
+      if (preserveHistory && !await retainsHistory(tx, userId, facts)) return "conflict";
       await tx.billingSnapshot.delete({ where: { userId } });
     }
     await tx.billingSnapshot.create({ data: { userId, observedAt, digest } });
@@ -59,6 +80,21 @@ async function storeFacts(
     await tx.billingMovement.createMany({ data: movements });
     return "applied";
   }, { maxWait: DATABASE_TIMEOUT_MS, timeout: DATABASE_TIMEOUT_MS });
+}
+
+export async function reconcileMemberEvidence(
+  db: PrismaClient, source: SourceConfig, member: { id: string; createdAt: Date }, observedAt: Date, preserveHistory: boolean,
+): Promise<Outcome> {
+  const { id: userId, createdAt: memberCreatedAt } = member;
+  if (!evidenceId.safeParse(userId).success || observedAt < memberCreatedAt) return "invalid";
+  const { organizationId, products, transport } = source;
+  try {
+    const evidence = await readPolarEvidence(organizationId, userId, transport);
+    const facts = billingFacts(organizationId, userId, products, evidence, { memberCreatedAt, observedAt });
+    return await storeFacts(db, userId, memberCreatedAt, observedAt, facts, preserveHistory);
+  } catch (error) {
+    return error instanceof InvalidBillingEvidence ? "invalid" : "unavailable";
+  }
 }
 
 export async function reconcileBillingEvidence(config: SourceConfig, input: Observation): Promise<Outcome> {
@@ -69,22 +105,15 @@ export async function reconcileBillingEvidence(config: SourceConfig, input: Obse
   if (!source.success || !requested.success) return "invalid";
 
   const { userId, observedAt } = requested.data;
-  const { organizationId, products, transport } = source.data;
-  const db = new PrismaClient({ adapter: new PrismaPg({
-    connectionString: target.connectionString, connectionTimeoutMillis: DATABASE_TIMEOUT_MS,
-  }) });
+  const db = evidenceDatabase(target.connectionString);
   try {
     const [actual] = await db.$queryRaw<{ database: string }[]>`SELECT current_database()::text AS database`;
     if (actual?.database !== target.database) return "closed";
     const member = await db.user.findUnique({ where: { id: userId }, select: { createdAt: true } });
     if (!member) return "missing_member";
-    if (observedAt < member.createdAt) return "invalid";
-
-    const sourceEvidence = await readPolarEvidence(organizationId, userId, transport);
-    const facts = billingFacts(organizationId, userId, products, sourceEvidence, { memberCreatedAt: member.createdAt, observedAt });
-    return await storeFacts(db, userId, member.createdAt, observedAt, facts);
-  } catch (error) {
-    return error instanceof InvalidBillingEvidence ? "invalid" : "unavailable";
+    return await reconcileMemberEvidence(db, source.data, { id: userId, ...member }, observedAt, false);
+  } catch {
+    return "unavailable";
   } finally {
     await db.$disconnect().catch(() => undefined);
   }
