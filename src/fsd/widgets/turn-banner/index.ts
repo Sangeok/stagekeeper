@@ -1,4 +1,5 @@
 export { TurnBar } from "./ui/turn-bar";
+export { ClientChoice } from "./ui/client-choice";
 export { TurnBanner, TurnBannerTail } from "./ui/turn-banner";
 export { ItemNextStep } from "./ui/item-next-step";
 export { RunnerShort } from "./ui/runner-line";

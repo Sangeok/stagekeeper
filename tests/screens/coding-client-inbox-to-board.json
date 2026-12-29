@@ -1,0 +1,23 @@
+{
+  "route": "/p/demo/inbox",
+  "steps": [
+    {
+      "click": {
+        "role": "radio",
+        "name": "Codex"
+      }
+    },
+    {
+      "click": {
+        "role": "link",
+        "name": "Board"
+      }
+    },
+    {
+      "wait": {
+        "role": "link",
+        "name": "Open inbox"
+      }
+    }
+  ]
+}

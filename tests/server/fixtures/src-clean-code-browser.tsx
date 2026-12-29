@@ -5,6 +5,7 @@ import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks
 import { NewProjectForm } from "../../../src/fsd/features/create-project";
 import { CopyButton } from "../../../src/fsd/shared/ui/copy-button";
 import { DeviceName, DeviceRowScope, DeviceRowActions } from "@/fsd/features/manage-device";
+import { ClientChoice } from "../../../src/fsd/widgets/turn-banner/ui/client-choice";
 import { NextStepContent } from "../../../src/fsd/widgets/turn-banner/ui/next-step";
 import { TurnBanner } from "../../../src/fsd/widgets/turn-banner/ui/turn-banner";
 import { deriveTurn, turnItemOf, type Turn } from "../../../src/fsd/widgets/turn-banner/model/turn";
@@ -240,7 +241,7 @@ function TurnFixture() {
     <button onClick={() => setTab("/inbox")}>Show inbox tab</button>
     <button onClick={() => setSlug("beta")}>Change banner project</button>
     <PathnameContext.Provider value={projectPath(slug, tab)}>
-      <section id="turn"><TurnBanner turn={turn} slug={slug} inboxCount={1} /></section>
+      <section id="turn"><ClientChoice slug={slug}><TurnBanner turn={turn} slug={slug} inboxCount={1} /></ClientChoice></section>
     </PathnameContext.Provider>
   </>;
 }
