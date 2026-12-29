@@ -20,7 +20,7 @@ follow-up: []
 ## Summary
 
 화면을 연 뒤 로그인 쿠키가 없어진 사용자가 저장·변경 버튼을 누르면 로그인 화면으로 이동하지만, 결과를 확인하지 못했다는 알림이 함께 남는다.
-proxy가 Server Action 요청을 `/login`으로 307 이동시켜 클라이언트가 로그인 이동이 아닌 일반 오류를 받기 때문이다. 원인은 확인했고 수정 PR은 아직 없다.
+proxy가 Server Action 요청을 `/login`으로 307 이동시켜 클라이언트가 로그인 이동이 아닌 일반 오류를 받기 때문이다. Action 요청을 통과시켜 Action의 로그인 검사가 이동시키도록 고친다.
 
 ## Symptom
 
@@ -52,21 +52,21 @@ proxy가 Server Action 요청을 `/login`으로 307 이동시켜 클라이언트
 
 ## Fix
 
-- Approach: 미로그인 Server Action 요청이 클라이언트에서 로그인 이동으로 처리되게 한다. Action까지 통과시켜 `requireUser`가 이동시키는 방법과 proxy가 Action용 이동 응답을 돌려주는 방법을 비교해 정한다.
+- Approach: proxy가 `Next-Action` 헤더가 있는 POST만 통과시키고, Action의 `src/server/auth/guard.ts` 검사가 로그인 화면으로 이동시킨다. 끝난 세션이 이미 쓰는 경로와 같다. proxy가 Action용 이동 응답을 만드는 방법은 Next.js 내부 응답 헤더에 의존해 고르지 않는다.
 - Alternatives: 화면마다 `UnrecognizedActionError`를 숨기는 방법은 배포 교체로 Action을 찾지 못한 경우까지 가리므로 고르지 않는다.
-- Affected files: `src/server/auth/config.base.ts`, `src/proxy.ts`와 관련 테스트
-- Out of scope: 로그인 후 복귀 주소
-- Design change: Action까지 통과시키려면 모든 Action이 스스로 로그인을 검사하는지 먼저 확인한다. 하나라도 proxy에만 의존하면 proposal을 쓴다.
+- Affected files: `src/server/auth/config.base.ts`와 관련 테스트
+- Out of scope: 로그인 후 복귀 주소, `/connect`의 Action 요청. 이 경로는 복귀 주소를 지키는 303 이동을 그대로 둔다.
+- Design change: 없음. 로그인·로그아웃을 제외한 모든 Action이 스스로 로그인을 검사함을 확인했고, `docs/architecture/system-overview.md`의 런타임 경계와 맞는다.
 
 ## Verification
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| 쿠키가 없을 때 알림 없이 로그인 화면으로 이동 | 위 재현 절차를 네 버튼에서 실행 | Not verified yet | 없음 |
-| 미로그인 요청이 데이터를 바꾸지 않음 | 모든 Action의 로그인 검사 확인과 거부 테스트 | Not verified yet | 없음 |
-| 응답 유실 때는 알림 유지 | POST를 중단하고 같은 버튼 실행 | Not verified yet | 없음 |
+| 쿠키가 없을 때 알림 없이 로그인 화면으로 이동 | 위 재현 절차를 네 버튼에서 실행 | 로컬 통과 | 2026-12-29 production build, Chromium. 네 버튼 모두 `/login`으로 이동하고 알림 없음 |
+| 미로그인 요청이 데이터를 바꾸지 않음 | 모든 Action의 로그인 검사 확인과 거부 테스트 | 로컬 통과 | 쿠키 없이 Action 44개를 직접 호출. 42개는 `/login` 이동, `/connect`의 2개는 proxy가 차단. 호출 전후 DB 69개 테이블이 같음 |
+| 응답 유실 때는 알림 유지 | POST를 중단하고 같은 버튼 실행 | 로컬 통과 | 네 버튼 모두 기존 알림 표시 |
 
-- Regression test: 수정할 때 로그인 설정 테스트에 Action 요청 사례를 추가한다.
+- Regression test: `src/server/auth/config.base.test.mjs`가 통과시키는 요청과 막는 요청을 확인하고, `src/server/auth/action-sign-in.test.ts`가 로그인 검사를 먼저 기다리지 않는 Action을 찾는다.
 
 ## Resolution
 

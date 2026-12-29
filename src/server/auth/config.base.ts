@@ -14,6 +14,7 @@ export const PUBLIC_EXACT = new Set([
 ]);
 const SIGN_IN_PATH = "/login";
 const CHECKOUT_SESSION_PARAM = "customer_session_token";
+const SERVER_ACTION_HEADER = "next-action";
 
 export const PUBLIC_PREFIXES = [SIGN_IN_PATH];
 export const AFTER_SIGN_IN = "/projects";
@@ -46,7 +47,7 @@ export const authConfigBase = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 8 },
   pages: { signIn: SIGN_IN_PATH },
   callbacks: {
-    authorized({ auth, request: { method, nextUrl } }) {
+    authorized({ auth, request: { method, headers, nextUrl } }) {
       const { pathname } = nextUrl;
       if (PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((r) => pathname.startsWith(r))) return true;
       if (pathname === DEVICE_CONNECT_PATH && (!auth?.user || auth.user.restricted)) {
@@ -54,7 +55,8 @@ export const authConfigBase = {
         const destination = auth?.user?.restricted ? ACCOUNT_SETTINGS_PATH : DEVICE_CONNECT_SIGN_IN_PATH;
         return Response.redirect(new URL(destination, nextUrl.href), status);
       }
-      return !!auth?.user || signInRedirect(nextUrl.href);
+      const checksSignInItself = method === "POST" && headers.has(SERVER_ACTION_HEADER);
+      return !!auth?.user || checksSignInItself || signInRedirect(nextUrl.href);
     },
   },
 } satisfies NextAuthConfig;
