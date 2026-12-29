@@ -25,7 +25,7 @@ export function AccountDeletedPage({ githubAccessUnconfirmed }: { githubAccessUn
           Each computer you connected keeps its local settings. Delete them there if you no longer need them.
         </p>
         <p>
-          <Link href="/" className={`text-sm ${LINK_CLASS}`}>Back to Stagekeeper</Link>
+          <Link href="/" className={`text-sm ${LINK_CLASS}`}>Back to Stagekeeper home</Link>
         </p>
       </div>
     </main>
