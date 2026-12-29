@@ -1,12 +1,12 @@
 ---
-status: "accepted"
+status: "superseded"
 date: "2026-12-13"
 applies-to: [".github/workflows/screen-judge.yml", ".github/actions/screen-judge/", ".github/workflows/screen-capture.yml", "scripts/verify/screens.mjs", "tests/screens/", "scripts/pr/", "AGENTS.md"]
 decision-makers: ["repository maintainer"]
 consulted: []
 informed: ["contributors", "Claude Code and Codex sessions"]
 supersedes: []
-superseded-by: null
+superseded-by: "0035"
 ---
 
 # 화면 파일을 바꾼 PR은 모델이 CI 사진을 PR 설명과 맞춰 보고, 어긋나면 complete가 병합을 멈춘다

@@ -7,9 +7,7 @@ npm run pr:preflight (see AGENTS.md). The existing gh --attach or browser path i
 when uploading local images or video; a local filename is not hosted evidence.
 Say why first, then what changed. When the change can affect more than the files it
 touches, name that reach in one line.
-When a screen changes, say what each changed screen shows: the screen judge checks the
-captured pictures against this section and the bug records and proposals linked below.
-When you say what a screen shows after a click, add a scene in tests/screens.
+The screen judge does not grade this section; write what the screens show in Screen checks.
 -->
 
 ## Related
@@ -19,6 +17,25 @@ Link the bug records, proposals and issues this change belongs to.
 "Fixes #N" in this body closes nothing: pull requests merge into dev, not the default
 branch. "Fixes #N" in a commit message closes the issue when that commit is promoted to
 main. Do not use it for [post-merge] or [gate] issues: AGENTS.md says when to close them.
+-->
+
+## Screen checks
+
+<!--
+Needed when src/fsd, src/app (outside src/app/api) or a scene in tests/screens changes. The
+screen judge compares only these items with the pictures CI takes at 375px and 1280px. Name
+every screen the change can alter, by its address or scene:<name>, before you open the pull
+request. For a state after a click, add a scene in tests/screens. Example, without the backticks:
+  `### /p/demo/backlog, scene:backlog-remove-confirm`
+  `- A button on the row of K-7 is exactly "Remove".`
+  `- [1280] [look] The "Backlog" tab is underlined.`
+End each item with one comparison: is exactly "...", starts with "...", contains "..." or
+does not contain "...". Compare a button or another label with is exactly. Start an item with
+[look] only for what no text can show, such as a color or a position. Any other sentence is
+refused. Put [375] or [1280] first when an item holds at one width.
+After the judge stops, adding items is free; removing or editing one needs the owner.
+If nothing on screen changes, or CI cannot show it, delete this section and write the reason
+line in Screens. A changed screen that no item names still stops the pull request.
 -->
 
 ## Screens
@@ -31,11 +48,10 @@ the body file and pass the same file with gh pr create --attach or gh pr edit --
 In the browser, drag the files into this box. Do not commit them. Capture fixture data only.
 If a screen could not be captured, write "Not captured: <reason>".
 If nothing on screen changes, write "No screen change: <reason>".
-The pr-screens check needs one of these when src/fsd, src/app (outside src/app/api) or a scene in
-tests/screens changes.
+The pr-screens check needs Screen checks or one of these two lines when src/fsd, src/app (outside
+src/app/api) or a scene in tests/screens changes; an attachment alone does not pass.
 For such a change the screen-capture workflow comments with the screens that differ from the base;
-attach the pictures from its artifact that show the change. The screen judge then comments whether
-each of those screens shows what the Summary says.
+attach the pictures from its artifact that show the change.
 When neither changes, you may delete this section. Keep Verification in every pull request.
 -->
 

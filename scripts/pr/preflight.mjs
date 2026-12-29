@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { docBasis, linkedDocs, section } from "../../.github/actions/screen-judge/basis.mjs";
 import { judgeScreens } from "../checks/verify-pr-screens.mjs";
 import { judgeLanguage } from "../checks/verify-written-language.mjs";
+import { screenNames } from "../verify/routes.mjs";
 
 const REPO = "Sangeok/stagekeeper";
 const BASE = "dev";
@@ -130,6 +132,22 @@ function staticTestChanges({ run, repo, base, merged, body }) {
   }
 }
 
+function treeScreens(run, merged, files) {
+  const listed = run("git", ["ls-tree", "-r", "--name-only", "-z", merged, "--", "src/app", "tests/screens"]).split("\0").filter(Boolean);
+  return screenNames([...listed, ...files]);
+}
+
+function linkedPlans(run, merged, body) {
+  return linkedDocs(section(body, "Related")).filter(file => file.startsWith("docs/proposals/")).flatMap(file => {
+    try {
+      const text = docBasis(file, run("git", ["show", `${merged}:${file}`]));
+      return text ? [{ file, text }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 function commandAt(repo) {
   return (file, args, inputText) => execFileSync(file, args, {
     cwd: repo, encoding: "utf8", input: inputText, stdio: [inputText === undefined ? "ignore" : "pipe", "pipe", "pipe"],
@@ -178,12 +196,15 @@ export function preflight(argv, { cwd = process.cwd(), run = commandAt(cwd), pri
   if (!OID.test(merged)) throw new Error("Could not verify the merge result");
   const language = judgeLanguage([{ where: "title", text: checked.title }, { where: "body", text: body }]);
   const files = args.command === "create" ? proposedFiles(run, checked) : pullFiles(run, args.pr, checked.fileCount);
-  const screens = judgeScreens({ body, files });
+  const screens = judgeScreens({ body, files, known: treeScreens(run, merged, files) });
   const tests = staticTestChanges({ run, repo, base: checked.base, merged, body });
   print(`Base ${checked.base} · head ${checked.head}`);
   print(`language: ${language.state} — ${language.description}`);
   print(`screens: ${screens.state} — ${screens.description}`);
   if (screens.state !== "success") for (const file of screens.screens) print(`- ${file}`);
+  if (screens.screens.length) for (const { file, text } of linkedPlans(run, merged, body)) {
+    print(`Not checked against the pictures. Copy what the screens must show from ${file} into Screen checks:\n${text}`);
+  }
   print(`test-changes (static only): ${tests.state}\n${tests.summary}`);
   if ([language, screens, tests].some(result => result.state !== "success")) return 1;
   if (!args.publish) return 0;
