@@ -40,6 +40,7 @@ it("offers draft creation without a repository and links directly to the account
   const html = renderToStaticMarkup(createElement(AnnouncementListPage, {
     create: action, runs: [{ id: "run-a", version: 4, phase: "review", title: "Search by stage name" }],
   }));
+  assert.match(html, /href="\/projects"[^>]*>Back to projects</);
   assert.match(html, /No repository is required/);
   assert.match(html, /saves the inputs, draft revisions, and review notes to your account/);
   assert.match(html, /href="\/workflows\/announcements\/run-a"[^>]*>Search by stage name/);
