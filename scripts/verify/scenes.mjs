@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { validateTestDatabaseUrl } from "../lib/test-database.mjs";
+import { saveScreenText } from "./screen-text.mjs";
 
 export const SCENES_DIR = "tests/screens";
 export const SNAPSHOT_SCHEMA = "screens_snapshot";
@@ -240,6 +241,7 @@ export async function captureScene({ newContext, baseUrl, scene, path, database 
     await page.evaluate(async () => { await document.fonts.ready; });
     if (scene.shot) await locate(page, scene.shot).screenshot({ path, animations: "disabled", timeout: STEP_TIMEOUT });
     else await page.screenshot({ path, fullPage: true, animations: "disabled" });
+    await saveScreenText(scene.shot ? locate(page, scene.shot) : page.locator("body"), path);
   } catch (error) {
     problem = firstLine(error);
   } finally {

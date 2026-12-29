@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { foundIn } from "./basis.mjs";
+import { decidedByText, shownText } from "./screen-text.mjs";
 
 export const MODEL = "claude-sonnet-5-5";
 export const EFFORT = "medium";
@@ -104,7 +105,7 @@ function sceneLines(scene) {
   return sides.flatMap(([name, side]) => describe(side, `${name}.png`, sides.length === 2));
 }
 
-export function screenMessage({ entry, files, statements }) {
+export function screenMessage({ entry, files, statements, screenText = null }) {
   return [
     `Screen: ${entry.route}`,
     ...sceneLines(entry.scene),
@@ -114,6 +115,7 @@ export function screenMessage({ entry, files, statements }) {
     "",
     "Statements:",
     ...statements.map(statement => `${statement.number}. ${oneLine(statement.text)}`),
+    ...(screenText ? ["", fence("screen-text", 'of="head.png"', shownText(screenText))] : []),
   ].join("\n");
 }
 
@@ -143,6 +145,15 @@ export function settle(first, second) {
 }
 
 export async function judgeScreenTwice(request) {
+  const decided = new Map((request.screenText ? decidedByText(request.statements, request.screenText) : []).map(answer => [answer.number, answer]));
+  const open = request.statements.filter(statement => !decided.has(statement.number));
+  if (!open.length) return { answers: [...decided.values()], cost: 0, calls: 0 };
+  const asked = await askTwice({ ...request, statements: open });
+  for (const answer of asked.answers) decided.set(answer.number, answer);
+  return { ...asked, answers: request.statements.map(statement => decided.get(statement.number)) };
+}
+
+async function askTwice(request) {
   const [first, second] = await Promise.all([judgeScreen(request), judgeScreen(request)]);
   return { answers: settle(first.answers, second.answers), cost: first.cost + second.cost, calls: 2 };
 }
@@ -210,7 +221,7 @@ export async function findWarnings({ items, sources, run = runClaude }) {
   }
 }
 
-export async function judgeScreen({ entry, files, statements, cwd, run = runClaude }) {
-  const { answer, cost } = await call(run, { prompt: SCREEN_PROMPT, schema: ANSWERS_SCHEMA, tools: "Read", input: screenMessage({ entry, files, statements }), cwd });
+export async function judgeScreen({ entry, files, statements, screenText, cwd, run = runClaude }) {
+  const { answer, cost } = await call(run, { prompt: SCREEN_PROMPT, schema: ANSWERS_SCHEMA, tools: "Read", input: screenMessage({ entry, files, statements, screenText }), cwd });
   return { answers: readAnswers(statements, answer), cost };
 }

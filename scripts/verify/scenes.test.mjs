@@ -151,6 +151,7 @@ function fakes({ failAt } = {}) {
     on() {}, off() {},
     waitForTimeout: async () => {},
     getByRole: (role, { name }) => locator(`${role}:${name}`),
+    locator: selector => locator(selector),
     goto: async url => { calls.push(["goto", url]); fail("goto"); },
     evaluate: async () => {},
     screenshot: async ({ path, fullPage }) => { calls.push(["shot page", path, fullPage]); },

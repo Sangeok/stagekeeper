@@ -163,7 +163,7 @@
         </table>
       </div>
       <p class="note">화면 표 밖의 이유로도 멈춥니다. 화면 파일을 바꿨는데 항목도 이유 줄도 없을 때, 멈춘 뒤 항목을 빼거나 고쳤을 때(<code>Screen checks changed after a stop</code>), 판정 자체가 실패했을 때(<code>the judge failed: …</code>)입니다. 판정 실패에는 모델 한도, 촬영 결과 없음, Screen checks 형식 오류가 있습니다.</p>
-      <p class="note">표 아래의 Warnings는 결과를 바꾸지 않습니다. 여러 내용을 담았거나 사진으로 알 수 없거나 모호한 항목, Summary나 bug 기록에만 있는 화면 문장, 채점하지 않는 proposal을 적습니다.</p>
+      <p class="note">표 아래의 Warnings는 결과를 바꾸지 않습니다. 여러 내용을 담았거나 사진으로 알 수 없거나 모호한 항목, Summary나 bug 기록에만 있는 화면 문장, 채점하지 않는 proposal을 적습니다. 항목이 말하지 않은 새 글과 없어진 글, 새로 옆이 잘린 글도 여기에 나옵니다. 의도한 변경인지 봅니다.</p>
     </section>
 
     <section class="chapter">
@@ -182,7 +182,7 @@
         <li><code>###</code> 제목에는 촬영 목록의 정확한 주소나 <code>scene:&lt;이름&gt;</code>을 적습니다. 항목이 같은 화면은 쉼표로 묶되 하나씩 모두 적습니다.</li>
         <li>항목은 375px와 1280px 둘 다에서 확인합니다. <code>[375]</code>나 <code>[1280]</code>으로 시작하면 그 폭만 확인합니다.</li>
         <li>한 항목에 한 가지만, 바뀐 뒤 사진에서 보이는 것만 적습니다.</li>
-        <li>글은 <code>is exactly "…"</code>, <code>starts with "…"</code>, <code>contains "…"</code>, <code>does not contain "…"</code> 가운데 하나로 끝나는 문장으로 적습니다. 단추와 라벨은 <code>is exactly</code>로 이름 전체를 적습니다. 색이나 위치처럼 글로 옮길 수 없는 것만 <code>[look]</code>을 붙여 적습니다. 다른 문장은 PR을 열기 전에 막힙니다.</li>
+        <li>글은 <code>is exactly "…"</code>, <code>starts with "…"</code>, <code>contains "…"</code>, <code>does not contain "…"</code> 가운데 하나로 끝나는 문장으로 적습니다. 단추와 라벨은 <code>is exactly</code>로 이름 전체를 적습니다. 색이나 위치처럼 글로 옮길 수 없는 것만 <code>[look]</code>을 붙여 적습니다. 다른 문장은 PR을 열기 전에 막힙니다. 좁은 폭에서 잘려 보여도 전체 글을 적으면 됩니다. 그림 파일 안의 글은 <code>[look]</code>으로 적습니다.</li>
         <li>멈춘 뒤 빠진 화면의 항목을 더하는 데는 승인이 필요 없고, 댓글에 <code>added after the first judgment</code>로 표시됩니다. 있던 항목을 빼거나 고치면 소유자의 승인이 필요합니다.</li>
         <li>바뀌지 않은 화면의 사진은 촬영할 때 항목에 있던 것만 남습니다. 그런 화면을 새로 적으면 새 커밋으로 다시 촬영합니다.</li>
       </ul>
@@ -290,7 +290,8 @@
             <p>촬영 댓글을 쓴 작업이 같은 head로 <code>screen-judge</code> 워크플로를 <code>dev</code>에서 시작합니다. 실행 이름은 <code>screen judge #&lt;PR 번호&gt; &lt;head SHA&gt;</code>입니다. 판정 코드는 늘 <code>dev</code>의 것이 돌기 때문에 PR이 자기 판정을 바꿀 수 없습니다.</p>
             <ol class="sequence">
               <li><strong>항목을 읽습니다.</strong> PR 본문의 <code>## Screen checks</code>만 읽습니다. 적은 화면의 사진이 없거나 불안정하면 모델을 부르지 않고 멈춥니다.</li>
-              <li><strong>화면마다 묻습니다.</strong> 그 화면과 폭을 적은 항목과 base·head·차이 사진을 주고, 항목마다 사진에서 본 것을 먼저 쓴 뒤 맞음, 안 맞음, 이 화면에 없음 가운데 하나로 답하게 합니다. 장면이면 연 주소와 찍기 전에 거친 단계도 글로 줍니다. 코드와 diff는 주지 않습니다. 2,000px보다 긴 사진은 100px씩 겹쳐 잘라 줍니다.</li>
+              <li><strong>글을 먼저 견줍니다.</strong> 촬영할 때 페이지에서 읽어 둔 화면의 글에 항목의 인용이 어디에도 없으면, 모델에 묻지 않고 안 맞음으로 정합니다. 있으면 맞는 부분에 있는지는 모델이 봅니다.</li>
+              <li><strong>화면마다 묻습니다.</strong> 그 화면과 폭을 적은 나머지 항목과 base·head·차이 사진, 화면의 글을 주고, 항목마다 사진에서 본 것을 먼저 쓴 뒤 맞음, 안 맞음, 이 화면에 없음 가운데 하나로 답하게 합니다. 장면이면 연 주소와 찍기 전에 거친 단계도 글로 줍니다. 코드와 diff는 주지 않습니다. 2,000px보다 긴 사진은 100px씩 겹쳐 잘라 줍니다.</li>
               <li><strong>쓰는 법을 봅니다.</strong> 항목, Summary, 연결된 bug 기록의 <code>- Expected:</code> 줄을 한 번 더 모델에 주고 경고를 받습니다. 결과는 바뀌지 않습니다.</li>
             </ol>
           </div>
@@ -299,7 +300,7 @@
           <summary><h3>댓글과 결과 보관</h3></summary>
           <div class="job-body">
             <p>촬영 댓글에는 base·head 커밋, 실행 링크, 같지 않은 화면의 표, 같은 화면의 개수, 사진을 받는 명령이 들어갑니다. 쓰기 직전에 PR의 현재 head를 확인해, 찍은 커밋이 아니면 쓰지 않습니다. 늦게 끝난 옛 실행이 새 결과를 덮지 않습니다.</p>
-            <p>촬영 artifact에는 같지 않은 화면의 base·head·차이 사진과 <code>report.json</code>, <code>comment.md</code>가 들어갑니다. 판정 artifact에는 <code>judge.json</code>이 들어가고, 관찰용 상태가 읽는 <code>receipt.json</code>은 <code>screen-verdict-&lt;PR 번호&gt;-&lt;head SHA&gt;-attempt-&lt;회차&gt;</code>에 따로 남습니다.</p>
+            <p>촬영 artifact에는 같지 않은 화면의 base·head·차이 사진, 그 화면의 글(<code>.json</code>)과 <code>report.json</code>, <code>comment.md</code>가 들어갑니다. 판정 artifact에는 <code>judge.json</code>이 들어가고, 관찰용 상태가 읽는 <code>receipt.json</code>은 <code>screen-verdict-&lt;PR 번호&gt;-&lt;head SHA&gt;-attempt-&lt;회차&gt;</code>에 따로 남습니다.</p>
           </div>
         </details>
         <details class="job">

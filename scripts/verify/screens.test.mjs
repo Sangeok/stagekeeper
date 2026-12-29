@@ -352,6 +352,21 @@ test("the report keeps pictures of the listed screens only, and the comment list
   assert.deepEqual(report.results.map(entry => [entry.name, entry.result]), [["broken.375", "failed"], ["p_demo_backlog.375", "changed"], ["same.1280", "same"]]);
 });
 
+test("the report keeps the text saved beside each picture it keeps", async t => {
+  const root = mkdtempSync(join(tmpdir(), "screens-text-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const [white, black] = [picture(3, 3, WHITE), picture(3, 3, BLACK)];
+  const [base, head, out] = ["base", "head", "out"].map(name => join(root, name));
+  side(base, [{ name: "terms.375", route: "/terms", pictures: [white, white] }, { name: "same.375", route: "/same", pictures: [white, white] }]);
+  side(head, [{ name: "terms.375", route: "/terms", pictures: [black, black] }, { name: "same.375", route: "/same", pictures: [white, white] }]);
+  for (const [dir, text] of [[base, "Before"], [head, "After"]]) for (const name of ["terms", "same"]) writeFileSync(join(dir, "1", `${name}.375.json`), JSON.stringify({ text }));
+
+  writeReport({ out, baseDir: base, headDir: head, comparison: await compareCaptures(base, head), meta: {} });
+
+  assert.deepEqual(["base", "head"].map(name => JSON.parse(readFileSync(join(out, "images", `terms.375.${name}.json`), "utf8")).text), ["Before", "After"]);
+  assert.equal(existsSync(join(out, "images", "same.375.head.json")), false);
+});
+
 test("a commit without screen files gets a note that keeps the comment marker", () => {
   assert.equal(skipComment("abcdef1234"), `${MARKER}\n### Screen capture\n\nHead \`abcdef1\` changes no screen files, so no screens were captured.\n`);
 });

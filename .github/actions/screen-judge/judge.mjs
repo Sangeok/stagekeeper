@@ -12,6 +12,7 @@ import { MARKER, renderComment } from "./comment.mjs";
 import { findWarnings, judgeScreenTwice, runClaude } from "./model.mjs";
 import { preparePictures } from "./pictures.mjs";
 import { checkKey, checksFor, readScreenChecks, screenCheckTargets, ScreenScopeError, unansweredChecks } from "./scope.mjs";
+import { readScreenText, textNotes } from "./screen-text.mjs";
 import { UNJUDGED, basisDigest, decide, readHeld, screenVerdict } from "./verdict.mjs";
 
 import { assertOrdinaryWorker, workerEnvironment } from "./status-publisher.mjs";
@@ -191,7 +192,7 @@ export async function judgeScreens({ report, captureDir, checks, work, run }) {
     const cwd = path.join(work, "screens", String(index + 1));
     const { files, pieces } = await preparePictures({ pictures: entry.pictures, from: captureDir, to: cwd });
     if (!files.length) return { ...base, verdict: "incomplete", reason: "The capture kept no picture of this screen.", answers: [] };
-    const { answers, cost: spent, calls: made } = await judgeScreenTwice({ entry, files, statements: listed, cwd, run });
+    const { answers, cost: spent, calls: made } = await judgeScreenTwice({ entry, files, statements: listed, screenText: readScreenText(captureDir, entry, "head"), cwd, run });
     cost += spent;
     calls += made;
     return { ...base, pieces, verdict: screenVerdict(answers), answers };
@@ -258,7 +259,7 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     const result = {
       head, captureUrl: `https://github.com/${repo}/actions/runs/${captureRun}`, runUrl,
       toolsChanged: false, previousUnread: false, checks: [], added: [], screens: [], unanswered: [],
-      undeclared: false, proposals: [], warnings: null, failure: null,
+      undeclared: false, proposals: [], warnings: null, textNotes: [], failure: null,
     };
     let capture, artifact, report;
     let current = null;
@@ -292,6 +293,7 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
         readWarnings({ port, pull, files, checks: result.checks, run }),
       ]);
       result.screens = judged.screens;
+      result.textNotes = textNotes({ report: shown, captureDir, checks: result.checks });
       result.unanswered = unansweredChecks(result.checks, judged.screens);
       result.proposals = ungraded.proposals;
       result.warnings = ungraded.warnings;
@@ -327,7 +329,7 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     const judgment = {
       schemaVersion: SCHEMA_VERSION, pr, head, captureRun, runId, previousRun: previous?.runId ?? null,
       basis: { digest, ...current }, screens: result.screens, noScene: result.unanswered, undeclared: result.undeclared,
-      toolsChanged: result.toolsChanged, failure: result.failure, warnings: result.warnings,
+      toolsChanged: result.toolsChanged, failure: result.failure, warnings: result.warnings, textNotes: result.textNotes,
       decision: { stop: result.decision.stop, reasons: result.decision.reasons }, heldBasis, held: heldNow, firstChecks,
       calls, costUsd: Number(cost.toFixed(4)), durationMs: clock() - started,
     };
