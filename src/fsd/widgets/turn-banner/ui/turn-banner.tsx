@@ -17,13 +17,13 @@ import { RuntimeClientChoice } from "@/fsd/shared/ui/runtime-client-choice";
 import { HEADLINE, lastActivityLine, turnView, type SetupStep, type Turn, type TurnMention, type TurnTarget, type TurnView } from "../model/turn";
 import type { NextStep } from "../model/turn";
 import type { RuntimeClient } from "../model/next-step";
+import { CLIENT_OPTIONS } from "../model/client-name";
 import { formatSetupDetail } from "../model/setup-detail";
 import { hasLiveRunner, runnerShortLine, type RunnerFacts } from "../model/runner";
 import { NextStepContent } from "./next-step";
 import { RunnerRow, RunnerShort, useRunnerNow } from "./runner-line";
 
 type Tab = ProjectTabId | null;
-const OPTIONS = CLIENTS.map(parseClient).map(value => ({ value, label: value === "claude" ? "Claude Code" : "Codex" }));
 
 type TurnBannerProps = { turn: Turn; slug: string; inboxCount: number; inboxKeys?: readonly string[]; runner?: RunnerFacts; pause?: PauseRunnerAction; plan?: Plan };
 type TurnBannerTailProps = Pick<TurnBannerProps, "turn" | "slug" | "inboxCount" | "runner" | "plan">;
@@ -66,7 +66,7 @@ function TurnBannerContent({ turn, slug, inboxCount, inboxKeys = [], runner, pau
   if (turn.kind === "setup") return <SetupList
     steps={turn.steps.map(step => ({ ...step, detail: formatSetupDetail(step, client) }))}
     current={turn.current}
-    clientChoice={<RuntimeClientChoice value={client} options={OPTIONS} onChange={setClient} />}
+    clientChoice={<RuntimeClientChoice value={client} options={CLIENT_OPTIONS} onChange={setClient} />}
     runnerRow={runnerRow}
   />;
   const nextSteps = (turn.kind === "mine" || turn.kind === "theirs") && !cardsComeFirst(tab, inboxCount)
@@ -170,7 +170,7 @@ function compactView(turn: Turn, view: TurnView, now: number, tab: Tab, slug: st
     }
     case "mine":
       return {
-        detail: turn.why === null ? turn.detail : `${turn.detail} · Assign work waits until you clear one`,
+        detail: turn.why === null ? turn.detail : `${turn.detail} · ${turn.why.replace(/\.$/, "")}`,
         action: compactAction(turn.open, slug, pathname, inboxKeys),
       };
     case "theirs":
