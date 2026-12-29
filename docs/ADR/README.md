@@ -64,6 +64,7 @@ ADR은 결정이 *왜* 내려졌는지, 어떤 대안을 비교했는지, 어떤
 | [0033](0033-billing-observation.md) | 구독 이용 권한과 결제 사실을 분리해 대조한다 | proposed |
 | [0034](0034-aggregated-service-signals.md) | 응답 후 최소 지표와 본체의 독립 경보를 사용한다 | proposed |
 | [0035](0035-grade-only-the-screen-checklist.md) | 화면 판정은 PR 본문의 화면 체크리스트만 채점한다 | accepted |
+| [0036](0036-compare-screen-checks-with-the-saved-text.md) | 화면 체크리스트의 글은 촬영할 때 읽어 둔 화면의 글과 견준다 | proposed |
 
 0008은 MIGRATE에서 활성화한 현재 경계다. 0005·0007은 역사로 보존하며 0008이 대체한다.
 
