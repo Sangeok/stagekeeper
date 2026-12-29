@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { it, type TestContext } from "node:test";
+import pg from "pg";
 import { billingMetricsIn } from "../../../src/server/admin/billing-metrics";
-import { reconcileBillingEvidence, runBillingEvidenceBatch } from "../../../src/server/billing/api.server";
+import { reconcileBillingEvidence, runBillingEvidenceBatch, runProductionBillingEvidence } from "../../../src/server/billing/api.server";
 import { createPolarGateway, parseSubscriptions } from "../../../src/server/billing/polar";
 import { syncSubscription } from "../../../src/server/billing/sync";
 import { processPolarWebhook } from "../../../src/server/billing/webhook";
@@ -182,7 +183,7 @@ function reconcile(userId: string, transport: Transport, observedAt = observed) 
   return reconcileBillingEvidence({ organizationId: org, products, transport }, { userId, observedAt });
 }
 
-async function batchFixture(t: TestContext) {
+async function batchFixture(t: TestContext, target: "sandbox" | "production" = "sandbox") {
   const original = process.env;
   const organizationId = randomUUID();
   const products = {
@@ -202,7 +203,7 @@ async function batchFixture(t: TestContext) {
   t.after(() => { process.env = original; });
   const { db, userId, users, addMember } = await setup(t);
   assert.equal(await db.user.count(), 1, "Batch integration requires an empty test population");
-  const host = "sandbox-api.polar.sh";
+  const host = target === "production" ? "api.polar.sh" : "sandbox-api.polar.sh";
   const intervals = new Map<string, string>([
     [products.pro.month, "month"], [products.pro.year, "year"],
     [products.max.month, "month"], [products.max.year, "year"],
@@ -221,6 +222,12 @@ async function batchFixture(t: TestContext) {
     assert.equal(url.origin, "https://" + host);
     assert.equal(request.method, "GET");
     assert.equal(request.headers.get("Polar-Version"), "2026-10");
+    if (target === "production") {
+      assert.equal(request.redirect, "error");
+      assert.equal(request.credentials, "omit");
+      assert.equal(request.headers.get("Polar-Organization"), organizationId);
+      assert.ok(request.headers.get("Authorization") === "Bearer " + process.env.STAGEKEEPER_POLAR_EVIDENCE_READ_TOKEN);
+    }
     const [, version, resource, id] = url.pathname.split("/");
     assert.equal(version, "v1");
     if (resource === "products") {
@@ -247,7 +254,7 @@ async function batchFixture(t: TestContext) {
   } });
   const summary = async (asOf: Date) => {
     const period = { from: "2025-11-01", until: "2025-11-20" };
-    const result = await db.$transaction(tx => billingMetricsIn(tx, period, ["billing.metrics"], asOf), {
+    const result = await db.$transaction(tx => billingMetricsIn(tx, period, ["billing.metrics"], asOf, target === "production"), {
       isolationLevel: "RepeatableRead",
     });
     assert.equal(result.status, 200);
@@ -255,9 +262,39 @@ async function batchFixture(t: TestContext) {
     return result.data;
   };
   return {
-    db, userId, addMember, visits, fetch, supply, run, ledger, summary,
+    db, userId, addMember, visits, fetch, supply, run, ledger, summary, organizationId, products,
     evidence: (id: string) => records(id, id, { organizationId, products }),
   };
+}
+
+async function productionFixture(t: TestContext) {
+  assert.ok(process.env.DATABASE_URL === testDatabaseUrl(), "Production fixture requires the isolated database at module load");
+  const f = await batchFixture(t, "production");
+  const owner = 1_900_000_001;
+  const operators: number[] = [];
+  t.after(async () => {
+    await f.db.adminOperator.deleteMany({ where: { githubId: { in: operators } } });
+    await f.db.$disconnect();
+  });
+  async function register(githubId: number, active: boolean) {
+    await f.db.adminOperator.create({ data: { githubId, active, permissions: ["billing.metrics"] } });
+    operators.push(githubId);
+  }
+  await register(owner, true);
+  process.env = {
+    NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production",
+    ADMIN_REALM: "production", ADMIN_SERVICE_ORIGIN: "https://stagekeeper.dev",
+    HARNESS_PUBLIC_URL: "https://stagekeeper.dev", ADMIN_OWNER_GITHUB_ID: String(owner), ADMIN_OWNER_AUTH: "github",
+    DATABASE_URL: testDatabaseUrl(), TEST_DATABASE_URL: testDatabaseUrl(),
+    STAGEKEEPER_BILLING_EVIDENCE_MODE: "apply",
+    POLAR_SERVER: "production", POLAR_OPENED_ON: "2025-11-01",
+    POLAR_ACCESS_TOKEN: "polar_oat_synthetic_checkout_only", POLAR_WEBHOOK_SECRET: "synthetic-webhook-fixture",
+    POLAR_PRODUCT_PRO_MONTHLY: f.products.pro.month, POLAR_PRODUCT_PRO_YEARLY: f.products.pro.year,
+    POLAR_PRODUCT_MAX_MONTHLY: f.products.max.month, POLAR_PRODUCT_MAX_YEARLY: f.products.max.year,
+    STAGEKEEPER_POLAR_EVIDENCE_READ_TOKEN: "polar_oat_synthetic_evidence_only",
+    STAGEKEEPER_POLAR_EVIDENCE_ORGANIZATION_ID: f.organizationId,
+  };
+  return { ...f, register, owner, refresh: (remainingMs = 70_000) => runProductionBillingEvidence(remainingMs) };
 }
 
 it("reconciles paged historical orders once and stores only hashed references and payment facts", capture, async t => {
@@ -817,4 +854,150 @@ it("stops at the shared 80-request limit and resumes with the missing member", c
   assert.equal(retry.applied, 1);
   assert.ok(f.visits[26] === missing);
   assert.equal(await f.db.billingSnapshot.count(), 26);
+});
+
+it("keeps the production refresh closed on invalid configuration or inactive ownership and skips a short budget", capture, async t => {
+  const f = await productionFixture(t);
+  const valid = process.env;
+  const connect = t.mock.method(pg.Pool.prototype, "connect");
+  delete process.env.STAGEKEEPER_BILLING_EVIDENCE_MODE;
+  assert.equal((await f.refresh()).status, "closed");
+  assert.equal(connect.mock.callCount(), 0);
+  process.env.STAGEKEEPER_BILLING_EVIDENCE_MODE = "apply";
+  assert.equal((await f.refresh(69_999)).status, "skipped");
+  assert.equal(connect.mock.callCount(), 0);
+  connect.mock.restore();
+  const invalid = [
+    { STAGEKEEPER_BILLING_EVIDENCE_MODE: "apply " },
+    { STAGEKEEPER_LOCAL_BILLING_LEDGER: "1" },
+    { VERCEL: undefined }, { VERCEL_ENV: "preview" }, { NODE_ENV: "test" as const },
+    { ADMIN_REALM: "local" }, { ADMIN_OWNER_AUTH: undefined }, { ADMIN_OWNER_GITHUB_ID: "1" },
+    { ADMIN_SERVICE_ORIGIN: "https://example.invalid" }, { HARNESS_PUBLIC_URL: "https://example.invalid" },
+    { ADMIN_METRICS_EXCLUDED_GITHUB_IDS: "12,invalid" },
+    { DATABASE_URL: valid.DATABASE_URL?.replace(/\/[^/]+$/, "/stagekeeper_test_other") },
+    { POLAR_SERVER: "sandbox" }, { POLAR_PRODUCT_MAX_YEARLY: undefined },
+    { STAGEKEEPER_POLAR_EVIDENCE_ORGANIZATION_ID: undefined },
+    { STAGEKEEPER_POLAR_EVIDENCE_READ_TOKEN: undefined },
+    { STAGEKEEPER_POLAR_EVIDENCE_READ_TOKEN: valid.POLAR_ACCESS_TOKEN },
+    { STAGEKEEPER_POLAR_SANDBOX_ORGANIZATION_ID: f.organizationId },
+  ];
+  for (const change of invalid) {
+    process.env = { ...valid, ...change };
+    assert.equal((await f.refresh()).status, "closed", Object.keys(change).join(","));
+  }
+  process.env = valid;
+  await f.db.adminOperator.update({ where: { githubId: f.owner }, data: { active: false } });
+  assert.equal((await f.refresh()).status, "closed");
+  assert.equal(f.fetch.mock.callCount(), 0);
+  assert.equal(await f.db.billingSnapshot.count(), 0);
+});
+
+it("plans the eligible population without provider calls or writes and stops above the apply limit", capture, async t => {
+  const f = await productionFixture(t);
+  await f.db.user.update({ where: { id: f.userId }, data: { githubId: f.owner } });
+  assert.equal((await f.refresh()).status, "empty");
+  process.env.STAGEKEEPER_BILLING_EVIDENCE_MODE = "dry-run";
+  delete process.env.STAGEKEEPER_POLAR_EVIDENCE_READ_TOKEN;
+  delete process.env.POLAR_ACCESS_TOKEN;
+  assert.equal((await f.refresh()).status, "empty");
+  for (let i = 0; i < 11; i++) await f.addMember();
+  const plan = await f.refresh();
+  assert.equal(plan.status, "dry-run");
+  assert.equal(plan.total, 11);
+  assert.equal(plan.minimumRequests, 37);
+  assert.equal(plan.remaining, 11);
+  process.env.STAGEKEEPER_BILLING_EVIDENCE_MODE = "apply";
+  process.env.POLAR_ACCESS_TOKEN = "polar_oat_synthetic_checkout_only";
+  process.env.STAGEKEEPER_POLAR_EVIDENCE_READ_TOKEN = "polar_oat_synthetic_evidence_only";
+  assert.equal((await f.refresh()).status, "over-limit");
+  assert.equal(f.fetch.mock.callCount(), 0);
+  assert.equal(await f.db.billingSnapshot.count(), 0);
+});
+
+it("refreshes only eligible production accounts and preserves entitlements and totals on retry", capture, async t => {
+  const f = await productionFixture(t);
+  const paid = f.userId;
+  const manual = await f.addMember();
+  const free = await f.addMember();
+  const operator = await f.addMember();
+  const inactive = await f.addMember();
+  const excluded = await f.addMember();
+  await f.register(f.owner + 1, false);
+  await f.db.user.update({ where: { id: operator }, data: { githubId: f.owner } });
+  await f.db.user.update({ where: { id: inactive }, data: { githubId: f.owner + 1 } });
+  await f.db.user.update({ where: { id: excluded }, data: { githubId: f.owner + 2 } });
+  process.env.ADMIN_METRICS_EXCLUDED_GITHUB_IDS = String(f.owner + 2);
+  const rows = f.evidence(paid);
+  f.supply(paid, rows);
+  await f.db.subscription.createMany({ data: [
+    { userId: paid, source: "polar", plan: "max", polarSubscriptionId: rows.subscriptions[0].id },
+    { userId: manual, source: "manual", plan: "pro" },
+  ] });
+  const before = await f.db.subscription.findMany({ orderBy: { userId: "asc" } });
+  t.mock.timers.enable({ apis: ["Date"], now: changed });
+  assert.deepEqual(await f.refresh(), {
+    status: "complete", total: 3, minimumRequests: 13, applied: 3, unchanged: 0, deferred: 0, failed: 0, remaining: 0, requests: 15,
+  });
+  assert.equal(f.visits.length, 3);
+  assert.ok([paid, free, manual].every(id => f.visits.includes(id)));
+  assert.equal(await f.db.billingSnapshot.count({ where: { userId: { in: [operator, inactive, excluded] } } }), 0);
+  assert.equal((await f.refresh()).unchanged, 3);
+  t.mock.timers.tick(1000);
+  assert.equal((await f.refresh()).status, "complete");
+  const summary = await f.summary(new Date());
+  assert.equal(summary.state, "ready");
+  assert.equal(summary.coverage?.covered, 3);
+  assert.equal(summary.data?.period.payments, 1);
+  assert.equal(summary.data?.period.refunds, 2);
+  assert.equal(summary.data?.period.paidCents, 1200);
+  assert.equal(summary.data?.period.refundedCents, 440);
+  assert.deepEqual(await f.db.subscription.findMany({ orderBy: { userId: "asc" } }), before);
+});
+
+it("stops production reads on a rate limit without replacing the oldest ledger or advancing later accounts", capture, async t => {
+  const f = await productionFixture(t);
+  const rows = f.evidence(f.userId);
+  t.mock.timers.enable({ apis: ["Date"], now: observed });
+  f.supply(f.userId, rows);
+  assert.equal((await f.refresh()).status, "complete");
+  const before = await f.ledger(f.userId);
+  const later = await f.addMember();
+  const next = await f.db.billingSnapshot.create({ data: { userId: later, observedAt: newer, digest: key("snapshot", later) } });
+  f.supply(f.userId, rows, { orders: () => new Response(null, { status: 429 }) });
+  t.mock.timers.tick(2 * 86_400_000);
+  const result = await f.refresh();
+  assert.equal(result.status, "stopped");
+  assert.equal(result.failed, 1);
+  assert.equal(result.remaining, 2);
+  assert.equal(result.requests, 6);
+  assert.equal(f.visits.length, 2);
+  assert.ok(f.visits[1] === f.userId);
+  assert.deepEqual(await f.ledger(f.userId), before);
+  assert.deepEqual(await f.db.billingSnapshot.findUnique({ where: { userId: later } }), next);
+});
+
+it("checks production operator eligibility again after a delayed provider read", capture, async t => {
+  const f = await productionFixture(t);
+  const rows = f.evidence(f.userId);
+  const delayed = checkpoint();
+  f.supply(f.userId, rows, {
+    orders: async () => {
+      await delayed.hook();
+      return Response.json(page(rows.orders));
+    },
+  });
+  const pending = f.refresh();
+  try {
+    await delayed.entered();
+    await f.db.user.update({ where: { id: f.userId }, data: { githubId: f.owner + 1 } });
+    await f.register(f.owner + 1, false);
+  } finally {
+    delayed.release();
+  }
+  const result = await pending;
+  assert.equal(result.status, "partial");
+  assert.equal(result.deferred, 1);
+  assert.equal(result.applied, 0);
+  assert.equal(await f.ledger(f.userId), null);
+  assert.equal((await f.refresh()).status, "empty");
 });

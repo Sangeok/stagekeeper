@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { SandboxEvidence, sandboxCredentials } from "./evidence-sandbox";
+import type { ProductionTarget } from "./evidence-eligibility";
+import { SandboxEvidence, sandboxCredentials, type EvidenceReader } from "./evidence-sandbox";
 import { evidenceDatabase, localBillingTarget, reconcileMemberEvidence } from "./evidence-store";
 
 const batchInput = z.strictObject({
@@ -14,7 +15,7 @@ const snapshotOptions = { isolationLevel: "RepeatableRead", maxWait: 5_000, time
 
 type BatchInput = z.output<typeof batchInput>;
 type BatchStatus = "closed" | "empty" | "complete" | "partial" | "stopped";
-type Member = { id: string; createdAt: Date };
+export type Member = { id: string; createdAt: Date };
 type DatabaseIdentity = { database: string; host: string | null; port: number | null; role: string };
 
 function localOrigin(value: string | undefined) {
@@ -62,20 +63,22 @@ async function selectMembers(db: PrismaClient, target: Target, { limit, offset }
   }, snapshotOptions);
 }
 
-function report(status: BatchStatus) {
+export function report<Status extends string>(status: Status) {
   return { status, total: 0, applied: 0, unchanged: 0, deferred: 0, failed: 0, remaining: 0, requests: 0 };
 }
 
-type Report = ReturnType<typeof report>;
+type Report = ReturnType<typeof report<BatchStatus>>;
+type Counts = Omit<Report, "status">;
 
-async function refreshMembers(
-  db: PrismaClient, sandbox: SandboxEvidence, members: Member[], observedAt: Date, result: Report,
+export async function refreshMembers(
+  db: PrismaClient, reader: EvidenceReader, members: Member[], observedAt: Date, result: Counts,
+  production?: ProductionTarget,
 ) {
   const confirmed: string[] = [];
   try {
-    const source = await sandbox.verifyProducts();
+    const source = await reader.verifyProducts();
     for (const member of members) {
-      const outcome = await reconcileMemberEvidence(db, source, member, observedAt, true);
+      const outcome = await reconcileMemberEvidence(db, source, member, observedAt, true, production);
       if (outcome === "applied" || outcome === "unchanged") {
         result[outcome]++;
         confirmed.push(member.id);
@@ -89,7 +92,11 @@ async function refreshMembers(
   } catch {
     result.failed = 1;
   }
-  result.requests = sandbox.requests;
+  result.requests = reader.requests;
+  return confirmed;
+}
+
+async function checkCoverage(db: PrismaClient, confirmed: string[], observedAt: Date, result: Report) {
   const [total, covered] = await db.$transaction([
     db.user.count(),
     db.billingSnapshot.count({ where: { userId: { in: confirmed }, observedAt } }),
@@ -99,7 +106,7 @@ async function refreshMembers(
 }
 
 export async function runBillingEvidenceBatch(input: unknown): Promise<Report> {
-  const result = report("closed");
+  const result = report<BatchStatus>("closed");
   const request = batchInput.safeParse(input).data;
   if (!request) return result;
   const target = billingBatchTarget(process.env);
@@ -121,7 +128,8 @@ export async function runBillingEvidenceBatch(input: unknown): Promise<Report> {
     } else if (members.length === 0) {
       result.status = "partial";
     } else {
-      await refreshMembers(db, sandbox, members, observedAt, result);
+      const confirmed = await refreshMembers(db, sandbox, members, observedAt, result);
+      await checkCoverage(db, confirmed, observedAt, result);
       const complete = request.offset === 0 && members.length === total && result.total === total
         && result.remaining === 0 && result.deferred === 0;
       result.status = result.failed ? "stopped" : complete ? "complete" : "partial";

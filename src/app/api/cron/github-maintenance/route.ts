@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { purgeAccountDeletionRecords } from "@/server/account/api.server";
-import { reconcilePolarSubscriptions } from "@/server/billing/api.server";
+import { reconcilePolarSubscriptions, runProductionBillingEvidence } from "@/server/billing/api.server";
 import { maintainGitHubConnections } from "@/server/github/api.server";
 import { observeOperation } from "@/server/operations/api.server";
 
@@ -10,6 +10,7 @@ export const maxDuration = 300;
 const headers = { "Cache-Control": "no-store" };
 
 export function GET(request: Request): Promise<Response> {
+  const startedAt = Date.now();
   return observeOperation("maintenance", request, async () => {
     const secret = process.env.CRON_SECRET;
     if (!secret || secret.length < 32) {
@@ -29,6 +30,19 @@ export function GET(request: Request): Promise<Response> {
         if (billing?.failed) console.warn("Polar subscription reconciliation has failures.", billing);
       } catch {
         console.error("Polar subscription reconciliation failed.");
+      }
+      const mode = process.env.STAGEKEEPER_BILLING_EVIDENCE_MODE;
+      if (mode === "dry-run" || mode === "apply") {
+        try {
+          const evidence = await runProductionBillingEvidence(maxDuration * 1_000 - (Date.now() - startedAt));
+          if (evidence.status === "complete" || evidence.status === "empty" || evidence.status === "dry-run") {
+            console.info("Billing evidence reconciliation.", evidence);
+          } else {
+            console.warn("Billing evidence reconciliation.", evidence);
+          }
+        } catch {
+          console.error("Billing evidence reconciliation failed.");
+        }
       }
       return Response.json(result, { headers });
     } catch {

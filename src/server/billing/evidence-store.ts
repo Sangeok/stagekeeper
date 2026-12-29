@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { z } from "zod";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
+import { eligibleAccounts, matchesProductionIn, type ProductionTarget } from "./evidence-eligibility";
 import { billingFacts } from "./evidence-facts";
 import { evidenceId, InvalidBillingEvidence, readPolarEvidence, type EvidenceTransport } from "./evidence-source";
 
@@ -61,13 +62,28 @@ async function storeFacts(
   observedAt: Date,
   facts: Facts,
   preserveHistory: boolean,
+  production?: ProductionTarget,
 ): Promise<Outcome> {
   const { digest, agreements, movements } = facts;
   return db.$transaction(async tx => {
+    if (production) {
+      await tx.$executeRaw`SELECT set_config('lock_timeout', '500ms', true), set_config('statement_timeout', '4000ms', true)`;
+      const [lock] = await tx.$queryRaw<{ acquired: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock_shared(hashtext('stagekeeper.admin.operators')) AS acquired
+      `;
+      if (!lock?.acquired) return "unavailable";
+    }
     const [member] = await tx.$queryRaw<{ createdAt: Date }[]>`
       SELECT "createdAt" FROM "User" WHERE "id" = ${userId} FOR UPDATE
     `;
     if (!member || member.createdAt.getTime() !== memberCreatedAt.getTime()) return "missing_member";
+    if (production) {
+      if (production.mode !== "apply" || !await matchesProductionIn(tx, production)) return "unavailable";
+      const [eligible] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM (${eligibleAccounts(production, observedAt)}) account WHERE id = ${userId}
+      `;
+      if (!eligible) return "missing_member";
+    }
     const previous = await tx.billingSnapshot.findUnique({ where: { userId } });
     if (previous) {
       if (previous.observedAt > observedAt) return "stale";
@@ -84,6 +100,7 @@ async function storeFacts(
 
 export async function reconcileMemberEvidence(
   db: PrismaClient, source: SourceConfig, member: { id: string; createdAt: Date }, observedAt: Date, preserveHistory: boolean,
+  production?: ProductionTarget,
 ): Promise<Outcome> {
   const { id: userId, createdAt: memberCreatedAt } = member;
   if (!evidenceId.safeParse(userId).success || observedAt < memberCreatedAt) return "invalid";
@@ -91,7 +108,7 @@ export async function reconcileMemberEvidence(
   try {
     const evidence = await readPolarEvidence(organizationId, userId, transport);
     const facts = billingFacts(organizationId, userId, products, evidence, { memberCreatedAt, observedAt });
-    return await storeFacts(db, userId, memberCreatedAt, observedAt, facts, preserveHistory);
+    return await storeFacts(db, userId, memberCreatedAt, observedAt, facts, preserveHistory, production);
   } catch (error) {
     return error instanceof InvalidBillingEvidence ? "invalid" : "unavailable";
   }
