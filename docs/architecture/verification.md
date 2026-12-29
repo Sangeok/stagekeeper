@@ -283,8 +283,10 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
   private 원본을 제공하지 않는 공개 CI의 통과가 이 검증을 대신하지 않는다.
 - [client-init-smoke](../../.github/workflows/client-init-smoke.yml)는 모델 없이 실제 클라이언트 설치와 init 흐름을
   확인한다. 파이프라인은 실행하지 않는다.
-  `windows-2022`·`macos-15`([PR에서는 `macos-15-intel`](#pr의-macos-runner)) × `new-user`·`update` 네 job이 동시에 돈다. 각 job은 일회용 PostgreSQL 18
-  (`.github/actions/smoke-database`, `pipeline-smoke`와 공유)과 `next start` 위에서 비공개 템플릿을 시드하고,
+  PR에서는 `windows-2022`·`macos-15-intel` × `new-user`·`update` 네 job이 돈다. 수동 실행에서는 Windows 두 job과
+  Apple Silicon 한 job의 서로 격리된 두 사용자로 같은 네 논리적 결과를 검사한다. Apple Silicon의 `arm_runner` 기본값은
+  `macos-26`이며, `macos-15` 검증은 명시적으로 선택한다. 실제 ARM OS 버전과 두 요약은 선택한 major 및 정확한 관측 버전과
+  일치해야 한다. 두 OS의 증거를 섞거나 다른 OS의 통과로 기록하지 않는다. 각 scenario는 일회용 PostgreSQL 18과 `next start` 위에서 비공개 템플릿을 시드하고,
   GitHub 브랜치로 설치한 Claude 플러그인으로
   `scripts/rehearsals/rehearse-client-init-smoke.ts`를 실행한다. `update`는 `origin/main`의 플러그인으로 먼저 연결한 뒤
   PR 플러그인으로 갱신한다. 이전 판이 템플릿 릴리스 프로토콜을 쓰는 0.6.0 이상이면 템플릿 cutover를 그 연결보다 먼저 하고,
@@ -642,7 +644,7 @@ CI job은 모두 아래 셋 가운데 하나로 분류한다.
 | init 스킬의 모델 동작 | 공통 | | `agent-eval/init-skill` | | | 모델 동작은 OS와 무관하다. eval은 셸 명령을 가두는 샌드박스가 있는 OS에서만 돌고 Windows에는 없다 |
 | 파이프라인 전체 | OS별 | `pipeline-smoke/pipeline` | `pipeline-smoke/pipeline` | | | `scripts/rehearsals/rehearse-pipeline-smoke.ts` |
 | Native Windows installation on dispatch | 단일 OS | `client-init-smoke/native-windows` | | | | Windows fresh-install and update evidence. |
-| Native Apple Silicon installation on dispatch | 단일 OS | | `client-init-smoke/native-arm` | | | Independent users on one Apple Silicon host. |
+| Native Apple Silicon installation on dispatch | 단일 OS | | `client-init-smoke/native-arm` | | | Independent users on one Apple Silicon host: `macos-26` by default, explicit `macos-15`, exact observed OS version. |
 | Native installation provenance and aggregation | 공통 | | | `client-init-smoke/plan`, `client-init-smoke/installation-gate` | | |
 | 게이트 실행 기록 | 공통 | | | `client-init-smoke/record`, `agent-eval/record`, `pipeline-smoke/record` | | |
 | 병합 후 실패 기록 | 공통 | | | `post-merge-failure-record/record` | | |
@@ -685,12 +687,14 @@ Apple 칩 runner(`macos-15`)가 부족해, 배정을 기다리던 job이 시작�
 | `check/task-worktrees` | Intel | `dev`·`main` push에서 Apple 칩 |
 | `macos-runtime-contracts/contracts` | Intel | `dev` push와 수동 실행에서 Apple 칩과 Intel |
 | `shared-distribution-acceptance/acceptance` | Intel | `dev` push와 수동 실행에서 Apple 칩과 Intel |
-| `client-init-smoke/claude` | Intel | 승격 전 수동 실행은 `client-init-smoke/native-arm`에서 Apple Silicon 러너 하나로 신규 설치와 업데이트를 검증한다. |
+| `client-init-smoke/claude` | Intel | 승격 전 수동 실행은 `client-init-smoke/native-arm`에서 Apple Silicon 러너 하나로 신규 설치와 업데이트를 검증한다(`macos-26` 기본, `macos-15` 명시 선택). |
 
 Apple 칩에서만 나는 문제는 병합 뒤에 드러난다. `dev` push에서 실패하면 `[post-merge]` 이슈로 남고,
 `client-init-smoke`는 승격 전 실행에서 드러난다. 승격 조건은 그대로 Apple 칩 결과를 요구한다.
 
-runner는 matrix 값에서 `github.event_name == 'pull_request'`로 고른다. runner 하나는
+다른 macOS 검사의 runner는 그대로 유지한다. Native 설치는 두 고정 이미지 중 선택한 하나만 실행하고, plan부터 실제 runner와 각 사용자, 최종 집계까지 OS major 및 관측 버전을 맞춘다. 자동 대체는 없고, macOS 26 결과는 macOS 15 결과가 아니다.
+
+PR용 runner는 matrix 값에서 `github.event_name == 'pull_request'`로 고른다. runner 하나는
 `${{ github.event_name == 'pull_request' && '<PR>' || '<그 밖>' }}`, 목록은 같은 조건에 JSON 배열을 넣고
 `fromJSON(...)`으로 감싼다. GitHub의 Apple 칩 배정이 정상으로 돌아오면 조건식을 걷어 내고 PR에서도 다시 돌린다.
 

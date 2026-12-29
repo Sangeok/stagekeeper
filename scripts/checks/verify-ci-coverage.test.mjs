@@ -77,6 +77,20 @@ it("reads each job's systems, legs, summary outputs and record legs from the wor
   assert.deepEqual(windowsUnit[0].systems, ["Windows"]);
 });
 
+it("recognizes only the explicit two-image native installation selector", () => {
+  const native = head + "  native-arm:\n    runs-on: ${{ needs.plan.outputs.arm_runner == 'macos-15' && 'macos-15' || 'macos-26' }}\n    needs: [plan]\n";
+  assert.deepEqual(readWorkflow("client-init-smoke", native)[0].systems, ["macOS"]);
+  for (const source of [
+    native.replace("'macos-26'", "'ubuntu-latest'"),
+    native.replace("'macos-26'", "inputs.other"),
+    native.replace("needs.plan.outputs.arm_runner", "inputs.untrusted"),
+    native.replace("native-arm:", "another-job:"),
+  ]) {
+    assert.throws(() => readWorkflow("client-init-smoke", source), /is not a Windows, macOS or Ubuntu runner/);
+  }
+  assert.throws(() => readWorkflow("unrelated", native), /is not a Windows, macOS or Ubuntu runner/);
+});
+
 it("does not count runner or leg values outside strategy.matrix", () => {
   const jobs = readWorkflow("smoke", `${head}  gate:
     runs-on: \${{ matrix.os }}

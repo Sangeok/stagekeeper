@@ -38,6 +38,14 @@ on:
         description: Exact head SHA of an owner-dispatched, non-recording development PR preview
         required: false
         type: string
+      arm_runner:
+        description: GitHub-hosted Apple Silicon image (select macOS 15 only for an explicit alternate baseline)
+        required: true
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
 
 permissions:
   contents: read
@@ -197,6 +205,8 @@ jobs:
     outputs:
       previous: ${{ steps.refs.outputs.previous }}
       version: ${{ steps.refs.outputs.version }}
+      arm_runner: ${{ steps.refs.outputs.arm_runner }}
+      arm_os_major: ${{ steps.refs.outputs.arm_os_major }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -210,6 +220,7 @@ jobs:
           TEMPLATE_COMMIT: ${{ inputs.template_commit }}
           VERIFY_SHA: ${{ inputs.verification_sha }}
           WORKFLOW_SHA: ${{ github.workflow_sha }}
+          ARM_RUNNER: ${{ inputs.arm_runner }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
           set -euo pipefail
@@ -231,6 +242,7 @@ jobs:
           version="$(node -p 'require("./plugin/.claude-plugin/plugin.json").version')"
           [[ "$head" == "$GITHUB_SHA" && "$previous" =~ ^[a-f0-9]{40}$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           printf 'previous=%s\nversion=%s\n' "$previous" "$version" >> "$GITHUB_OUTPUT"
+          node scripts/rehearsals/client-init/native-arm/runner-policy.mjs "$ARM_RUNNER" >> "$GITHUB_OUTPUT"
   native-windows:
     name: Native Windows installation (${{ matrix.scenario }})
     needs: [plan]
@@ -256,12 +268,13 @@ jobs:
   native-arm:
     name: Native Apple Silicon installation (new user and update)
     needs: [plan]
-    runs-on: macos-15
+    runs-on: ${{ needs.plan.outputs.arm_runner == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 45
     outputs:
       summary_macos_new_user: ${{ steps.smoke.outputs.summary_macos_new_user }}
       summary_macos_update: ${{ steps.smoke.outputs.summary_macos_update }}
       provenance: ${{ steps.smoke.outputs.provenance }}
+      arm_os_version: ${{ steps.smoke.outputs.arm_os_version }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -281,9 +294,14 @@ jobs:
         shell: bash
         env:
           TRUSTED_PLAN: ${{ needs.plan.result }}
+          ARM_RUNNER: ${{ needs.plan.outputs.arm_runner }}
+          ARM_OS_MAJOR: ${{ needs.plan.outputs.arm_os_major }}
+          HOSTED_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$TRUSTED_PLAN" == success ]]
+          [[ "$HOSTED_ENVIRONMENT" == github-hosted && "$(uname -m)" == arm64 ]]
+          node scripts/rehearsals/client-init/native-arm/runner-policy.mjs --assert "$ARM_RUNNER" "$ARM_OS_MAJOR" "$(sw_vers -productVersion)"
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Check out the selected private smoke template
         if: steps.gate.outputs.ready == 'true'
@@ -302,6 +320,8 @@ jobs:
           TEMPLATE_COMMIT: ${{ inputs.template_commit }}
           WORKFLOW_SHA: ${{ github.workflow_sha }}
           HOSTED_ENVIRONMENT: ${{ runner.environment }}
+          ARM_RUNNER: ${{ needs.plan.outputs.arm_runner }}
+          ARM_OS_MAJOR: ${{ needs.plan.outputs.arm_os_major }}
         run: bash scripts/rehearsals/client-init/native-arm/run.sh
   installation-gate:
     name: Validate all four native installation receipts
@@ -327,6 +347,7 @@ jobs:
         env:
           INSTALL_NEEDS: ${{ toJSON(needs) }}
           TEMPLATE_COMMIT: ${{ inputs.template_commit }}
+          ARM_RUNNER: ${{ inputs.arm_runner }}
         run: node scripts/rehearsals/client-init/native-arm/aggregate.mjs
   record:
     name: record

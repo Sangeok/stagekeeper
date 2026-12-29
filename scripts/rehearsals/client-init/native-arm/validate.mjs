@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { matchesArmVersion } from "./runner-policy.mjs";
 
 export const inventories = Object.freeze({
   "new-user": "seed-templates template-cutover fixture server-start repository plugin-install device-check register harness-json dry-run generate mcp-add mcp-connected client-config project-sync commit rerun-unchanged rerun-sync upgrade-pro pro-dry-run pro-generate pro-sync secret-scan".split(" "),
@@ -33,12 +34,12 @@ export function readScenario(root) {
     ["cli","client-version.txt"],["uid","uid.txt"],["port","port.txt"],["home","home.txt"]
   ].map(([k,file])=>[k,read(root,file)]));
 }
-export function readSummary(stdout, os = "darwin-arm64") {
+export function readSummary(stdout, os = "darwin-arm64", arm = {}) {
   if (typeof stdout !== "string" || stdout.length > 65_536) return null;
   const record = parse(stdout.trim().split(/\r?\n/).at(-1));
   if (!record || typeof record !== "object" || Array.isArray(record) || Object.keys(record).some(k=>!allowedFields.has(k))) return null;
   if (record.client !== "claude" || !modes.includes(record.scenario) || record.os !== os ||
-      typeof record.osVersion!=="string" || !(os==="darwin-arm64" ? /^15\.\d+(?:\.\d+)?$/ : /^\d+(?:\.\d+){1,3}$/).test(record.osVersion??"") || record.pluginSource !== "github-branch" ||
+      typeof record.osVersion!=="string" || !(os==="darwin-arm64" ? matchesArmVersion(arm.armRunner, arm.armMajor, record.osVersion) : /^\d+(?:\.\d+){1,3}$/.test(record.osVersion)) || record.pluginSource !== "github-branch" ||
       !["pass","fail","skip"].includes(record.result) || !Array.isArray(record.steps) ||
       record.steps.some(step=>!own(step,["step","result"]) || !stepNames.has(step.step) || !["pass","fail","skip"].includes(step.result)) ||
       !Number.isSafeInteger(record.seconds) || record.seconds < 0 ||
@@ -56,7 +57,7 @@ function checkInitial(db, home, uid, port) {
 }
 export function evaluateOne(mode, receipt, refs) {
   const reasons=[];
-  const summary=readSummary(receipt?.stdout);
+  const summary=readSummary(receipt?.stdout, "darwin-arm64", refs);
   const home=trim(receipt?.home);
   const uid=int(receipt?.uid),port=int(receipt?.port),rawExit=int(receipt?.rawExit),smokeExit=int(receipt?.smokeExit);
   const db=parse(receipt?.db);
@@ -66,8 +67,9 @@ export function evaluateOne(mode, receipt, refs) {
   if (uid!==(mode==="new-user"?20101:20102) || port!==(mode==="new-user"?45431:45432) || !new RegExp("^/Users/sknative"+(mode==="new-user"?"n":"u")+"[1-9][0-9]*$").test(home) ||
       trim(receipt?.keychain)!==home+"/Library/Keychains/stagekeeper-smoke.keychain-db") reasons.push("native-identity-not-confirmed");
   if (!checkInitial(db,home,uid,port)) reasons.push("database-not-clean");
+  if (!matchesArmVersion(refs.armRunner, refs.armMajor, refs.armOsVersion)) reasons.push("invalid-arm-runner-provenance");
   const expected= inventories[mode];
-  if(!summary || summary.scenario!==mode || summary.pluginCommit!==refs.candidate || summary.templatesCommit!==refs.template ||
+  if(!summary || summary.osVersion!==refs.armOsVersion || summary.scenario!==mode || summary.pluginCommit!==refs.candidate || summary.templatesCommit!==refs.template ||
       (mode==="update"?summary.previousCommit!==refs.previous:Object.hasOwn(summary,"previousCommit")) ||
       !VERSION.test(refs.version??"") || summary.pluginVersion!==refs.version || !VERSION.test(summary.clientVersion??"") ||
       trim(receipt?.cli)!==summary.clientVersion+" (Claude Code)" && trim(receipt?.cli)!==summary.clientVersion ||
@@ -86,12 +88,13 @@ export function evaluateBoth(receipts, refs, crossIsolation) {
 }
 function main(argv) {
   if(argv[0]==="--can-continue") return canRunNext(readScenario(argv[1]))?0:1;
-  const [root,candidate,previous,template,workflowSha,version]=argv;
-  if (![candidate,previous,template,workflowSha].every(v=>SHA.test(v??"")) || candidate!==workflowSha || !VERSION.test(version??"")) throw new Error("Invalid installation provenance");
-  const refs={candidate,previous,template,workflowSha,version};
+  const [root,candidate,previous,template,workflowSha,version,armRunner,armMajor,armOsVersion]=argv;
+  if (![candidate,previous,template,workflowSha].every(v=>SHA.test(v??"")) || candidate!==workflowSha || !VERSION.test(version??"") ||
+      !matchesArmVersion(armRunner, armMajor, armOsVersion)) throw new Error("Invalid installation provenance");
+  const refs={candidate,previous,template,workflowSha,version,armRunner,armMajor,armOsVersion};
   const receipts=Object.fromEntries(modes.map(mode=>[mode,readScenario(join(root,mode))]));
   const result=evaluateBoth(receipts,refs,trim(read(root,"cross-isolation.txt"))==="true");
-  const record={kind:"single-arm-native-install",refs,runner:{os:process.platform,arch:process.arch},result};
+  const record={kind:"single-arm-native-install",refs,runner:{os:process.platform,arch:process.arch,label:armRunner,osVersion:armOsVersion},result};
   if(process.platform!=="darwin"||process.arch!=="arm64") return 1;
   console.log(JSON.stringify(record));
   if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Single ARM native installation checks\n\n"+JSON.stringify(record,null,2)+"\n");
@@ -101,7 +104,10 @@ function main(argv) {
       appendFileSync(process.env.GITHUB_OUTPUT,"summary_macos_"+(leg.mode==="new-user"?"new_user":"update")+"="+JSON.stringify(leg.summary)+"\n");
     }
   }
-  if(process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,"provenance="+[process.env.GITHUB_RUN_ID,process.env.GITHUB_RUN_ATTEMPT,candidate].join(":")+"\n");
+  if(process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT,"provenance="+[process.env.GITHUB_RUN_ID,process.env.GITHUB_RUN_ATTEMPT,candidate].join(":")+"\n");
+    appendFileSync(process.env.GITHUB_OUTPUT,"arm_os_version="+armOsVersion+"\n");
+  }
   return 0;
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){

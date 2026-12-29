@@ -5,13 +5,15 @@ phase=identity
 trap 'printf "%s\n" "$phase" > "$HOME/failed-phase.txt"' ERR
 scenario="$1"; other_home="$2"; pg_port="$3"; expected_uid="$4"
 candidate="$5"; previous="$6"; template="$7"; run_id="$8"; branch="$9"
+arm_runner="${10}"; arm_os_major="${11}"; arm_os_version="${12}"
 case "$scenario" in new-user|update) ;; *) exit 2 ;; esac
-[[ "$(uname -m)" == arm64 && "$(sw_vers -productVersion)" == 15.* ]]
+[[ "$(uname -m)" == arm64 && "$(sw_vers -productVersion)" == "$arm_os_version" ]]
 [[ "$(id -u)" == "$expected_uid" && "$(id -u)" != 0 ]]
 [[ "$(node -p 'process.platform + "-" + process.arch')" == darwin-arm64 ]]
 [[ "$(node -p 'process.versions.node.split(".")[0]')" == 22 ]]
 [[ "$(node -p 'process.execPath')" == "$HOME/node/bin/node" ]]
 [[ "$(node -p 'require("node:os").homedir()')" == "$HOME" ]]
+node "$HOME/runner-policy.mjs" --assert "$arm_runner" "$arm_os_major" "$arm_os_version"
 cd "$HOME"
 [[ "$RUNNER_TEMP" == "$HOME/tmp" && "$TMPDIR" == "$HOME/tmp/" ]]
 [[ -d "$HOME" && -d "$RUNNER_TEMP" && ! -r "$other_home/provisioned-marker" && ! -r "$other_home/isolation-marker" && ! -r "$other_home/.claude.json" ]]

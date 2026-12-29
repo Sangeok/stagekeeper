@@ -12,6 +12,7 @@ const END = "<!-- ci-coverage:end -->";
 const RUNNERS = [["windows-", "Windows"], ["macos-", "macOS"], ["ubuntu-", "Linux"]];
 const JOB_REFERENCE = /^[a-z0-9-]+\/[a-z0-9-]+$/;
 const PULL_REQUEST_SWITCH = /^\$\{\{ (fromJSON\()?github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)'\)? \}\}$/;
+const NATIVE_ARM_RUNNER_SWITCH = "${{ needs.plan.outputs.arm_runner == 'macos-15' && 'macos-15' || 'macos-26' }}";
 const RECORD_ACTION = "./.github/actions/gate-record";
 
 function systemOf(runner, where) {
@@ -103,7 +104,9 @@ export function readWorkflow(name, text) {
     const matrixKey = /^\$\{\{ matrix\.([a-z]+) \}\}$/.exec(runsOn)?.[1];
     const runners = matrixKey
       ? readMatrixValues(matrixLines, includeLines, matrixKey).flatMap(value => runnersOf(value, where))
-      : listValues(runsOn);
+      : where === "client-init-smoke/native-arm" && runsOn === NATIVE_ARM_RUNNER_SWITCH
+        ? ["macos-15", "macos-26"]
+        : listValues(runsOn);
     if (runners.length === 0) throw new Error(`${where}: no runners for matrix.${matrixKey}`);
     const matrixLegs = readMatrixValues(matrixLines, includeLines, "leg").map(value => readMatrixLeg(value, where));
     const needs = /^ {4}needs: \[(.+)\]$/m.exec(body)?.[1].split(",").map(item => item.trim()) ?? [];

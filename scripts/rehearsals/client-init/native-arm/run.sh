@@ -2,7 +2,11 @@
 set -euo pipefail
 umask 077
 [[ "$GITHUB_REPOSITORY" == Sangeok/stagekeeper && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
-[[ "$HOSTED_ENVIRONMENT" == github-hosted && "$(uname -m)" == arm64 && "$(sw_vers -productVersion)" == 15.* ]]
+[[ "$HOSTED_ENVIRONMENT" == github-hosted && "$(uname -m)" == arm64 ]]
+native_source="$GITHUB_WORKSPACE/scripts/rehearsals/client-init/native-arm"
+arm_os_version="$(sw_vers -productVersion)"
+node "$native_source/runner-policy.mjs" --assert "$ARM_RUNNER" "$ARM_OS_MAJOR" "$arm_os_version"
+printf 'Selected Apple Silicon runner: %s; observed macOS: %s\n' "$ARM_RUNNER" "$arm_os_version"
 candidate="$GITHUB_SHA"; previous="$PREVIOUS_COMMIT"; template="$TEMPLATE_COMMIT"
 [[ "$candidate" =~ ^[a-f0-9]{40}$ && "$previous" =~ ^[a-f0-9]{40}$ && "$template" =~ ^[a-f0-9]{40}$ ]]
 [[ "$GITHUB_REF" == "refs/heads/$GITHUB_REF_NAME" && "$WORKFLOW_SHA" == "$candidate" ]]
@@ -17,7 +21,6 @@ node_dir="$(dirname "$(command -v node)")"
 node_dist="$(dirname "$node_dir")"
 [[ "$node_dist" == "$RUNNER_TOOL_CACHE"/node/22.*/arm64 && -x "$node_dir/node" ]]
 receipt_dir="$(mktemp -d "$RUNNER_TEMP/single-lease-XXXXXXXX")"
-native_source="$GITHUB_WORKSPACE/scripts/rehearsals/client-init/native-arm"
 prepare() {
   local user="$1" home="$2" uid="$3"
   [[ ! -e "$home" && ! -L "$home" ]]
@@ -37,6 +40,7 @@ prepare() {
   sudo -n mkdir -m 700 "$home/tmp"
   sudo -n cp -R "$GITHUB_WORKSPACE/.native-smoke-templates" "$home/templates"
   sudo -n cp "$native_source/scenario.sh" "$home/scenario.sh"
+  sudo -n cp "$native_source/runner-policy.mjs" "$home/runner-policy.mjs"
   sudo -n cp "$native_source/tcp-port.mjs" "$home/tcp-port.mjs"
   sudo -n cp -R "$node_dist" "$home/node"
   sudo -n touch "$home/provisioned-marker"
@@ -66,7 +70,7 @@ run_one() {
     RUNNER_TEMP="$home/tmp" TMPDIR="$home/tmp/" \
     XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" XDG_DATA_HOME="$home/.local/share" \
     CI=true DISABLE_AUTOUPDATER=1 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
-    /bin/bash "$home/scenario.sh" "$mode" "$other" "$port" "$uid" "$candidate" "$previous" "$template" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME"
+    /bin/bash "$home/scenario.sh" "$mode" "$other" "$port" "$uid" "$candidate" "$previous" "$template" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME" "$ARM_RUNNER" "$ARM_OS_MAJOR" "$arm_os_version"
   rc=$?
   set -e
   printf '%s\n' "$rc" > "$out/process-exit.txt"
@@ -104,4 +108,4 @@ if node "$native_source/validate.mjs" --can-continue "$receipt_dir/new-user"; th
 else
   echo "::error::First native user setup or cleanup was unsafe. Update not started; installation gate fails."
 fi
-node "$native_source/validate.mjs" "$receipt_dir" "$candidate" "$previous" "$template" "$WORKFLOW_SHA" "$version"
+node "$native_source/validate.mjs" "$receipt_dir" "$candidate" "$previous" "$template" "$WORKFLOW_SHA" "$version" "$ARM_RUNNER" "$ARM_OS_MAJOR" "$arm_os_version"
