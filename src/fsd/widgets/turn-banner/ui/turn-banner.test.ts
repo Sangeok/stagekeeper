@@ -56,6 +56,15 @@ function renderViewing(turn: Turn, pathname: string, inboxKeys: string[]): strin
 
 const links = (html: string) => [...html.matchAll(/<a[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, text]) => [href, text]);
 
+it("ends the blocked strip with the reason and no period, and adds nothing when work can still be assigned", () => {
+  const turn: Turn = { kind: "mine", count: 1, detail: "K-1 is ready for your approval", why: "Assign work waits until you clear one.", open: { kind: "inbox" }, next: [] };
+  const strip = visibleText(render(turn, "/p/alpha/backlog"));
+  assert.ok(strip.includes("K-1 is ready for your approval · Assign work waits until you clear one"));
+  assert.ok(!strip.includes("clear one."));
+  assert.ok(visibleText(render(turn, "/p/alpha")).includes("Assign work waits until you clear one."));
+  assert.ok(!visibleText(render({ ...turn, why: null }, "/p/alpha/backlog")).includes("Assign work waits"));
+});
+
 it("moves the next-step box below the Inbox cards and nowhere else", () => {
   const turn: Turn = { kind: "mine", count: 1, detail: "K-1 is ready for your approval", why: null, open: { kind: "inbox" },
     next: [{ kind: "continue", key: "K-3", line: "Continue the pipeline for K-3." }] };

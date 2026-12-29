@@ -5,6 +5,7 @@ import { nodeLabel, gateLabel } from "@/fsd/entities/pipeline";
 import { Button } from "@/fsd/shared/ui/button";
 import { Select } from "@/fsd/shared/ui/field";
 import type { PipelineRunActions, RunPreparation } from "../model/run-pipeline-input";
+import { CLIENT_NAMES } from "../model/client-name";
 import { PipelinePanel } from "./pipeline-panel";
 
 type Preparation = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: RunPreparation };
@@ -107,7 +108,7 @@ export function PipelineRunPanel({ pipelineId, name, actions, targetKey, onClose
       </>}
       {data.modelPreview && <dl aria-label="Models for this run" className="grid gap-1 text-sm">
         {data.modelPreview.map(row => <div key={row.step}><dt className="inline font-medium">{row.step === "verify" ? "Independent plan verifier" : row.step}</dt>
-          <dd className="ml-2 inline">{row.targets.map(target => (target.client === "claude" ? "Claude Code" : "Codex") + " · " + (target.model ?? "client default")).join(" / ")} ({row.source})</dd></div>)}
+          <dd className="ml-2 inline">{row.targets.map(target => CLIENT_NAMES[target.client] + " · " + (target.model ?? "client default")).join(" / ")} ({row.source})</dd></div>)}
       </dl>}
       <p className="text-xs text-quiet">Your connected runner carries out these steps and waits at approval gates.{!data.nodes.includes("accept") ? " Completing this run does not accept the work." : " Work is accepted only after the Accept step passes."}</p>
       {error ? <p role="alert" className="text-sm text-risk">{error}</p> : null}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { announcementListPath, announcementPath } from "@/fsd/shared/routes/announcements";
+import { projectsPath } from "@/fsd/shared/routes/projects";
 import { buttonClass } from "@/fsd/shared/ui/button";
 import { DecisionForm, DraftForm, ReviewForm } from "./announcement-forms";
 import { phaseLabels, type AnnouncementSummary, type AnnouncementView, type FormAction } from "../model/announcement-view";
@@ -14,7 +15,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const layout = "mx-auto grid w-full max-w-app gap-5 px-5 py-8";
 export function AnnouncementListPage({ runs, create }: { runs: readonly AnnouncementSummary[]; create: FormAction }) {
   return <main className={layout}>
-    <Link className="text-sm text-mine" href="/projects">Back to projects</Link>
+    <Link className="text-sm text-mine" href={projectsPath()}>Back to projects</Link>
     <div className="grid gap-1"><h1 className="text-heading">Release announcements</h1>
       <p>Turn approved changes into a text file for your audience. No repository is required, and nothing is posted or sent.</p></div>
     <Section title="Saved announcements">

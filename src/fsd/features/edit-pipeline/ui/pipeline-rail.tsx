@@ -9,7 +9,7 @@ import { Button } from "@/fsd/shared/ui/button";
 import { Chip } from "@/fsd/shared/ui/chip";
 import { PIPELINE_EDIT_PLAN_GATE } from "../model/plan-gate";
 import { PIPELINE_STALE, PIPELINE_UNKNOWN, type SavePipelineInput, type SavePipelineResult } from "../model/pipeline-save-state";
-import { beginPipelineSave, createPipelineDraft, discardPipelineDraft, finishPipelineSave, isPipelineDirty, receivePipelineSnapshot, editPipelineDraft } from "../model/pipeline-draft-state";
+import { NEW_PIPELINE_ID, beginPipelineSave, createPipelineDraft, discardPipelineDraft, finishPipelineSave, isPipelineDirty, receivePipelineSnapshot, editPipelineDraft } from "../model/pipeline-draft-state";
 import { addNode, addSlot, check, hasUngatedRunnable, referencePickerChoice, isProjectSlot, moveSlot, insertGate, removeGate, removeNode, preview, swapTail, type CompositionContext, type LinkedRecipe, type PipelineSnapshot, type Step } from "../model/rail-state";
 import { findInsertionConflicts } from "../model/insertion-conflicts";
 import { gateDetails, pickerStepDetails, preferredPickerPurpose } from "../model/picker-catalog";
@@ -30,7 +30,7 @@ type Move = PickerMove & { resolve: () => Step; reference?: { id: string; name: 
 type EdgeMenuState = { kind: "closed" } | { kind: "open"; before: string | null; inspectedMoveId?: string };
 
 export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0, pipelines, linkedRecipes = [], rules, plan, roster, editable, save, unavailableReason, onSelect, onDirtyChange, onBusyChange, onSaved, modelSettings }: Props) {
-  const initial = (value: Definition): Definition => modelSettings ? { ...value, modelPolicy: editableModelPolicy(pipelineId ?? "draft:new", value) } : value;
+  const initial = (value: Definition): Definition => modelSettings ? { ...value, modelPolicy: editableModelPolicy(pipelineId ?? NEW_PIPELINE_ID, value) } : value;
   const [editor, setEditor] = useState(() => createPipelineDraft({ definition: initial(definition), version: expectedVersion }));
   const [edgeMenu, setEdgeMenu] = useState<EdgeMenuState>({ kind: "closed" });
   const [expanded, setExpanded] = useState(false);
@@ -57,7 +57,7 @@ export function PipelineRail({ pipelineId, name, definition, expectedVersion = 0
     setConfirmingNoGate(false);
     if (dirty && seen.fingerprint !== fingerprint) setExternalChange(true);
   }
-  const id = pipelineId ?? "draft:new";
+  const id = pipelineId ?? NEW_PIPELINE_ID;
   const definitions: Record<string, Definition> = Object.create(null);
   for (const pipeline of pipelines) definitions[pipeline.id] = pipeline.definition;
   const context: CompositionContext = { pipelineId: id, definitions,
