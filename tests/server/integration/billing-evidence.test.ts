@@ -128,6 +128,35 @@ type Resource = keyof Records;
 type Overrides = Partial<Record<Resource, (pageNumber: number) => Response | Promise<Response>>>;
 type Transport = Parameters<typeof reconcileBillingEvidence>[0]["transport"];
 
+const earlyStart = "2025-11-01T23:59:59.001Z";
+
+function sandboxPurchase(rows: Records, scenario: "initial" | "renewal"): Records {
+  const taxed = scenario === "renewal";
+  const billingStart = taxed ? "2025-11-02T00:30:00.000Z" : earlyStart;
+  const subscription = {
+    ...rows.subscriptions[1], status: "canceled", started_at: earlyStart, current_period_start: billingStart,
+    current_period_end: "2025-12-02T00:00:00.000Z",
+    ended_at: taxed ? "2025-11-02T00:40:00.000Z" : "2025-11-02T00:00:30.000Z",
+  };
+  const order = {
+    ...rows.orders[0], subscription, subscription_id: subscription.id, created_at: "2025-11-02T00:00:00.250Z",
+    status: "paid", subtotal_amount: 1200, discount_amount: 0, tax_amount: taxed ? 100 : 0,
+    net_amount: taxed ? 1100 : 1200, total_amount: 1200, due_amount: 1200, refunded_amount: 0, refunded_tax_amount: 0,
+    items: [{ ...rows.orders[0].items[0], product_price_id: subscription.prices[0].id, tax_amount: 0 }],
+  };
+  const payment = { ...rows.payments[1], created_at: "2025-11-01T23:59:58.950Z" };
+  const result = { ...rows, subscriptions: [subscription], orders: [order], payments: [payment], refunds: [] };
+  if (taxed) {
+    const renewal = {
+      ...order, id: "renewal-" + order.id, billing_reason: "subscription_cycle", created_at: billingStart,
+      items: [{ ...order.items[0], id: "renewal-" + order.items[0].id }],
+    };
+    result.orders.push(renewal);
+    result.payments.push({ ...payment, id: "renewal-" + payment.id, order_id: renewal.id, created_at: billingStart });
+  }
+  return result;
+}
+
 function source(
   userId: string, rows: Records, overrides: Overrides = {}, calls?: string[],
   endpoint = { host: "billing-evidence.invalid", organizationId: org },
@@ -545,6 +574,129 @@ it("refreshes missing members before older evidence and releases totals only aft
   assert.deepEqual(await f.db.subscription.findUnique({ where: { userId: paid } }), access);
   assert.deepEqual(await f.db.subscription.findUnique({ where: { userId: manual } }), grant);
   assert.equal(await f.db.subscription.findUnique({ where: { userId: free } }), null);
+});
+
+it("preserves subsecond starts and counts tax-inclusive initial and renewal charges only once across refreshes", capture, async t => {
+  const f = await batchFixture(t);
+  const other = await f.addMember();
+  f.supply(f.userId, sandboxPurchase(f.evidence(f.userId), "initial"));
+  f.supply(other, sandboxPurchase(f.evidence(other), "renewal"));
+  t.mock.timers.enable({ apis: ["Date"], now: newer });
+
+  const first = await f.run(2);
+  assert.equal(first.status, "complete");
+  assert.equal(first.applied, 2);
+  const original = await f.ledger(f.userId);
+  const renewal = await f.ledger(other);
+  assert.equal(original?.agreements[0].startedAt?.getTime(), Date.parse(earlyStart));
+  assert.equal(renewal?.agreements[0].startedAt?.getTime(), Date.parse(earlyStart));
+  assert.deepEqual(original?.agreements[0].movements.map(row => [row.kind, row.amountCents, row.taxCents]), [
+    ["paid", 1200, 0],
+  ]);
+  assert.deepEqual(renewal?.agreements[0].movements.map(row => [row.kind, row.amountCents, row.taxCents]), [
+    ["paid", 1200, 100], ["paid", 1200, 100],
+  ]);
+  const repeat = await f.run(2);
+  assert.equal(repeat.status, "complete");
+  assert.equal(repeat.unchanged, 2);
+  assert.deepEqual(await f.ledger(other), renewal);
+  t.mock.timers.tick(1000);
+  assert.equal((await f.run(2)).applied, 2);
+  const summary = await f.summary(new Date());
+  assert.equal(summary.state, "ready");
+  assert.equal(summary.data?.period.payments, 3);
+  assert.equal(summary.data?.period.paidCents, 3600);
+  assert.equal(summary.data?.period.paidTaxCents, 200);
+  assert.equal(summary.data?.period.refunds, 0);
+  assert.equal(await f.db.billingMovement.count(), 3);
+});
+
+it("counts a partial refund against the tax-inclusive charge without duplicating the refunded tax", capture, async t => {
+  const f = await batchFixture(t);
+  const rows = f.evidence(f.userId);
+  const refund = rows.refunds[0];
+  const purchase = sandboxPurchase(rows, "renewal");
+  const [order] = purchase.orders;
+  order.status = "partially_refunded";
+  order.refunded_amount = 300;
+  order.refunded_tax_amount = 30;
+  purchase.refunds = [{ ...refund, subscription_id: order.subscription_id }];
+  f.supply(f.userId, purchase);
+  t.mock.timers.enable({ apis: ["Date"], now: newer });
+  assert.equal((await f.run(1)).status, "complete");
+  const summary = await f.summary(newer);
+  assert.equal(summary.data?.period.refunds, 1);
+  assert.equal(summary.data?.period.refundedCents, 330);
+  assert.equal(summary.data?.period.refundedTaxCents, 30);
+  const before = await f.ledger(f.userId);
+  t.mock.timers.tick(1000);
+  order.refunded_tax_amount = 31;
+  assert.equal((await f.run(1)).deferred, 1);
+  assert.deepEqual(await f.ledger(f.userId), before);
+});
+
+it("retains the previous ledger when timestamps or tax-inclusive charges exceed the accepted boundaries", capture, async t => {
+  const f = await batchFixture(t);
+  const sample = () => sandboxPurchase(f.evidence(f.userId), "renewal");
+  t.mock.timers.enable({ apis: ["Date"], now: observed });
+  f.supply(f.userId, sample());
+  assert.equal((await f.run(1)).status, "complete");
+  const before = await f.ledger(f.userId);
+  t.mock.timers.tick(1000);
+  const invalid: [string, (rows: Records) => void][] = [
+    ["one second early", rows => { rows.subscriptions[0].started_at = "2025-11-01T23:59:59.000Z"; }],
+    ["before signup", rows => {
+      const subscription = rows.subscriptions[0];
+      subscription.created_at = "2025-11-01T00:00:00.100Z";
+      subscription.started_at = "2025-10-31T23:59:59.999Z";
+    }],
+    ["different early period start", rows => { rows.subscriptions[0].current_period_start = "2025-11-01T23:59:59.002Z"; }],
+    ["period ends at creation", rows => {
+      rows.subscriptions[0].current_period_start = earlyStart;
+      rows.subscriptions[0].current_period_end = created;
+    }],
+    ["future start", rows => {
+      rows.subscriptions[0].started_at = "2025-11-19T00:00:00.000Z";
+      rows.subscriptions[0].ended_at = null;
+    }],
+    ["end before start", rows => { rows.subscriptions[0].ended_at = "2025-11-01T23:59:59.000Z"; }],
+    ["future end", rows => { rows.subscriptions[0].ended_at = "2025-11-19T00:00:00.000Z"; }],
+    ["tax counted twice", rows => { rows.orders[0].items[0].tax_amount = 100; }],
+    ["discount", rows => { rows.orders[0].discount_amount = 100; }],
+    ["proration", rows => { rows.orders[1].items[0].proration = true; }],
+    ["applied balance", rows => { rows.orders[0].applied_balance_amount = 1; }],
+    ["subscription update", rows => { rows.orders[0].billing_reason = "subscription_update"; }],
+    ["inconsistent gross amount", rows => { rows.orders[0].items[0].amount = 1199; }],
+    ["inconsistent net amount", rows => { rows.orders[0].net_amount = 1099; }],
+    ["zero net amount", rows => {
+      rows.orders[0].net_amount = 0;
+      rows.orders[0].tax_amount = 1200;
+    }],
+    ["wrong catalog price", rows => { rows.orders[0].items[0].product_price_id = "other-price"; }],
+    ["wrong fixed amount", rows => { rows.subscriptions[0].prices[0].price_amount = 1199; }],
+    ["wrong catalog product", rows => {
+      const order = rows.orders[0];
+      order.product = f.evidence(f.userId).subscriptions[0].product;
+      order.product_id = order.product.id;
+    }],
+    ["multiple items", rows => { rows.orders[0].items.push({ ...rows.orders[0].items[0], id: "another-item" }); }],
+    ["wrong collection", rows => { rows.payments[0].amount = 1300; }],
+    ["duplicate charge", rows => { rows.payments.push({ ...rows.payments[0], id: "another-payment" }); }],
+    ["unconfirmed refund", rows => {
+      rows.orders[0].status = "partially_refunded";
+      rows.orders[0].refunded_amount = 100;
+    }],
+  ];
+  for (const [name, mutate] of invalid) {
+    const rows = sample();
+    mutate(rows);
+    f.supply(f.userId, rows);
+    const result = await f.run(1);
+    assert.equal(result.status, "partial", name);
+    assert.equal(result.deferred, 1, name);
+    assert.equal(result.applied, 0, name);
+    assert.deepEqual(await f.ledger(f.userId), before, name);
+  }
 });
 
 it("preserves prior evidence on invalid data and a rate limit and allows a later member to advance", capture, async t => {

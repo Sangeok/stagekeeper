@@ -18,6 +18,7 @@ type Timeline = { memberCreatedAt: Date; observedAt: Date };
 
 const ENDED_STATUSES = new Set(["incomplete", "incomplete_expired", "canceled", "unpaid", "trial_ended"]);
 const PAID_STATUSES = new Set(["paid", "refunded", "partially_refunded"]);
+const START_LEAD_LIMIT_MS = 1_000;
 
 function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
@@ -49,9 +50,11 @@ function agreementOf(organizationId: string, userId: string, products: Products,
   const plan = matchedPlan(products, product_id, recurring_interval);
   const [price] = prices;
   requireEvidence(price.product_id === product_id && (!price.recurring_interval || price.recurring_interval === recurring_interval));
-  requireEvidence(current_period_start >= created_at && current_period_start <= timeline.observedAt
-    && current_period_end > current_period_start
-    && (!started_at || (started_at >= created_at && started_at <= timeline.observedAt && started_at <= current_period_end))
+  requireEvidence(current_period_start <= timeline.observedAt && current_period_end > current_period_start
+    && current_period_end > created_at
+    && (current_period_start >= created_at || current_period_start.getTime() === started_at?.getTime())
+    && (!started_at || (started_at >= timeline.memberCreatedAt && started_at <= timeline.observedAt
+      && started_at <= current_period_end && created_at.getTime() - started_at.getTime() < START_LEAD_LIMIT_MS))
     && (!ended_at || (ended_at >= (started_at ?? created_at) && ended_at <= timeline.observedAt)));
   return {
     key: digest(`subscription:${id}`),
@@ -66,6 +69,18 @@ function agreementOf(organizationId: string, userId: string, products: Products,
   };
 }
 
+function taxIncludedInPrice(order: EvidenceOrder, subscription: EvidenceSubscription) {
+  const [item] = order.items;
+  const [price] = subscription.prices;
+  return (order.billing_reason === "subscription_create" || order.billing_reason === "subscription_cycle")
+    && order.items.length === 1 && !item.proration && item.tax_amount === 0
+    && order.discount_amount === 0 && order.applied_balance_amount === 0
+    && order.net_amount > 0 && order.tax_amount > 0
+    && order.product_id === price.product_id && item.product_price_id === price.id
+    && item.amount === order.subtotal_amount && order.subtotal_amount === order.total_amount
+    && price.price_amount === order.total_amount;
+}
+
 function orderBasis(
   organizationId: string, products: Products, order: EvidenceOrder, subscription: EvidenceSubscription, timeline: Timeline,
 ) {
@@ -77,17 +92,19 @@ function orderBasis(
     && attached.created_at.getTime() === subscription.created_at.getTime() && created_at >= subscription.created_at);
   matchedPlan(products, attached.product_id, attached.recurring_interval);
   requireEvidence(product.id === product_id && product.organization_id === organizationId);
-  requireEvidence(order.subtotal_amount - order.discount_amount === order.net_amount
-    && order.net_amount + order.tax_amount === order.total_amount
+  requireEvidence(order.net_amount + order.tax_amount === order.total_amount
     && order.due_amount === order.total_amount
     && order.paid === PAID_STATUSES.has(order.status));
   const [item] = items;
   if (item) {
-    requireEvidence(item.amount === order.subtotal_amount && item.tax_amount === order.tax_amount
+    requireEvidence(item.amount === order.subtotal_amount
       && (!item.start_timestamp || !item.end_timestamp || item.end_timestamp > item.start_timestamp));
   } else {
     requireEvidence(order.subtotal_amount === 0);
   }
+  const taxChargedSeparately = order.subtotal_amount - order.discount_amount === order.net_amount
+    && (!item || item.tax_amount === order.tax_amount);
+  requireEvidence(taxChargedSeparately || taxIncludedInPrice(order, subscription));
   return {
     ...matchedPlan(products, product_id, product.recurring_interval),
     orderKey: digest(`order:${order.id}`),
