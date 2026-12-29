@@ -151,7 +151,7 @@ export function PipelineList({ projectId, pipelines: initialPipelines, catalog, 
     {error && !archiving ? <p role="alert" className="text-xs text-risk">{error}</p> : null}
     {unknown ? <Button size="sm" onClick={() => window.location.reload()}>Refresh</Button> : null}
     {panel.kind === "rules" ? <PipelineRulesPanel pipelines={choices} rules={rules} editable={editable && !unknown} busy={busy}
-      error={error} unavailableReason={unavailableReason} actions={actions} change={mutate} onClose={() => setPanel({ kind: "closed" })} /> : null}
+      error={error} actions={actions} change={mutate} onClose={() => setPanel({ kind: "closed" })} /> : null}
     {panel.kind === "run" && runActions ? <PipelineRunPanel key={panel.pipelineId} pipelineId={panel.pipelineId} name={panel.name} actions={runActions} targetKey={targetKey} onClose={() => setPanel({ kind: "closed" })} /> : null}
   </div>;
 }

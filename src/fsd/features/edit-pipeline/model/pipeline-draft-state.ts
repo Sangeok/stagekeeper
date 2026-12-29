@@ -2,7 +2,8 @@ import { routingIdentity } from "@harness/app-core/pipeline/model-policy.mjs";
 import type { SavePipelineInput, SavePipelineResult } from "./pipeline-save-state";
 import type { Definition } from "./rail-state";
 
-export type PipelineSnapshot = { definition: Definition; version: number };
+export const NEW_PIPELINE_ID = "draft:new";
+export type DraftSnapshot = { definition: Definition; version: number };
 type RequestState =
   | { status: "idle" }
   | { status: "saving"; submitted: Pick<SavePipelineInput, "definition" | "expectedVersion"> }
@@ -10,8 +11,8 @@ type RequestState =
   | { status: "unknown" };
 export type PipelineDraftState = {
   definition: Definition;
-  baseline: PipelineSnapshot;
-  latest: PipelineSnapshot;
+  baseline: DraftSnapshot;
+  latest: DraftSnapshot;
   request: RequestState;
 };
 
@@ -26,7 +27,7 @@ function sameDefinition(left: Definition, right: Definition): boolean {
     && (left.selectionPolicy ?? null) === (right.selectionPolicy ?? null);
 }
 
-export function createPipelineDraft(snapshot: PipelineSnapshot): PipelineDraftState {
+export function createPipelineDraft(snapshot: DraftSnapshot): PipelineDraftState {
   const baseline = { version: snapshot.version, definition: copyDefinition(snapshot.definition) };
   return { definition: copyDefinition(snapshot.definition), baseline, latest: baseline, request: { status: "idle" } };
 }
@@ -45,7 +46,7 @@ function reconcileLatest(state: PipelineDraftState): PipelineDraftState {
   return { ...state, definition: copyDefinition(state.latest.definition), baseline: state.latest };
 }
 
-export function receivePipelineSnapshot(state: PipelineDraftState, snapshot: PipelineSnapshot): PipelineDraftState {
+export function receivePipelineSnapshot(state: PipelineDraftState, snapshot: DraftSnapshot): PipelineDraftState {
   if (snapshot.version < state.latest.version || snapshot.version < state.baseline.version) return state;
   if (snapshot.version === state.latest.version) {
     if (snapshot.version !== 0 || sameDefinition(snapshot.definition, state.latest.definition)) return state;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/fsd/shared/ui/button";
 import { Select } from "@/fsd/shared/ui/field";
@@ -9,20 +9,21 @@ import { dispatcherFor, expand, type Definition, type Definitions } from "@harne
 import { legacySlotId, type ModelPolicy } from "@harness/app-core/pipeline/model-policy.mjs";
 import { resolveModelTarget, type ModelDefaults, type ModelTarget, type ExecutionClient } from "@harness/shared/execution/model-selection.mjs";
 import type { ActionResult } from "@/fsd/shared/api/result";
+import { CLIENT_NAMES } from "../model/client-name";
+import { NEW_PIPELINE_ID } from "../model/pipeline-draft-state";
 
 export type ProjectModelSettings = {
   defaults: ModelDefaults; revision: number;
   catalogs: { host: string; client: string; models: string[]; observedAt: Date }[];
 };
 export type SaveModels = (revision: number, defaults: ModelDefaults) => Promise<ActionResult<number>>;
-const names = { claude: "Claude Code", codex: "Codex" };
 
 function ModelSelect({ client, value, settings, disabled, onChange }: {
   client: ExecutionClient; value: string | null; settings: ProjectModelSettings; disabled: boolean; onChange: (model: string | null) => void;
 }) {
   const models = [...new Set(settings.catalogs.filter(row => row.client === client).flatMap(row => row.models))];
   if (value && !models.includes(value)) models.push(value);
-  return <Select aria-label={names[client] + " model"} disabled={disabled} value={value ?? ""} onChange={event => onChange(event.target.value || null)}>
+  return <Select aria-label={CLIENT_NAMES[client] + " model"} disabled={disabled} value={value ?? ""} onChange={event => onChange(event.target.value || null)}>
     <option value="">Default model</option>{models.map(id => <option key={id}>{id}</option>)}
   </Select>;
 }
@@ -35,7 +36,7 @@ export function ProjectModelDefaults({ settings, save, editable }: { settings: P
   return <details className="rounded border border-edge p-3">
     <summary>Project model defaults</summary>
     <div className="mt-3 flex flex-wrap items-end gap-3">
-      {(["claude", "codex"] as const).map(client => <label className="flex flex-col gap-1 text-sm" key={client}>{names[client]}
+      {(["claude", "codex"] as const).map(client => <label className="flex flex-col gap-1 text-sm" key={client}>{CLIENT_NAMES[client]}
         <ModelSelect client={client} value={defaults[client]} settings={settings} disabled={!editable || saving}
           onChange={model => setDefaults(current => ({ ...current, [client]: model }))} />
       </label>)}
@@ -45,8 +46,11 @@ export function ProjectModelDefaults({ settings, save, editable }: { settings: P
         try {
           const result = await save(settings.revision, defaults);
           if (!result.success) toast.error(result.error); else toast.success("Model defaults saved");
-        } catch { toast.error("Could not confirm the save. Reload to check the current defaults."); }
-        router.refresh(); submitting.current = false;
+        } catch (error) {
+          unstable_rethrow(error);
+          toast.error("Could not confirm the save. Reload to check the current defaults.");
+        } finally { submitting.current = false; }
+        router.refresh();
       }); }}>Save defaults</Button>
     </div>
     {settings.catalogs.length ? <ul className="mt-2 text-xs text-quiet">{settings.catalogs.map(row =>
@@ -63,14 +67,14 @@ function TargetSelect({ label, inherit, value, settings, disabled, onChange }: {
     <Select aria-label={label + " client"} value={value?.client ?? ""} onChange={event => {
       const client = event.target.value;
       onChange(client === "claude" || client === "codex" ? { client, model: null } : null);
-    }}><option value="">{inherit}</option><option value="claude">Claude Code</option><option value="codex">Codex</option></Select>
+    }}><option value="">{inherit}</option><option value="claude">{CLIENT_NAMES.claude}</option><option value="codex">{CLIENT_NAMES.codex}</option></Select>
     {value && <ModelSelect client={value.client} value={value.model} settings={settings} disabled={disabled} onChange={model => onChange({ ...value, model })} />}
   </fieldset>;
 }
 
 export function editableModelPolicy(id: string, definition: Definition): ModelPolicy {
   return definition.modelPolicy ?? { version: 1, workflow: null, slots: Object.fromEntries(definition.steps.map(step =>
-    [step, id === "draft:new" ? crypto.randomUUID() : legacySlotId(id, step)])), overrides: {} };
+    [step, id === NEW_PIPELINE_ID ? crypto.randomUUID() : legacySlotId(id, step)])), overrides: {} };
 }
 
 export function WorkflowModels({ id, definitions, definition, settings, disabled, onEdit }: {
@@ -80,7 +84,7 @@ export function WorkflowModels({ id, definitions, definition, settings, disabled
   const withPolicy = { ...definition, modelPolicy: policy };
   const graph = expand(id, { ...definitions, [id]: withPolicy });
   const roles = graph.ok ? graph.graph.modelRouting?.roles : null;
-  const display = (target: ModelTarget) => names[target.client] + " · " + (target.model ?? "client default");
+  const display = (target: ModelTarget) => CLIENT_NAMES[target.client] + " · " + (target.model ?? "client default");
   return <details className="rounded border border-edge p-3"><summary>Workflow and role models</summary><div className="mt-3 grid gap-3">
     <TargetSelect label="Workflow default" inherit="Use starting client" value={policy.workflow} settings={settings} disabled={disabled}
       onChange={workflow => onEdit({ ...definition, modelPolicy: { ...policy, workflow } })} />

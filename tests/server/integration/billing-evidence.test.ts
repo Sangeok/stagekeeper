@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { it, type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { billingMetricsIn } from "../../../src/server/admin/billing-metrics";
 import { reconcileBillingEvidence, runBillingEvidenceBatch, runProductionBillingEvidence } from "../../../src/server/billing/api.server";
@@ -890,6 +891,142 @@ it("keeps the production refresh closed on invalid configuration or inactive own
   assert.equal((await f.refresh()).status, "closed");
   assert.equal(f.fetch.mock.callCount(), 0);
   assert.equal(await f.db.billingSnapshot.count(), 0);
+});
+
+it("allows a new connection taking over one second to plan an empty and a populated dry run", capture, async t => {
+  const f = await productionFixture(t);
+  process.env.STAGEKEEPER_BILLING_EVIDENCE_MODE = "dry-run";
+  await f.db.user.update({ where: { id: f.userId }, data: { githubId: f.owner } });
+  const connect = pg.Pool.prototype.connect;
+  const delayed = t.mock.method(pg.Pool.prototype, "connect", async function (this: pg.Pool) {
+    const client = await Reflect.apply(connect, this, []);
+    await delay(1100);
+    return client;
+  });
+  const empty = await f.refresh();
+  delayed.mock.restore();
+  assert.equal(delayed.mock.callCount(), 1);
+  assert.equal(empty.status, "empty");
+  assert.equal(empty.total, 0);
+  assert.equal(empty.minimumRequests, 0);
+  assert.ok(!Object.hasOwn(empty, "failure"));
+  await f.addMember();
+  const plan = await f.refresh();
+  assert.equal(plan.status, "dry-run");
+  assert.equal(plan.total, 1);
+  assert.equal(plan.minimumRequests, 7);
+  assert.equal(f.fetch.mock.callCount(), 0);
+  assert.equal(await f.db.billingSnapshot.count(), 0);
+});
+
+function observeQueries(t: TestContext, after: (sql: string) => void | Promise<void>) {
+  const query = pg.Client.prototype.query;
+  return t.mock.method(pg.Client.prototype, "query", async function (this: pg.Client, input: pg.QueryConfig | string) {
+    const result = await Reflect.apply(query, this, [input]);
+    await after(typeof input === "string" ? input : input.text);
+    return result;
+  });
+}
+
+function assertSelectionFailure(
+  result: Awaited<ReturnType<typeof runProductionBillingEvidence>>, stage: string, reason: string,
+) {
+  assert.equal(result.status, "stopped");
+  assert.equal(result.failed, 1);
+  assert.equal(result.requests, 0);
+  assert.equal(result.applied, 0);
+  assert.equal(result.failure?.stage, stage);
+  assert.equal(result.failure?.reason, reason);
+  assert.ok(Number.isSafeInteger(result.failure?.elapsedMs) && result.failure!.elapsedMs >= 0);
+  assert.deepEqual(Object.keys(result.failure!).sort(), ["elapsedMs", "reason", "stage"]);
+  assert.doesNotMatch(JSON.stringify(result), /synthetic-private|SELECT|password|polar_oat_/);
+}
+
+it("distinguishes a delayed transaction start from a four-second timeout inside the read-only body", capture, async t => {
+  const f = await productionFixture(t);
+  process.env.STAGEKEEPER_BILLING_EVIDENCE_MODE = "dry-run";
+  const connect = pg.Pool.prototype.connect;
+  const rolledBack = checkpoint();
+  const rollback = observeQueries(t, async sql => {
+    if (sql === "ROLLBACK") await rolledBack.hook();
+  });
+  const delayed = t.mock.method(pg.Pool.prototype, "connect", async function (this: pg.Pool) {
+    const client = await Reflect.apply(connect, this, []);
+    await delay(5100);
+    return client;
+  });
+  try {
+    const start = await f.refresh();
+    assertSelectionFailure(start, "start", "transaction-start");
+    assert.ok(start.failure!.elapsedMs >= 4990);
+    await rolledBack.entered();
+  } finally {
+    rolledBack.release();
+    rollback.mock.restore();
+    delayed.mock.restore();
+  }
+  const body = observeQueries(t, async sql => {
+    if (sql.includes("current_database()")) await delay(4100);
+  });
+  const expired = await f.refresh();
+  body.mock.restore();
+  assertSelectionFailure(expired, "count", "transaction-body");
+  assert.ok(expired.failure!.elapsedMs >= 3990);
+  assert.equal(f.fetch.mock.callCount(), 0);
+  assert.equal(await f.db.billingSnapshot.count(), 0);
+});
+
+it("reports only the failed selection stage and safe reason when PostgreSQL rejects a read", capture, async t => {
+  const f = await productionFixture(t);
+  const errors = [
+    ["SET TRANSACTION READ ONLY", "read-only", "57014", "sql-cancelled"],
+    ["current_database()", "scope", "42501", "sql-permission"],
+    ["count(*)::int AS total", "count", "55P03", "sql-lock"],
+    ["ORDER BY snapshot", "list", "08006", "sql-connection"],
+    ["count(*)::int AS total", "count", "42P01", "sql-other"],
+    ["current_database()", "scope", undefined, "other"],
+    ["COMMIT", "finish", undefined, "other"],
+  ] as const;
+  for (const [sql, stage, code, reason] of errors) {
+    const failed = observeQueries(t, statement => {
+      if (!statement.includes(sql)) return;
+      const error = new Error("synthetic-private password SELECT polar_oat_sensitive");
+      throw code ? Object.assign(error, { code, severity: "ERROR" }) : error;
+    });
+    const result = await f.refresh();
+    failed.mock.restore();
+    assertSelectionFailure(result, stage, reason);
+  }
+  assert.equal(f.fetch.mock.callCount(), 0);
+  assert.equal(await f.db.billingSnapshot.count(), 0);
+});
+
+it("keeps the final coverage check on the one-second start budget after saving evidence", capture, async t => {
+  const f = await productionFixture(t);
+  const connect = pg.Pool.prototype.connect;
+  const rolledBack = checkpoint();
+  const rollback = observeQueries(t, async sql => {
+    if (sql === "ROLLBACK") await rolledBack.hook();
+  });
+  let acquisitions = 0;
+  const delayed = t.mock.method(pg.Pool.prototype, "connect", async function (this: pg.Pool) {
+    const client = await Reflect.apply(connect, this, []);
+    if (++acquisitions === 3) await delay(1100);
+    return client;
+  });
+  try {
+    const result = await f.refresh();
+    assert.equal(result.status, "stopped");
+    assert.equal(result.applied, 1);
+    assert.equal(result.failed, 1);
+    assert.ok(!Object.hasOwn(result, "failure"));
+    await rolledBack.entered();
+  } finally {
+    rolledBack.release();
+    rollback.mock.restore();
+    delayed.mock.restore();
+  }
+  assert.equal(await f.db.billingSnapshot.count(), 1);
 });
 
 it("plans the eligible population without provider calls or writes and stops above the apply limit", capture, async t => {

@@ -1,75 +1,48 @@
 import { createHash } from "node:crypto";
+import { checkKey } from "./scope.mjs";
 
-export const JUDGED = Object.freeze(["changed", "added", "removed"]);
 export const UNJUDGED = Object.freeze(["unstable", "failed"]);
 
 export function screenVerdict(answers) {
   if (answers.some(answer => answer.verdict === "not_held")) return "mismatch";
-  if (answers.some(answer => answer.verdict === "missing")) return "incomplete";
-  if (answers.some(answer => answer.verdict === "held")) return "match";
-  return "not-checked";
+  if (!answers.length || answers.some(answer => answer.verdict !== "held")) return "incomplete";
+  return "match";
 }
 
-export function missingScenes(statements, screens) {
-  const answered = new Set(screens.flatMap(screen => (screen.answers ?? []).filter(answer => answer.verdict === "held" || answer.verdict === "not_held").map(answer => answer.number)));
-  return statements.filter(statement => statement.summary && statement.changes && !answered.has(statement.number));
+export function basisDigest({ checks, scenes }) {
+  const content = [checks.map(checkKey).sort(), Object.entries(scenes).sort(([a], [b]) => (a < b ? -1 : 1))];
+  return createHash("sha256").update(JSON.stringify(content)).digest("hex");
 }
 
-export function basisDigest(sources, scope) {
-  const hash = createHash("sha256");
-  hash.update(JSON.stringify(sources.map(source => [source.id === "summary" ? "summary" : source.path, source.text])));
-  if (scope) hash.update("\n" + JSON.stringify(scope));
-  return hash.digest("hex");
-}
-
-export function decide({ screens, noScene, failure, digest, previous }) {
-  const carried = previous?.heldBasis ?? null;
-  if (failure) return { stop: true, reasons: ["failure"], heldBasis: carried };
-  const reasons = [];
-  if (screens.some(screen => screen.verdict === "mismatch")) reasons.push("mismatch");
-  if (noScene.length) reasons.push("no-scene");
-  if (reasons.length) return { stop: true, reasons, heldBasis: carried ?? digest };
-  if (carried && carried !== digest) return { stop: true, reasons: ["basis-changed"], heldBasis: carried };
-  return { stop: false, reasons: [], heldBasis: null };
-}
-
-const sourceKey = source => source.id === "summary" ? "summary" : source.path;
-const textLines = text => String(text ?? "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-const checkLine = check => `${check.target}: ${check.statement}`;
-
-function missingFrom(lines, others) {
-  const left = new Map();
-  for (const line of others) left.set(line, (left.get(line) ?? 0) + 1);
-  return lines.filter(line => {
-    const count = left.get(line) ?? 0;
-    if (count) left.set(line, count - 1);
-    return !count;
-  });
-}
-
-export function readHeldText(judgment) {
-  const candidate = judgment.heldBasisText ?? judgment.basis;
-  try {
-    return basisDigest(candidate.sources, candidate.screenChecks) === judgment.heldBasis ? candidate : null;
-  } catch {
-    return null;
-  }
-}
+const checkLine = check => `${check.target} at ${check.width}px: ${check.text}`;
 
 export function basisChanges(held, current) {
-  if (!held) return null;
-  const compare = (name, before, after) => ({ name, removed: missingFrom(before, after), added: missingFrom(after, before) });
-  const heldTexts = new Map(held.sources.map(source => [sourceKey(source), textLines(source.text)]));
-  const currentTexts = new Map(current.sources.map(source => [sourceKey(source), textLines(source.text)]));
-  const checks = scope => (scope?.checks ?? []).map(checkLine);
-  const sections = [...new Set([...heldTexts.keys(), ...currentTexts.keys()])]
-    .map(key => compare(key === "summary" ? "Summary" : key, heldTexts.get(key) ?? [], currentTexts.get(key) ?? []));
-  sections.push(compare("Screen checks", checks(held.screenChecks), checks(current.screenChecks)));
-  const heldScenes = new Map((held.screenChecks?.subjects ?? []).map(subject => [subject.target, subject.sceneDigest]));
+  const heldKeys = new Set(held.checks.map(checkKey));
+  const currentKeys = new Set(current.checks.map(checkKey));
   return {
-    sections: sections.filter(section => section.removed.length || section.added.length),
-    scenes: (current.screenChecks?.subjects ?? [])
-      .filter(subject => heldScenes.has(subject.target) && heldScenes.get(subject.target) !== subject.sceneDigest)
-      .map(subject => subject.target),
+    removed: held.checks.filter(check => !currentKeys.has(checkKey(check))).map(checkLine),
+    added: current.checks.filter(check => !heldKeys.has(checkKey(check))).map(checkLine),
+    scenes: Object.keys(held.scenes).filter(target => Object.hasOwn(current.scenes, target) && current.scenes[target] !== held.scenes[target]),
   };
+}
+
+export function decide({ screens, unanswered, undeclared, failure, current, held }) {
+  if (failure) return { stop: true, reasons: ["failure"], held };
+  const changes = held ? basisChanges(held, current) : null;
+  const heldChanged = Boolean(changes && (changes.removed.length || changes.scenes.length));
+  const reasons = [];
+  if (undeclared) reasons.push("undeclared");
+  if (screens.some(screen => screen.verdict === "not-listed")) reasons.push("uncovered");
+  if (screens.some(screen => screen.verdict === "mismatch")) reasons.push("mismatch");
+  if (unanswered.length) reasons.push("no-scene");
+  if (reasons.length) return { stop: true, reasons, held: heldChanged ? held : current };
+  if (heldChanged) return { stop: true, reasons: ["basis-changed"], held, changes };
+  return { stop: false, reasons: [], held: null };
+}
+
+const readable = basis => Array.isArray(basis?.checks) && basis.scenes !== null && typeof basis.scenes === "object" &&
+  basis.checks.every(check => typeof check?.target === "string" && Number.isInteger(check.width) && typeof check.text === "string");
+
+export function readHeld({ held, heldBasis }) {
+  return readable(held) && basisDigest(held) === heldBasis ? held : null;
 }

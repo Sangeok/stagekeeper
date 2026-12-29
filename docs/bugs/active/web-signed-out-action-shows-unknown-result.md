@@ -1,0 +1,83 @@
+---
+status: "active"
+stage: "confirmed"
+resolution: null
+severity: "low"
+created-at: "2026-12-29"
+completed-at: null
+found-in: "f2fb1bb3892d07e3f9333c45c6682a2117e21259"
+owners: []
+related: ["docs/bugs/active/web-connect-sign-in-loses-destination.md"]
+primary-area: "web/sign-in"
+observed-environments: ["local | web | Chromium, Next.js 16.5.0, macOS | owner"]
+fixed-by: []
+conclusion-summary: null
+follow-up: []
+---
+
+# 로그인 쿠키 없이 버튼을 누르면 로그인 화면에 결과를 확인하지 못했다는 알림이 남는다
+
+## Summary
+
+화면을 연 뒤 로그인 쿠키가 없어진 사용자가 저장·변경 버튼을 누르면 로그인 화면으로 이동하지만, 결과를 확인하지 못했다는 알림이 함께 남는다.
+proxy가 Server Action 요청을 `/login`으로 307 이동시켜 클라이언트가 로그인 이동이 아닌 일반 오류를 받기 때문이다. 원인은 확인했고 수정 PR은 아직 없다.
+
+## Symptom
+
+- Expected: Action이 실행되지 않고 로그인 화면으로만 이동한다. 서버에서 끝난 세션과 제한된 계정은 `src/server/auth/guard.ts`의 redirect로 이렇게 동작한다.
+- Actual: 로그인 화면에 `Couldn't confirm the result. Refresh to check the latest repository connection.` 같은 알림이 남는다.
+- Impact: 저장소 연결 해제, 프로젝트 선택, 모델 기본값 저장, 인수 재실행에서 확인했다. 세션 쿠키의 수명이 8시간이라 오래 열어 둔 화면에서도 같을 것으로 추론하며, 실제 만료를 기다려 확인하지는 않았다.
+- Severity: 이동은 되고 변경은 저장되지 않는다. 잘못된 문구만 남아 low로 정했다.
+
+## Reproduction
+
+- Preconditions: `npm run app:verify -- launch`로 연 데모 앱에 로그인한다.
+- Steps: `/projects`에서 More actions → Disconnect repository…를 열고, 브라우저 쿠키를 지운 다음 Disconnect repository를 누른다.
+- Result: `/login`으로 이동하고 위 알림이 표시된다.
+
+## Evidence
+
+| 근거 | 위치 | 확인한 것 |
+| --- | --- | --- |
+| 실제 브라우저 | 2026-12-29 로컬 production build | 위 네 버튼 모두 로그인 화면에 알림이 남음 |
+| HTTP 응답 | 쿠키 없이 `Next-Action` 헤더로 `POST /projects` | 307로 `/login` 이동, 이어진 POST는 400과 `x-nextjs-action-not-found: 1` |
+| 이동 코드 | `src/server/auth/config.base.ts`의 `signInRedirect` | 요청 종류를 구분하지 않고 307을 반환 |
+| 클라이언트 처리 | 설치된 Next.js 16.5.0의 `server-action-reducer.js` | 이 헤더를 받으면 `UnrecognizedActionError`를 던지며, 로그인 이동 오류로 취급하지 않음 |
+
+## Cause
+
+- Cause: proxy의 로그인 검사가 Action보다 먼저 실행된다. 307은 POST를 유지하므로 Action 요청이 `/login`으로 다시 전송되고, 그 화면에는 해당 Action이 없어 일반 오류가 된다. 화면의 `unstable_rethrow`는 이 오류를 로그인 이동으로 구분할 수 없다.
+- Introduced: 보호 경로의 proxy 로그인 검사는 `c128864f`에서 들어왔다. 이 증상이 처음 나타난 버전은 확인하지 못했다.
+- Why it was missed: 로그인 설정 테스트는 반환한 이동 주소를 확인하고, Action을 보낸 화면의 후속 상태는 확인하지 않는다.
+
+## Fix
+
+- Approach: 미로그인 Server Action 요청이 클라이언트에서 로그인 이동으로 처리되게 한다. Action까지 통과시켜 `requireUser`가 이동시키는 방법과 proxy가 Action용 이동 응답을 돌려주는 방법을 비교해 정한다.
+- Alternatives: 화면마다 `UnrecognizedActionError`를 숨기는 방법은 배포 교체로 Action을 찾지 못한 경우까지 가리므로 고르지 않는다.
+- Affected files: `src/server/auth/config.base.ts`, `src/proxy.ts`와 관련 테스트
+- Out of scope: 로그인 후 복귀 주소
+- Design change: Action까지 통과시키려면 모든 Action이 스스로 로그인을 검사하는지 먼저 확인한다. 하나라도 proxy에만 의존하면 proposal을 쓴다.
+
+## Verification
+
+| 완료 기준 | 방법 | 결과 | 근거 |
+| --- | --- | --- | --- |
+| 쿠키가 없을 때 알림 없이 로그인 화면으로 이동 | 위 재현 절차를 네 버튼에서 실행 | Not verified yet | 없음 |
+| 미로그인 요청이 데이터를 바꾸지 않음 | 모든 Action의 로그인 검사 확인과 거부 테스트 | Not verified yet | 없음 |
+| 응답 유실 때는 알림 유지 | POST를 중단하고 같은 버튼 실행 | Not verified yet | 없음 |
+
+- Regression test: 수정할 때 로그인 설정 테스트에 Action 요청 사례를 추가한다.
+
+## Resolution
+
+아직 닫지 않음.
+
+## Review Checklist
+
+- [x] 제목과 파일 이름이 원인이 아니라 증상을 드러낸다.
+- [x] 기대 동작과 실제 동작이 근거와 함께 구분돼 있다.
+- [x] 근거마다 다시 찾을 수 있는 위치가 있다.
+- [x] 원인을 확정했으면 도입 시점과 놓친 이유가 있고, 아니면 가설과 확인 방법이 있다.
+- [x] 완료 기준이 확인할 수 있는 결과로 적혀 있다.
+- [x] 토큰, 계정 식별자, 개인정보, 비공개 모델 원문이 없다.
+- [x] `status`, `stage`, `resolution`이 문서 위치와 단계에 맞다.

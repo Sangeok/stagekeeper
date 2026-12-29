@@ -9,7 +9,7 @@ import { PipelinePanel } from "./pipeline-panel";
 
 type Props = {
   pipelines: (Pick<PipelineSnapshot, "id" | "name" | "isDefault"> & { runnable: boolean | PipelineSnapshot["runnable"] })[]; rules: Record<string, string>;
-  editable: boolean; busy: boolean; error: string | null; unavailableReason?: string;
+  editable: boolean; busy: boolean; error: string | null;
   actions: PipelineSettingsActions; change: (action: () => ReturnType<PipelineSettingsActions["setDefault"]>) => void;
   onClose: () => void;
 };
