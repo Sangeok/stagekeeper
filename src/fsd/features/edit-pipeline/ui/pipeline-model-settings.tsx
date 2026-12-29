@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/fsd/shared/ui/button";
 import { Select } from "@/fsd/shared/ui/field";
@@ -45,8 +45,11 @@ export function ProjectModelDefaults({ settings, save, editable }: { settings: P
         try {
           const result = await save(settings.revision, defaults);
           if (!result.success) toast.error(result.error); else toast.success("Model defaults saved");
-        } catch { toast.error("Could not confirm the save. Reload to check the current defaults."); }
-        router.refresh(); submitting.current = false;
+        } catch (error) {
+          unstable_rethrow(error);
+          toast.error("Could not confirm the save. Reload to check the current defaults.");
+        } finally { submitting.current = false; }
+        router.refresh();
       }); }}>Save defaults</Button>
     </div>
     {settings.catalogs.length ? <ul className="mt-2 text-xs text-quiet">{settings.catalogs.map(row =>

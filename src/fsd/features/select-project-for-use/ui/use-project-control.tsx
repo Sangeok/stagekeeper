@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/fsd/shared/ui/button";
 import { Select } from "@/fsd/shared/ui/field";
@@ -36,7 +36,8 @@ export function UseProjectControl({ targetId, model, action }: Props) {
           toast.error(STALE_SELECTION_MESSAGE);
           refresh(() => router.refresh());
         } else toast.success(`${target.name} is available`);
-      } catch {
+      } catch (error) {
+        unstable_rethrow(error);
         reset();
         toast.error("Couldn't confirm the selection. Refresh to check the latest project list.");
         refresh(() => router.refresh());

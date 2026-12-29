@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/fsd/shared/ui/button";
 import { DISCONNECT_NOTICE, reconnectBlock, reconnectNotice, STALE_CONNECTION_MESSAGE, UNKNOWN_CONNECTION_MESSAGE, type ProjectConnectionAction, type ProjectConnectionTarget, type ProjectConnectionSummary } from "../model/project-connection-state";
@@ -54,7 +54,8 @@ export function ProjectConnectionControl({ target, summary, disconnect, reconnec
         reset();
         if (result.status === "stale") { toast.error(STALE_CONNECTION_MESSAGE); refreshState(); }
         else toast.success(disconnected ? "Repository reconnected" : "Repository disconnected");
-      } catch {
+      } catch (error) {
+        unstable_rethrow(error);
         reset();
         toast.error(UNKNOWN_CONNECTION_MESSAGE);
         refreshState();
