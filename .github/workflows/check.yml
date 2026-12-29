@@ -127,8 +127,6 @@ jobs:
           POSTGRES_USER: stagekeeper
           POSTGRES_PASSWORD: stagekeeper
           POSTGRES_DB: stagekeeper_test_ci
-        ports:
-          - 5432:5432
         options: >-
           --health-cmd "pg_isready -U stagekeeper -d stagekeeper_test_ci"
           --health-interval 5s
@@ -136,6 +134,8 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -147,9 +147,17 @@ jobs:
       - if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: npm run test:server:bootstrap
       - if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
-        run: npm run test:server:integration
+        run: |
+          docker run --rm \
+            --network "container:${{ job.services.postgres.id }}" \
+            --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=$GITHUB_WORKSPACE,readonly" \
+            --workdir "$GITHUB_WORKSPACE" \
+            --env HOME=/tmp --env CI=true --env GITHUB_ACTIONS=true \
+            --env TEST_DATABASE_URL \
+            node:22-bookworm npm run test:server:integration
         env:
-          TEST_DATABASE_URL: postgresql://stagekeeper:stagekeeper@localhost:5432/stagekeeper_test_ci
+          TEST_DATABASE_URL: postgresql://stagekeeper:stagekeeper@127.0.0.1:5432/stagekeeper_test_ci
 
   weakening:
     name: test weakening checks

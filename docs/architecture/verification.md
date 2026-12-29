@@ -139,6 +139,28 @@ Polar 쪽 설정:
 운영은 2026-12-13에 실제 카드로 한 번 사고 철회와 환불까지 확인했다. 결제 시험에 손으로 붙인 요금제 계정을 쓰지 않는다.
 그 행의 요금제만 SQL로 낮춰 사용 중인 프로젝트가 한도를 넘으면 `changeUserPlan`이 `ProjectIntegrityError`를 내고 웹훅이 500을 받는다.
 
+### 운영 결제 원장 동기화
+
+기본 상태에서는 `STAGEKEEPER_BILLING_EVIDENCE_MODE`를 설정하지 않는다. 별도 스케줄을 만들지 않는다. 승인된 운영 환경에서만 기존 유지보수 요청에 이어서 실행한다. 구매·구독 권한 처리와 원장 기록을 분리한다.
+
+1. 운영 읽기 승인 뒤 `dry-run`으로 대상 수와 최소 요청량을 확인한다. 이 단계에서는 결제사 호출과 원장 쓰기가 없다. 표본이 없으면 실제 매출 대조는 미확인이다.
+2. 10명 초과, 권한·보존 기간·탈퇴 처리 미확인, 요청량 또는 시간 예산 부족 시 적용을 보류한다. 조직과 상품을 확인하고 별도 운영 조회 자격을 준비한다. 샌드박스 자격은 사용하지 않는다.
+3. 운영 쓰기 승인 후에만 `apply`로 전환한다. 기존 운영 구매 설정과 별도로 `STAGEKEEPER_POLAR_EVIDENCE_ORGANIZATION_ID`와 `STAGEKEEPER_POLAR_EVIDENCE_READ_TOKEN`이 필요하다. 실제 값은 기록하지 않는다.
+4. 실행 결과와 36시간 경과 여부, 관리자 화면 집계를 확인한다. 부분 실패나 요청 제한이 발생하면 모드 설정을 제거하고 반영을 확인한다. 중단해도 이미 검산된 회원별 이력은 보존된다. 오류 분석 전에 일괄 삭제하거나 시각만 갱신하지 않는다.
+
+### 결제 원장 대조의 격리 검증
+
+[원장 제안서](../proposals/active/admin-billing-evidence.md)와 [ADR 0033](../ADR/0033-billing-observation.md)에 따라 구독 권한과 결제 사실을 별도로 확인한다. 자동 시험에는 합성 응답만 쓴다. 아래는 외부 시험 승인을 받은 뒤에만 사용할 수 있는 수동 절차다.
+
+1. [Polar 샌드박스](https://polar.sh/docs/integrate/sandbox)의 별도 시험 조직과 합성 회원 전용 로컬 DB를 준비한다. 회원 식별자가 조회 조건으로 전송되므로 운영 덤프와 실제 회원 ID는 사용하지 않는다.
+2. 실행 환경에만 `STAGEKEEPER_POLAR_SANDBOX_READ_TOKEN`, `STAGEKEEPER_POLAR_SANDBOX_ORGANIZATION_ID`와 `STAGEKEEPER_POLAR_SANDBOX_PRODUCT_` 뒤에 각각 `PRO_MONTHLY`, `PRO_YEARLY`, `MAX_MONTHLY`, `MAX_YEARLY`를 붙인 네 변수를 전달한다. 상품·구독·주문·결제·환불·분쟁 조회에만 사용한다. 토큰과 연결 문자열은 명령행·저장소·로그에 남기지 않는다.
+
+3. `ADMIN_REALM=local`, `STAGEKEEPER_LOCAL_BILLING_LEDGER=1`과 동일한 `DATABASE_URL`·`TEST_DATABASE_URL`을 사용한다. 루프백 주소와 역할·포트를 명시하고 DB 이름은 `stagekeeper_test_suite`, `stagekeeper_test_ci`, `stagekeeper_test_members` 중 하나로 정한다. 배포 환경과 기존 `POLAR_*` 변수는 섞지 않는다.
+4. `node --conditions=react-server --import tsx scripts/reconcile-billing-local.ts --confirm sandbox --limit 10`으로 실행한다. 상한은 1~200명이다. [요청 한도](https://polar.sh/docs/api-reference/2026-10/introduction)를 고려해 상품 검사 포함 최대 80회로 제한한다. 병렬 실행과 즉시 반복을 피한다.
+5. `complete`만 이번 전체 대조 성공이다. `empty`는 대상 없음이다. `closed`는 설정을 확인하고 `stopped`와 `partial`은 이미 반영된 회원을 고려해 재검사한다. 누락·오래된 관측 순으로 매번 다시 정렬하므로 `--offset N`은 선두의 문제 회원을 건너뛸 때만 쓴다. 누적 진행 위치로 쓰지 않는다.
+
+무료·수동 플랜·유료·부분 환불을 대조하고 재실행 시 중복 및 권한 변경이 없는지 확인한다. 운영 전에는 전체 대상의 36시간 이내 갱신 가능성, 보존·탈퇴 처리, 실행 권한과 중단 절차를 검토한다. 이 명령을 운영 cron에 등록하거나 운영 DB에 연결하지 않는다.
+
 ## 테스트 작성 검사의 실행
 
 저장소 루트에서 Git과 설치된 TypeScript를 사용한다. 정적 분석으로 파일 내용을 읽으며

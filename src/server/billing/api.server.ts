@@ -11,6 +11,8 @@ import { grantFirstPaymentPasses } from "./first-payment";
 import { processPolarWebhook, purgeWebhookDeliveries, type WebhookOutcome } from "./webhook";
 
 export { reconcileBillingEvidence } from "./evidence-store";
+export { runBillingEvidenceBatch } from "./evidence-batch";
+export { runProductionBillingEvidence } from "./evidence-production";
 
 const BILLING_RETURN_PATH = "/billing";
 const RECONCILE_BATCH = 200;
