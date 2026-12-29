@@ -5,7 +5,7 @@ import { prisma } from "@/server/db";
 import { createBoardService, preparePipelineRun, startProjectWork, stopProjectWork, approveWorkGate } from "@/server/pipeline/api";
 import { z } from "zod";
 import { failure, success, type ActionResult } from "@/fsd/shared/api/result";
-import { itemPath, PROJECT_LAYOUT_REVALIDATE_PATH } from "@/fsd/shared/routes/project";
+import { itemPath, projectPath, PROJECT_LAYOUT_REVALIDATE_PATH } from "@/fsd/shared/routes/project";
 import { startPipelineInputSchema, type StartPipelineInput, type RunPreparation } from "../model/run-pipeline-input";
 
 export async function prepareRunAction(slug: string, pipelineId: string): Promise<ActionResult<RunPreparation>> {
@@ -35,7 +35,7 @@ export async function startProjectRunAction(slug: string, pipelineId: string, gr
   const result = await startProjectWork(prisma, access.projectId, access.userId, pipelineId, graphKey);
   if (!result.ok) return failure(result.reason);
   revalidatePath(PROJECT_LAYOUT_REVALIDATE_PATH, "layout");
-  return success({ href: `/p/${slug}/pipeline?pipeline=${encodeURIComponent(pipelineId)}` });
+  return success({ href: `${projectPath(slug, "/pipeline")}?pipeline=${encodeURIComponent(pipelineId)}` });
 }
 
 export async function approveProjectGateAction(slug: string, entry: { runId: string; entryId: string; slotId: string }): Promise<ActionResult<null>> {
