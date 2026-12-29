@@ -1,0 +1,23 @@
+{
+  "route": "/p/demo",
+  "steps": [
+    {
+      "click": {
+        "role": "radio",
+        "name": "Codex"
+      }
+    },
+    {
+      "click": {
+        "role": "link",
+        "name": "Open inbox"
+      }
+    },
+    {
+      "wait": {
+        "role": "button",
+        "name": "Approve implementation"
+      }
+    }
+  ]
+}

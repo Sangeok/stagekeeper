@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { CLIENTS, clientRuntime, parseClient } from "@harness/shared/execution/client-runtime.mjs";
 import type { Plan } from "@harness/shared/plans/limits.mjs";
 import type { PauseRunnerAction } from "@/fsd/features/pause-runner";
@@ -16,10 +16,10 @@ import { Code } from "@/fsd/shared/ui/code";
 import { RuntimeClientChoice } from "@/fsd/shared/ui/runtime-client-choice";
 import { HEADLINE, lastActivityLine, turnView, type SetupStep, type Turn, type TurnMention, type TurnTarget, type TurnView } from "../model/turn";
 import type { NextStep } from "../model/turn";
-import type { RuntimeClient } from "../model/next-step";
 import { CLIENT_OPTIONS } from "../model/client-name";
 import { formatSetupDetail } from "../model/setup-detail";
 import { hasLiveRunner, runnerShortLine, type RunnerFacts } from "../model/runner";
+import { useClientChoice } from "./client-choice";
 import { NextStepContent } from "./next-step";
 import { RunnerRow, RunnerShort, useRunnerNow } from "./runner-line";
 
@@ -44,19 +44,16 @@ export function TurnBannerTail(props: TurnBannerTailProps): ReactElement | null 
   return <NextSteps key={slug} {...props} steps={turn.next} />;
 }
 
-function NextSteps({ steps, runner, plan, client: sharedClient, onClientChange }: Pick<TurnBannerTailProps, "runner" | "plan"> & {
-  steps: NextStep[]; client?: RuntimeClient; onClientChange?: (client: RuntimeClient) => void;
-}): ReactElement {
-  const [ownClient, setOwnClient] = useState<RuntimeClient | null>(null);
+function NextSteps({ steps, runner, plan }: Pick<TurnBannerTailProps, "runner" | "plan"> & { steps: NextStep[] }): ReactElement {
+  const { client, select } = useClientChoice(runner?.runner?.client);
   const now = useRunnerNow(runner?.renderedAt);
-  return <NextStepContent steps={steps} client={sharedClient ?? ownClient ?? runner?.runner?.client ?? "claude"} onClientChange={onClientChange ?? setOwnClient}
+  return <NextStepContent steps={steps} client={client} onClientChange={select}
     showWatch={!hasLiveRunner(runner, now)} showRunnerHint={runner !== undefined && runner.runner === null} showFreeLine={plan === "free"} />;
 }
 
 function TurnBannerContent({ turn, slug, inboxCount, inboxKeys = [], runner, pause, plan }: TurnBannerProps): ReactElement {
   const pathname = usePathname();
-  const [selectedClient, setClient] = useState<RuntimeClient | null>(null);
-  const client = selectedClient ?? runner?.runner?.client ?? "claude";
+  const { client, select } = useClientChoice(runner?.runner?.client);
   const now = useRunnerNow(runner?.renderedAt);
   const tab = activeProjectTab(pathname, slug);
   const isFullBanner = tab === "board" || cardsComeFirst(tab, inboxCount);
@@ -66,11 +63,11 @@ function TurnBannerContent({ turn, slug, inboxCount, inboxKeys = [], runner, pau
   if (turn.kind === "setup") return <SetupList
     steps={turn.steps.map(step => ({ ...step, detail: formatSetupDetail(step, client) }))}
     current={turn.current}
-    clientChoice={<RuntimeClientChoice value={client} options={CLIENT_OPTIONS} onChange={setClient} />}
+    clientChoice={<RuntimeClientChoice value={client} options={CLIENT_OPTIONS} onChange={select} />}
     runnerRow={runnerRow}
   />;
   const nextSteps = (turn.kind === "mine" || turn.kind === "theirs") && !cardsComeFirst(tab, inboxCount)
-    ? <NextSteps steps={turn.next} runner={runner} plan={plan} client={client} onClientChange={setClient} />
+    ? <NextSteps steps={turn.next} runner={runner} plan={plan} />
     : null;
   return <FullBanner turn={turn} view={view} now={now} tab={tab} slug={slug} pathname={pathname} nextSteps={nextSteps} runnerRow={runnerRow} />;
 }
