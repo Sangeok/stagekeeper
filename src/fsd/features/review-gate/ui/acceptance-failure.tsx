@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { DOC_LINK_NOTE } from "@/fsd/entities/board-item";
 import { ACCEPTANCE_CHECK_LABELS } from "@/fsd/entities/pipeline";
@@ -69,7 +69,8 @@ function FailureRecord({ itemKey, updatedAt, canWrite, failure, retryAcceptance,
         if (outcome.success) toast.success(`Acceptance ready to run again · ${itemKey}`);
         else toast.error(outcome.error);
         router.refresh();
-      } catch {
+      } catch (error) {
+        unstable_rethrow(error);
         if (!current()) return;
         if (mounted.current) setUncertain(true);
         toast(ACCEPTANCE_RETRY_UNKNOWN);

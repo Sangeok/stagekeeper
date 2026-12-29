@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Attempt, ConnectionView, Dependencies, Draft, RestorableDraft, Result } from "./contracts";
-import { failure } from "./failure";
+import { failure, failureNotice } from "./failure";
 import { accessTokenFor, sealCredentials } from "./token-refresh";
 
 const id = z.string().regex(/^[1-9]\d*$/);
@@ -47,7 +47,7 @@ function readDraft(deps: Dependencies, attempt: Attempt): Draft | null {
 export async function connectionView(deps: Dependencies, userId: string, browser: string | null): Promise<ConnectionView> {
   const connection = await deps.store.connection(userId);
   const attempt = browser ? await deps.store.draft(userId, bindingHash(browser), deps.now()) : null;
-  const notice = attempt?.status === "failed" && attempt.outcome ? failure(attempt.outcome === "ACCOUNT_MISMATCH" ? "ACCOUNT_MISMATCH" : "INVALID_STATE").message : null;
+  const notice = attempt?.status === "failed" && attempt.outcome ? failureNotice(attempt.outcome) : null;
   const status = !connection?.accessToken || connection.revokedAt ? "not-connected"
     : !connection.refreshExpiresAt || connection.refreshExpiresAt <= deps.now() ? "reauth-required" : "connected";
   return { available: deps.enabled(), status, revision: connection?.revision ?? null, notice };

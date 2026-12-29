@@ -12,6 +12,14 @@ const messages: Record<FailureCode, string> = {
   UNAVAILABLE: "The repository list is unavailable. You can still paste a repository URL.",
 };
 
+export function failureNotice(outcome: string): string {
+  return outcome !== "INVALID_INPUT" && isFailureCode(outcome) ? messages[outcome] : messages.INVALID_STATE;
+}
+
+function isFailureCode(value: string): value is FailureCode {
+  return Object.hasOwn(messages, value);
+}
+
 export function failure(code: FailureCode, retryAfter?: number): Failure {
   const status = code === "UNAUTHENTICATED" ? 401 : code === "RATE_LIMITED" ? 429
     : code === "UNAVAILABLE" ? 503 : code === "INVALID_INPUT" || code === "INVALID_STATE" ? 400 : 409;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { Draft } from "./contracts";
-import { completeAuthorization, completeInstallation, connectionDraft, disconnectList, startConnection } from "./connection-service";
+import { completeAuthorization, completeInstallation, connectionDraft, connectionView, disconnectList, startConnection } from "./connection-service";
 import { failure } from "./failure";
 import { githubFixture } from "./test-fixture";
 
@@ -69,6 +69,25 @@ it("reports a GitHub lookup failure as that failure instead of an account mismat
   const result = await completeAuthorization(f.deps, { userId: "u", githubId: "7", browser, state: new URL(start.value.redirectTo).searchParams.get("state")!, code: "code" });
   assert.deepEqual(result, failure("RATE_LIMITED", 30));
   assert.equal(f.attempts.get(start.value.attemptId)?.outcome, "RATE_LIMITED"); assert.deepEqual(f.calls.revoke, ["ghu_new"]);
+});
+
+it("shows why the last connection attempt failed and falls back to starting again without an actionable reason", async () => {
+  const startAgain = "This connection attempt is no longer valid. Start again or paste a repository URL.";
+  for (const [outcome, notice] of [
+    ["PERMISSION_REQUIRED", "Check repository access on GitHub, or paste a repository URL."],
+    ["RATE_LIMITED", "GitHub is limiting requests. Wait and try again, or paste a repository URL."],
+    ["UNAVAILABLE", "The repository list is unavailable. You can still paste a repository URL."],
+    ["REAUTH_REQUIRED", "Reconnect the repository list, or paste a repository URL."],
+    ["STALE_CONNECTION", "Repository access changed. Reload the list and confirm your selection."],
+    ["ACCOUNT_MISMATCH", "Use the same GitHub account as your Stagekeeper sign-in."],
+    ["INVALID_STATE", startAgain], ["INVALID_INPUT", startAgain], ["retired-code", startAgain],
+  ]) {
+    const f = githubFixture();
+    const start = await startConnection(f.deps, { userId: "u", githubId: "7", browser, body: { action: "authorize", draft } }); assert.ok(start.ok);
+    const row = f.attempts.get(start.value.attemptId); assert.ok(row);
+    row.status = "failed"; row.outcome = outcome;
+    assert.equal((await connectionView(f.deps, "u", browser)).notice, notice, outcome);
+  }
 });
 
 it("rejects stale disconnects and reports uncertain external revocation while preserving local stop", async () => {
