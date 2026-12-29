@@ -18,14 +18,14 @@ async function selectMembers(target: ProductionTarget, observedAt: Date) {
     const [{ total }] = await tx.$queryRaw<{ total: number }[]>`
       SELECT count(*)::int AS total FROM (${accounts}) account
     `;
-    if (target.mode === "dry-run" || total === 0 || total > MAX_MEMBERS) return { total, members: [] };
-    const members = await tx.$queryRaw<Member[]>`
+    if (target.mode === "dry-run" || total === 0 || total > MAX_MEMBERS) return { total, eligibleUsers: [] };
+    const eligibleUsers = await tx.$queryRaw<Member[]>`
       SELECT account.id, account."createdAt" FROM (${accounts}) account
       LEFT JOIN "BillingSnapshot" snapshot ON snapshot."userId" = account.id
       ORDER BY snapshot."observedAt" ASC NULLS FIRST, account.id ASC
       LIMIT ${MAX_MEMBERS}
     `;
-    return { total, members };
+    return { total, eligibleUsers };
   }, readOptions);
 }
 
@@ -59,7 +59,7 @@ export async function runProductionBillingEvidence(remainingMs: number) {
     const observedAt = new Date();
     const selection = await selectMembers(target, observedAt);
     if (!selection) return result;
-    const { total, members } = selection;
+    const { total, eligibleUsers } = selection;
     result.remaining = result.total = total;
     result.minimumRequests = total ? 4 + 3 * total : 0;
     if (total === 0) {
@@ -69,7 +69,7 @@ export async function runProductionBillingEvidence(remainingMs: number) {
     } else if (total > MAX_MEMBERS) {
       result.status = "over-limit";
     } else {
-      const confirmed = await refreshMembers(prisma, reader, members, observedAt, result, target);
+      const confirmed = await refreshMembers(prisma, reader, eligibleUsers, observedAt, result, target);
       const coverage = await currentCoverage(target, observedAt, confirmed);
       if (!coverage) throw new Error("Billing evidence scope changed");
       result.total = coverage.total;
