@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
+import type { runProductionBillingEvidence } from "../../src/server/billing/api.server";
 import type { maintainGitHubConnections } from "../../src/server/github/api.server";
 import { loadModule } from "./fixtures/load-module";
 
@@ -12,13 +13,21 @@ let purges = 0;
 let reconciliations = 0;
 let reconcile: () => Promise<{ checked: number; failed: number; purged: number } | null> = async () => null;
 
-function route(cronSecret: string | undefined, maintain: typeof maintainGitHubConnections): typeof import("../../src/app/api/cron/github-maintenance/route") {
+type Evidence = { mode: string; run: typeof runProductionBillingEvidence; now?: () => number };
+
+function route(
+  cronSecret: string | undefined, maintain: typeof maintainGitHubConnections, evidence?: Evidence,
+): typeof import("../../src/app/api/cron/github-maintenance/route") {
   return loadModule(routePath, {
     "@/server/github/api.server": { maintainGitHubConnections: maintain },
     "@/server/account/api.server": { purgeAccountDeletionRecords: async () => { purges++; return 0; } },
-    "@/server/billing/api.server": { reconcilePolarSubscriptions: async () => { reconciliations++; return reconcile(); } },
+    "@/server/billing/api.server": {
+      reconcilePolarSubscriptions: async () => { reconciliations++; return reconcile(); },
+      runProductionBillingEvidence: evidence?.run,
+    },
   }, {
-    process: { env: { CRON_SECRET: cronSecret } }, Buffer, Response,
+    process: { env: { CRON_SECRET: cronSecret, STAGEKEEPER_BILLING_EVIDENCE_MODE: evidence?.mode } },
+    Date: evidence?.now ? { now: evidence.now } : Date, Buffer, Response,
   });
 }
 
@@ -98,6 +107,72 @@ it("reports a failed run without exposing database errors or secrets", async () 
   assert.equal(response.status, 500);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.deepEqual(await response.json(), { error: "GitHub repository maintenance failed." });
+});
+
+it("runs ledger maintenance only after authentication and subscription sync with the remaining time", async t => {
+  const info = t.mock.method(console, "info", () => undefined);
+  const calls: string[] = [];
+  let now = 1000;
+  const plan = {
+    status: "dry-run" as const, total: 1, minimumRequests: 7, applied: 0, unchanged: 0, deferred: 0, failed: 0, remaining: 1, requests: 0,
+  };
+  const evidence = {
+    mode: "dry-run", now: () => now,
+    run: async (remaining: number) => {
+      calls.push("ledger");
+      assert.equal(remaining, 200_000);
+      return plan;
+    },
+  };
+  const maintain = async () => { calls.push("cleanup"); return summary; };
+  const get = (authorization: string, mode: string) => route(secret, maintain, { ...evidence, mode }).GET(
+    new Request("https://stagekeeper.test/api/cron/github-maintenance", { headers: { authorization } }),
+  );
+  try {
+    reconcile = async () => { calls.push("subscriptions"); now += 100_000; return null; };
+    assert.equal((await get("wrong", "dry-run")).status, 401);
+    assert.deepEqual(calls, []);
+    const disabled = await get(`Bearer ${secret}`, "apply ");
+    assert.deepEqual(await disabled.json(), summary);
+    assert.deepEqual(calls, ["cleanup", "subscriptions"]);
+    calls.length = 0;
+    const response = await get(`Bearer ${secret}`, "dry-run");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), summary);
+    assert.deepEqual(calls, ["cleanup", "subscriptions", "ledger"]);
+    assert.equal(info.mock.callCount(), 1);
+    assert.deepEqual(Array.from(info.mock.calls[0].arguments), ["Billing evidence reconciliation.", plan]);
+  } finally {
+    reconcile = async () => null;
+  }
+});
+
+it("isolates ledger failures from subscription sync and omits exception details from the response and logs", async t => {
+  const warn = t.mock.method(console, "warn", () => undefined);
+  const error = t.mock.method(console, "error", () => undefined);
+  const result = {
+    status: "partial" as const, total: 2, minimumRequests: 10, applied: 1, unchanged: 0, deferred: 1, failed: 0, remaining: 1, requests: 12,
+  };
+  const get = (run: typeof runProductionBillingEvidence) => route(secret, async () => summary, { mode: "apply", run }).GET(
+    new Request("https://stagekeeper.test/api/cron/github-maintenance", { headers: { authorization: `Bearer ${secret}` } }),
+  );
+  try {
+    reconcile = async () => { throw new Error("subscription detail"); };
+    const partial = await get(async () => result);
+    reconcile = async () => null;
+    const failed = await get(async () => { throw new Error("private ledger detail"); });
+    for (const response of [partial, failed]) {
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), summary);
+    }
+    assert.equal(warn.mock.callCount(), 1);
+    assert.deepEqual(Array.from(warn.mock.calls[0].arguments), ["Billing evidence reconciliation.", result]);
+    assert.deepEqual(error.mock.calls.map(call => Array.from(call.arguments)), [
+      ["Polar subscription reconciliation failed."], ["Billing evidence reconciliation failed."],
+    ]);
+  } finally {
+    reconcile = async () => null;
+  }
 });
 
 it("reports unfinished cleanup without retrying it inside the HTTP request", async t => {

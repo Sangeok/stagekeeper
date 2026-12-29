@@ -90,6 +90,8 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `account/api.server.ts` | `deleteUserAccount`, `purgeAccountDeletionRecords` | `deletion`; 계정 삭제 서버 Action(`features/delete-account`)·운영자 명령 `scripts/delete-account.ts`·하루 정리 route(`/api/cron/github-maintenance`). 먼저 `billing`의 `endPolarCustomer`로 Polar 구독을 끝내고, 실패하면 아무것도 지우지 않는다. 삭제 기록과 `User` 삭제, 회원·프로젝트를 참조하던 감사 연결 제거는 같은 트랜잭션이다. |
 | `account/api.ts` | `deleteAccountIn`, `deletionSecret`, `purgeDeletionRecords`, `DELETION_RECORD_RETENTION_MS` | 외부 처리가 필요한 계정에 대한 지원 삭제는 차단한다. 독립 요청 확인을 거친 합성 회원의 최종 DB 처리와 단발 정리에만 주입한다. 회원행을 먼저 잠그고 쓰기·승인·처리 결과를 같이 확정한다. |
 | `billing/api.server.ts` | `billingView`, `checkoutOpenedOn`, `syncUserSubscription`, `startCheckout`, `openPortal`, `handlePolarWebhook`, `endPolarCustomer`, `reconcilePolarSubscriptions` | `config`(환경 변수 여덟이 모두 맞을 때만 열림), `polar`(기존 구매·권한·통지 SDK 연결), `sync`, `webhook`, `view`; Plan 화면과 구독 서버 Action(`features/subscription`)·`/api/polar/webhook`·하루 정리 route·`account`·공개 요금제와 약관 route. 요금제는 Polar에서 다시 읽은 구독으로만 정하고 `projects`의 `changeUserPlan`으로 쓴다. 이용 제한 중 신규 구매를 거부하고 기존 계약에 한해서만 구독 관리를 허용한다. |
+| `billing/api.server.ts` | `runProductionBillingEvidence` | 인증된 하루 정리 route(`/api/cron/github-maintenance`)에서 구독 권한 동기화 후 호출한다. 기본 차단, 대상 수만 확인하는 dry-run과 별도 승인이 필요한 apply를 분리한다. 운영자와 명시적 제외 회원을 빼고 기존 구독 권한을 변경하지 않는다. |
+| `billing/api.server.ts` | `runBillingEvidenceBatch` | 명시적으로 실행한 로컬 샌드박스 대조 명령만 사용한다. 조직과 상품 확인 후 격리 DB에 대조 결과를 반영하고 결과는 비식별 요약으로 제한한다. 구매·웹훅·운영 정기 작업에서는 호출하지 않는다. |
 | `billing/api.server.ts` | `reconcileBillingEvidence` | `evidence-source`, `evidence-facts`, `evidence-store`. 지정된 로컬 합성 데이터베이스에서 격리 호출자가 주입한 Polar SDK 응답을 회원별로 대조하고 검증 시각과 함께 원자적으로 저장한다. |
 | `billing/contracts.ts` | `BillingView`, `BillingRedirect`, `PaidPlan` | 직접 정의·`config`; Plan 화면 route와 구독 서버 Action의 타입 참조 |
 | `github/contracts.ts` | 저장소·상태·실패·서비스 의존성 타입 | 직접 정의한 타입; Next/FSD 서버 adapter에서 local DTO로 변환 |
@@ -158,6 +160,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `scripts/rehearsals/pipeline/pipeline-smoke-steps.test.mjs` | templates | 서버로 분리한 release·runbook 파일의 promotion 감지 누락 방지 |
 | `tests/server/integration/admin-dashboard.test.ts` | admin | 한 시점의 권한별 요약과 기간 비교를 서명 요청·합성 원장·기존 v1 상세 집계와 대조 |
 | `tests/server/integration/admin-billing.test.ts` | admin | 격리 합성 원장과 서명 요청으로 결제 집계·회원별 조회 및 기간·감사·회수 경계를 검증 |
+| `tests/server/integration/billing-evidence.test.ts` | admin | 합성 일괄 대조의 관측 누락·회복과 36시간 경계에서 결제 집계 보류·합산을 확인 |
 | `tests/server/integration/billing-evidence.test.ts` | billing | 기존 서명 검증·웹훅 중복·구독 동기화와 별도 결제 원장 대조의 합성 통합 검증 |
 | `tests/server/github-configuration.test.ts` | github | 실제 App·webhook·vault 설정에 따른 목록 자동 제공과 callback origin 검증 |
 | `tests/server/github-provider.test.ts` | github | 실제 HTTP adapter의 PKCE·권한·페이지·오류·개별 토큰 폐기 계약 |
