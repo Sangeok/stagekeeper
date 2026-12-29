@@ -1,6 +1,6 @@
 ---
 status: "active"
-stage: "confirmed"
+stage: "fixing"
 resolution: null
 severity: "low"
 created-at: "2026-12-29"
@@ -10,7 +10,7 @@ owners: []
 related: ["docs/bugs/active/web-connect-sign-in-loses-destination.md"]
 primary-area: "web/sign-in"
 observed-environments: ["local | web | Chromium, Next.js 16.5.0, macOS | owner"]
-fixed-by: []
+fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/821"]
 conclusion-summary: null
 follow-up: []
 ---
