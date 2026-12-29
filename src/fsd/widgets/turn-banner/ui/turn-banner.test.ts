@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { withAppRouterTestContext } from "@/fsd/shared/lib/testing";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
@@ -8,10 +8,15 @@ import { copyLock, lockFailure, missingUnits, visibleText } from "@/fsd/shared/l
 import type { Plan } from "@harness/shared/plans/limits.mjs";
 import type { RunnerFacts, TurnRunner } from "../model/runner";
 import { deriveTurn, type Turn } from "../model/turn";
+import { ClientChoice } from "./client-choice";
 import { TurnBanner, TurnBannerTail } from "./turn-banner";
 
+function inProject(banner: ReactElement): ReactElement {
+  return createElement(ClientChoice, { slug: "alpha" }, banner);
+}
+
 function render(turn: Turn, pathname: string, inboxCount = 1): string {
-  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, createElement(TurnBanner, { turn, slug: "alpha", inboxCount })));
+  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, inProject(createElement(TurnBanner, { turn, slug: "alpha", inboxCount }))));
 }
 
 it("starts setup in Claude with selected, inline init guidance and the Devices link on the device step", () => {
@@ -47,11 +52,11 @@ it("renders both ready entries with Claude defaults and leaves compact tabs comp
 });
 
 function renderTail(turn: Turn, pathname: string, inboxCount = 1): string {
-  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, createElement(TurnBannerTail, { turn, slug: "alpha", inboxCount })));
+  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, inProject(createElement(TurnBannerTail, { turn, slug: "alpha", inboxCount }))));
 }
 
 function renderViewing(turn: Turn, pathname: string, inboxKeys: string[]): string {
-  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, createElement(TurnBanner, { turn, slug: "alpha", inboxCount: inboxKeys.length, inboxKeys })));
+  return renderToStaticMarkup(createElement(PathnameContext.Provider, { value: pathname }, inProject(createElement(TurnBanner, { turn, slug: "alpha", inboxCount: inboxKeys.length, inboxKeys }))));
 }
 
 const links = (html: string) => [...html.matchAll(/<a[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, text]) => [href, text]);
@@ -107,7 +112,7 @@ const stalled: Turn = { kind: "theirs", detail: "ITEM-01 is waiting for dev", ac
 
 function renderWith(turn: Turn, pathname: string, runner: RunnerFacts | undefined, pause = true, plan?: Plan): string {
   const banner = createElement(TurnBanner, { turn, slug: "alpha", inboxCount: 1, runner, plan, pause: pause ? async (paused: boolean) => ({ success: true as const, data: paused }) : undefined });
-  return renderToStaticMarkup(withAppRouterTestContext(createElement(PathnameContext.Provider, { value: pathname }, banner)));
+  return renderToStaticMarkup(withAppRouterTestContext(createElement(PathnameContext.Provider, { value: pathname }, inProject(banner))));
 }
 
 it("renders Codex identity, scoped permission, Pause and its own recovery entry in full and compact banners", () => {
