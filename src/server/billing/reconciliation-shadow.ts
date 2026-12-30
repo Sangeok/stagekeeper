@@ -13,6 +13,11 @@ type Input = Omit<Parameters<typeof runReconciliation>[0], "ledger" | "authority
   members: readonly (Member & { joinedAt: number })[];
 };
 
+function rosterForPublication(accounts: Input["members"]) {
+  const members = accounts.map(({ id, joinedAt }) => ({ id, joinedAt }));
+  return { members };
+}
+
 export function compareSyntheticBilling(input: Input) {
   const { from, until, asOf, members, products, clock } = input;
   if (process.env.STAGEKEEPER_BILLING_SHADOW !== "compare" || !localBillingTarget(process.env)) {
@@ -34,7 +39,7 @@ export function compareSyntheticBilling(input: Input) {
     return [source, proof?.verifiedAt ?? null];
   })) as Record<typeof sources[number], number | null>;
   const capture = {
-    from, until, asOf, members: members.map(({ id, joinedAt }) => ({ id, joinedAt })),
+    from, until, asOf, ...rosterForPublication(members),
     ledger: ledger.read(), sourceTimes, evidence: report.evidence,
   };
   return { report, capture };

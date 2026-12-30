@@ -40,7 +40,7 @@ type Evidence = Run & {
 };
 export type Candidate = Run & {
   sources: readonly Evidence[];
-  members: "verified" | "ownership" | "incomplete";
+  memberStatus: "verified" | "ownership" | "incomplete";
   authority: "valid" | "revoked";
   failure?: Reason;
   holds: Partial<Record<Group, Reason>>;
@@ -122,7 +122,7 @@ function decide(review: Review, accepts: (evidence: Evidence) => boolean) {
   let failure: Reason | null = null;
   if (!validRun(review)) throw new RangeError("invalid billing scope");
   if (candidate) {
-    failure = candidate.failure ?? (candidate.members === "verified" ? null : candidate.members);
+    failure = candidate.failure ?? (candidate.memberStatus === "verified" ? null : candidate.memberStatus);
     if (!sameRun(review, candidate) || candidate.authority !== "valid"
       || candidate.sources.some(source => !sameRun(review, source))
       || new Set(candidate.sources.map(source => source.source)).size !== candidate.sources.length) {

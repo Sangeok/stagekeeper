@@ -46,7 +46,7 @@ function history() {
 function candidate(): Candidate {
   const sources: Evidence["source"][] = ["subscription", "payment", "order", "dispute", "refund"];
   return {
-    ...run, members: "verified", authority: "valid", holds: {}, points: points(),
+    ...run, memberStatus: "verified", authority: "valid", holds: {}, points: points(),
     sources: sources.map(source => ({
       ...run, source, provider: "fixture", basis: "synthetic",
       verifiedAt: source === "order" ? verifiedAt : asOf,
@@ -251,7 +251,7 @@ it("blocks all groups on a failed run, unknown impact, lost authority or an inco
   const next = candidate();
   for (const changes of [
     { failure: "budget" }, { failure: "incomplete" }, { failure: "dispute" },
-    { members: "incomplete" }, { members: "ownership" }, { authority: "revoked" },
+    { memberStatus: "incomplete" }, { memberStatus: "ownership" }, { authority: "revoked" },
   ] as const) {
     const result = compare({ ...next, ...changes }, history());
     assert.deepEqual(keys.map(key => result[key].state), keys.map(() => "withheld"));

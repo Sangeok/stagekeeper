@@ -258,8 +258,9 @@ function initialize(input: Snapshot, previous?: Publication) {
     if (member.joinedAt > input.asOf) future.set(member.id, { ...member });
     deadlines.set(member.id, deadline(member, input));
   }
+  const { members } = input;
   const { summary, contributions, totals, removedGenerations } =
-    calculateSnapshot({ ...copyLedger(input), members: input.members }, previous);
+    calculateSnapshot({ ...copyLedger(input), members }, previous);
   const owners = new Set<string>();
   for (const [id, entry] of contributions) if (entry.facts.length) owners.add(id);
   return {

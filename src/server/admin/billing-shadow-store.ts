@@ -94,7 +94,7 @@ function reviewSnapshot(period: Period, snapshot: Snapshot) {
   }
   const history = verifiedSyntheticHistory(run, points, sources);
   const candidate: Candidate = {
-    ...run, points, holds, authority: "valid", members: "verified",
+    ...run, points, holds, authority: "valid", memberStatus: "verified",
     sources: sources.filter(source => source.generation === run.generation),
   };
   return compareSyntheticBillingPublication({ ...run, candidate, history });
@@ -183,20 +183,15 @@ export async function storeSyntheticBillingShadowIn(tx: DB, capture: Capture) {
   ), previous.sources.map(source => evidence(run, source)));
   const publication = compareSyntheticBillingPublication({
     ...run, history: history ?? undefined,
-    candidate: { ...run, points, holds, authority: "valid", members: "verified", sources, failure: capture.ledger.failure },
+    candidate: { ...run, points, holds, authority: "valid", memberStatus: "verified", sources, failure: capture.ledger.failure },
   });
   const stamp = { generation: BigInt(run.generation), asOf: BigInt(run.asOf) };
   const scope = previous
     ? await tx.billingShadowScope.update({ where: { scopeId: previous.scopeId, generation: previous.generation }, data: stamp })
-    : await tx.billingShadowScope.create({
-      data: {
-        ...scopeKey(capture), ...stamp,
-        members: { create: capture.members.map(member => ({ memberId: member.id, joinedAt: BigInt(member.joinedAt) })) },
-      },
-    });
+    : await tx.billingShadowScope.create({ data: { ...scopeKey(capture), ...stamp } });
   const { scopeId } = scope;
-  if (previous && !unchanged) {
-    await tx.billingShadowMember.deleteMany({ where: { scopeId } });
+  if (!unchanged) {
+    if (previous) await tx.billingShadowMember.deleteMany({ where: { scopeId } });
     await tx.billingShadowMember.createMany({ data: capture.members.map(member => ({
       scopeId, memberId: member.id, joinedAt: BigInt(member.joinedAt),
     })) });
