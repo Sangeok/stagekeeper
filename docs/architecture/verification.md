@@ -581,7 +581,8 @@ GitHub이 통과로 처리하므로, 의존한 잡이 실패했을 때 이 잡�
 
 ### 화면의 글
 
-촬영 도구(`scripts/verify/screen-text.mjs`)는([ADR-0036](../ADR/0036-compare-screen-checks-with-the-saved-text.md)) 사진을 찍은 직후 같은 페이지에서 글을 읽어 사진과 같은 이름의 `.json`에 둔다.
+촬영 도구(`scripts/verify/screen-text.mjs`)는([ADR-0036](../ADR/0036-compare-screen-checks-with-the-saved-text.md)) 첫 번째 사진을 찍은 직후 같은 페이지에서 글을 읽어 사진과 같은 이름의 `.json`에 둔다.
+흔들림을 보려고 다시 찍는 두 번째 사진의 글은 판정에 쓰지 않으므로 읽지 않는다.
 `text`는 보이는 글(`innerText`), `outline`은 접근성 트리, `cut`은 옆이 잘려 다 보이지 않는 글이다. 장면이 요소 하나를 찍으면 그 요소의 글만 읽는다.
 글을 읽지 못하면 실행 기록에 한 줄을 남기고 사진만 둔다. 판정은 바뀐 뒤 화면의 글을 세 곳에 쓴다(`.github/actions/screen-judge/screen-text.mjs`).
 

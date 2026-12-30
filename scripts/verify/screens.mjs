@@ -68,6 +68,7 @@ export async function capture({ repository, out, repeat = 2 }) {
     if (scenes.length) database = await sceneDatabase(app.databaseUrl);
     for (let round = 1; round <= repeat; round += 1) {
       mkdirSync(join(out, String(round)), { recursive: true });
+      const saveText = round === 1;
       for (const width of WIDTHS) {
         for (const signedIn of [true, false]) {
           const list = routes.filter(entry => entry.signedIn === signedIn);
@@ -83,7 +84,7 @@ export async function capture({ repository, out, repeat = 2 }) {
                 shot.final = new URL(page.url()).pathname;
                 await page.evaluate(async () => { await document.fonts.ready; });
                 await page.screenshot({ path: join(out, file), fullPage: true, animations: "disabled" });
-                await saveScreenText(page.locator("body"), join(out, file));
+                if (saveText) await saveScreenText(page.locator("body"), join(out, file));
                 shot.files.push(file);
               } catch (problem) {
                 shot.errors.push(firstLine(problem));
@@ -94,7 +95,7 @@ export async function capture({ repository, out, repeat = 2 }) {
           for (const scene of scenes.filter(entry => entry.signedIn === signedIn)) {
             const shot = shotFor(sceneShotName(scene.name, width), sceneRoute(scene.name), width);
             const file = `${round}/${shot.name}.png`;
-            const problem = await captureScene({ newContext: () => newContext(signedIn, width), baseUrl: app.url, scene, path: join(out, file), database });
+            const problem = await captureScene({ newContext: () => newContext(signedIn, width), baseUrl: app.url, scene, path: join(out, file), database, saveText });
             if (problem) shot.errors.push(problem);
             else shot.files.push(file);
           }

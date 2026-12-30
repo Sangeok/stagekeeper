@@ -229,7 +229,7 @@ export async function sceneDatabase(url) {
 
 const firstLine = problem => String(problem?.message ?? problem).split("\n")[0];
 
-export async function captureScene({ newContext, baseUrl, scene, path, database }) {
+export async function captureScene({ newContext, baseUrl, scene, path, database, saveText = true }) {
   let problem = null;
   let context = null;
   try {
@@ -241,7 +241,7 @@ export async function captureScene({ newContext, baseUrl, scene, path, database 
     await page.evaluate(async () => { await document.fonts.ready; });
     if (scene.shot) await locate(page, scene.shot).screenshot({ path, animations: "disabled", timeout: STEP_TIMEOUT });
     else await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await saveScreenText(scene.shot ? locate(page, scene.shot) : page.locator("body"), path);
+    if (saveText) await saveScreenText(scene.shot ? locate(page, scene.shot) : page.locator("body"), path);
   } catch (error) {
     problem = firstLine(error);
   } finally {
