@@ -40,6 +40,7 @@ const reviewedMigrations = [
   ["20261216130000_pipeline_recipe_binding", "c88461efefdf7f0da2026f696e673ac556a9ccb9"],
   ["20261216140000_first_party_pipeline_recipes", "630a19554e0281c8aab964203e86a8ca1ab18a92"],
   ["20261223080000_workflow_artifacts", "ff6841d8720fd5155473815cce73aaa1977ef9b5"],
+  ["20261230120000_billing_shadow", "53c87f169711dd05b8fb6989f3a058c4a710d45a"],
 ];
 const migrationFile = name => `prisma/migrations/${name}/migration.sql`;
 const reviewedMigrationNotes = [
@@ -137,7 +138,20 @@ export function assertReviewedCandidateSchema(root, sourceCommit) {
     assert.equal(git(root, ["ls-tree", sourceCommit, "--", file]), `100644 blob ${blob}\t${file}`, "A reviewed migration file changed: " + file);
   }
   assert.equal(git(root, ["ls-tree", sourceCommit, "--", "prisma/schema.prisma"]),
-    "100644 blob 27da7dbe014b2800760074284e6dcc6d2eefd8d5\tprisma/schema.prisma", "The candidate schema needs a matching upgrade rehearsal");
+    "100644 blob dcdb68335b5ed2f880fb9d08aaf9c048ad46710d\tprisma/schema.prisma", "The candidate schema needs a matching upgrade rehearsal");
+}
+
+function legacySubscription(client, userId) {
+  return client.subscription.findUniqueOrThrow({ where: { userId },
+    select: { id: true, userId: true, plan: true, source: true, note: true, createdAt: true, updatedAt: true } });
+}
+
+export async function assertBillingShadowUpgrade(client, before) {
+  assert.deepEqual(await legacySubscription(client, before.userId), before);
+  for (const name of ["billingCohortWatermark", "billingCohortState", "billingCohortMember",
+    "billingShadowScope", "billingShadowSource", "billingShadowPublication", "billingShadowMember"]) {
+    assert.equal(await client[name].count(), 0, name + " must start empty");
+  }
 }
 
 export async function readPrivatePipelineUpgradeState(client, projectId, runId) {
@@ -369,6 +383,7 @@ console.log(JSON.stringify(value));`;
     const usageBeforeMigration = await usage();
     assert.ok(usageBeforeMigration.usageRunCount > 0);
     assert.ok(usageBeforeMigration.usageWindowStartedAt instanceof Date);
+    const subscriptionBeforeMigration = await db(client => legacySubscription(client, userId));
     command("deploy-candidate-migrations", process.execPath, [path.join(repository, "node_modules/prisma/build/index.js"), "migrate", "deploy"],
       { env: { ...process.env, DATABASE_URL: database } });
     withDatabase = withPrisma;
@@ -394,6 +409,8 @@ console.log(JSON.stringify(value));`;
       }
     });
     passed("migration-starts-workflow-storage-empty");
+    await db(client => assertBillingShadowUpgrade(client, subscriptionBeforeMigration));
+    passed("migration-preserves-subscription-and-starts-billing-shadow-empty");
     await db(client => assertSharedRecipeUpgrade(client, projectRow.id, privateBefore));
     passed("migration-preserves-private-pipeline-and-seeds-exact-recipes");
     assert.deepEqual(await db(client => client.userToken.findMany({ where: { userId }, select: { sessionApprovals: true, parentTokenId: true } })),
