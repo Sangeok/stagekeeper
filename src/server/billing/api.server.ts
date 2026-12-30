@@ -9,10 +9,17 @@ import { isPaidSubscriptionStatus, syncSubscription, type SyncResult } from "./s
 import { billingViewOf, type SubscriptionFacts } from "./view";
 import { grantFirstPaymentPasses } from "./first-payment";
 import { processPolarWebhook, purgeWebhookDeliveries, type WebhookOutcome } from "./webhook";
+import { observeBillingShadowIn } from "./reconciliation-shadow";
+import { localBillingTarget } from "./evidence-store";
 
 export { reconcileBillingEvidence } from "./evidence-store";
 export { runBillingEvidenceBatch } from "./evidence-batch";
 export { runProductionBillingEvidence } from "./evidence-production";
+
+export function observeBillingShadow() {
+  if (!localBillingTarget(process.env)) return null;
+  return prisma.$transaction(tx => observeBillingShadowIn(tx, Date.now()), { isolationLevel: "RepeatableRead" });
+}
 
 const BILLING_RETURN_PATH = "/billing";
 const RECONCILE_BATCH = 200;

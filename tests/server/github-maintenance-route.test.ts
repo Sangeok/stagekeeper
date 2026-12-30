@@ -14,9 +14,10 @@ let reconciliations = 0;
 let reconcile: () => Promise<{ checked: number; failed: number; purged: number } | null> = async () => null;
 
 type Evidence = { mode: string; run: typeof runProductionBillingEvidence; now?: () => number };
+type Shadow = { mode?: string; observe: () => Promise<unknown> };
 
 function route(
-  cronSecret: string | undefined, maintain: typeof maintainGitHubConnections, evidence?: Evidence,
+  cronSecret: string | undefined, maintain: typeof maintainGitHubConnections, evidence?: Evidence, shadow?: Shadow,
 ): typeof import("../../src/app/api/cron/github-maintenance/route") {
   return loadModule(routePath, {
     "@/server/github/api.server": { maintainGitHubConnections: maintain },
@@ -24,9 +25,12 @@ function route(
     "@/server/billing/api.server": {
       reconcilePolarSubscriptions: async () => { reconciliations++; return reconcile(); },
       runProductionBillingEvidence: evidence?.run,
+      observeBillingShadow: shadow?.observe,
     },
   }, {
-    process: { env: { CRON_SECRET: cronSecret, STAGEKEEPER_BILLING_EVIDENCE_MODE: evidence?.mode } },
+    process: { env: {
+      CRON_SECRET: cronSecret, STAGEKEEPER_BILLING_EVIDENCE_MODE: evidence?.mode, STAGEKEEPER_BILLING_SHADOW: shadow?.mode,
+    } },
     Date: evidence?.now ? { now: evidence.now } : Date, Buffer, Response,
   });
 }
@@ -173,6 +177,29 @@ it("isolates ledger failures from subscription sync and omits exception details 
   } finally {
     reconcile = async () => null;
   }
+});
+
+it("observes the comparison only after authenticated maintenance and keeps failed diagnostics out of the response", async t => {
+  const error = t.mock.method(console, "error", () => undefined);
+  const calls: string[] = [];
+  const get = (mode: string | undefined, authorization = `Bearer ${secret}`) => route(secret, async () => {
+    calls.push("cleanup");
+    return summary;
+  }, undefined, { mode, observe: async () => {
+    calls.push("shadow");
+    throw new Error("private fixture details");
+  } }).GET(new Request("https://stagekeeper.test/api/cron/github-maintenance", { headers: { authorization } }));
+
+  assert.equal((await get("compare", "wrong")).status, 401);
+  for (const mode of [undefined, "Compare", "compare "]) {
+    assert.deepEqual(await (await get(mode)).json(), summary);
+  }
+  assert.deepEqual(calls, ["cleanup", "cleanup", "cleanup"]);
+  const response = await get("compare");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), summary);
+  assert.deepEqual(calls.slice(-2), ["cleanup", "shadow"]);
+  assert.deepEqual(error.mock.calls.map(call => Array.from(call.arguments)), [["Billing shadow observation failed."]]);
 });
 
 it("reports unfinished cleanup without retrying it inside the HTTP request", async t => {

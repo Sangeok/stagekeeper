@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { purgeAccountDeletionRecords } from "@/server/account/api.server";
-import { reconcilePolarSubscriptions, runProductionBillingEvidence } from "@/server/billing/api.server";
+import { observeBillingShadow, reconcilePolarSubscriptions, runProductionBillingEvidence } from "@/server/billing/api.server";
 import { maintainGitHubConnections } from "@/server/github/api.server";
 import { observeOperation } from "@/server/operations/api.server";
 
@@ -42,6 +42,14 @@ export function GET(request: Request): Promise<Response> {
           }
         } catch {
           console.error("Billing evidence reconciliation failed.");
+        }
+      }
+      if (process.env.STAGEKEEPER_BILLING_SHADOW === "compare") {
+        try {
+          const shadow = await observeBillingShadow();
+          if (shadow) console.info("Billing shadow observation.", shadow);
+        } catch {
+          console.error("Billing shadow observation failed.");
         }
       }
       return Response.json(result, { headers });

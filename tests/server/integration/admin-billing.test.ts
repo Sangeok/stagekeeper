@@ -6,6 +6,10 @@ import { billingMetricsIn } from "../../../src/server/admin/billing-metrics";
 import { serveAdmin } from "../../../src/server/admin/handler";
 import { memberBilling } from "../../../src/server/admin/member-billing";
 import { usageAnalyticsIn } from "../../../src/server/admin/usage-analytics";
+import { storeSyntheticBillingShadowIn } from "../../../src/server/admin/billing-shadow-store";
+import { compareSyntheticBilling, observeBillingShadowIn } from "../../../src/server/billing/reconciliation-shadow";
+import type { Sources } from "../../../src/server/billing/reconciliation-facts";
+import type { ReconcileScope } from "../../../src/server/billing/reconciliation-scope";
 import { connections } from "./support";
 
 const instant = (value: string) => new Date(value);
@@ -121,6 +125,233 @@ async function closed(response: Response, expected: number) {
   assert.equal(response.status, expected);
   assert.equal(await response.text(), "");
 }
+
+const syntheticTarget = { organizationId: "stagekeeper-synthetic", environment: "sandbox" } as const;
+const products = [
+  { ...syntheticTarget, id: "pro-month", interval: "month" },
+  { ...syntheticTarget, id: "pro-year", interval: "year" },
+  { ...syntheticTarget, id: "max-month", interval: "month" },
+  { ...syntheticTarget, id: "max-year", interval: "year" },
+] as const;
+const day = 86_400_000;
+const kst = 32_400_000;
+const date = (time: number) => new Date(time + kst).toISOString().slice(0, 10);
+const expectedMetrics = {
+  payments: 5, payers: 4, paidCents: 20900, paidTaxCents: 1900, refunds: 2, refundedCents: 880, refundedTaxCents: 80,
+  mrrCents: 7000, arrCents: 84000, eligible: 5, converted: 2, observing: 3, startingAccounts: 2, retainedAccounts: 1,
+};
+
+async function comparisonFixture(t: TestContext) {
+  const f = await fixture(t, [...billing, "analytics.read"]);
+  process.env.STAGEKEEPER_LOCAL_BILLING_LEDGER = "1";
+  process.env.STAGEKEEPER_BILLING_SHADOW = "compare";
+  const asOf = Date.now() - 60_000;
+  const until = Math.floor((asOf + kst) / day) * day - kst + day;
+  const from = until - 11 * day;
+  const range = { from: date(from), until: date(until) };
+  const roster = await Promise.all([1, 1, -4, -4, 1, 1, 1, 8, 8, 8].map(async offset => {
+    const joinedAt = from + offset * day;
+    const account = await f.user(new Date(joinedAt));
+    await f.snapshot(account.id, new Date(asOf));
+    return { id: account.id, customerId: "customer-" + account.id, joinedAt };
+  }));
+  const rows: { [K in keyof Sources]: Array<Sources[K][number]> } = {
+    subscription: [], order: [], payment: [], refund: [], dispute: [],
+  };
+  const prices = [[1100, 100], [2200, 200], [5900, 500], [10600, 1000]];
+  for (const [index, [amountCents, taxCents]] of prices.entries()) {
+    const member = roster[index];
+    const start = member.joinedAt + 1000;
+    const endedAt = index === 1 || index === 3 ? asOf - day : undefined;
+    const status = endedAt ? "canceled" : "active";
+    const agreement = await f.contract(member.id, {
+      startedAt: new Date(start), endedAt: endedAt ? new Date(endedAt) : null, status, amountCents,
+      periodEnd: new Date(until + day),
+    });
+    const subscription = {
+      id: agreement.key, memberId: member.id, customerId: member.customerId, status,
+      productId: "pro-month", priceId: "price-" + index, interval: "month" as const, currency: "usd",
+      amountCents: BigInt(amountCents), taxCents: BigInt(taxCents),
+      occurredAt: start, effectiveFrom: start, effectiveUntil: endedAt,
+    };
+    rows.subscription.push(subscription);
+    const charges = index === 0 ? [from + 2 * day, from + 4 * day]
+      : index === 1 ? [from + 3 * day] : [from - day, from + 3 * day];
+    for (const at of charges) {
+      const paid = await f.movement(agreement, { at: new Date(at), amountCents, taxCents });
+      const refunded = index === 2 && at >= from;
+      const order = {
+        ...subscription, id: paid.orderKey, subscriptionId: subscription.id, itemCount: 1,
+        occurredAt: at - 1, status: refunded ? "partially_refunded" : "paid",
+        refundedCents: BigInt(refunded ? 880 : 0), refundedTaxCents: BigInt(refunded ? 80 : 0),
+      };
+      const payment = { ...order, id: paid.key, orderId: order.id, status: "succeeded", occurredAt: at };
+      rows.order.push(order);
+      rows.payment.push(payment);
+      if (refunded) {
+        for (const gross of [330, 550]) {
+          const refund = await f.movement(agreement, {
+            at: new Date(at + gross), orderKey: order.id, kind: "refunded", amountCents: gross, taxCents: gross / 11,
+          });
+          rows.refund.push({
+            ...payment, id: refund.key, paymentId: payment.id, amountCents: BigInt(gross),
+            taxCents: BigInt(gross / 11), occurredAt: at + gross,
+          });
+        }
+      }
+    }
+  }
+  const expected = structuredClone(rows);
+  function capture(at: number, candidate: Sources = rows, reference: Sources = expected) {
+    const position = (scope: ReconcileScope, cursor: number) => ({ scope, cursor, next: null, asOf: at });
+    return compareSyntheticBilling({
+      from, until, asOf: at, products, members: roster, deadline: at + 70_000, clock: () => at,
+      wait: () => assert.fail("unexpected retry"),
+      product: id => ({ status: 200, data: products.find(product => product.id === id)! }),
+      page: (scope, cursor) => ({ status: 200, data: { ...position(scope, cursor), rows: candidate[scope.source] } }),
+      independent: (scope, cursor) => ({
+        status: 200, data: { ...position(scope, cursor), expectedRows: reference[scope.source] },
+      }),
+    });
+  }
+  const save = (input: ReturnType<typeof capture>["capture"]) =>
+    f.db.$transaction(tx => storeSyntheticBillingShadowIn(tx, input), { isolationLevel: "Serializable" });
+  const read = async (screen: "billing" | "dashboard" = "billing") => {
+    const body = { ...range, billingVersion: 2, ...(screen === "dashboard" && { compare: "previous" }) };
+    const result = await f.send(f.request("metrics/" + screen, body));
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+    return result.json();
+  };
+  return { ...f, asOf, range, roster, rows, expected, capture, save, shadow: read };
+}
+
+it("keeps the signed v1 responses independent of explicit, authorized comparison requests", async t => {
+  const f = await fixture(t, [...billing, "analytics.read"]);
+  const query = { ...month, billingVersion: 2 };
+  const dashboard = { ...query, compare: "previous" };
+  const send = (body: unknown, screen = "billing") => f.send(f.request("metrics/" + screen, body));
+  for (const mode of [undefined, "compare ", "Compare"]) {
+    if (mode) process.env.STAGEKEEPER_BILLING_SHADOW = mode;
+    else delete process.env.STAGEKEEPER_BILLING_SHADOW;
+    await closed(await send(query), 400);
+    await closed(await send(dashboard, "dashboard"), 400);
+    assert.equal((await (await send(month)).json()).version, 1);
+  }
+  process.env.STAGEKEEPER_BILLING_SHADOW = "compare";
+  process.env.STAGEKEEPER_LOCAL_BILLING_LEDGER = "1";
+  for (const input of [
+    { ...query, billingVersion: "2" }, { ...query, billingVersion: 1 }, { ...query, organizationId: "org" },
+    { ...query, from: query.until }, { ...query, from: "2013-01-01" }, { ...query, compare: "none" },
+  ]) await closed(await send(input), 400);
+  await closed(await send(query, "dashboard"), 400);
+  await closed(await send({ ...dashboard, compare: "year" }, "dashboard"), 400);
+  const first = f.request("metrics/billing", query);
+  const response = await f.send(first.clone());
+  assert.equal(response.status, 200);
+  const publication = await response.json();
+  assert.deepEqual(Object.keys(publication).sort(), ["asOf", "from", "metrics", "timezone", "until", "version"]);
+  assert.equal(Object.keys(publication.metrics).length, 14);
+  assert.deepEqual(publication.metrics.paidCents, { state: "unknown", reason: "incomplete", value: null, verifiedAt: null });
+  await closed(await f.send(first), 403);
+  await closed(await f.send(f.request("metrics/billing", query, "")), 401);
+  for (const permissions of [billing, ["analytics.read"]]) {
+    await f.db.adminOperator.update({ where: { githubId: f.operatorId }, data: { permissions } });
+    await closed(await send(dashboard, "dashboard"), 403);
+  }
+  await closed(await send(query), 403);
+  const legacy = await (await send({ ...month, compare: "none" }, "dashboard")).json();
+  assert.equal(legacy.version, 1);
+  assert.equal(legacy.data.billing, undefined);
+  assert.equal(await f.db.billingShadowScope.count(), 0);
+});
+
+it("reconciles independent source pages into PostgreSQL and compares the same period through both signed endpoints", async t => {
+  const f = await comparisonFixture(t);
+  const { capture, report } = f.capture(f.asOf);
+  assert.equal(report.status, "verified");
+  assert.equal(report.evidence.length, 5);
+  assert.deepEqual(report.calls, { product: 4, page: 5, independent: 5, detail: 0 });
+  await f.save(capture);
+  const legacy = await (await f.send(f.request("metrics/billing", f.range))).json();
+  const current = await f.shadow();
+  const dashboard = await f.shadow("dashboard");
+  assert.equal(legacy.version, 1);
+  assert.equal(legacy.state, "ready");
+  assert.equal(current.version, 2);
+  assert.equal(current.timezone, "Asia/Seoul");
+  assert.equal(current.from, legacy.from);
+  assert.equal(current.until, legacy.until);
+  const { current: recurring, period, conversion, continuity } = legacy.data;
+  const values = {
+    ...period, ...conversion, ...continuity, arrCents: recurring.arrCents, mrrCents: Math.round(recurring.arrCents / 12),
+  };
+  for (const [metric, value] of Object.entries(expectedMetrics)) {
+    assert.equal(values[metric], value, metric);
+    assert.deepEqual(current.metrics[metric], {
+      state: "ready", verifiedAt: new Date(f.asOf).toISOString(), value, reason: null,
+    }, metric);
+  }
+  assert.deepEqual(Object.keys(current.metrics).sort(), Object.keys(expectedMetrics).sort());
+  const { eligible, converted, observing } = current.metrics;
+  assert.deepEqual(dashboard.metrics, { eligible, converted, observing });
+  assert.equal(await f.db.billingShadowSource.count(), 5);
+  assert.equal(await f.db.billingShadowPublication.count(), 14);
+  assert.equal(await f.db.billingShadowMember.count(), 10);
+  const observation = await f.db.$transaction(tx => observeBillingShadowIn(tx, f.asOf + 1));
+  assert.equal(observation?.status, "verified");
+  assert.equal(observation?.freshness, "fresh");
+  process.env.STAGEKEEPER_LOCAL_BILLING_LEDGER = "0";
+  assert.equal((await f.shadow()).metrics.paidCents.state, "unknown");
+  process.env.STAGEKEEPER_LOCAL_BILLING_LEDGER = "1";
+  process.env.ADMIN_METRICS_EXCLUDED_GITHUB_IDS = "1";
+  const applied = await f.db.user.update({ where: { id: f.roster[0].id }, data: { githubId: 1 } });
+  assert.equal(applied.githubId, 1);
+  assert.equal((await f.shadow()).metrics.paidCents.state, "unknown");
+  await f.db.user.delete({ where: { id: f.roster[0].id } });
+  assert.equal(await f.db.billingShadowScope.count(), 0);
+  assert.equal((await f.shadow()).metrics.paidCents.state, "unknown");
+});
+
+it("holds the previous generation on missing evidence and never publishes an incomplete initial result", async t => {
+  const f = await comparisonFixture(t);
+  const omitted = { ...f.rows, payment: f.rows.payment.slice(1) };
+  const failure = f.capture(f.asOf, omitted);
+  assert.equal(failure.report.status, "failed");
+  assert.deepEqual(failure.report.evidence, []);
+  await f.save(failure.capture);
+  assert.equal((await f.shadow()).metrics.payments.state, "unknown");
+  assert.equal(await f.db.billingShadowSource.count(), 0);
+  const valid = f.capture(f.asOf + 1).capture;
+  await f.save(valid);
+  const mixed = f.capture(f.asOf + 2).capture;
+  mixed.evidence[0].generation++;
+  await f.save(mixed);
+  const withheld = await f.shadow();
+  assert.deepEqual(withheld.metrics.paidCents, {
+    state: "withheld", value: 20900, reason: "incomplete", verifiedAt: new Date(valid.asOf).toISOString(),
+  });
+  assert.equal(await f.db.billingShadowSource.count(), 5);
+  const partial = { ...f.rows, refund: f.rows.refund.slice(0, 1) };
+  const run = f.capture(f.asOf + 3, partial, structuredClone(partial));
+  assert.equal(run.report.status, "withheld");
+  await f.save(run.capture);
+  const corrected = await f.shadow();
+  assert.equal(corrected.metrics.paidCents.state, "ready");
+  assert.equal(corrected.metrics.paidCents.verifiedAt, new Date(run.capture.asOf).toISOString());
+  assert.deepEqual(corrected.metrics.refundedCents, {
+    state: "withheld", value: 880, reason: "incomplete", verifiedAt: new Date(valid.asOf).toISOString(),
+  });
+  await assert.rejects(f.save(valid), /billing comparison scope changed/);
+  const newMember = await f.user(new Date(f.asOf));
+  assert.equal((await f.shadow()).metrics.paidCents.state, "unknown");
+  f.roster.push({ id: newMember.id, joinedAt: f.asOf, customerId: "new-member" });
+  await f.save(f.capture(f.asOf + 4).capture);
+  const rebuilt = await f.shadow();
+  assert.equal(rebuilt.metrics.observing.value, 4);
+  assert.equal(rebuilt.metrics.paidCents.state, "ready");
+  assert.equal(await f.db.billingShadowSource.count(), 5);
+});
 
 it("separates signed billing permissions, validates purpose, records audit and blocks revoked and unaudited reads", async t => {
   const { db, operatorId, session, request, send, user } = await fixture(t);

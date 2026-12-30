@@ -6,7 +6,28 @@ import path from "node:path";
 import { it } from "node:test";
 import { acceptanceClientEnvironment, distributionDigest, nativeBundleCommand, requireAcceptanceCi,
   selectedCodexCache, verifyInstalledBundle } from "./shared-distribution-contract.mjs";
-import { distributionArguments } from "./rehearse-shared-distribution.mjs";
+import { assertBillingShadowUpgrade, distributionArguments } from "./rehearse-shared-distribution.mjs";
+
+it("rejects a changed subscription or any populated billing comparison table during upgrade", async () => {
+  const before = { id: "subscription", userId: "member", plan: "max", source: "manual", note: null,
+    createdAt: new Date(0), updatedAt: new Date(1) };
+  const tables = ["billingCohortWatermark", "billingCohortState", "billingCohortMember",
+    "billingShadowScope", "billingShadowSource", "billingShadowPublication", "billingShadowMember"];
+  const client = {
+    subscription: { findUniqueOrThrow: async ({ where }) => {
+      assert.deepEqual(where, { userId: before.userId });
+      return { ...before };
+    } },
+    ...Object.fromEntries(tables.map(name => [name, { count: async () => 0 }])),
+  };
+
+  await assert.doesNotReject(assertBillingShadowUpgrade(client, before));
+  await assert.rejects(assertBillingShadowUpgrade(client, { ...before, plan: "pro" }), { code: "ERR_ASSERTION" });
+  for (const name of tables) {
+    const nonempty = { ...client, [name]: { count: async () => 1 } };
+    await assert.rejects(assertBillingShadowUpgrade(nonempty, before), { code: "ERR_ASSERTION", message: new RegExp(name) });
+  }
+});
 
 function fixture(t, platform) {
   const root = mkdtempSync(path.join(realpathSync.native(tmpdir()), "shared-installed-contract-"));
