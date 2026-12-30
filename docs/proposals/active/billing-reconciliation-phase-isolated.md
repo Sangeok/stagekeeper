@@ -101,7 +101,7 @@ WHEN 무료 회원만 증가하면 동일 거래에 대한 요청과 원장 쓰�
 - metrics의 키는 paidCents, refundedCents, paidTaxCents, refundedTaxCents, payments, refunds, payers, mrrCents, arrCents, eligible, converted, observing, startingAccounts, retainedAccounts 중 요청 화면에서 정한 집합이다. 예시는 두 지표만 요청한 어댑터 시험이다. 결제 전체는 전부 필수, 대시보드 시험은 eligible·converted·observing 세 개만 사용한다. 미지원 필드는 거부한다. 실제 화면별 기존 지표와 일별·플랜별 내역은 v1에 유지하고 동등성 확인 전 교체하지 않는다.
 - ready는 검증된 정수와 시각, 사유 null이다. 검증된 0도 포함한다. stale은 36시간 초과 시 마지막 값·시각과 expired를 표시한다. withheld는 미완료 사유(dispute, ownership, price, incomplete, budget)와 동일 범위 직전 값·시각을 함께 제공한다. 이전 값이 없으면 unknown과 값·시각 null이다. 미완료는 지연보다 우선한다. 영향 범위가 불명이면 모든 지표를 보류하고 새 값은 하나도 게시하지 않는다. 보존 금지 자료는 과거 값도 반환하지 않는다.
 - 파생 지표는 의존 항목 중 하나라도 미확정이면 같은 기준일의 이전 결과를 사용한다. 서로 다른 세대의 분자·분모를 결합하지 않는다. v2 스키마 오류·기간 불일치는 502, 세션 만료는 401, 권한 거부는 기존 403 또는 섹션 생략을 유지한다. 재요청 시 취소된 이전 응답을 표시하지 않는다. 조회는 no-store, 외부 결제 요청 0회다.
-- 향후 적용 순서는 양쪽 파서와 고정 표본 검증 → 본체의 선택적 응답 지원 → 어드민의 명시적 요청이다. 실패하면 선택자를 끄고 이전 안전 조건을 적용한다. 버전 오류를 0원으로 변환하지 않는다.
+- 후속 결정으로 비교용 선택자는 개발·시험의 서명 요청에서만 사용한다. 어드민 제품은 기존 조회를 유지한다. 최종 전환은 별도 검증과 승인 후 진행한다.
 
 ## Affected Files
 
