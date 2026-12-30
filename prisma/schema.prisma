@@ -14,6 +14,8 @@ model User {
   createdAt DateTime        @default(now())
   subscription Subscription?
   billingSnapshot BillingSnapshot?
+  billingCohortMembers BillingCohortMember[]
+  billingShadowMembers BillingShadowMember[]
   userTokens   UserToken[]
   restrictedAt DateTime?
   webSessionVersion Int @default(0)
@@ -109,6 +111,115 @@ model BillingMovement {
   @@index([orderKey])
   @@index([kind, at])
   @@index([at])
+}
+
+model BillingCohortWatermark {
+  organizationId  String @map("organization_id")
+  environment     String
+  minimumRevision BigInt @map("minimum_revision")
+
+  @@id([organizationId, environment])
+  @@map("billing_cohort_watermark")
+}
+
+model BillingCohortState {
+  scopeId        BigInt @id @default(autoincrement()) @map("scope_id")
+  organizationId String @map("organization_id")
+  environment    String
+  periodFrom     BigInt @map("period_from")
+  periodUntil    BigInt @map("period_until")
+  version        BigInt
+  revision       BigInt
+  asOf           BigInt @map("as_of")
+  verifiedAt     BigInt @map("verified_at")
+  eligible       BigInt?
+  converted      BigInt?
+  observing      BigInt?
+  rebuildAt      BigInt? @map("rebuild_at")
+  batchId        String @map("batch_id")
+  operation      String
+  members        BillingCohortMember[]
+
+  @@unique([organizationId, environment, periodFrom, periodUntil])
+  @@map("billing_cohort_state")
+}
+
+model BillingCohortMember {
+  scopeId     BigInt @map("scope_id")
+  memberId    String @map("member_id")
+  joinedAt    BigInt @map("joined_at")
+  firstPaidAt BigInt? @map("first_paid_at")
+  deadline    BigInt?
+  state       BillingCohortState @relation(fields: [scopeId], references: [scopeId], onDelete: Cascade)
+  member      User @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([scopeId, memberId])
+  @@index([memberId])
+  @@map("billing_cohort_member")
+}
+
+model BillingShadowScope {
+  scopeId        BigInt @id @default(autoincrement()) @map("scope_id")
+  organizationId String @map("organization_id")
+  environment    String
+  periodFrom     BigInt @map("period_from")
+  periodUntil    BigInt @map("period_until")
+  generation     BigInt
+  asOf           BigInt @map("as_of")
+  sources        BillingShadowSource[]
+  publications   BillingShadowPublication[]
+  members        BillingShadowMember[]
+
+  @@unique([organizationId, environment, periodFrom, periodUntil])
+  @@map("billing_shadow_scope")
+}
+
+model BillingShadowSource {
+  scopeId                      BigInt @map("scope_id")
+  generation                   BigInt
+  source                       String
+  asOf                         BigInt @map("as_of")
+  verifiedAt                   BigInt @map("verified_at")
+  provider                     String
+  basis                        String
+  historyChecked               Boolean @map("history_checked")
+  missing                      BigInt
+  unexpected                   BigInt
+  duplicates                   BigInt
+  unresolvedLinks              BigInt @map("unresolved_links")
+  unexplainedStates            BigInt @map("unexplained_states")
+  unresolvedCurrencyOrReversal BigInt @map("unresolved_currency_or_reversal")
+  usdDelta                     BigInt @map("usd_delta")
+  scope                        BillingShadowScope @relation(fields: [scopeId], references: [scopeId], onDelete: Cascade)
+
+  @@id([scopeId, generation, source])
+  @@map("billing_shadow_source")
+}
+
+model BillingShadowPublication {
+  scopeId    BigInt @map("scope_id")
+  metric     String
+  value      BigInt?
+  verifiedAt BigInt? @map("verified_at")
+  generation BigInt?
+  asOf       BigInt? @map("as_of")
+  reason     String?
+  scope      BillingShadowScope @relation(fields: [scopeId], references: [scopeId], onDelete: Cascade)
+
+  @@id([scopeId, metric])
+  @@map("billing_shadow_publication")
+}
+
+model BillingShadowMember {
+  scopeId  BigInt @map("scope_id")
+  memberId String @map("member_id")
+  joinedAt BigInt @map("joined_at")
+  scope    BillingShadowScope @relation(fields: [scopeId], references: [scopeId], onDelete: Cascade)
+  member   User @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([scopeId, memberId])
+  @@index([memberId])
+  @@map("billing_shadow_member")
 }
 
 model Project {
