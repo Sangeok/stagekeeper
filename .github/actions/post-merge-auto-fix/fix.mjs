@@ -35,6 +35,11 @@ export const CHECK_SCRIPTS = Object.freeze([
   "scripts/macos/rehearse-project-build.mjs",
   "scripts/plugin-lib.mjs",
   "scripts/rehearsals/agent-eval/agent-eval-summary.mjs",
+  "scripts/rehearsals/client-init/native-arm/aggregate.mjs",
+  "scripts/rehearsals/client-init/native-arm/run.sh",
+  "scripts/rehearsals/client-init/native-arm/runner-policy.mjs",
+  "scripts/rehearsals/client-init/native-arm/scenario.sh",
+  "scripts/rehearsals/client-init/resolve-previous.mjs",
   "scripts/rehearsals/rehearse-client-init-smoke.ts",
   "scripts/rehearsals/rehearse-pipeline-smoke.ts",
   "scripts/rehearsals/rehearse-shared-distribution.mjs",
@@ -55,7 +60,10 @@ export const CHECK_SCRIPT_IMPORTS = Object.freeze([
   "scripts/lib/shared-module-graph.mjs",
   "scripts/lib/test-database.mjs",
 ]);
-export const FORBIDDEN_PATHS = Object.freeze([...REPOSITORY_RULES, ...CHECK_SETTINGS, ...CHECK_SCRIPTS, ...CHECK_SCRIPT_IMPORTS]);
+// The native job copies its helpers into fresh user homes. They are trusted
+// inputs to the gate even when the workflow does not execute them directly.
+const NATIVE_INSTALL_HELPERS = ["scripts/rehearsals/client-init/native-arm/"];
+export const FORBIDDEN_PATHS = Object.freeze([...REPOSITORY_RULES, ...CHECK_SETTINGS, ...CHECK_SCRIPTS, ...CHECK_SCRIPT_IMPORTS, ...NATIVE_INSTALL_HELPERS]);
 export const FORBIDDEN_TEXT = FORBIDDEN_PATHS.map(entry => `\`${entry}\``).join(", ");
 export const RUNNERS = Object.freeze(["windows-2022", "macos-15", "macos-15-intel", "ubuntu-latest"]);
 export const FULL_CHECKS = Object.freeze(["windows-role-runtime", "macos-runtime-contracts", "none"]);

@@ -34,6 +34,18 @@ on:
         required: true
         default: 7b3370fa27df1a5702b80eb0cb8962cbde70a154
         type: string
+      verification_sha:
+        description: Exact head SHA of an owner-dispatched, non-recording development PR preview
+        required: false
+        type: string
+      arm_runner:
+        description: GitHub-hosted Apple Silicon image (select macOS 15 only for an explicit alternate baseline)
+        required: true
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
 
 permissions:
   contents: read
@@ -44,6 +56,7 @@ concurrency:
 
 jobs:
   claude:
+    if: github.event_name == 'pull_request'
     name: claude (${{ matrix.os }}, ${{ matrix.scenario }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -59,33 +72,37 @@ jobs:
             scenario: update
             pg: windows-x64
             leg: windows_update
-          - os: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
+          - os: macos-15-intel
             scenario: new-user
-            pg: ${{ github.event_name == 'pull_request' && 'darwin-x64' || 'darwin-arm64' }}
+            pg: darwin-x64
             leg: macos_new_user
-          - os: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
+          - os: macos-15-intel
             scenario: update
-            pg: ${{ github.event_name == 'pull_request' && 'darwin-x64' || 'darwin-arm64' }}
+            pg: darwin-x64
             leg: macos_update
     outputs:
       summary_windows_new_user: ${{ steps.smoke.outputs.summary_windows_new_user }}
       summary_windows_update: ${{ steps.smoke.outputs.summary_windows_update }}
       summary_macos_new_user: ${{ steps.smoke.outputs.summary_macos_new_user }}
       summary_macos_update: ${{ steps.smoke.outputs.summary_macos_update }}
-    env:
+    env: &client_install_env
       PG_PORT: "45432"
       TEST_DB: postgresql://postgres@127.0.0.1:45432/stagekeeper_test_e2e
       DISABLE_AUTOUPDATER: "1"
-    steps:
+    steps: &client_install_steps
       - name: Check that the smoke secrets are available
         id: gate
         shell: bash
         env:
           TEMPLATES_TOKEN: ${{ secrets.E2E_TEMPLATES_TOKEN }}
+          UNTRUSTED_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           FIX_BRANCH: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'harness/auto-fix-') }}
         run: |
           if [ "$FIX_BRANCH" = "true" ]; then
-            echo "::notice::A pull request from an automatic fix branch does not receive the private templates, so the client smoke is skipped"
+            echo "::notice::An automatic-fix pull request does not receive the private templates"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ "$UNTRUSTED_PR" = "true" ]; then
+            echo "::notice::A fork pull request does not receive the private templates"
             echo "ready=false" >> "$GITHUB_OUTPUT"
           elif [ -z "$TEMPLATES_TOKEN" ]; then
             echo "::notice::E2E_TEMPLATES_TOKEN is not available to this run, so the client smoke is skipped"
@@ -142,11 +159,11 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Resolve the previous release
         id: previous
+        env:
+          RELEASE_PREVIOUS: ${{ needs.plan.outputs.previous }}
         if: steps.gate.outputs.ready == 'true' && matrix.scenario == 'update'
         shell: bash
-        run: |
-          git fetch --no-tags --depth 1 origin main
-          echo "commit=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+        run: node scripts/rehearsals/client-init/resolve-previous.mjs
       - name: Run the client init smoke
         id: smoke
         if: steps.gate.outputs.ready == 'true'
@@ -173,11 +190,170 @@ jobs:
             "``````json`n$line`n``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
             "summary_$($env:LEG)=$line" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           }
+          if ($code -eq 0 -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            "provenance_$($env:LEG)=$($env:GITHUB_RUN_ID):$($env:GITHUB_RUN_ATTEMPT):$($env:PLUGIN_COMMIT)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
           exit $code
+  plan:
+    name: Resolve exact native installation inputs
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      previous: ${{ steps.refs.outputs.previous }}
+      version: ${{ steps.refs.outputs.version }}
+      arm_runner: ${{ steps.refs.outputs.arm_runner }}
+      arm_os_major: ${{ steps.refs.outputs.arm_os_major }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate the release or exact owner-dispatched PR preview
+        id: refs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEMPLATE_COMMIT: ${{ inputs.template_commit }}
+          VERIFY_SHA: ${{ inputs.verification_sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          ARM_RUNNER: ${{ inputs.arm_runner }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == Sangeok/stagekeeper && "$GITHUB_REF_TYPE" == branch ]]
+          [[ "$GITHUB_SHA" == "$WORKFLOW_SHA" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$TEMPLATE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          case "$GITHUB_REF" in
+            refs/heads/dev|refs/heads/main) [[ -z "$VERIFY_SHA" ]];;
+            refs/heads/harness/auto-fix-*) exit 1;;
+            refs/heads/harness/*)
+              [[ "$VERIFY_SHA" == "$GITHUB_SHA" && "$GITHUB_ACTOR" == "$GITHUB_REPOSITORY_OWNER" && "$TRIGGERING_ACTOR" == "$GITHUB_REPOSITORY_OWNER" ]]
+              [[ "$TEMPLATE_COMMIT" == "7b3370fa27df1a5702b80eb0cb8962cbde70a154" ]]
+              head="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f base=dev -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq 'if length == 1 and .[0].head.repo.full_name == .[0].base.repo.full_name and .[0].user.login == .[0].base.repo.owner.login then .[0].head.sha else "" end')"
+              [[ "$head" == "$GITHUB_SHA" ]];;
+            *) exit 1;;
+          esac
+          head="$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)"
+          previous="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          version="$(node -p 'require("./plugin/.claude-plugin/plugin.json").version')"
+          [[ "$head" == "$GITHUB_SHA" && "$previous" =~ ^[a-f0-9]{40}$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf 'previous=%s\nversion=%s\n' "$previous" "$version" >> "$GITHUB_OUTPUT"
+          node scripts/rehearsals/client-init/native-arm/runner-policy.mjs "$ARM_RUNNER" >> "$GITHUB_OUTPUT"
+  native-windows:
+    name: Native Windows installation (${{ matrix.scenario }})
+    needs: [plan]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: new-user
+            pg: windows-x64
+            leg: windows_new_user
+          - scenario: update
+            pg: windows-x64
+            leg: windows_update
+    outputs:
+      summary_windows_new_user: ${{ steps.smoke.outputs.summary_windows_new_user }}
+      summary_windows_update: ${{ steps.smoke.outputs.summary_windows_update }}
+      provenance_windows_new_user: ${{ steps.smoke.outputs.provenance_windows_new_user }}
+      provenance_windows_update: ${{ steps.smoke.outputs.provenance_windows_update }}
+    env: *client_install_env
+    steps: *client_install_steps
+  native-arm:
+    name: Native Apple Silicon installation (new user and update)
+    needs: [plan]
+    runs-on: ${{ needs.plan.outputs.arm_runner == 'macos-15' && 'macos-15' || 'macos-26' }}
+    timeout-minutes: 45
+    outputs:
+      summary_macos_new_user: ${{ steps.smoke.outputs.summary_macos_new_user }}
+      summary_macos_update: ${{ steps.smoke.outputs.summary_macos_update }}
+      provenance: ${{ steps.smoke.outputs.provenance }}
+      arm_os_version: ${{ steps.smoke.outputs.arm_os_version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check the native receipt contract
+        shell: bash
+        run: |
+          bash -n scripts/rehearsals/client-init/native-arm/run.sh
+          bash -n scripts/rehearsals/client-init/native-arm/scenario.sh
+          node --test scripts/rehearsals/client-init/native-arm/*.test.mjs
+      - name: Require trusted dispatch before private template checkout
+        id: gate
+        shell: bash
+        env:
+          TRUSTED_PLAN: ${{ needs.plan.result }}
+          ARM_RUNNER: ${{ needs.plan.outputs.arm_runner }}
+          ARM_OS_MAJOR: ${{ needs.plan.outputs.arm_os_major }}
+          HOSTED_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$TRUSTED_PLAN" == success ]]
+          [[ "$HOSTED_ENVIRONMENT" == github-hosted && "$(uname -m)" == arm64 ]]
+          node scripts/rehearsals/client-init/native-arm/runner-policy.mjs --assert "$ARM_RUNNER" "$ARM_OS_MAJOR" "$(sw_vers -productVersion)"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Check out the selected private smoke template
+        if: steps.gate.outputs.ready == 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: Sangeok/harness-templates
+          ref: ${{ inputs.template_commit }}
+          token: ${{ secrets.E2E_TEMPLATES_TOKEN }}
+          path: .native-smoke-templates
+          persist-credentials: false
+      - name: Run two isolated macOS user installations
+        id: smoke
+        shell: bash
+        env:
+          PREVIOUS_COMMIT: ${{ needs.plan.outputs.previous }}
+          TEMPLATE_COMMIT: ${{ inputs.template_commit }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          HOSTED_ENVIRONMENT: ${{ runner.environment }}
+          ARM_RUNNER: ${{ needs.plan.outputs.arm_runner }}
+          ARM_OS_MAJOR: ${{ needs.plan.outputs.arm_os_major }}
+        run: bash scripts/rehearsals/client-init/native-arm/run.sh
+  installation-gate:
+    name: Validate all four native installation receipts
+    if: always() && github.event_name == 'workflow_dispatch'
+    needs: [plan, native-windows, native-arm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      record_conclusion: ${{ steps.aggregate.outputs.record_conclusion }}
+      summary_windows_new_user: ${{ steps.aggregate.outputs.summary_windows_new_user }}
+      summary_windows_update: ${{ steps.aggregate.outputs.summary_windows_update }}
+      summary_macos_new_user: ${{ steps.aggregate.outputs.summary_macos_new_user }}
+      summary_macos_update: ${{ steps.aggregate.outputs.summary_macos_update }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Validate raw job outcomes, run provenance and ordered assertions
+        id: aggregate
+        env:
+          INSTALL_NEEDS: ${{ toJSON(needs) }}
+          TEMPLATE_COMMIT: ${{ inputs.template_commit }}
+          ARM_RUNNER: ${{ inputs.arm_runner }}
+        run: node scripts/rehearsals/client-init/native-arm/aggregate.mjs
   record:
     name: record
-    needs: [claude]
-    if: ${{ always() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') }}
+    needs: [installation-gate]
+    if: ${{ always() && github.repository == 'Sangeok/stagekeeper' && github.event_name == 'workflow_dispatch' && !inputs.verification_sha && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -193,6 +369,12 @@ jobs:
       - uses: ./.github/actions/gate-record
         with:
           workflow: client-init-smoke
-          result: ${{ needs.claude.result }}
-          summaries: ${{ toJSON(needs.claude.outputs) }}
+          result: >-
+            ${{ needs.installation-gate.result == 'success' && needs.installation-gate.outputs.record_conclusion == 'success' && 'success'
+                || needs.installation-gate.result == 'failure' && (needs.installation-gate.outputs.record_conclusion == 'abandoned'
+                || needs.installation-gate.outputs.record_conclusion == 'cancelled') && needs.installation-gate.outputs.record_conclusion
+                || !needs.installation-gate.outputs.record_conclusion && (needs.installation-gate.result == 'abandoned'
+                || needs.installation-gate.result == 'cancelled') && needs.installation-gate.result
+                || 'failure' }}
+          summaries: ${{ toJSON(needs.installation-gate.outputs) }}
           legs: windows_new_user,windows_update,macos_new_user,macos_update
