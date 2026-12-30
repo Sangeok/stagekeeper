@@ -25,6 +25,8 @@ Most statements name a part of the screen and compare its text with the quoted t
 - does not contain "…": the part is there and the quoted text appears nowhere in it.
 When the picture does not have the part, each of these is "not_held".
 
+When the message has a <screen-text> block, it is the visible text of the after screen, read from the page itself, in page order. Tabs separate the cells of a table row. The block does not say what is a button, a heading or a banner: find the named part by the pictures, then take its exact words from the block, not from the pictures. When the block gives a part in all capitals, compare it without regard to capital letters. Text that the picture cuts off or wraps is still the whole text the block gives. A name under "Disabled buttons" is a button, also when it looks like plain text. Judge colors, sizes and positions by the pictures.
+
 A statement that starts with [look] is about how the screen looks, such as a color, a size, a position or a state. Judge what is visible, and answer "not_held" when the picture shows it otherwise.
 
 For each statement, first write "seen": find the named part and say what it shows. Then choose the verdict that follows from "seen".

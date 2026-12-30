@@ -6,7 +6,8 @@
       "harness/screen-verdict-app": false,
       "harness/screen-judge-stop-exits": false,
       "harness/screen-verdict-wakeup": false,
-      "harness/screen-checklist": false
+      "harness/screen-checklist": false,
+      "harness/screen-text": false
     }
   },
   "crons": [

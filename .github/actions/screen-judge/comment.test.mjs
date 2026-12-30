@@ -11,7 +11,7 @@ const checks = [
 const base = overrides => ({
   head: "0123456789abcdef0123456789abcdef01234567", captureUrl: "https://capture", runUrl: "https://judge",
   toolsChanged: false, previousUnread: false, checks, added: [], screens: [], unanswered: [], undeclared: false,
-  proposals: [], warnings: { items: [], unlisted: [] }, failure: null, decision: { stop: false, reasons: [], held: null }, ...overrides,
+  proposals: [], warnings: { items: [], unlisted: [] }, textNotes: [], failure: null, decision: { stop: false, reasons: [], held: null }, ...overrides,
 });
 
 const screen = (name, verdict, answers, extra = {}) => ({ name, route: `/${name}`, width: 375, result: "changed", verdict, answers, ...extra });
@@ -59,6 +59,14 @@ test("warnings are shown apart from the result, and only when there are any", ()
   assert.match(renderComment(base({ warnings: null })), /could not be reviewed\. This does not change the result/);
   assert.doesNotMatch(renderComment(base({})), /Warnings/);
   assert.doesNotMatch(renderComment(base({ warnings: null, failure: "x", decision: stop("failure") })), /Warnings/);
+});
+
+test("text notes name the screen, its widths and the text, and a long list is cut with a count", () => {
+  const note = (kind, text, widths = [375]) => ({ route: "/billing", kind, text, widths });
+  const many = Array.from({ length: 12 }, (_, index) => note("added", `Line ${index + 1}`));
+  const comment = renderComment(base({ textNotes: [...many, note("removed", "Old | note", [375, 1280]), note("cut", "Max")] }));
+  assert.ok(comment.includes('These do not change the result.\n\n- `/billing` at 375 has new text that no item mentions: "Line 1"\n'));
+  assert.match(comment, /"Line 10"\n- 2 more with new text that no item mentions are in `judge\.json` of the judge run\.\n- `\/billing` at 375 and 1280 has text that is gone and that no item mentions: "Old \\\| note"\n- `\/billing` at 375 has text cut off at the side: "Max"\n/);
 });
 
 test("flags say when the capture tools changed or an earlier judgment could not be read", () => {

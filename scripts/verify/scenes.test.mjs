@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -139,18 +139,20 @@ test("the demo data is copied once and restored in one transaction that skips fo
   assert.deepEqual(restoreStatements([]), []);
 });
 
-function fakes({ failAt } = {}) {
+function fakes({ failAt, withText = false } = {}) {
   const calls = [];
   const fail = at => { if (failAt === at) throw new Error(`${at} failed\nsecond line`); };
   const locator = target => ({
     click: async () => { calls.push(["click", target]); fail("click"); },
     waitFor: async () => { calls.push(["wait", target]); fail("wait"); },
     screenshot: async ({ path }) => { calls.push(["shot element", path]); },
+    ...(withText && { ariaSnapshot: async () => `outline of ${target}`, evaluate: async () => ({ text: `text of ${target}`, cut: [] }) }),
   });
   const page = {
     on() {}, off() {},
     waitForTimeout: async () => {},
     getByRole: (role, { name }) => locator(`${role}:${name}`),
+    locator: selector => locator(selector),
     goto: async url => { calls.push(["goto", url]); fail("goto"); },
     evaluate: async () => {},
     screenshot: async ({ path, fullPage }) => { calls.push(["shot page", path, fullPage]); },
@@ -181,6 +183,19 @@ test("a scene runs setup, the page, its steps and the shot, then undo and restor
     ["sql", "UNDO"],
     ["restore"],
   ]);
+});
+
+test("a scene saves the text of what its picture shows: the page, or only the part it shoots", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "scene-text-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { newContext, database } = fakes({ withText: true });
+  const saved = async (name, scene) => {
+    await captureScene({ newContext, baseUrl: "http://127.0.0.1:4000", scene, path: join(dir, `${name}.png`), database });
+    return JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8")).text;
+  };
+
+  assert.equal(await saved("page", SCENE), "text of body");
+  assert.equal(await saved("part", { ...SCENE, shot: { role: "dialog", name: "Remove K-7" } }), "text of dialog:Remove K-7");
 });
 
 test("a failed step is the scene's reason and still runs undo and restore, while a failed restore stops the capture", async () => {

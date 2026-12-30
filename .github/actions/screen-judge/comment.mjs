@@ -18,6 +18,12 @@ const PROBLEM = {
   not_visible: "says something a picture cannot show",
   vague: "is vague; quote the full text on the screen",
 };
+const TEXT_NOTE = {
+  added: "new text that no item mentions",
+  removed: "text that is gone and that no item mentions",
+  cut: "text cut off at the side",
+};
+const MAX_TEXT_NOTES = 10;
 const MAX_CELL = 300;
 const MAX_CHANGED_LINE = 600;
 const MAX_CHANGED_LINES = 60;
@@ -79,12 +85,21 @@ function listedChecks(checks, added) {
     `- ${quote(check)} · \`${codeText(check.target)}\` · ${widths.join(" and ")}${isLate ? " · **added after the first judgment**" : ""}`);
 }
 
-function warningLines({ warnings, proposals, checks }) {
+function textNoteLines(notes) {
+  return Object.entries(TEXT_NOTE).flatMap(([kind, label]) => {
+    const found = notes.filter(note => note.kind === kind);
+    const lines = found.slice(0, MAX_TEXT_NOTES).map(({ route, widths, text }) => `- \`${codeText(route)}\` at ${widths.join(" and ")} has ${label}: "${escapeText(text)}"`);
+    return found.length > MAX_TEXT_NOTES ? [...lines, `- ${found.length - MAX_TEXT_NOTES} more with ${label} are in \`judge.json\` of the judge run.`] : lines;
+  });
+}
+
+function warningLines({ warnings, proposals, checks, textNotes }) {
   const lines = [];
   if (!warnings) lines.push("- The wording of the description could not be reviewed. This does not change the result.");
   const byNumber = new Map(checks.map(check => [check.number, check]));
   for (const { number, problem } of warnings?.items ?? []) lines.push(`- Item ${quote(byNumber.get(number))} ${PROBLEM[problem]}.`);
   for (const { source, text } of warnings?.unlisted ?? []) lines.push(`- Not graded, only in ${escapeText(source)}: "${escapeText(text)}"`);
+  lines.push(...textNoteLines(textNotes));
   if (proposals.length) lines.push(`- Linked proposals are not graded: ${proposals.map(path => `\`${codeText(path)}\``).join(", ")}.`);
   return lines.length ? ["#### Warnings", "", "These do not change the result.", "", ...lines, ""] : [];
 }

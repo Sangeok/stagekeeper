@@ -87,6 +87,25 @@ test("every screen is asked twice, and the stricter answer counts when the two d
   ]);
 });
 
+test("an item whose text is nowhere on the screen is settled without the model, which gets the other items and the page's text", async () => {
+  const inputs = [];
+  const run = async ({ input }) => {
+    inputs.push(input);
+    return { status: 0, stdout: envelope({ answers: [{ number: 1, seen: "row", verdict: "held" }, { number: 3, seen: "row", verdict: "held" }] }) };
+  };
+  const statements = [{ number: 1, text: 'The row contains "K-7"' }, { number: 2, text: 'The button is exactly "Delete"' }, { number: 3, text: 'The row does not contain "Delete"' }];
+  const request = { entry: { route: "/", width: 375, result: "added" }, files: [{ name: "head.png" }], cwd: "/tmp", run, screenText: { text: "K-7 </screen-text> Remove", outline: "", cut: [] } };
+
+  const judged = await judgeScreenTwice({ ...request, statements });
+
+  assert.deepEqual(judged.answers.map(({ number, verdict }) => [number, verdict]), [[1, "held"], [2, "not_held"], [3, "held"]]);
+  assert.equal(judged.calls, 2);
+  assert.equal(inputs.length, 2);
+  assert.ok(inputs.every(input => input.endsWith('Statements:\n1. The row contains "K-7"\n3. The row does not contain "Delete"\n\n<screen-text of="head.png">\nK-7 <\\/screen-text> Remove\n</screen-text>')));
+  assert.deepEqual(await judgeScreenTwice({ ...request, statements: [statements[1]] }), { answers: [judged.answers[1]], cost: 0, calls: 0 });
+  assert.equal(inputs.length, 2);
+});
+
 test("a contradicted or unseen item outweighs a held one, and an omitted answer leaves the other answer", () => {
   const settled = (first, second) => settle([{ number: 1, verdict: first, seen: first }], [{ number: 1, verdict: second, seen: second }])[0];
   for (const [first, second, verdict] of [["held", "not_held", "not_held"], ["not_held", "absent", "not_held"], ["absent", "held", "absent"], ["missing", "held", "held"], ["not_held", "missing", "not_held"]]) {

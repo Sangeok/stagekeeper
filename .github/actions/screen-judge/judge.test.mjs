@@ -58,13 +58,14 @@ function captureFixture(root, { headSha = HEAD, results } = {}) {
   return dir;
 }
 
-function setup(t, { body = BODY, files = [{ filename: "src/fsd/features/edit-backlog/ui/remove-backlog-button.tsx", status: "modified" }], previous = null, captureRun = {}, results, moveHeadAfter = Infinity, bugAtHead = null, nextBody = body, definition = DEFINITION, amend = () => {}, extraPicture = null, older = null } = {}) {
+function setup(t, { body = BODY, files = [{ filename: "src/fsd/features/edit-backlog/ui/remove-backlog-button.tsx", status: "modified" }], previous = null, captureRun = {}, results, moveHeadAfter = Infinity, bugAtHead = null, nextBody = body, definition = DEFINITION, amend = () => {}, extraPicture = null, older = null, texts = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), "screen-judge-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const captureDir = captureFixture(root, { results });
   const reportFile = join(captureDir, "report.json");
   const report = JSON.parse(readFileSync(reportFile, "utf8"));
   if (extraPicture) png(captureDir, extraPicture);
+  for (const [name, content] of Object.entries(texts)) writeFileSync(join(captureDir, "images", `${name}.json`), JSON.stringify(content));
   amend(report);
   writeFileSync(reportFile, JSON.stringify(report));
   const artifacts = { 5: captureDir };
@@ -186,6 +187,21 @@ test("a wrong item and an item its picture does not answer both stop the merge a
     assert.match(comment, /🔴 Mismatch \| `\/billing` \| 375 \| 3\. "\\\[look\\\] The billing page shows the plan table\." \| 3: the table is gone/);
     assert.match(comment, /- 🟠 Not shown: 2\. "The panel contains "K-7"\." on `scene:remove` at 375/);
   }
+});
+
+test("the saved text of a picture settles a wrong item without the model and shows text changes no item mentions", async t => {
+  const { run, screenCalls } = model(() => held(1, 3));
+  const { exitCode, judgment, comment } = await perform(t, { texts: {
+    "billing.375.base": { text: "Billing\nOld note", outline: "", cut: [] },
+    "billing.375.head": { text: "Billing\nNew note", outline: "", cut: ["Max"] },
+    "scene-remove.375.head": { text: "Remove item\nK-9", outline: "", cut: [] },
+  } }, run);
+  assert.equal(exitCode, 1);
+  assert.deepEqual(judgment.decision.reasons, ["mismatch"]);
+  assert.deepEqual(judgment.screens.find(entry => entry.route === "scene:remove").answers.map(answer => [answer.number, answer.verdict]).at(-1), [2, "not_held"]);
+  assert.ok(screenCalls().filter(call => call.input.startsWith("Screen: /billing")).every(call => call.input.includes("<screen-text of=\"head.png\">\nBilling\nNew note\n</screen-text>")));
+  assert.deepEqual(judgment.textNotes.map(note => [note.kind, note.text]), [["added", "New note"], ["removed", "Old note"], ["cut", "Max"]]);
+  assert.match(comment, /- `\/billing` at 375 has new text that no item mentions: "New note"/);
 });
 
 test("a changed screen that no item names stops the pull request, even with a reason line", async t => {

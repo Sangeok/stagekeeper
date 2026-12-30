@@ -8,6 +8,7 @@ import { screenFiles } from "../checks/verify-pr-screens.mjs";
 import { byKey, pageRoutes } from "./routes.mjs";
 import { pointerFile, readJson, runFiles } from "./run-files.mjs";
 import { captureScene, describeScene, readScenes, sceneDatabase, sceneRoute, sceneShotName } from "./scenes.mjs";
+import { saveScreenText, textPath } from "./screen-text.mjs";
 
 export { pageRoutes, routeOf, SAMPLES } from "./routes.mjs";
 export const WIDTHS = Object.freeze([375, 1280]);
@@ -82,6 +83,7 @@ export async function capture({ repository, out, repeat = 2 }) {
                 shot.final = new URL(page.url()).pathname;
                 await page.evaluate(async () => { await document.fonts.ready; });
                 await page.screenshot({ path: join(out, file), fullPage: true, animations: "disabled" });
+                await saveScreenText(page.locator("body"), join(out, file));
                 shot.files.push(file);
               } catch (problem) {
                 shot.errors.push(firstLine(problem));
@@ -294,6 +296,7 @@ export function writeReport({ out, baseDir, headDir, comparison, meta }) {
   const copy = (dir, file, target) => {
     if (!file || !existsSync(join(dir, file))) return undefined;
     copyFileSync(join(dir, file), join(images, target));
+    if (existsSync(join(dir, textPath(file)))) copyFileSync(join(dir, textPath(file)), join(images, textPath(target)));
     return `images/${target}`;
   };
   const results = comparison.results.map(({ diff, base, head, repeats, ...entry }) => {

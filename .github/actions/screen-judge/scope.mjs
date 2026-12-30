@@ -8,7 +8,7 @@ const MAX_ITEMS = 60;
 const MAX_TEXT = 600;
 const MAX_TARGET_LENGTH = 180;
 export const LOOK = /^\[look\]\s+(?=\S)/;
-const COMPARISON = /^(\S.*?)\s+(is exactly|starts with|contains|does not contain)\s+(?:"([^"]*)"|“([^“”]*)”)\.?$/;
+export const COMPARISON = /^(\S.*?)\s+(is exactly|starts with|contains|does not contain)\s+(?:"([^"]*)"|“([^“”]*)”)\.?$/;
 const COMPARES = /\b(?:is exactly|starts with|contains?|does not contain)\s+["“]/;
 const QUOTED = /"[^"]*"|“[^”]*”/g;
 const TELLS_TEXT = /\b(?:says?|reads|mentions?|describes?|explains?|titled|labell?ed)\b|\b(?:names|states|lists)\s+(?:["“A-Z0-9]|(?:the|that|an?)\b)/;
