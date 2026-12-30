@@ -12,6 +12,7 @@ import { usageAnalyticsIn } from "./usage-analytics";
 import { projectMetricsIn } from "./project-metrics";
 import { dashboardMetricsIn } from "./dashboard-metrics";
 import { billingMetricsIn } from "./billing-metrics";
+import { billingShadowMetricsIn } from "./billing-shadow";
 import { operationsMetricsIn } from "./operations-metrics";
 import { allowIsolatedBillingIn } from "./billing-evidence";
 import { memberBilling } from "./member-billing";
@@ -21,7 +22,7 @@ import { accessPermissionsIn, isSettingsOperation, serveSettingsIn, settingsOper
 
 type DB = Prisma.TransactionClient;
 type Outcome = SettingsOutcome & { operatorId?: number; subject?: string };
-type Input = { action: string; body: unknown; session: string; now: Date };
+type Input = { action: string; body: unknown; session: string; now: Date; signal: AbortSignal };
 const actions = [
   "session/begin",
   "session/verify",
@@ -49,7 +50,7 @@ async function lockMemberReferenceIn(tx: DB, memberRef: string) {
   return !!member;
 }
 
-async function dispatch(tx: DB, { action, body, session, now }: Input): Promise<Outcome> {
+async function dispatch(tx: DB, { action, body, session, now, signal }: Input): Promise<Outcome> {
   const scope = await syncOwnerSessionsIn(tx);
   if (scope === false) return { status: 403 };
   if (action === "session/begin") return beginLogin(tx, body, now, scope);
@@ -72,6 +73,11 @@ async function dispatch(tx: DB, { action, body, session, now }: Input): Promise<
   if (isSettingsOperation(action)) return { ...await serveSettingsIn(tx, action, operator, session, sessionDigest, body, now, owner), operatorId };
   if (action === "metrics/pipelines") return { ...await pipelineMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
   if (action === "metrics/analytics") return { ...await usageAnalyticsIn(tx, body, operator.permissions, now, owner), operatorId };
+  if ((action === "metrics/billing" || action === "metrics/dashboard")
+    && body && typeof body === "object" && Object.hasOwn(body, "billingVersion")) {
+    const screen = action === "metrics/billing" ? "billing" : "dashboard";
+    return { ...await billingShadowMetricsIn(tx, { screen, body, permissions: operator.permissions, now, owner, signal }), operatorId };
+  }
   if (action === "metrics/dashboard") return { ...await dashboardMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
   if (action === "metrics/projects") return { ...await projectMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
   if (action === "metrics/billing") return { ...await billingMetricsIn(tx, body, operator.permissions, now, owner), operatorId };
@@ -196,7 +202,7 @@ export async function serveAdmin(request: Request, db: PrismaClient): Promise<Re
           skipDuplicates: true,
         });
         if (!unique.count) return { status: 403 };
-        const outcome = await dispatch(tx, { action, session, body, now });
+        const outcome = await dispatch(tx, { action, session, body, now, signal: request.signal });
         await tx.adminAccessLog.create({
           data: {
             requestId: nonce,

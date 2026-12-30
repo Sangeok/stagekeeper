@@ -5,13 +5,13 @@ const hour = 3_600_000;
 const observationWindow = 168 * hour;
 const day = 24 * hour;
 const kst = 9 * hour;
-const billingKeys = [
+export const billingKeys = [
   "paidCents", "refundedCents", "paidTaxCents", "refundedTaxCents", "payments", "refunds", "payers",
   "mrrCents", "arrCents", "eligible", "converted", "observing", "startingAccounts", "retainedAccounts",
 ] as const;
 const dashboardKeys = ["eligible", "converted", "observing"] as const;
 const movementKeys = ["paidCents", "paidTaxCents", "payments", "payers", "refundedCents", "refundedTaxCents", "refunds"] as const;
-const reasons = ["dispute", "ownership", "price", "incomplete", "budget"] as const;
+export const reasons = ["dispute", "ownership", "price", "incomplete", "budget"] as const;
 type Reason = typeof reasons[number];
 type Metric = typeof billingKeys[number];
 type Movement = typeof movementKeys[number];
@@ -43,7 +43,8 @@ type LedgerInput = Period & {
   };
   sourceTimes?: Record<"subscription" | "order" | "payment" | "refund" | "dispute", number | null>;
 };
-type Input = LedgerInput & { members: readonly Member[] };
+export type BillingPublicationInput = LedgerInput & { members: readonly Member[] };
+type Input = BillingPublicationInput;
 
 function localDay(time: number) {
   return new Date(time + kst).toISOString().slice(0, 10);
@@ -430,7 +431,7 @@ function validDay(value: unknown): value is string {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
-function validRequest(body: unknown, scope: Screen, asOf: number) {
+export function validBillingPublicationRequest(body: unknown, scope: Screen, asOf: number) {
   const keys = scope === "dashboard" ? ["from", "until", "compare"] : ["from", "until"];
   if (body && typeof body === "object" && Object.hasOwn(body, "billingVersion")) keys.push("billingVersion");
   if (!exactKeys(body, keys) || !validDay(body.from) || !validDay(body.until)
@@ -496,7 +497,7 @@ export function createBillingReader() {
     if (session !== "active") return { status: 401 };
     if (scope === "dashboard" && !permissions.includes("analytics.read")) return { status: 403 };
     if (scope === "billing" && !permissions.includes("billing.metrics")) return { status: 403 };
-    const period = validRequest(body, scope, asOf);
+    const period = validBillingPublicationRequest(body, scope, asOf);
     if (!period) return { status: 400 };
     if (!permissions.includes("billing.metrics")) return { status: 200, cache: "no-store", data: {} };
     if (period.version === undefined) return { status: 200, cache: "no-store", data: request.legacy() };

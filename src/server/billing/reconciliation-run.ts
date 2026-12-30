@@ -85,6 +85,29 @@ function changedRows(source: Source, before: readonly SourceRow[], after: readon
   return changed + old.size;
 }
 
+function sourceEvidence(ledger: Ledger, proofs: Record<Source, IndependentSnapshot>) {
+  return sources.flatMap(source => {
+    const { scope, expectedRows, asOf } = proofs[source];
+    const checked = ledger.readScope(scope);
+    const publication = checked?.publication;
+    if (checked?.status !== "verified" || !publication || publication.asOf !== asOf) return [];
+    const expected = new Map(expectedRows.map(row => [factKey(source, row), row]));
+    const observed = new Map(publication.rows.map(row => [factKey(source, row), row]));
+    const missing = [...expected.keys()].filter(key => !observed.has(key)).length;
+    const unexpected = [...observed.keys()].filter(key => !expected.has(key)).length;
+    const duplicates = expectedRows.length - expected.size + publication.rows.length - observed.size;
+    const differences = [...observed].filter(([key, row]) => !isDeepStrictEqual(row, expected.get(key))).length;
+    const total = (rows: readonly SourceRow[]) => rows.reduce((sum, row) => sum + row.amountCents, BigInt(0));
+    const usdDelta = total(publication.rows) - total(expectedRows);
+    const currencies = [...expectedRows, ...publication.rows].filter(row => row.currency !== "usd").length;
+    return [{
+      scope, asOf, generation: checked.generation, verifiedAt: publication.verifiedAt,
+      missing, unexpected, duplicates, unresolvedLinks: differences, unexplainedStates: differences,
+      unresolvedCurrencyOrReversal: currencies, usdDelta,
+    }];
+  });
+}
+
 export function runReconciliation(options: Options) {
   const budget = createReconciliationBudget(options.clock, options.wait, options.deadline);
   return runWithBudget(options, budget);
@@ -166,8 +189,10 @@ function runWithBudget(options: Options, budget: ReturnType<typeof createReconci
     return { source: scope.source, generation: current.generation, cursor: current.cursor, candidates: current.candidateCount };
   }) ?? [];
   const verified = Object.values(ledger.read().publication).map(point => point.verifiedAt);
+  const evidence = (status === "verified" || status === "withheld") && !ledger.read().unknownImpact
+    ? sourceEvidence(ledger, proofs) : [];
   return {
-    status: report.stop ?? status, ...report, sourceRows, sourceChanges, changedFacts, progress,
+    status: report.stop ?? status, ...report, sourceRows, sourceChanges, changedFacts, progress, evidence,
     lastVerifiedAt: verified.length ? Math.min(...verified) : null,
     authorityCalls: authority?.calls ?? 0, authorityRetries: authority?.retries ?? 0,
     authorityWaitMs: authority?.waitMs ?? 0, totalCalls: report.count + (authority?.calls ?? 0),

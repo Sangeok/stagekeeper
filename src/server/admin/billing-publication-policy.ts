@@ -1,6 +1,6 @@
 import type { renderBillingPublication } from "./billing-publication";
 
-const groups = {
+export const groups = {
   receipts: ["payments", "payers", "paidCents", "paidTaxCents"],
   refunds: ["refunds", "refundedCents", "refundedTaxCents"],
   recurring: ["mrrCents", "arrCents"],
@@ -38,7 +38,7 @@ type Evidence = Run & {
   unresolvedCurrencyOrReversal: number;
   centsByCurrency: readonly number[];
 };
-type Candidate = Run & {
+export type Candidate = Run & {
   sources: readonly Evidence[];
   members: "verified" | "ownership" | "incomplete";
   authority: "valid" | "revoked";
@@ -47,7 +47,7 @@ type Candidate = Run & {
   points: Points;
 };
 type ServerVerifiedHistory = Scope & { reusable: readonly Group[]; points: Points };
-type Review = Run & { candidate?: Candidate; history?: ServerVerifiedHistory };
+export type Review = Run & { candidate?: Candidate; history?: ServerVerifiedHistory };
 
 function sameScope(left: Scope, right: Scope) {
   return left.organizationId === right.organizationId && left.environment === right.environment
@@ -159,6 +159,22 @@ export function assessBillingPublication(review: Review) {
 
 export function compareSyntheticBillingPublication(review: Review) {
   return decide(review, source => source.environment === "sandbox" && source.basis === "synthetic");
+}
+
+export function verifiedSyntheticHistory(run: Run, points: Points, sources: readonly Evidence[]): ServerVerifiedHistory {
+  const reusable: Group[] = [];
+  for (const group of Object.keys(groups) as Group[]) {
+    const point = coherent(points, group, run.asOf);
+    if (!point || point.generation >= run.generation) continue;
+    const prior = { ...run, asOf: point.asOf, generation: point.generation };
+    const evidence = sources.filter(source => source.generation === point.generation);
+    if (evidence.some(source => !sameRun(prior, source) || source.basis !== "synthetic"
+      || source.environment !== "sandbox" || !complete(source))) continue;
+    const required: readonly Source[] = group === "refunds" ? [...commonSources, "refund"] : commonSources;
+    const verified = required.map(name => evidence.find(source => source.source === name)?.verifiedAt ?? -Infinity);
+    if (Math.min(...verified) === point.verifiedAt) reusable.push(group);
+  }
+  return { ...run, points, reusable };
 }
 
 type Legacy = Scope & {
