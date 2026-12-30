@@ -6,9 +6,10 @@ import { listRefunds } from "@polar-sh/sdk/2026-10/services/refunds";
 import { listSubscriptions } from "@polar-sh/sdk/2026-10/services/subscriptions";
 import { z } from "zod";
 
-const PAGE_SIZE = 100;
-const MAX_PAGES = 40;
-const MAX_ROWS = 2_000;
+export const PAGE_SIZE = 100;
+export const REQUEST_LIMIT = 80;
+const memberLimits = { pages: 40, rows: 2_000, strict: false };
+const organizationLimits = { pages: REQUEST_LIMIT, rows: REQUEST_LIMIT * PAGE_SIZE, strict: true };
 const READ_TIMEOUT_MS = 5_000;
 
 export type EvidenceTransport = (request: Request) => Promise<Response>;
@@ -122,8 +123,8 @@ const dispute = z.object({ id: evidenceId, order_id: evidenceId, organization_id
 const pageSchema = z.object({
   items: z.array(z.unknown()).max(PAGE_SIZE),
   pagination: z.object({
-    max_page: z.number().int().min(0).max(MAX_PAGES),
-    total_count: z.number().int().min(0).max(MAX_ROWS),
+    max_page: z.number().int().min(0),
+    total_count: z.number().int().min(0),
   }),
 });
 
@@ -144,26 +145,34 @@ class EvidencePages {
   private pages = 0;
   private rows = 0;
 
-  constructor(private readonly signal: AbortSignal) {}
+  constructor(private readonly signal: AbortSignal, private readonly limits = memberLimits) {}
 
   async read<Item extends Identified>(load: (query: PageQuery) => Promise<unknown>, shape: z.ZodType<Item>): Promise<Item[]> {
     let expected = { max_page: 1, total_count: 0 };
     const data = new Map<string, Item>();
     for (let page = 1; page <= Math.max(1, expected.max_page); page++) {
       this.signal.throwIfAborted();
-      if (++this.pages > MAX_PAGES) throw new InvalidBillingEvidence();
+      if (++this.pages > this.limits.pages) throw new InvalidBillingEvidence();
       const { items, pagination } = validated(pageSchema, await load({ page, limit: PAGE_SIZE }));
       if (page === 1) expected = pagination;
       if (pagination.max_page !== expected.max_page || pagination.total_count !== expected.total_count
         || (items.length === 0) !== (expected.total_count === 0)
         || (expected.max_page === 0 && expected.total_count !== 0)
         || (expected.total_count === 0 && expected.max_page > 1)
-        || (this.rows += items.length) > MAX_ROWS) throw new InvalidBillingEvidence();
+        || expected.max_page > this.limits.pages || expected.total_count > this.limits.rows
+        || (this.rows += items.length) > this.limits.rows) throw new InvalidBillingEvidence();
+      if (this.limits.strict && expected.total_count > 0
+        && (expected.max_page !== Math.ceil(expected.total_count / PAGE_SIZE)
+          || items.length !== Math.min(PAGE_SIZE, expected.total_count - (page - 1) * PAGE_SIZE))) {
+        throw new InvalidBillingEvidence();
+      }
 
       for (const raw of items) {
         const item = validated(shape, raw);
         const previous = data.get(item.id);
-        if (previous && JSON.stringify(previous) !== JSON.stringify(item)) throw new InvalidBillingEvidence();
+        if (previous && (this.limits.strict || JSON.stringify(previous) !== JSON.stringify(item))) {
+          throw new InvalidBillingEvidence();
+        }
         data.set(item.id, item);
       }
     }
@@ -185,7 +194,7 @@ function customerFor(rows: (EvidenceSubscription | EvidenceOrder)[], userId: str
   return customerId;
 }
 
-async function loadEvidence(organizationId: string, userId: string, transport: EvidenceTransport, signal: AbortSignal) {
+function evidenceClient(organizationId: string, transport: EvidenceTransport, signal: AbortSignal) {
   const sdk = createPolarCore({ baseUrl: "https://billing-evidence.invalid", accessToken: "synthetic", organizationId });
   sdk.sendRequest = async ([url, init]) => {
     signal.throwIfAborted();
@@ -194,6 +203,23 @@ async function loadEvidence(organizationId: string, userId: string, transport: E
     if (!response.ok) throw new Error("Billing evidence source was unavailable.");
     return response;
   };
+  return sdk;
+}
+
+export async function readOrganizationPages(organizationId: string, transport: EvidenceTransport, signal: AbortSignal) {
+  const sdk = evidenceClient(organizationId, transport, signal);
+  const pages = new EvidencePages(signal, organizationLimits);
+  const account = { organization_id: organizationId };
+  const subscriptions = await pages.read(page => listSubscriptions(sdk)({ ...account, ...page }), subscription);
+  const orders = await pages.read(page => listOrders(sdk)({ ...account, ...page }), order);
+  const payments = await pages.read(page => listPayments(sdk)({ ...account, ...page }), payment);
+  const refunds = await pages.read(page => listRefunds(sdk)({ ...account, ...page }), refund);
+  const disputes = await pages.read(page => listDisputes(sdk)({ ...account, ...page }), dispute);
+  return { subscriptions, orders, payments, refunds, disputes };
+}
+
+async function loadEvidence(organizationId: string, userId: string, transport: EvidenceTransport, signal: AbortSignal) {
+  const sdk = evidenceClient(organizationId, transport, signal);
   const pages = new EvidencePages(signal);
   const account = { organization_id: organizationId, external_customer_id: userId };
   const subscriptions = await pages.read(page => listSubscriptions(sdk)({ ...account, ...page }), subscription);

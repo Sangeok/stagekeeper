@@ -41,6 +41,7 @@ const reviewedMigrations = [
   ["20261216140000_first_party_pipeline_recipes", "630a19554e0281c8aab964203e86a8ca1ab18a92"],
   ["20261223080000_workflow_artifacts", "ff6841d8720fd5155473815cce73aaa1977ef9b5"],
   ["20261230120000_billing_shadow", "53c87f169711dd05b8fb6989f3a058c4a710d45a"],
+  ["20261230160000_billing_candidate", "6ed5b8d3326186aba2112f01dd7d2fb0342bbf58"],
 ];
 const migrationFile = name => `prisma/migrations/${name}/migration.sql`;
 const reviewedMigrationNotes = [
@@ -138,7 +139,7 @@ export function assertReviewedCandidateSchema(root, sourceCommit) {
     assert.equal(git(root, ["ls-tree", sourceCommit, "--", file]), `100644 blob ${blob}\t${file}`, "A reviewed migration file changed: " + file);
   }
   assert.equal(git(root, ["ls-tree", sourceCommit, "--", "prisma/schema.prisma"]),
-    "100644 blob dcdb68335b5ed2f880fb9d08aaf9c048ad46710d\tprisma/schema.prisma", "The candidate schema needs a matching upgrade rehearsal");
+    "100644 blob 134ede76aac2c94a1677577e49b32b6bdc313133\tprisma/schema.prisma", "The candidate schema needs a matching upgrade rehearsal");
 }
 
 function legacySubscription(client, userId) {
@@ -149,7 +150,8 @@ function legacySubscription(client, userId) {
 export async function assertBillingShadowUpgrade(client, before) {
   assert.deepEqual(await legacySubscription(client, before.userId), before);
   for (const name of ["billingCohortWatermark", "billingCohortState", "billingCohortMember",
-    "billingShadowScope", "billingShadowSource", "billingShadowPublication", "billingShadowMember"]) {
+    "billingShadowScope", "billingShadowSource", "billingShadowPublication", "billingShadowMember",
+    "billingCandidateScope", "billingCandidateAgreement", "billingCandidateOrder", "billingCandidateMovement"]) {
     assert.equal(await client[name].count(), 0, name + " must start empty");
   }
 }

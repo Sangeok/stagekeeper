@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { purgeAccountDeletionRecords } from "@/server/account/api.server";
-import { observeBillingShadow, reconcilePolarSubscriptions, runProductionBillingEvidence } from "@/server/billing/api.server";
+import {
+  observeBillingShadow, reconcilePolarSubscriptions, runProductionBillingCandidate, runProductionBillingEvidence,
+} from "@/server/billing/api.server";
 import { maintainGitHubConnections } from "@/server/github/api.server";
 import { observeOperation } from "@/server/operations/api.server";
 
@@ -50,6 +52,18 @@ export function GET(request: Request): Promise<Response> {
           if (shadow) console.info("Billing shadow observation.", shadow);
         } catch {
           console.error("Billing shadow observation failed.");
+        }
+      }
+      if (mode === "apply" && process.env.STAGEKEEPER_BILLING_CANDIDATE === "collect") {
+        try {
+          const candidate = await runProductionBillingCandidate(maxDuration * 1_000 - (Date.now() - startedAt));
+          if (candidate.status === "applied" || candidate.status === "unchanged") {
+            console.info("Billing candidate collection.", candidate);
+          } else {
+            console.warn("Billing candidate collection.", candidate);
+          }
+        } catch {
+          console.error("Billing candidate collection failed.");
         }
       }
       return Response.json(result, { headers });

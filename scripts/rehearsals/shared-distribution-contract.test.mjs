@@ -12,7 +12,8 @@ it("rejects a changed subscription or any populated billing comparison table dur
   const before = { id: "subscription", userId: "member", plan: "max", source: "manual", note: null,
     createdAt: new Date(0), updatedAt: new Date(1) };
   const tables = ["billingCohortWatermark", "billingCohortState", "billingCohortMember",
-    "billingShadowScope", "billingShadowSource", "billingShadowPublication", "billingShadowMember"];
+    "billingShadowScope", "billingShadowSource", "billingShadowPublication", "billingShadowMember",
+    "billingCandidateScope", "billingCandidateAgreement", "billingCandidateOrder", "billingCandidateMovement"];
   const client = {
     subscription: { findUniqueOrThrow: async ({ where }) => {
       assert.deepEqual(where, { userId: before.userId });

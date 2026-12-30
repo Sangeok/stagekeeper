@@ -161,6 +161,7 @@ HTTP·Action 조합은 기존 Next/FSD adapter가 소유한다. GitHub API·연�
 | `tests/server/integration/admin-dashboard.test.ts` | admin | 한 시점의 권한별 요약과 기간 비교를 서명 요청·합성 원장·기존 v1 상세 집계와 대조 |
 | `tests/server/integration/admin-billing.test.ts` | admin | 격리 합성 원장과 서명 요청으로 결제 집계·회원별 조회 및 기간·감사·회수 경계를 검증 |
 | `tests/server/integration/admin-billing.test.ts` | billing | 합성 5원천 대조 실행 결과를 같은 기간의 기존 결제 집계와 서명된 비교 응답으로 검증 |
+| `tests/server/integration/billing-candidate-store.test.ts` | billing | 격리 PostgreSQL에서 조직 후보의 회원 자격·귀속·세대·증분 저장·삭제 연쇄·실패 복구를 검증 |
 | `tests/server/integration/billing-evidence.test.ts` | admin | 합성 일괄 대조의 관측 누락·회복과 36시간 경계에서 결제 집계 보류·합산을 확인 |
 | `tests/server/integration/billing-evidence.test.ts` | billing | 기존 서명 검증·웹훅 중복·구독 동기화와 별도 결제 원장 대조의 합성 통합 검증 |
 | `tests/server/github-configuration.test.ts` | github | 실제 App·webhook·vault 설정에 따른 목록 자동 제공과 callback origin 검증 |

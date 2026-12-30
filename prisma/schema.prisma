@@ -16,6 +16,7 @@ model User {
   billingSnapshot BillingSnapshot?
   billingCohortMembers BillingCohortMember[]
   billingShadowMembers BillingShadowMember[]
+  billingCandidateAgreements BillingCandidateAgreement[]
   userTokens   UserToken[]
   restrictedAt DateTime?
   webSessionVersion Int @default(0)
@@ -111,6 +112,68 @@ model BillingMovement {
   @@index([orderKey])
   @@index([kind, at])
   @@index([at])
+}
+
+model BillingCandidateScope {
+  key         String                      @id
+  environment String                      @unique
+  productsKey String
+  generation  BigInt
+  startedAt   DateTime
+  observedAt  DateTime
+  agreements  BillingCandidateAgreement[]
+}
+
+model BillingCandidateAgreement {
+  key               String                @id
+  scopeKey          String
+  userId            String
+  customerKey       String
+  createdAt         DateTime
+  modifiedAt        DateTime?
+  plan              String
+  interval          String
+  status            String
+  amountCents       Int
+  startedAt         DateTime?
+  endedAt           DateTime?
+  periodEnd         DateTime
+  cancelAtPeriodEnd Boolean
+  scope             BillingCandidateScope @relation(fields: [scopeKey], references: [key], onDelete: Cascade)
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders            BillingCandidateOrder[]
+
+  @@index([scopeKey])
+  @@index([userId])
+}
+
+model BillingCandidateOrder {
+  key          String                     @id
+  agreementKey String
+  createdAt    DateTime
+  modifiedAt   DateTime?
+  plan         String
+  interval     String
+  status       String
+  amountCents  Int
+  taxCents     Int
+  agreement    BillingCandidateAgreement  @relation(fields: [agreementKey], references: [key], onDelete: Cascade)
+  movements    BillingCandidateMovement[]
+
+  @@index([agreementKey])
+}
+
+model BillingCandidateMovement {
+  key         String                @id
+  orderKey    String
+  at          DateTime
+  modifiedAt  DateTime?
+  kind        String
+  amountCents Int
+  taxCents    Int
+  order       BillingCandidateOrder @relation(fields: [orderKey], references: [key], onDelete: Cascade)
+
+  @@index([orderKey])
 }
 
 model BillingCohortWatermark {

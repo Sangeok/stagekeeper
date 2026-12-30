@@ -11,10 +11,15 @@ import { grantFirstPaymentPasses } from "./first-payment";
 import { processPolarWebhook, purgeWebhookDeliveries, type WebhookOutcome } from "./webhook";
 import { observeBillingShadowIn } from "./reconciliation-shadow";
 import { localBillingTarget } from "./evidence-store";
+import { runOrganizationSync } from "./organization-sync";
 
 export { reconcileBillingEvidence } from "./evidence-store";
 export { runBillingEvidenceBatch } from "./evidence-batch";
 export { runProductionBillingEvidence } from "./evidence-production";
+
+export function runProductionBillingCandidate(remainingMs: number) {
+  return runOrganizationSync(prisma, remainingMs);
+}
 
 export function observeBillingShadow() {
   if (!localBillingTarget(process.env)) return null;
