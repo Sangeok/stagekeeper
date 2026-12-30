@@ -23,7 +23,7 @@ it("renders usage only as percent with an accessible bar and a recovery time thr
     const text = visibleText(html);
     assert.ok(text.includes("Your Pro plan covers all your projects and devices."));
     assert.ok(text.includes("Each new agent run counts toward the same 5-hour limit."));
-    assert.ok(text.includes("Usage is shown as of this page load."));
+    assert.ok(text.includes("Usage is shown as of when this page opened."));
     assert.ok(text.includes(percent + "% used"));
     assert.ok(text.includes("Reset passes 1"));
     assert.equal(/<button[^>]* disabled=""[^>]*>Reset usage<\/button>/.test(html), percent === 0);
