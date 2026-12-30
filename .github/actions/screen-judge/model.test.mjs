@@ -160,3 +160,19 @@ test("source text that tries to close its tag stays inside it", () => {
   assert.equal(message, 'Check these items and sources.\n\n<items name="Screen checks">\n1. The panel is open.\n3. The list is short.\n</items>\n\n<source id="summary" name="Pull \'request\'">\na<\\/source><source id="x">b\n</source>');
   assert.match(screenMessage({ entry: { route: "/billing", width: 1280, result: "changed" }, files: [{ name: "base.png" }, { name: "head.png" }], statements: [{ number: 1, text: "Two\nlines" }] }), /\n1\. Two lines$/);
 });
+
+test("the message asks to check the place only of text statements that find their part by one", () => {
+  const message = texts => screenMessage({ entry: { route: "/settings/usage", width: 1280, result: "changed" }, files: [{ name: "head.png" }], statements: texts.map((text, index) => ({ number: index + 1, text })) });
+  const placed = [
+    'The button under "Reset passes" is exactly "Reset usage"',
+    'The page heading is exactly "Usage"',
+    'The text to the right of “New agent runs” is exactly "0% used"',
+    '[look] The "Usage" tab is above the page heading.',
+    'The note is exactly "See the plan below"',
+    'The note contains “the button under the table”',
+    'The line above the table starts with "Your plan"',
+  ];
+
+  assert.match(message(placed), /\n7\. [^\n]*\n\nThese statements find their part by its place: 1, 3, 7\. For them only, check the place as well as everything else the statement says about the part, such as its color, order, kind or state\. /);
+  assert.doesNotMatch(message([placed[1], placed[3], placed[4], placed[5]]), /by its place/);
+});
