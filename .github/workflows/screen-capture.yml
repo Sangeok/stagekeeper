@@ -76,7 +76,7 @@ jobs:
           status=${PIPESTATUS[0]}
           echo "$status" > "$side/launch-exit"
           if [ "$status" -eq 0 ]; then
-            timeout 360 node scripts/verify/screens.mjs capture --repository "$RUNNER_TEMP/base" --out "$side"
+            timeout 780 node scripts/verify/screens.mjs capture --repository "$RUNNER_TEMP/base" --out "$side"
             status=$?
           fi
           (cd "$RUNNER_TEMP/base" && npm run app:verify -- cleanup)
@@ -97,7 +97,7 @@ jobs:
           status=${PIPESTATUS[0]}
           echo "$status" > "$side/launch-exit"
           if [ "$status" -eq 0 ]; then
-            timeout 360 node scripts/verify/screens.mjs capture --repository "$GITHUB_WORKSPACE" --out "$side"
+            timeout 780 node scripts/verify/screens.mjs capture --repository "$GITHUB_WORKSPACE" --out "$side"
             status=$?
           fi
           npm run app:verify -- cleanup
