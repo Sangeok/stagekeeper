@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import type { runProductionBillingEvidence } from "../../src/server/billing/api.server";
+import type { runProductionBillingCandidate, runProductionBillingEvidence } from "../../src/server/billing/api.server";
 import type { maintainGitHubConnections } from "../../src/server/github/api.server";
 import { loadModule } from "./fixtures/load-module";
 
@@ -13,7 +13,12 @@ let purges = 0;
 let reconciliations = 0;
 let reconcile: () => Promise<{ checked: number; failed: number; purged: number } | null> = async () => null;
 
-type Evidence = { mode: string; run: typeof runProductionBillingEvidence; now?: () => number };
+type Evidence = {
+  mode: string;
+  run: typeof runProductionBillingEvidence;
+  now?: () => number;
+  candidate?: { mode?: string; run: typeof runProductionBillingCandidate };
+};
 type Shadow = { mode?: string; observe: () => Promise<unknown> };
 
 function route(
@@ -25,11 +30,13 @@ function route(
     "@/server/billing/api.server": {
       reconcilePolarSubscriptions: async () => { reconciliations++; return reconcile(); },
       runProductionBillingEvidence: evidence?.run,
+      runProductionBillingCandidate: evidence?.candidate?.run,
       observeBillingShadow: shadow?.observe,
     },
   }, {
     process: { env: {
       CRON_SECRET: cronSecret, STAGEKEEPER_BILLING_EVIDENCE_MODE: evidence?.mode, STAGEKEEPER_BILLING_SHADOW: shadow?.mode,
+      STAGEKEEPER_BILLING_CANDIDATE: evidence?.candidate?.mode,
     } },
     Date: evidence?.now ? { now: evidence.now } : Date, Buffer, Response,
   });
@@ -200,6 +207,61 @@ it("observes the comparison only after authenticated maintenance and keeps faile
   assert.deepEqual(await response.json(), summary);
   assert.deepEqual(calls.slice(-2), ["cleanup", "shadow"]);
   assert.deepEqual(error.mock.calls.map(call => Array.from(call.arguments)), [["Billing shadow observation failed."]]);
+});
+
+it("requires authentication and exact apply and collect flags before calling the candidate collector", async t => {
+  t.mock.method(console, "info", () => undefined);
+  const candidate = t.mock.fn(async () => ({
+    status: "unchanged" as const, requests: 9, rows: undefined, changed: 0, excluded: 0, elapsedMs: 10,
+  }));
+  const get = (mode: string, collect?: string, authorization = `Bearer ${secret}`) => route(secret, async () => summary, {
+    mode, candidate: { mode: collect, run: candidate },
+    run: async () => ({
+      status: "empty", total: 0, minimumRequests: 0, applied: 0, unchanged: 0, deferred: 0, failed: 0, remaining: 0, requests: 0,
+    }),
+  }, { mode: "compare", observe: async () => null }).GET(
+    new Request("https://stagekeeper.test/api/cron/github-maintenance", { headers: { authorization } }),
+  );
+
+  assert.equal((await get("apply", "collect", "wrong")).status, 401);
+  for (const collect of [undefined, "compare", "Collect", "collect "]) {
+    assert.deepEqual(await (await get("apply", collect)).json(), summary);
+  }
+  for (const mode of ["dry-run", "apply ", ""]) {
+    assert.deepEqual(await (await get(mode, "collect")).json(), summary);
+  }
+  assert.equal(candidate.mock.callCount(), 0);
+  assert.deepEqual(await (await get("apply", "collect")).json(), summary);
+  assert.equal(candidate.mock.callCount(), 1);
+});
+
+it("runs candidate collection last with the remaining time and isolates its failure from the maintenance response", async t => {
+  const error = t.mock.method(console, "error", () => undefined);
+  const calls: string[] = [];
+  let now = 1000;
+  const handler = route(secret, async () => { calls.push("cleanup"); return summary; }, {
+    mode: "apply", now: () => now,
+    run: async () => {
+      calls.push("ledger");
+      now += 120_000;
+      throw new Error("private ledger detail");
+    },
+    candidate: { mode: "collect", run: async remaining => {
+      calls.push("candidate");
+      assert.equal(remaining, 75_000);
+      throw new Error("private candidate detail");
+    } },
+  }, { mode: "compare", observe: async () => { calls.push("shadow"); now += 105_000; return null; } });
+
+  const response = await handler.GET(new Request("https://stagekeeper.test/api/cron/github-maintenance", {
+    headers: { authorization: `Bearer ${secret}` },
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), summary);
+  assert.deepEqual(calls, ["cleanup", "ledger", "shadow", "candidate"]);
+  assert.deepEqual(error.mock.calls.map(call => Array.from(call.arguments)), [
+    ["Billing evidence reconciliation failed."], ["Billing candidate collection failed."],
+  ]);
 });
 
 it("reports unfinished cleanup without retrying it inside the HTTP request", async t => {
