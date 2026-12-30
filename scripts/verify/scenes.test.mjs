@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -196,6 +196,9 @@ test("a scene saves the text of what its picture shows: the page, or only the pa
 
   assert.equal(await saved("page", SCENE), "text of body");
   assert.equal(await saved("part", { ...SCENE, shot: { role: "dialog", name: "Remove K-7" } }), "text of dialog:Remove K-7");
+
+  await captureScene({ newContext, baseUrl: "http://127.0.0.1:4000", scene: SCENE, path: join(dir, "again.png"), database, saveText: false });
+  assert.equal(existsSync(join(dir, "again.json")), false);
 });
 
 test("a failed step is the scene's reason and still runs undo and restore, while a failed restore stops the capture", async () => {
