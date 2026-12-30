@@ -1,17 +1,17 @@
 ---
-status: "active"
-stage: "fixing"
-resolution: null
+status: "completed"
+stage: null
+resolution: "fixed"
 severity: "low"
 created-at: "2026-12-29"
-completed-at: null
+completed-at: "2026-12-30"
 found-in: "f2fb1bb3892d07e3f9333c45c6682a2117e21259"
 owners: []
 related: ["docs/bugs/active/web-connect-sign-in-loses-destination.md"]
 primary-area: "web/sign-in"
 observed-environments: ["local | web | Chromium, Next.js 16.5.0, macOS | owner"]
 fixed-by: ["https://github.com/Sangeok/stagekeeper/pull/821"]
-conclusion-summary: null
+conclusion-summary: "#821 이후 로그인 쿠키 없이 버튼을 누르면 알림 없이 로그인 화면으로만 이동한다."
 follow-up: []
 ---
 
@@ -20,7 +20,7 @@ follow-up: []
 ## Summary
 
 화면을 연 뒤 로그인 쿠키가 없어진 사용자가 저장·변경 버튼을 누르면 로그인 화면으로 이동하지만, 결과를 확인하지 못했다는 알림이 함께 남는다.
-proxy가 Server Action 요청을 `/login`으로 307 이동시켜 클라이언트가 로그인 이동이 아닌 일반 오류를 받기 때문이다. Action 요청을 통과시켜 Action의 로그인 검사가 이동시키도록 고친다.
+proxy가 Server Action 요청을 `/login`으로 307 이동시켜 클라이언트가 로그인 이동이 아닌 일반 오류를 받았기 때문이다. #821에서 Action 요청을 통과시켜 Action의 로그인 검사가 이동시키도록 고쳤다.
 
 ## Symptom
 
@@ -62,15 +62,17 @@ proxy가 Server Action 요청을 `/login`으로 307 이동시켜 클라이언트
 
 | 완료 기준 | 방법 | 결과 | 근거 |
 | --- | --- | --- | --- |
-| 쿠키가 없을 때 알림 없이 로그인 화면으로 이동 | 위 재현 절차를 네 버튼에서 실행 | 로컬 통과 | 2026-12-29 production build, Chromium. 네 버튼 모두 `/login`으로 이동하고 알림 없음 |
-| 미로그인 요청이 데이터를 바꾸지 않음 | 모든 Action의 로그인 검사 확인과 거부 테스트 | 로컬 통과 | 쿠키 없이 Action 44개를 직접 호출. 42개는 `/login` 이동, `/connect`의 2개는 proxy가 차단. 호출 전후 DB 69개 테이블이 같음 |
-| 응답 유실 때는 알림 유지 | POST를 중단하고 같은 버튼 실행 | 로컬 통과 | 네 버튼 모두 기존 알림 표시 |
+| 쿠키가 없을 때 알림 없이 로그인 화면으로 이동 | 위 재현 절차를 네 버튼에서 실행 | 통과 | #821 화면 첨부, 2026-12-29 로컬 production build, Chromium. 네 버튼 모두 `/login`으로 이동하고 알림 없음 |
+| 미로그인 요청이 데이터를 바꾸지 않음 | 모든 Action의 로그인 검사 확인과 거부 테스트 | 통과 | 2026-12-29 로컬 production build에서 쿠키 없이 Action 44개를 직접 호출. 42개는 `/login` 이동, `/connect`의 2개는 proxy가 차단. 호출 전후 DB 69개 테이블이 같음 |
+| 응답 유실 때는 알림 유지 | POST를 중단하고 같은 버튼 실행 | 통과 | 2026-12-29 로컬 production build, 네 버튼 모두 기존 알림 표시 |
 
-- Regression test: `src/server/auth/config.base.test.mjs`가 통과시키는 요청과 막는 요청을 확인하고, `src/server/auth/action-sign-in.test.ts`가 로그인 검사를 먼저 기다리지 않는 Action을 찾는다.
+- Regression test: `src/server/auth/config.base.test.mjs`가 통과시키는 요청과 막는 요청을 확인하고, `src/server/auth/action-sign-in.test.ts`가 로그인 검사를 먼저 기다리지 않는 Action을 찾는다. 앞의 테스트는 수정 전 단언에서 실패했고, 둘 다 #821의 `check` 실행 52477922137에서 통과했다.
 
 ## Resolution
 
-아직 닫지 않음.
+- Outcome: `fixed`. #821이 `dev`에 병합됐고 Verification의 기준을 모두 확인했다.
+- Fix: [#821](https://github.com/Sangeok/stagekeeper/pull/821), 병합 커밋 `8eb3faeb`
+- Remaining risk: 쿠키를 지워 확인했고 8시간 뒤의 실제 만료는 기다려 보지 않았다. `/connect`에서 쿠키 없이 누른 버튼의 표시는 확인하지 않았다.
 
 ## Review Checklist
 
