@@ -8,7 +8,8 @@
       "harness/screen-verdict-wakeup": false,
       "harness/screen-checklist": false,
       "harness/screen-text": false,
-      "harness/screen-capture-time": false
+      "harness/screen-capture-time": false,
+      "harness/screen-text-e2e-2": false
     }
   },
   "crons": [

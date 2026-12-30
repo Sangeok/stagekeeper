@@ -67,7 +67,7 @@ export function AccountUsagePage({ plan, usage, passes, resetVersion, reset }: P
       {usage.kind === "limited" && (
         <div className="flex max-w-[64ch] flex-col gap-2 text-quiet">
           <p>Each new agent run counts toward the same 5-hour limit. You can resume or finish existing runs even after you reach the limit.</p>
-          <p className="text-xs">Usage is shown as of this page load.</p>
+          <p className="text-xs">Usage is shown as of when this page opened.</p>
         </div>
       )}
     </main>
