@@ -105,6 +105,16 @@ function sceneLines(scene) {
   return sides.flatMap(([name, side]) => describe(side, `${name}.png`, sides.length === 2));
 }
 
+const PLACE = /\b(?:under|below|above|beside|next to|to the (?:left|right) of)\b/i;
+
+const namesPlace = text => !/^\s*\[look\]/i.test(text) && PLACE.test(text.replace(/"[^"]*"|“[^”]*”/g, ""));
+
+function placeLines(statements) {
+  const numbers = statements.filter(statement => namesPlace(statement.text)).map(statement => statement.number);
+  if (!numbers.length) return [];
+  return ["", `These statements find their part by its place: ${numbers.join(", ")}. For them only, check the place as well as everything else the statement says about the part, such as its color, order, kind or state. "Under" is lower on the screen, not beside it on the same row; "to the right of" is beside it, not lower. When the quoted text is in another place than the statement says, or the part differs in any other way the statement names, the answer is "not_held", even when its words match.`];
+}
+
 export function screenMessage({ entry, files, statements, screenText = null }) {
   return [
     `Screen: ${entry.route}`,
@@ -115,6 +125,7 @@ export function screenMessage({ entry, files, statements, screenText = null }) {
     "",
     "Statements:",
     ...statements.map(statement => `${statement.number}. ${oneLine(statement.text)}`),
+    ...placeLines(statements),
     ...(screenText ? ["", fence("screen-text", 'of="head.png"', shownText(screenText))] : []),
   ].join("\n");
 }
