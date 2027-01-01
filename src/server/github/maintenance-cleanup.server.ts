@@ -63,11 +63,22 @@ function cleanupBatches(now: Date): Batch[] {
   ];
 }
 
-async function boundedQuery<T>(client: PrismaClient, query: Prisma.Sql): Promise<T> {
-  return client.$transaction(async tx => {
-    await tx.$executeRaw`SELECT set_config('statement_timeout', '2000', true), set_config('lock_timeout', '500', true)`;
-    return tx.$queryRaw<T>(query);
-  }, { maxWait: 1000, timeout: 5000 });
+async function boundedQuery<T>(client: PrismaClient, batch: keyof CleanupCounts | "pending", query: Prisma.Sql): Promise<T> {
+  const startedAt = performance.now();
+  let phase = "begin";
+  try {
+    return await client.$transaction(async tx => {
+      phase = "configure";
+      await tx.$executeRaw`SELECT set_config('statement_timeout', '2000', true), set_config('lock_timeout', '500', true)`;
+      phase = "query";
+      const result = await tx.$queryRaw<T>(query);
+      phase = "finish";
+      return result;
+    }, { maxWait: 1000, timeout: 5000 });
+  } catch (error) {
+    console.error("GitHub cleanup transaction failed.", { batch, phase, elapsedMs: Math.round(performance.now() - startedAt) });
+    throw error;
+  }
 }
 
 export async function cleanupExpiredConnections(client: PrismaClient, input: { now: Date; monotonicNow?: () => number }): Promise<CleanupResult> {
@@ -81,14 +92,14 @@ export async function cleanupExpiredConnections(client: PrismaClient, input: { n
     const next: Batch[] = [];
     for (const batch of pending) {
       if (clock() >= deadline) break;
-      const [result] = await boundedQuery<{ count: number }[]>(client, batch.query);
+      const [result] = await boundedQuery<{ count: number }[]>(client, batch.counter, batch.query);
       counts[batch.counter] += result.count;
       cleanupBatchesRun++;
       if (result.count === BATCH_SIZE) next.push(batch);
     }
     pending = next;
   }
-  const [remaining] = await boundedQuery<{ pending: boolean }[]>(client,
+  const [remaining] = await boundedQuery<{ pending: boolean }[]>(client, "pending",
     Prisma.sql`SELECT (${Prisma.join(batches.map(batch => batch.pending), " OR ")}) AS pending`);
   return { ...counts, cleanupComplete: !remaining.pending, cleanupBatches: cleanupBatchesRun };
 }

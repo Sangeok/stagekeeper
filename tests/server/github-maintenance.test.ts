@@ -46,3 +46,33 @@ it("propagates database failures without retrying an uncertain batch", async () 
   await assert.rejects(cleanupExpiredConnections(db.client, { now: new Date() }), /database failure/);
   assert.equal(db.queries(), 1);
 });
+
+it("reports only the failing transaction phase and batch, propagating the original error without a second attempt", async t => {
+  const failure = t.mock.method(console, "error", () => undefined);
+  const error = Object.assign(new Error("private SQL and fixture account"), { code: "P2028" });
+  for (const expected of ["begin", "configure", "query", "finish"]) {
+    let attempts = 0;
+    const client = {
+      $transaction: async (body: (tx: unknown) => Promise<unknown>) => {
+        attempts++;
+        if (expected === "begin") throw error;
+        await body({
+          $executeRaw: async () => { if (expected === "configure") throw error; return 1; },
+          $queryRaw: async () => { if (expected === "query") throw error; return [{ count: 0 }]; },
+        });
+        throw error;
+      },
+    } as unknown as PrismaClient;
+    await assert.rejects(cleanupExpiredConnections(client, { now: new Date() }), thrown => thrown === error);
+    assert.equal(attempts, 1);
+  }
+  assert.equal(failure.mock.callCount(), 4);
+  for (const [index, call] of failure.mock.calls.entries()) {
+    const [message, fields] = call.arguments as unknown as [string, Record<string, unknown>];
+    assert.equal(message, "GitHub cleanup transaction failed.");
+    assert.deepEqual(Object.keys(fields).sort(), ["batch", "elapsedMs", "phase"]);
+    assert.equal(fields.batch, "attemptsDeleted");
+    assert.equal(fields.phase, ["begin", "configure", "query", "finish"][index]);
+    assert.ok(typeof fields.elapsedMs === "number" && Number.isFinite(fields.elapsedMs) && fields.elapsedMs >= 0);
+  }
+});
