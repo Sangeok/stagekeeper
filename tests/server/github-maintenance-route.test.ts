@@ -23,10 +23,11 @@ type Shadow = { mode?: string; observe: () => Promise<unknown> };
 
 function route(
   cronSecret: string | undefined, maintain: typeof maintainGitHubConnections, evidence?: Evidence, shadow?: Shadow,
+  purge = async () => { purges++; return 0; },
 ): typeof import("../../src/app/api/cron/github-maintenance/route") {
   return loadModule(routePath, {
     "@/server/github/api.server": { maintainGitHubConnections: maintain },
-    "@/server/account/api.server": { purgeAccountDeletionRecords: async () => { purges++; return 0; } },
+    "@/server/account/api.server": { purgeAccountDeletionRecords: purge },
     "@/server/billing/api.server": {
       reconcilePolarSubscriptions: async () => { reconciliations++; return reconcile(); },
       runProductionBillingEvidence: evidence?.run,
@@ -118,6 +119,43 @@ it("reports a failed run without exposing database errors or secrets", async () 
   assert.equal(response.status, 500);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.deepEqual(await response.json(), { error: "GitHub repository maintenance failed." });
+});
+
+
+it("identifies the failing mandatory stage without logging the request, exception, or running later stages", async t => {
+  const failure = t.mock.method(console, "error", () => undefined);
+  const request = new Request("https://stagekeeper.test/api/cron/github-maintenance", {
+    headers: { authorization: `Bearer ${secret}`, "x-request-id": "private-fixture-header" },
+  });
+  const privateDetail = "postgres://fixture:secret@internal.invalid/db?account=customer-private";
+  const raw = Object.assign(new Error(privateDetail), { code: "P2010", meta: {
+    driverAdapterError: { cause: { originalCode: "55P03", message: privateDetail } },
+  } });
+  const cases = [
+    { stage: "github-connections", fault: raw, reason: "sql-lock", order: ["github"] },
+    { stage: "account-deletion-purge", fault: { code: "P2028", message: privateDetail }, reason: "transaction", order: ["github", "purge"] },
+    { stage: "account-deletion-purge", fault: { code: "P2010", meta: { code: "57014", message: privateDetail } }, reason: "sql-cancelled", order: ["github", "purge"] },
+    { stage: "account-deletion-purge", fault: { code: "08006" }, reason: "connection", order: ["github", "purge"] },
+    { stage: "account-deletion-purge", fault: { get code() { throw new Error(privateDetail); } }, reason: "other", order: ["github", "purge"] },
+    { stage: "account-deletion-purge", fault: { code: privateDetail, stack: secret }, reason: "other", order: ["github", "purge"] },
+  ];
+  const before = reconciliations;
+  for (const entry of cases) {
+    const order: string[] = [];
+    const handler = route(secret, async () => {
+      order.push("github");
+      if (entry.stage === "github-connections") throw entry.fault;
+      return summary;
+    }, undefined, undefined, async () => { order.push("purge"); throw entry.fault; });
+    const response = await handler.GET(request);
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), { error: "GitHub repository maintenance failed." });
+    assert.deepEqual(order, entry.order);
+  }
+  assert.equal(reconciliations, before);
+  assert.deepEqual(failure.mock.calls.map(call => structuredClone(call.arguments)), cases.map(entry =>
+    ["Maintenance request failed.", { stage: entry.stage, reason: entry.reason }]));
 });
 
 it("runs ledger maintenance only after authentication and subscription sync with the remaining time", async t => {
