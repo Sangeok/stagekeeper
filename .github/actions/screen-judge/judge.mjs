@@ -13,7 +13,7 @@ import { findWarnings, judgeScreenTwice, runClaude } from "./model.mjs";
 import { preparePictures } from "./pictures.mjs";
 import { checkKey, checksFor, readScreenChecks, screenCheckTargets, ScreenScopeError, unansweredChecks } from "./scope.mjs";
 import { readScreenText, textNotes } from "./screen-text.mjs";
-import { UNJUDGED, basisDigest, decide, readHeld, screenVerdict } from "./verdict.mjs";
+import { UNJUDGED, basisDigest, checksDigest, decide, readHeld, screenVerdict } from "./verdict.mjs";
 
 import { assertOrdinaryWorker, workerEnvironment } from "./status-publisher.mjs";
 import { captureName, makeReceipt } from "./shadow-policy.mjs";
@@ -341,6 +341,7 @@ export async function judge({ repo, inputs, runUrl, out, port, run = runClaude, 
     const { stop, reasons } = result.decision;
     if (stop && reasons.length === 1 && reasons[0] === "basis-changed")
       writeFileSync(path.join(out, "basis-changed.json"), JSON.stringify({ pr, head, runId, heldBasis, basis: digest }));
+    if (!stop) writeFileSync(path.join(out, "graded.txt"), `${checksDigest(result.checks)}-${report.baseSha ?? pull.base.sha}\n`);
     writeFileSync(path.join(out, "comment.md"), comment);
     await port.writeComment(pr, comment);
     return { outcome: result.decision.stop ? "stop" : "pass", exitCode: result.decision.stop ? 1 : 0, judgment };

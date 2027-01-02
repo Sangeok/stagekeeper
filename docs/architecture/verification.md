@@ -827,6 +827,12 @@ required가 아닌 관찰용 상태(`scripts/pr/screen-judge-status.mjs`의 `OBS
 화면 파일(`screenFiles()`와 같은 기준)을 바꿨거나 본문에 `## Screen checks`가 있는 PR은 `dev`에서 돈 `screen-judge` 실행 가운데 이름이
 `screen judge #<번호> <head SHA>`인 최신 실행이 성공해야 병합한다
 (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`, 응답을 읽지 못하면 `screen-judge-unverified`).
+성공한 판정은 본문의 항목이 그때 채점한 것과 같을 때만 인정한다(`screen-judge-checks-changed`). 판정기는 통과할 때
+`screen-graded-<PR 번호>-<head SHA>-attempt-<회차>-<항목의 SHA-256>-<촬영한 dev SHA>` artifact를 남기고, `complete`는 지금 본문의 항목으로
+같은 값을 계산해 견준다. 항목의 순서나 다른 절을 고친 것은 같다고 본다. 항목을 고쳤거나, 기록이 30일을 넘겼거나, 이 기능 전의 판정이면 다시 판정한다.
+촬영한 뒤 `dev`에서 화면 파일이 바뀌었으면 막지 않고 알린다. 병합 전에는 `inspect --remote --pr` 결과의 `remote.screenJudge.devChanges`에,
+병합한 뒤에는 `complete` 결과의 `screenJudgeDevChanges`에 나온다. `files`가 `null`이면 읽지 못한 것이고, `complete`가 `false`이면 GitHub가
+파일을 300개까지만 알려 줘 더 있을 수 있다. 화면 파일이 아닌 서버나 공유 코드의 변경은 알리지 않는다.
 둘 다 없는 PR도 PR을 연 뒤 판정받은 적이 있으면 head와 관계없이 가장 최근 판정을 따른다. 멈춘 뒤 화면 파일이나
 `## Screen checks`를 빼는 것만으로는 멈춤이 풀리지 않는다. 앱 상태는 같은 head의 판정만 이렇게 본다.
 사용자가 그 PR에 대해 말한 뒤에만 `--screen-judge-override judge-wrong|screen-wrong|intent-changed|not-capturable`로

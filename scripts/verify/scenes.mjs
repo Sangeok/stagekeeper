@@ -187,13 +187,13 @@ export function snapshotStatements(tables) {
   ];
 }
 
-export function restoreStatements(tables) {
+export function restoreStatements(tables, alwaysIdentityTables = new Set()) {
   if (tables.length === 0) return [];
   return [
     "BEGIN",
     "SET LOCAL session_replication_role = replica",
     `TRUNCATE ${tables.map(table => `public.${identifier(table)}`).join(", ")}`,
-    ...tables.map(table => `INSERT INTO public.${identifier(table)} SELECT * FROM ${SNAPSHOT_SCHEMA}.${identifier(table)}`),
+    ...tables.map(table => `INSERT INTO public.${identifier(table)}${alwaysIdentityTables.has(table) ? " OVERRIDING SYSTEM VALUE" : ""} SELECT * FROM ${SNAPSHOT_SCHEMA}.${identifier(table)}`),
     "COMMIT",
   ];
 }
@@ -205,12 +205,22 @@ export async function sceneDatabase(url) {
   try {
     const { rows } = await client.query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations' ORDER BY tablename");
     const tables = rows.map(row => row.tablename);
+    const columns = await client.query(`
+      SELECT table_name, identity_generation, is_generated
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = ANY($1::text[])
+        AND (identity_generation = 'ALWAYS' OR is_generated <> 'NEVER')
+    `, [tables]);
+    if (columns.rows.some(row => row.is_generated !== "NEVER")) {
+      throw new Error("scene snapshots do not support computed generated columns");
+    }
+    const alwaysIdentityTables = new Set(columns.rows.filter(row => row.identity_generation === "ALWAYS").map(row => row.table_name));
     for (const statement of snapshotStatements(tables)) await client.query(statement);
     return {
       run: sql => client.query(sql),
       async restore() {
         try {
-          for (const statement of restoreStatements(tables)) await client.query(statement);
+          for (const statement of restoreStatements(tables, alwaysIdentityTables)) await client.query(statement);
         } catch (error) {
           await client.query("ROLLBACK").catch(() => {});
           throw new Error(`restoring the demo data after a scene failed: ${String(error?.message ?? error).split("\n")[0]}`);
