@@ -14,6 +14,8 @@ export function basisDigest({ checks, scenes }) {
   return createHash("sha256").update(JSON.stringify(content)).digest("hex");
 }
 
+export const checksDigest = checks => createHash("sha256").update(JSON.stringify(checks.map(checkKey).sort())).digest("hex");
+
 const checkLine = check => `${check.target} at ${check.width}px: ${check.text}`;
 
 export function basisChanges(held, current) {

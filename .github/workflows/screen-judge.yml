@@ -65,6 +65,18 @@ jobs:
         run: |
           node .github/actions/screen-judge/judge.mjs --repo "$GITHUB_REPOSITORY" --pr "$PR" --head "$HEAD_SHA" \
             --capture-run "$CAPTURE_RUN" --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --out "$RUNNER_TEMP/screen-judge"
+      - name: Read which items passed
+        id: graded
+        shell: bash
+        run: |
+          if [ -s "$RUNNER_TEMP/screen-judge/graded.txt" ]; then echo "passed=$(cat "$RUNNER_TEMP/screen-judge/graded.txt")" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v4
+        if: steps.graded.outputs.passed != ''
+        with:
+          name: screen-graded-${{ inputs.pr }}-${{ inputs.head }}-attempt-${{ github.run_attempt }}-${{ steps.graded.outputs.passed }}
+          path: ${{ runner.temp }}/screen-judge/graded.txt
+          if-no-files-found: error
+          retention-days: 30
       - name: Write the job summary
         if: always()
         run: |

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { UUID, OID, MARKER, PrFailure, refuse, object, json, digest, lstat, noLinks, publishJson, canonical, git, gitText, context, branchHead, registry, worktreeState, directoryIdentity, inspectFiles, unlinkBuildLinks, unlinkMovedBuildLinks, outsideTarget, checkNewPath, remoteSnapshot, validateBranch } from "./git-workspace.mjs";
 import { MIGRATION_REF, activation, requireActivation, loadTask, listTasks, readStateObject, validTask, refOid, taskRef, newTask, createTaskRecord, saveTask, withGuard, assertGuard, guardStatus, recoverGuard, markerFor, authorize, requestChange } from "./task-state.mjs";
 import { migrate, validJournal } from "./legacy-migration.mjs";
-import { pull, preflight, requestMerge, observeMerge, mergeProof, preservation, headPreserved, noOpenDependencies } from "./github-merge.mjs";
+import { pull, preflight, screenJudgment, requestMerge, observeMerge, mergeProof, preservation, headPreserved, noOpenDependencies } from "./github-merge.mjs";
 import { WINDOWS_MOVE_PROFILE, inspectWorktreeUsage } from "./process-usage/process-usage.mjs";
 import { sweepMergedTasks } from "./merged-sweep.mjs";
 import { OVERRIDES as SCREEN_JUDGE_OVERRIDES } from "./screen-judge-status.mjs";
@@ -75,6 +75,7 @@ export function parseArgs(argv) {
   }
   return validateOptions(options);
 }
+const MANAGEMENT_SOURCES = ["scripts/pr", ".github/actions/screen-judge/scope.mjs", ".github/actions/screen-judge/verdict.mjs"];
 async function sourceRevision(ctx, mutation) {
   if (ctx.ports.sourceRevision) {
     const result = await ctx.ports.sourceRevision(ctx);
@@ -82,9 +83,9 @@ async function sourceRevision(ctx, mutation) {
   }
   const source = fileURLToPath(new URL("./index.mjs", import.meta.url));
   if (!canonical(source).startsWith(ctx.root + path.sep)) refuse("control-source-mismatch");
-  const files = (await gitText(ctx, ["ls-files", "-z", "--", "scripts/pr"])).split("\0").filter(Boolean);
-  if (!files.includes("scripts/pr/index.mjs")) refuse("source-unverified");
-  if (mutation && await gitText(ctx, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "scripts/pr"])) refuse("control-source-dirty");
+  const files = (await gitText(ctx, ["ls-files", "-z", "--", ...MANAGEMENT_SOURCES])).split("\0").filter(Boolean);
+  if (!["scripts/pr/index.mjs", ...MANAGEMENT_SOURCES.slice(1)].every(file => files.includes(file))) refuse("source-unverified");
+  if (mutation && await gitText(ctx, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...MANAGEMENT_SOURCES])) refuse("control-source-dirty");
   for (const file of files) noLinks(path.join(ctx.root, file));
   return gitText(ctx, ["rev-parse", "HEAD^{commit}"]);
 }
@@ -297,6 +298,7 @@ async function complete(ctx, stored, options) {
   if ((await inspectFiles(ctx, stored.record, handoff)).fingerprint !== stored.record.release.fingerprint) refuse("files-changed");
   checked = await preflight(ctx, stored.record, options.pr, options.screenJudgeOverride);
   ctx.screenJudgeOverride = checked.screenJudgeOverride;
+  ctx.screenJudgeDevChanges = checked.screenJudgeDevChanges;
   await withGuard(ctx, "common", undefined, async () => {
     await currentHead(ctx, stored.record, options.expectedHead);
     if ((await inspectFiles(ctx, stored.record, handoff)).fingerprint !== stored.record.release.fingerprint) refuse("files-changed");
@@ -450,7 +452,9 @@ export async function runPrCommand(input, ports = {}) {
         remote = await remoteSnapshot(ctx, stored.record.branch, { fetch: false });
         if (options.pr || stored.record.pr) {
           const head = stored.record.release?.head ?? await branchHead(ctx, stored.record.branch);
-          remote.pr = await pull(ctx, { ...stored.record, expectedHead: head }, options.pr ?? stored.record.pr.number);
+          const number = options.pr ?? stored.record.pr.number;
+          remote.pr = await pull(ctx, { ...stored.record, expectedHead: head }, number);
+          if (remote.pr.state === "OPEN") remote.screenJudge = await screenJudgment(ctx, number, head);
         }
       }
       const changed = guardBefore.state !== "absent" || guardStatus(ctx, "common").state !== "absent"
@@ -480,7 +484,8 @@ export async function runPrCommand(input, ports = {}) {
     const needsTerminal = ["complete", "cleanup", "retire"].includes(options.operation);
     return report(options.operation, stored, { exitCode: needsTerminal && !["complete", "retired"].includes(stored.record.phase) ? 2 : 0,
       observationPerformed: ctx.usageObservation?.performed ?? false, ...(swept ? { sweep: swept } : {}),
-      ...(ctx.screenJudgeOverride ? { screenJudgeOverride: ctx.screenJudgeOverride } : {}) });
+      ...(ctx.screenJudgeOverride ? { screenJudgeOverride: ctx.screenJudgeOverride } : {}),
+      ...(ctx.screenJudgeDevChanges ? { screenJudgeDevChanges: ctx.screenJudgeDevChanges } : {}) });
   } catch (error) {
     const code = error instanceof PrFailure ? error.code : "execution-failed";
     if (ctx && !ctx.unsettled && !ctx.signal?.aborted && options?.task) { try { stored = await loadTask(ctx, options.task); } catch {} }
@@ -489,6 +494,7 @@ export async function runPrCommand(input, ports = {}) {
     return report(options?.operation ?? input?.operation ?? null, stored, { exitCode: error instanceof PrFailure ? error.exitCode : 1, reasons: [code],
       observationPerformed: ctx?.usageObservation?.performed ?? false, ...(swept ? { sweep: swept } : {}),
       ...(ctx?.screenJudgeOverride ? { screenJudgeOverride: ctx.screenJudgeOverride } : {}),
+      ...(ctx?.screenJudgeDevChanges ? { screenJudgeDevChanges: ctx.screenJudgeDevChanges } : {}),
       ...(migration ? { migration, state: migration.state, phase: migration.phase } : {}) });
   }
 }
