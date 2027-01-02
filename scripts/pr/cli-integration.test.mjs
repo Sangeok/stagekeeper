@@ -43,7 +43,9 @@ test("only the pr entry and new per-OS regression gates remain in current execut
 test("real CLI emits one JSON document, rejects dirty management source and performs explicit empty bootstrap", async t => {
   const f = fixture(t), scripts = path.join(f.root, "scripts"); fs.mkdirSync(scripts);
   fs.cpSync(path.join(root, "scripts", "pr"), path.join(scripts, "pr"), { recursive: true });
-  f.git(["add", "scripts"]); f.git(["commit", "-m", "management source"]);
+  const judge = path.join(".github", "actions", "screen-judge");
+  for (const file of ["scope.mjs", "verdict.mjs"]) fs.cpSync(path.join(root, judge, file), path.join(f.root, judge, file));
+  f.git(["add", "scripts", ".github"]); f.git(["commit", "-m", "management source"]);
   const cli = path.join(scripts, "pr", "index.mjs");
   const run = args => {
     const result = spawnSync(process.execPath, [cli, ...args, "--root", f.root], { encoding: "utf8", timeout: 30000 });
@@ -60,6 +62,8 @@ test("real CLI emits one JSON document, rejects dirty management source and perf
   assert.deepEqual(run(args).reasons, ["control-source-dirty"]);
   assert.equal(fs.existsSync(path.join(f.common, "stagekeeper-pr-closeout")), false);
   const original = fs.readFileSync(path.join(root, "scripts", "pr", "task-state.mjs")); fs.writeFileSync(path.join(scripts, "pr", "task-state.mjs"), original);
+  const scope = path.join(f.root, judge, "scope.mjs"), checked = fs.readFileSync(scope); fs.appendFileSync(scope, "\n");
+  assert.deepEqual(run(args).reasons, ["control-source-dirty"]); fs.writeFileSync(scope, checked);
   const active = run(args); assert.equal(active.phase, "applied", json(active));
   const created = run(["create", "--owner", "fixture", "--branch", "harness/cli", "--path", path.join(f.directory, "cli-task")]);
   assert.equal(created.phase, "working", json(created)); assert.equal(fs.existsSync(created.path), true);

@@ -5,6 +5,9 @@ import path from "node:path";
 import { fixture } from "./testing/closeout-fixture.mjs";
 import { context } from "./git-workspace.mjs";
 import { inspectReadiness } from "./github-merge.mjs";
+import { gradedArtifactPrefix } from "./screen-judge-status.mjs";
+import { readScreenChecks } from "../../.github/actions/screen-judge/scope.mjs";
+import { checksDigest } from "../../.github/actions/screen-judge/verdict.mjs";
 
 test("GraphQL required-check discovery distinguishes no requirements from malformed or incomplete responses", async t => {
   const f = fixture(t), ctx = await context(f.root);
@@ -71,6 +74,25 @@ test("a screen pull request merges only after its head's judge run succeeded or 
   assert.deepEqual(stopped.reasons, ["screen-judge-stopped"], JSON.stringify(stopped)); assert.equal(f.state.puts, 0);
   const passed = await f.run(f.effect(stopped, head, "complete", { screenJudgeOverride: "judge-wrong" }));
   assert.equal(f.state.puts, 1, JSON.stringify(passed)); assert.equal(passed.screenJudgeOverride, "judge-wrong"); assert.equal(passed.merge.head, head);
+});
+
+test("inspect shows screen changes in dev before the merge and complete refuses items the judge did not grade", async t => {
+  const f = fixture(t); await f.bootstrap(); const a = await f.create(), head = f.commit(a); f.pr(a, head);
+  const body = '## Screen checks\n\n### /billing\n- The page heading is exactly "Billing"\n', base = "c".repeat(40);
+  f.state.files = [{ filename: "src/fsd/pages/billing/ui/billing-page.tsx", status: "modified" }];
+  f.state.judgeRuns = [{ id: 7, run_attempt: 1, display_title: "screen judge #1 " + head, event: "workflow_dispatch", head_branch: "dev",
+    path: ".github/workflows/screen-judge.yml", status: "completed", conclusion: "success" }];
+  f.state.judgeArtifacts = [{ name: gradedArtifactPrefix(1, head, 1) + checksDigest(readScreenChecks(body)) + "-" + base, expired: false }];
+  f.state.devFiles = [{ filename: "src/app/globals.css", status: "modified" }];
+  const devChanges = { since: base, files: ["src/app/globals.css"], complete: true };
+  f.state.pr.body = body.replace("Billing\"", "Plans\"");
+  const edited = await f.run(f.effect(a, head));
+  assert.deepEqual(edited.reasons, ["screen-judge-checks-changed"], JSON.stringify(edited)); assert.equal(f.state.puts, 0);
+  f.state.pr.body = body;
+  const seen = await f.run({ operation: "inspect", task: a.task, pr: 1, remote: true });
+  assert.deepEqual(seen.remote.screenJudge, { refusal: null, override: null, devChanges }, JSON.stringify(seen));
+  const merged = await f.run(f.effect(edited, head));
+  assert.equal(f.state.puts, 1, JSON.stringify(merged)); assert.deepEqual(merged.screenJudgeDevChanges, devChanges);
 });
 
 test("lost merge response is recovered from exact PR and dev proof without a second PUT", async t => {

@@ -169,9 +169,13 @@ Evidence Registry.
   a position. Preflight and `screens` refuse any other sentence. Put what the picture cannot show in the Summary. `npm run pr:preflight` prints the Goal and Verification Plan of
   the linked proposals; copy what the screens must show into items.
 - `npm run pr -- complete` merges such a pull request only after the latest judge run of its head succeeded
-  (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`). `SCREEN_JUDGE.enforced` in
+  (`screen-judge-missing`, `screen-judge-running`, `screen-judge-stopped`) and the body still has the items that run graded
+  (`screen-judge-checks-changed`: judge again). `SCREEN_JUDGE.enforced` in
   `scripts/pr/screen-judge-status.mjs` turns this check off. A `## Screen checks` section counts like a screen file. A pull
   request that no longer has either still waits for its latest judgment of any head: a stop stays a stop.
+  - Before asking the user to allow the merge, run `npm run pr -- inspect --task <id> --remote --pr <number>`. When
+    `remote.screenJudge.devChanges` is not null, tell the user which screen files changed in `dev` after the capture, or that they
+    could not be read. This does not stop the merge.
   - While the head has no judgment, hold the user's merge approval for that head and wait.
   - After a stop, fix the screen and push. For a screen that is not listed, add items for it to the body and start the judge again: added
     items need no approval and are marked in the comment. Do not remove or edit an existing item, its screen or its width to

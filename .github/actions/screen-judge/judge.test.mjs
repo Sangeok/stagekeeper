@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import pngjs from "pngjs";
 import { InputError, artifactName, judge, readInputs, runName } from "./judge.mjs";
-import { basisDigest } from "./verdict.mjs";
+import { readScreenChecks } from "./scope.mjs";
+import { basisDigest, checksDigest } from "./verdict.mjs";
 
 const { PNG } = pngjs;
 const REPO = "Sangeok/stagekeeper";
@@ -237,6 +238,8 @@ test("screen files without items or a reason stop, and a reason is enough when n
     assert.deepEqual(judgment.decision, { stop: reasons.length > 0, reasons }, body);
     assert.equal(screenCalls().length, 0);
     assert.equal(existsSync(join(out, "basis-changed.json")), false);
+    assert.equal(existsSync(join(out, "graded.txt")), reasons.length === 0);
+    if (!reasons.length) assert.equal(readFileSync(join(out, "graded.txt"), "utf8"), `${checksDigest(readScreenChecks(body))}-${BASE}\n`);
   }
 });
 

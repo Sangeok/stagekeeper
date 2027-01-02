@@ -9,7 +9,8 @@
       "harness/screen-checklist": false,
       "harness/screen-text": false,
       "harness/screen-capture-time": false,
-      "harness/screen-judge-place": false
+      "harness/screen-judge-place": false,
+      "harness/screen-judge-freshness": false
     }
   },
   "crons": [
