@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { DEMO } from "./demo.mjs";
 import { sceneRoute } from "./scenes.mjs";
 
-export const SAMPLES = Object.freeze({ slug: DEMO.slug, key: DEMO.itemKey, runId: DEMO.announcementRunId });
+export const SAMPLES = Object.freeze({ slug: DEMO.slug, key: DEMO.itemKey, runId: DEMO.announcementRunId, projectId: DEMO.projectId, projectAnnouncementId: DEMO.projectAnnouncementId });
 const APP = "src/app/";
 const SCENE_FILE = /^tests\/screens\/([^/]+)\.json$/;
 const PAGE_FILE = /^page\.(?:tsx|ts|jsx|js)$/;
@@ -15,7 +15,9 @@ export function routeOf(file, samples = SAMPLES) {
   if (folders.some(folder => folder.startsWith("_"))) return null;
   const segments = folders.filter(folder => !GROUP.test(folder) && !folder.startsWith("@"));
   if (segments[0] === "api") return null;
-  const names = segments.map(segment => DYNAMIC.exec(segment)?.[1]);
+  const names = segments.map((segment, index) =>
+    segment === "[runId]" && segments.slice(0, index).join("/") === "projects/[projectId]/announcements"
+      ? "projectAnnouncementId" : DYNAMIC.exec(segment)?.[1]);
   const missing = names.filter(name => name !== undefined && !samples[name]);
   if (missing.length) return { missing };
   const route = `/${segments.map((segment, index) => (names[index] === undefined ? segment : samples[names[index]])).join("/")}`;

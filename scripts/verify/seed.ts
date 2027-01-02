@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "../../src/generated/prisma/client";
 import { withPrisma } from "../lib/prisma";
+import { validateTestDatabaseUrl } from "../lib/test-database.mjs";
 import { DEMO } from "./demo.mjs";
 
 const PLAN_COMMIT = "4f6c2a9e8b1d3c5f7a9e0b2d4c6f8a1e3b5d7c9f";
@@ -38,7 +39,19 @@ async function item(tx: Prisma.TransactionClient, projectId: string, userId: str
 }
 
 export async function seedDemo(connectionString: string) {
+  const url = new URL(validateTestDatabaseUrl(connectionString));
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || url.href.includes("#") ||
+      (url.href.includes("?") && url.search !== "?sslmode=disable")) {
+    throw new Error("The demo seed requires a loopback test database with no options except sslmode=disable.");
+  }
   return withPrisma(db => db.$transaction(async tx => {
+    const [schema] = await tx.$queryRaw<Array<{ space: boolean; scope: boolean }>>`
+      SELECT EXISTS (SELECT FROM information_schema.tables
+                     WHERE table_schema = 'public' AND table_name = 'ProjectSpace' AND table_type = 'BASE TABLE') AS space,
+             EXISTS (SELECT FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'WorkflowInstance' AND column_name = 'projectSpaceId') AS scope
+    `;
+    if (!schema || schema.space !== schema.scope) throw new Error("Incomplete project-space fixture schema");
     const user = await tx.user.create({ data: { login: DEMO.login, githubId: -1 } });
     await tx.subscription.create({ data: { userId: user.id, plan: "pro" } });
     // App verification database only: distinct catalog metadata with the same
@@ -55,12 +68,21 @@ export async function seedDemo(connectionString: string) {
       audience: "Project editors", brandRevision: "Demo guide 1", brandGuidance: "Use plain language.",
     };
     const localWorkspace = await tx.workflowWorkspace.create({ data: { ownerUserId: user.id } });
-    await tx.workflowInstance.create({ data: {
-      id: DEMO.announcementRunId, workspaceId: localWorkspace.id, requestId: "f3e5700a-9134-49d0-842f-46ee8d5f0322",
+    const draft = (id: string, requestId: string) => tx.workflowInstance.create({ data: {
+      id, workspaceId: localWorkspace.id, requestId,
       recipe: "release-announcement", recipeRevision: 1, version: 1, phase: "review", artifactVersion: 1,
       artifacts: { create: { revision: 1, input: announcementInput, text: "[1] Preview only (not released): supplied change “Find a stage by name.”",
         entries: { create: { version: 1, contract: "announcement-draft", contractRevision: 1, actor: "local-composer", purpose: "compose-draft", choice: "draft" } } } },
     } });
+    await draft(DEMO.announcementRunId, "f3e5700a-9134-49d0-842f-46ee8d5f0322");
+    if (schema.space) {
+      await tx.$executeRaw`INSERT INTO public."ProjectSpace" ("id", "ownerUserId", "name")
+        VALUES (${DEMO.projectId}, ${user.id}, ${"Release communications"})`;
+      await draft(DEMO.projectAnnouncementId, "beb36a4c-0da9-4fd3-a63f-8d9e1e18ca55");
+      const updated = await tx.$executeRaw`UPDATE public."WorkflowInstance" SET "projectSpaceId" = ${DEMO.projectId}
+        WHERE "id" = ${DEMO.projectAnnouncementId} AND "workspaceId" = ${localWorkspace.id} AND "projectSpaceId" IS NULL`;
+      if (updated !== 1) throw new Error("Expected exactly one scoped demo workflow");
+    }
     const project = await tx.project.create({ data: {
       slug: DEMO.slug, name: DEMO.name, repoOwner: DEMO.repoOwner, repo: DEMO.repo, branch: "main", language: "en", ownerUserId: user.id,
     } });

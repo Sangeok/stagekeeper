@@ -139,6 +139,16 @@ test("the demo data is copied once and restored in one transaction that skips fo
   assert.deepEqual(restoreStatements([]), []);
 });
 
+test("only ALWAYS identity tables get the override, including quoted table names", () => {
+  const inserts = restoreStatements(["ordinary", "defaultIdentity", 'Odd"Name'], new Set(['Odd"Name']))
+    .filter(statement => statement.startsWith("INSERT"));
+  assert.deepEqual(inserts, [
+    'INSERT INTO public."ordinary" SELECT * FROM screens_snapshot."ordinary"',
+    'INSERT INTO public."defaultIdentity" SELECT * FROM screens_snapshot."defaultIdentity"',
+    'INSERT INTO public."Odd""Name" OVERRIDING SYSTEM VALUE SELECT * FROM screens_snapshot."Odd""Name"',
+  ]);
+});
+
 function fakes({ failAt, withText = false } = {}) {
   const calls = [];
   const fail = at => { if (failAt === at) throw new Error(`${at} failed\nsecond line`); };
