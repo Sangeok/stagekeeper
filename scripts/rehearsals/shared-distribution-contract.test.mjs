@@ -6,7 +6,7 @@ import path from "node:path";
 import { it } from "node:test";
 import { acceptanceClientEnvironment, distributionDigest, nativeBundleCommand, requireAcceptanceCi,
   selectedCodexCache, verifyInstalledBundle } from "./shared-distribution-contract.mjs";
-import { assertBillingShadowUpgrade, distributionArguments } from "./rehearse-shared-distribution.mjs";
+import { assertBillingShadowUpgrade, assertPopulatedMigrationReceipt, assertProjectReadFloor, distributionArguments } from "./rehearse-shared-distribution.mjs";
 
 it("rejects a changed subscription or any populated billing comparison table during upgrade", async () => {
   const before = { id: "subscription", userId: "member", plan: "max", source: "manual", note: null,
@@ -27,6 +27,33 @@ it("rejects a changed subscription or any populated billing comparison table dur
   for (const name of tables) {
     const nonempty = { ...client, [name]: { count: async () => 1 } };
     await assert.rejects(assertBillingShadowUpgrade(nonempty, before), { code: "ERR_ASSERTION", message: new RegExp(name) });
+  }
+});
+
+it("rejects identity or connection drift, materialization and new project-scoped workflow data during the old-client upgrade", () => {
+  const before = { id: "previous", ownerUserId: "member", name: "Previous project", slug: "previous-project",
+    repoOwner: "member", repo: "project.git", branch: "dev", createdAt: new Date(0), disconnectedAt: null };
+  const projection = { id: "previous", name: "Previous project", slug: "previous-project", createdAt: new Date(0),
+    repositoryProjectId: "previous", connection: "connected", materialized: false };
+  assert.doesNotThrow(() => assertProjectReadFloor(before, { ...before }, projection, 0, 0));
+  for (const changed of [{ ownerUserId: "foreign" }, { id: "replacement" }, { branch: "other" }, { disconnectedAt: new Date(1) }]) {
+    assert.throws(() => assertProjectReadFloor(before, { ...before, ...changed }, projection, 0, 0), /stored identity or connection/);
+  }
+  for (const changed of [null, { ...projection, repositoryProjectId: "replacement" }, { ...projection, materialized: true }]) {
+    assert.throws(() => assertProjectReadFloor(before, before, changed, 0, 0), /unmaterialized identity/);
+  }
+  assert.throws(() => assertProjectReadFloor(before, before, projection, 1, 0), /ProjectSpace/);
+  assert.throws(() => assertProjectReadFloor(before, before, projection, 0, 1), /project-scoped runs/);
+});
+
+it("accepts only an executed, named populated upgrade migration without failed, skipped or unexecuted cases", () => {
+  const receipt = "ok 1 - adds an empty directory and a null scope to a populated pre-A0 database without changing any project, artifact or receipt\n" +
+    "# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n";
+  assert.doesNotThrow(() => assertPopulatedMigrationReceipt(receipt));
+  for (const [from, to] of [["populated pre-A0 database", "empty database"], ["# tests 1", "# tests 0"],
+    ["# pass 1", "# pass 0"], ["# fail 0", "# fail 1"], ["# cancelled 0", "# cancelled 1"],
+    ["# skipped 0", "# skipped 1"], ["# todo 0", "# todo 1"]]) {
+    assert.throws(() => assertPopulatedMigrationReceipt(receipt.replace(from, to)), { code: "ERR_ASSERTION" });
   }
 });
 

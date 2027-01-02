@@ -42,6 +42,7 @@ const reviewedMigrations = [
   ["20261223080000_workflow_artifacts", "ff6841d8720fd5155473815cce73aaa1977ef9b5"],
   ["20261230120000_billing_shadow", "53c87f169711dd05b8fb6989f3a058c4a710d45a"],
   ["20261230160000_billing_candidate", "6ed5b8d3326186aba2112f01dd7d2fb0342bbf58"],
+  ["20270102134300_project_space_read_floor", "18f6775cbf7a55eede07e18afbb63a795e5aef74"],
 ];
 const migrationFile = name => `prisma/migrations/${name}/migration.sql`;
 const reviewedMigrationNotes = [
@@ -139,7 +140,28 @@ export function assertReviewedCandidateSchema(root, sourceCommit) {
     assert.equal(git(root, ["ls-tree", sourceCommit, "--", file]), `100644 blob ${blob}\t${file}`, "A reviewed migration file changed: " + file);
   }
   assert.equal(git(root, ["ls-tree", sourceCommit, "--", "prisma/schema.prisma"]),
-    "100644 blob 134ede76aac2c94a1677577e49b32b6bdc313133\tprisma/schema.prisma", "The candidate schema needs a matching upgrade rehearsal");
+    "100644 blob 8c10386af5a409449806381a202122f41c08555e\tprisma/schema.prisma", "The candidate schema needs a matching upgrade rehearsal");
+}
+
+function legacyProject(client, id) {
+  return client.project.findUniqueOrThrow({ where: { id }, select: { id: true, ownerUserId: true, name: true, slug: true,
+    repoOwner: true, repo: true, branch: true, createdAt: true, disconnectedAt: true } });
+}
+
+export function assertProjectReadFloor(before, after, projection, spaceCount, scopedRunCount) {
+  assert.deepEqual(after, before, "The previous repository project's stored identity or connection changed");
+  assert.equal(before.disconnectedAt, null, "The previous CLI must register a connected project");
+  assert.deepEqual(projection, { id: before.id, name: before.name, createdAt: before.createdAt, repositoryProjectId: before.id,
+    slug: before.slug, connection: "connected", materialized: false }, "The previous project must retain its unmaterialized identity");
+  assert.equal(spaceCount, 0, "ProjectSpace must remain empty after the migration and read");
+  assert.equal(scopedRunCount, 0, "No project-scoped runs may be created by the migration or read");
+}
+
+export function assertPopulatedMigrationReceipt(output) {
+  assert.match(output, /^ok 1 - adds an empty directory and a null scope to a populated pre-A0 database[^\r\n]*$/m);
+  for (const [key, value] of Object.entries({ tests: 1, pass: 1, fail: 0, cancelled: 0, skipped: 0, todo: 0 })) {
+    assert.match(output, new RegExp("^# " + key + " " + value + "\\s*$", "m"), "The populated migration test must execute and pass");
+  }
 }
 
 function legacySubscription(client, userId) {
@@ -233,7 +255,7 @@ async function main() {
   const { openWaitingItem, verifyApprovedResume } = await import("./shared-foreground-resume.mjs");
   const { createRepository } = await import("./support/repository-fixture.ts");
   const { newToken } = await import("../../src/server/tokens/api.ts");
-  const { changeUserPlan } = await import("../../src/server/projects/api.ts");
+  const { changeUserPlan, readProjectSpace } = await import("../../src/server/projects/api.ts");
   const previousDatabase = await import(pathToFileURL(path.join(options.previous, "scripts/lib/prisma.ts")).href);
   let withDatabase = previousDatabase.withPrisma;
   const db = action => withDatabase(action, database);
@@ -386,6 +408,7 @@ console.log(JSON.stringify(value));`;
     assert.ok(usageBeforeMigration.usageRunCount > 0);
     assert.ok(usageBeforeMigration.usageWindowStartedAt instanceof Date);
     const subscriptionBeforeMigration = await db(client => legacySubscription(client, userId));
+    const projectBeforeMigration = await db(client => legacyProject(client, projectRow.id));
     command("deploy-candidate-migrations", process.execPath, [path.join(repository, "node_modules/prisma/build/index.js"), "migrate", "deploy"],
       { env: { ...process.env, DATABASE_URL: database } });
     withDatabase = withPrisma;
@@ -411,6 +434,19 @@ console.log(JSON.stringify(value));`;
       }
     });
     passed("migration-starts-workflow-storage-empty");
+    stage = "project-read-floor";
+    await db(async client => {
+      const projection = await readProjectSpace(client, { userId, webSessionVersion: 0 }, projectRow.id);
+      assertProjectReadFloor(projectBeforeMigration, await legacyProject(client, projectRow.id), projection,
+        await client.projectSpace.count(), await client.workflowInstance.count({ where: { projectSpaceId: { not: null } } }));
+    });
+    passed("migration-preserves-previous-project-as-read-only-projection");
+    const preservation = command("populated-project-space-migration", process.execPath,
+      ["--import", "./tests/server/register-server-only.mjs", "--import", "tsx", "--test", "--test-reporter=tap",
+        "tests/server/integration/unified-project-space-migration.test.ts"], { env: { ...process.env, DATABASE_URL: database, TEST_DATABASE_URL: database } });
+    assertPopulatedMigrationReceipt(preservation);
+    summary.populatedProjectMigration = { executed: 1, passed: 1, failed: 0, skipped: 0 };
+    passed("populated-pre-a0-migration-preserves-approved-result-and-receipts");
     await db(client => assertBillingShadowUpgrade(client, subscriptionBeforeMigration));
     passed("migration-preserves-subscription-and-starts-billing-shadow-empty");
     await db(client => assertSharedRecipeUpgrade(client, projectRow.id, privateBefore));

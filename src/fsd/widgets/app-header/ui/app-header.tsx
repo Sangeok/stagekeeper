@@ -4,12 +4,12 @@ import type { Plan } from "@harness/shared/plans/limits.mjs";
 import { planLabel } from "@/fsd/entities/account-plan";
 import { billingPath } from "@/fsd/shared/routes/billing";
 import { projectPath } from "@/fsd/shared/routes/project";
-import { newProjectPath, projectsPath } from "@/fsd/shared/routes/projects";
+import { newProjectPath, projectsPath, projectHomePath } from "@/fsd/shared/routes/projects";
 import { accountPath } from "@/fsd/shared/routes/account";
 import { devicesPath } from "@/fsd/shared/routes/devices";
 import { SettingsTabs, type SettingsTab } from "./settings-tabs";
 
-export type HeaderProject = { slug: string; name: string };
+export type HeaderProject = { id?: string; slug: string | null; name: string };
 
 export function AppHeader({
   login,
@@ -74,7 +74,7 @@ export function AppHeader({
 }
 
 function ProjectSwitcher({ current, projects }: { current: HeaderProject; projects: HeaderProject[] }) {
-  const others = projects.filter((p) => p.slug !== current.slug);
+  const others = projects.filter((p) => p.id && current.id ? p.id !== current.id : p.slug !== current.slug);
   return (
     <details className="relative -ml-1.5 min-w-0">
       <summary className="inline-flex max-w-full cursor-pointer list-none items-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 font-mono text-sm hover:border-rule hover:bg-paper [&::-webkit-details-marker]:hidden">
@@ -88,9 +88,12 @@ function ProjectSwitcher({ current, projects }: { current: HeaderProject; projec
           <span title={current.name} className="min-w-0 truncate font-mono text-sm">{current.name}</span>
           <span className="ml-auto shrink-0 text-xs text-quiet">Current</span>
         </li>
+        {current.id && <li>
+          <Link href={projectHomePath(current.id)} className="block px-3 py-1.5 hover:bg-field">Project overview</Link>
+        </li>}
         {others.map((p) => (
-          <li key={p.slug}>
-            <Link href={projectPath(p.slug)} title={p.name} className="block truncate px-3 py-1.5 font-mono text-sm hover:bg-field">
+          <li key={p.id ?? p.slug}>
+            <Link href={p.id ? projectHomePath(p.id) : p.slug ? projectPath(p.slug) : projectsPath()} title={p.name} className="block truncate px-3 py-1.5 font-mono text-sm hover:bg-field">
               {p.name}
             </Link>
           </li>

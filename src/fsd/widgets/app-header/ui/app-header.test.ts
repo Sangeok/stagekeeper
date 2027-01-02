@@ -74,3 +74,15 @@ it("limits settings tabs to Account and Billing for a restricted member", () => 
     assert.doesNotMatch(html, /href="\/settings\/(?:devices|usage)"/);
   }
 });
+
+it("pins a current space not in the directory page and navigates other spaces by identity, not repository slug", () => {
+  const html = renderToStaticMarkup(createElement(AppHeader, {
+    login: "owner", project: { id: "pinned", name: "Current plan", slug: null },
+    projects: [{ id: "brief", name: "Launch brief", slug: null }, { id: "paper", name: "Paper", slug: "dev-paper" }],
+  }));
+  assert.match(html, /aria-current="true"[^>]*>.*Current plan/);
+  assert.match(html, /href="\/projects\/brief"/);
+  assert.match(html, /href="\/projects\/paper"/);
+  assert.match(html, /All projects/);
+  assert.doesNotMatch(html, /href="\/p\/dev-paper"/);
+});

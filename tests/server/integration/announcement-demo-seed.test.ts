@@ -51,11 +51,15 @@ it("persists the exact signed-in screen fixture at review, without an owner deci
     ]);
     assert.deepEqual(await counts(db), [0, 0, 0, 0]);
     const { userId } = await seedDemo(url.href);
-    assert.deepEqual(await counts(db), [1, 1, 1, 1]);
-    const run = await db.workflowInstance.findUniqueOrThrow({
-      where: { id: runId },
+    assert.deepEqual(await counts(db), [1, 2, 2, 2]);
+    assert.equal(await db.workflowInstance.count({ where: { projectSpaceId: null } }), 1);
+    assert.equal(await db.projectSpace.count(), 1);
+    assert.deepEqual(await db.projectSpace.findUniqueOrThrow({ where: { id: "demo-project-space" },
+      select: { ownerUserId: true, repositoryProjectId: true } }), { ownerUserId: userId, repositoryProjectId: null });
+    const read = (id: string) => db!.workflowInstance.findUniqueOrThrow({
+      where: { id },
       select: {
-        workspace: { select: { owner: { select: { id: true, login: true, githubId: true } } } },
+        projectSpaceId: true, workspace: { select: { owner: { select: { id: true, login: true, githubId: true } } } },
         recipe: true, recipeRevision: true, version: true, phase: true, artifactVersion: true,
         reviewVersion: true, decisionVersion: true,
         artifacts: { select: { revision: true, input: true, text: true, entries: {
@@ -63,8 +67,10 @@ it("persists the exact signed-in screen fixture at review, without an owner deci
         } } },
       },
     });
+    const run = await read(runId);
+    assert.deepEqual(await read("demo-project-announcement"), { ...run, projectSpaceId: "demo-project-space" });
     assert.deepEqual(run, {
-      workspace: { owner: { id: userId, login: "demo-owner", githubId: -1 } },
+      projectSpaceId: null, workspace: { owner: { id: userId, login: "demo-owner", githubId: -1 } },
       recipe: "release-announcement", recipeRevision: 1, version: 1, phase: "review", artifactVersion: 1, reviewVersion: null, decisionVersion: null,
       artifacts: [{
         revision: 1, text: previewText, input: {

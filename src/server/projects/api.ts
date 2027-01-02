@@ -20,3 +20,5 @@ export { SLUG_RE } from "./slug-rule";
 export { syncProject } from "./sync-workspaces";
 export { withAvailabilityTransaction } from "./availability-service";
 export { registerRepositoryProject } from "./registration-service";
+export { readProjectDirectory, readProjectSpace, readProjectSpaceForRepository, readProjectSpaceIn, parseProjectPageKey, projectReadPage } from "./project-directory";
+export type { DirectoryProject, ProjectReader } from "./project-directory";

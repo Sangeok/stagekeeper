@@ -26,6 +26,7 @@ model User {
   usageRunCount Int @default(0)
   usageResetPasses UsageResetPass[]
   workflowSpace WorkflowWorkspace?
+  projectSpaces ProjectSpace[]
   ownedProjects Project[] @relation("ProjectOwner")
   projectAvailabilityEvents ProjectAvailabilityEvent[]
   requestRateWindows RequestRateWindow[]
@@ -329,6 +330,7 @@ model Project {
 
   @@index([ownerUserId, available])
   @@index([ownerUserId, disconnectedAt])
+  @@index([ownerUserId, createdAt, id])
 }
 
 model Runner {
@@ -1238,6 +1240,19 @@ model PipelineRecipeBinding {
   recipe     SharedPipelineRecipe @relation(fields: [recipeId, revision], references: [recipeId, revision], onDelete: Restrict)
 }
 
+model ProjectSpace {
+  id                  String   @id @default(cuid())
+  ownerUserId         String
+  name                String
+  createdAt           DateTime @default(now())
+  repositoryProjectId String?  @unique
+  creationRequestId   String?
+  owner               User     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerUserId, creationRequestId])
+  @@index([ownerUserId, createdAt, id])
+}
+
 model WorkflowWorkspace {
   id          String @id @default(cuid())
   ownerUserId String @unique
@@ -1248,6 +1263,7 @@ model WorkflowWorkspace {
 model WorkflowInstance {
   id              String @id @default(cuid())
   workspaceId     String
+  projectSpaceId  String?
   requestId       String
   recipe          String
   recipeRevision  Int
@@ -1262,6 +1278,7 @@ model WorkflowInstance {
 
   @@unique([workspaceId, requestId])
   @@index([workspaceId, recipe, createdAt])
+  @@index([projectSpaceId, createdAt, id])
 }
 
 model WorkflowArtifact {

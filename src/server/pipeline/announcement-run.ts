@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { announcementRegistry, composeAnnouncement, isSupportedAnnouncement, parseAnnouncementInput, type AnnouncementInput } from "@harness/app-core/pipeline/announcement";
+import { parseProjectPageKey, projectReadPage, readProjectSpaceIn } from "@/server/projects/api";
 import { executeStep } from "./step-execution";
 
 type Session = { userId: string; webSessionVersion: number };
@@ -41,8 +42,15 @@ function withSession<T>(db: Database, s: Session, write: boolean, work: (tx: Tx)
     return work(tx);
   }, { timeout: 15000 });
 }
-async function fetchRun(tx: Tx, s: Session, id: string) {
-  const run = await tx.workflowInstance.findFirst({ where: { id, recipe, workspace: { ownerUserId: s.userId } } });
+type Scope = { kind: "legacy" } | { kind: "project"; projectId: string };
+const legacy: Scope = { kind: "legacy" };
+function scopedId(scope: Scope) { return scope.kind === "legacy" ? null : scope.projectId; }
+async function validScope(tx: Tx, s: Session, scope: Scope) {
+  return scope.kind === "legacy" || !!(await readProjectSpaceIn(tx, s.userId, scope.projectId))?.materialized;
+}
+async function fetchRun(tx: Tx, s: Session, scope: Scope, id: string) {
+  if (!await validScope(tx, s, scope)) return null;
+  const run = await tx.workflowInstance.findFirst({ where: { id, recipe, projectSpaceId: scopedId(scope), workspace: { ownerUserId: s.userId } } });
   if (!run) return null;
   if (run.recipeRevision !== 1) fail("blocked");
   const a = await tx.workflowArtifact.findUnique({ where: { runId_revision: { runId: id, revision: run.artifactVersion } } });
@@ -63,13 +71,43 @@ async function fetchRun(tx: Tx, s: Session, id: string) {
 }
 type Run = NonNullable<Awaited<ReturnType<typeof fetchRun>>>;
 function publicNote(v: Run["decision"]) { return v ? { choice: v.choice, note: v.note ?? "" } : null; }
-export const getAnnouncementRun = (db: Database, s: Session, id: string) => withSession(db, s, false, async tx => {
-  const r = await fetchRun(tx, s, id);
-  return r ? { ...summary(r), artifactVersion: r.artifactVersion, draftedBy: r.draftedBy, grounded: isSupportedAnnouncement(r.input, r.text), input: r.input, text: r.text, review: publicNote(r.review), decision: publicNote(r.decision) } : null;
+const getRun = (db: Database, s: Session, scope: Scope, id: string) => withSession(db, s, false, async tx => {
+  const r = await fetchRun(tx, s, scope, id);
+  if (!r) return null;
+  const verifiedReview = r.review?.actor === s.userId && r.review.purpose === "record-review"
+    && r.review.basedOnVersion === r.artifactVersion && (r.review.choice === "changes" || passed(r, s));
+  const verifiedDecision = passed(r, s) && r.decision?.actor === s.userId && r.decision.basedOnVersion === r.review!.version
+    && r.decision.version === r.version && (exportApproved(r, s) || (r.phase === "changes" && r.decision.choice === "reject"));
+  return { ...summary(r), artifactVersion: r.artifactVersion, draftedBy: r.draftedBy, grounded: isSupportedAnnouncement(r.input, r.text),
+    input: r.input, text: r.text, exportApproved: exportApproved(r, s),
+    review: publicNote(scope.kind === "legacy" || verifiedReview ? r.review : null),
+    decision: publicNote(scope.kind === "legacy" || verifiedDecision ? r.decision : null) };
 });
+export const getAnnouncementRun = (db: Database, s: Session, id: string) => getRun(db, s, legacy, id);
+export const getProjectAnnouncementRun = (db: Database, s: Session, projectId: string, id: string) =>
+  getRun(db, s, { kind: "project", projectId }, id);
+
+type ResultRow = { id: string; createdAt: Date; phase: Phase; version: number; title: string; draftedBy: string; hasResult: boolean };
+export const listProjectAnnouncementRuns = (db: Database, s: Session, projectId: string, cursor?: string) => withSession(db, s, false, async tx => {
+  const key = cursor === undefined ? null : parseProjectPageKey(cursor);
+  if ((cursor !== undefined && !key) || !await validScope(tx, s, { kind: "project", projectId })) return projectReadPage<ResultRow>([]);
+  const cut = key ? Prisma.sql`AND (r."createdAt",r.id) < (${key.createdAt},${key.id})` : Prisma.empty;
+  const rows = await tx.$queryRaw<ResultRow[]>`SELECT r.id,r."createdAt",r.phase,r.version,
+      COALESCE(NULLIF(a.input#>>'{changes,0,statement}', ''), 'Release announcement') AS title,
+      CASE WHEN e.actor='local-composer' THEN 'local-composer' ELSE 'owner' END AS "draftedBy",
+      (a."runId" IS NOT NULL) AS "hasResult"
+    FROM "WorkflowInstance" r JOIN "WorkflowWorkspace" w ON w.id=r."workspaceId"
+    JOIN "WorkflowArtifact" a ON a."runId"=r.id AND a.revision=r."artifactVersion"
+    JOIN "WorkflowEntry" e ON e."runId"=r.id AND e.version=a.revision AND e."artifactVersion"=a.revision
+    WHERE r."projectSpaceId"=${projectId} AND w."ownerUserId"=${s.userId} AND r.recipe=${recipe} AND r."recipeRevision"=1
+      AND e.contract='announcement-draft' AND e."contractRevision"=1 AND e.actor IN ('local-composer', ${s.userId}) ${cut}
+    ORDER BY r."createdAt" DESC,r.id DESC LIMIT 21`;
+  return projectReadPage(rows.map(r => ({ ...r, phase: phase(r.phase) })));
+});
+
 export const listAnnouncementRuns = (db: Database, s: Session) => withSession(db, s, false, async tx => {
   const runs = await tx.workflowInstance.findMany({
-    where: { workspace: { ownerUserId: s.userId }, recipe, recipeRevision: 1 },
+    where: { projectSpaceId: null, workspace: { ownerUserId: s.userId }, recipe, recipeRevision: 1 },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { id: true, phase: true, version: true, artifacts: { orderBy: { revision: "desc" }, take: 1, select: { input: true } } }
   });
@@ -80,7 +118,7 @@ function validNote(note: unknown): note is string {
 }
 function unsafeText(text: string) { return Array.from(text).some(c => ((c.codePointAt(0) ?? 0) < 32 && c !== "\n" && c !== "\t") || c === "\u007f"); }
 
-async function dispatch(tx: Tx, s: Session, instance: { id: string; version: number; artifactVersion: number }, contract: Contract,
+async function dispatch(tx: Tx, s: Session, scope: Scope, instance: { id: string; version: number; artifactVersion: number }, contract: Contract,
   input: AnnouncementInput, text: string, perform: () => unknown, record: () => Promise<void>) {
   const entry = { runId: instance.id, entryId: contract, receipt: instance.version, inputRevision: String(instance.artifactVersion) };
   const result = await executeStep(announcementRegistry, {
@@ -88,9 +126,9 @@ async function dispatch(tx: Tx, s: Session, instance: { id: string; version: num
     allows: async (_snapshot, required) => required.length === 1 && required[0] === capabilities[contract] && !!await accountRead(tx, s),
     perform: async () => ({ status: "completed", result: perform() }),
     record: async (actual, required) => {
-      if (required.length !== 1 || required[0] !== capabilities[contract] || !await accountRead(tx, s)) return "permission-denied";
+      if (required.length !== 1 || required[0] !== capabilities[contract] || !await accountRead(tx, s) || !await validScope(tx, s, scope)) return "permission-denied";
       const current = await tx.workflowInstance.findFirst({
-        where: { id: actual.runId, recipe, recipeRevision: 1, workspace: { ownerUserId: s.userId } },
+        where: { id: actual.runId, projectSpaceId: scopedId(scope), recipe, recipeRevision: 1, workspace: { ownerUserId: s.userId } },
         select: { version: true, artifactVersion: true }
       });
       if (!current || current.version !== actual.receipt) return "stale-entry";
@@ -109,12 +147,12 @@ export async function createAnnouncementRun(db: Database, s: Session, raw: unkno
     const space = await tx.workflowWorkspace.upsert({ where: { ownerUserId: s.userId }, create: { ownerUserId: s.userId }, update: {}, select: { id: true } });
     const found = await tx.workflowInstance.findUnique({ where: { workspaceId_requestId: { workspaceId: space.id, requestId } } });
     if (found) {
-      if (found.recipe !== recipe || found.recipeRevision !== 1) fail("stale");
+      if (found.projectSpaceId !== null || found.recipe !== recipe || found.recipeRevision !== 1) fail("stale");
       const original = await tx.workflowArtifact.findUnique({ where: { runId_revision: { runId: found.id, revision: 1 } }, select: { input: true } });
       if (JSON.stringify(parseAnnouncementInput(original?.input)) !== JSON.stringify(input)) fail("stale");
       return summary(found);
     }
-    const r = await tx.workflowInstance.create({ data: { workspaceId: space.id, requestId, recipe, recipeRevision: 1, phase: "review", version: 0, artifactVersion: 0 } });
+    const r = await tx.workflowInstance.create({ data: { workspaceId: space.id, projectSpaceId: null, requestId, recipe, recipeRevision: 1, phase: "review", version: 0, artifactVersion: 0 } });
     return writeDraft(tx, s, r, input);
   });
 }
@@ -122,7 +160,7 @@ async function writeDraft(tx: Tx, s: Session, r: { id: string; version: number; 
   const text = manual ?? composeAnnouncement(input);
   if (typeof text !== "string" || !text.trim() || text.length > 10000 || unsafeText(text)) fail("invalid");
   const version = r.version + 1;
-  await dispatch(tx, s, r, "announcement-draft", input, text, () => ({ text }), async () => {
+  await dispatch(tx, s, legacy, r, "announcement-draft", input, text, () => ({ text }), async () => {
     await tx.workflowArtifact.create({ data: { runId: r.id, revision: version, input, text } });
     await tx.workflowEntry.create({
       data: {
@@ -141,7 +179,7 @@ function passed(r: Run, s: Session) {
 export async function advanceAnnouncementRun(db: Database, s: Session, id: string, expected: number, cmd: Command) {
   if (!Number.isSafeInteger(expected) || expected < 1 || !cmd || typeof cmd !== "object") fail("invalid");
   return withSession(db, s, true, async tx => {
-    const r = await fetchRun(tx, s, id);
+    const r = await fetchRun(tx, s, legacy, id);
     if (!r) fail("absent");
     if (r.version !== expected) fail("stale");
     if (cmd.kind === "revise") {
@@ -157,7 +195,7 @@ export async function advanceAnnouncementRun(db: Database, s: Session, id: strin
     const contract = reviewing ? "announcement-review" : "announcement-approve-export";
     const next: Phase = cmd.choice === "pass" ? "approval" : cmd.choice === "approve" ? "approved" : "changes";
     const version = r.version + 1;
-    await dispatch(tx, s, r, contract, r.input, r.text, () => ({ choice: cmd.choice, note: cmd.note }), async () => {
+    await dispatch(tx, s, legacy, r, contract, r.input, r.text, () => ({ choice: cmd.choice, note: cmd.note }), async () => {
       await tx.workflowEntry.create({
         data: {
           runId: id, version, artifactVersion: r.artifactVersion, contract, contractRevision: 1,
@@ -169,15 +207,22 @@ export async function advanceAnnouncementRun(db: Database, s: Session, id: strin
     return { id, version, phase: next };
   });
 }
-export async function downloadAnnouncement(db: Database, s: Session, id: string, expected: number) {
+function exportApproved(r: Run, s: Session) {
+  return r.phase === "approved" && passed(r, s) && r.decision?.choice === "approve" && r.decision.actor === s.userId
+    && r.decision.basedOnVersion === r.review!.version && r.decision.version === r.version;
+}
+async function downloadRun(db: Database, s: Session, scope: Scope, id: string, expected: number) {
   if (!Number.isSafeInteger(expected) || expected < 1) fail("invalid");
   return withSession(db, s, false, async tx => {
-    const r = await fetchRun(tx, s, id);
+    const r = await fetchRun(tx, s, scope, id);
     if (!r) fail("absent");
     if (r.version !== expected) fail("stale");
-    if (r.phase !== "approved" || !passed(r, s) || r.decision?.choice !== "approve" || r.decision.actor !== s.userId
-      || r.decision.basedOnVersion !== r.review!.version || r.decision.version !== r.version) fail("blocked");
-    await dispatch(tx, s, r, "announcement-export-text", r.input, r.text, () => ({ text: r.text }), async () => { });
+    if (!exportApproved(r, s)) fail("blocked");
+    await dispatch(tx, s, scope, r, "announcement-export-text", r.input, r.text, () => ({ text: r.text }), async () => { });
     return r.text;
   });
 }
+
+export const downloadAnnouncement = (db: Database, s: Session, id: string, version: number) => downloadRun(db, s, legacy, id, version);
+export const downloadProjectAnnouncement = (db: Database, s: Session, projectId: string, id: string, version: number) =>
+  downloadRun(db, s, { kind: "project", projectId }, id, version);
