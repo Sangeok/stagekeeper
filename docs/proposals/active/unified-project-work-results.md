@@ -221,14 +221,16 @@ The exact final production build passed 4 browser configurations (375/1280 px ×
 
 ## Completion or Closure Notes
 
-A0 was implemented and exercised only on the isolated local candidate. Nothing has been released. Before completing the umbrella, link actual PR/commit and evidence, identify shipped slices (A/B separately), defer C/D as distinct pending proposals if not implemented, record new behavior in architecture and product-copy only after verification. Do not mark January project management goal complete solely from this draft.
+The evidence above was collected on the original isolated A0 candidate. A0 has not been released. Before completing the umbrella, link actual PR/commit and evidence, identify shipped slices (A/B separately), defer C/D as distinct pending proposals if not implemented, record new behavior in architecture and product-copy only after verification. Do not mark January project management goal complete solely from this draft.
+
+Updated validation path: [#842](https://github.com/Sangeok/stagekeeper/pull/842) merged the screen capture tooling independently. [#840](https://github.com/Sangeok/stagekeeper/pull/840) now integrates that dev baseline without changing the capture tools. The earlier hosted distribution rehearsal stopped before migration, and neither side of the original screen comparison could restore its fixture; those results did not verify a changed screen. On the updated candidate, verify the prior-client upgrade and a populated pre-A0 schema separately under the [distribution criteria](../../architecture/verification.md). Only a fresh capture of the current base/head and graded checklist evidence can substantiate the product screen result. Keep deployment, external data and future writers out of these PR-level claims.
 
 ## Review Checklist
 
 - [x] Metadata and status use repository template; scope and exclusions, current-state evidence, rollback and verification plan present.
 - [x] No claims of existing design research executor or large file storage; template not required for creation.
 - [x] Source links checked at declared basis where available; existing files vs proposed routes distinguished.
-- [x] Latest dev 8ba7d9e and existing relative targets/known anchors verified by source inspection; template metadata and readiness amendment checked.
+- [x] Initial implementation baseline 8ba7d9e and existing relative targets/known anchors verified by source inspection; template metadata and readiness amendment checked.
 - [x] A0-only approval, fresh dev recheck, docs/type generation, local migration replay and read-only scope tests recorded. A0 has not become the deployed rollback floor.
 - [x] A0 existing project list/board, account isolation and project result reads were tested with synthetic data. Production status and future A1/B writes are separate.
 
