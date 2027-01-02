@@ -97,6 +97,7 @@ export async function findMergedPull(ctx, record, head) {
   if (merged.size > 1) refuse("pr-ambiguous");
   return merged.size ? [...merged][0] : null;
 }
+export const screenJudgment = (ctx, number, head) => screenJudgeStatus({ get: suffix => get(ctx, suffix), number, head });
 export async function preflight(ctx, record, number, screenJudgeOverride = null) {
   const pr = await pull(ctx, record, number);
   if (pr.state !== "OPEN" || pr.draft !== false) refuse(pr.state === "CLOSED" ? "closed-unmerged" : "pr-not-ready");
@@ -130,7 +131,7 @@ export async function preflight(ctx, record, number, screenJudgeOverride = null)
   if (hidden) refuse(hidden);
   const screen = await screenJudgeStatus({ get: suffix => get(ctx, suffix), number, head, override: screenJudgeOverride });
   if (screen.refusal) refuse(screen.refusal);
-  return { pr, check: { id: latest.id, attempt: latest.run_attempt, head, conclusion: "success" }, screenJudgeOverride: screen.override };
+  return { pr, check: { id: latest.id, attempt: latest.run_attempt, head, conclusion: "success" }, screenJudgeOverride: screen.override, screenJudgeDevChanges: screen.devChanges };
 }
 export async function requestMerge(ctx, record) {
   let result;
