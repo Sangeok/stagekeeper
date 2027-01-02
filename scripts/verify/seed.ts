@@ -61,6 +61,14 @@ export async function seedDemo(connectionString: string) {
       artifacts: { create: { revision: 1, input: announcementInput, text: "[1] Preview only (not released): supplied change “Find a stage by name.”",
         entries: { create: { version: 1, contract: "announcement-draft", contractRevision: 1, actor: "local-composer", purpose: "compose-draft", choice: "draft" } } } },
     } });
+    await tx.projectSpace.create({ data: { id: DEMO.projectId, name: "Release communications", ownerUserId: user.id } });
+    await tx.workflowInstance.create({ data: {
+      id: DEMO.projectAnnouncementId, workspaceId: localWorkspace.id, projectSpaceId: DEMO.projectId,
+      requestId: "beb36a4c-0da9-4fd3-a63f-8d9e1e18ca55", recipe: "release-announcement", recipeRevision: 1,
+      version: 1, phase: "review", artifactVersion: 1,
+      artifacts: { create: { revision: 1, input: announcementInput, text: "[1] Preview only (not released): supplied change “Find a stage by name.”",
+        entries: { create: { version: 1, contract: "announcement-draft", contractRevision: 1, actor: "local-composer", purpose: "compose-draft", choice: "draft" } } } },
+    } });
     const project = await tx.project.create({ data: {
       slug: DEMO.slug, name: DEMO.name, repoOwner: DEMO.repoOwner, repo: DEMO.repo, branch: "main", language: "en", ownerUserId: user.id,
     } });

@@ -3,6 +3,7 @@ import "server-only";
 import type { Plan } from "@harness/shared/plans/limits.mjs";
 import { prisma } from "@/server/db";
 import { planForUser } from "@/server/projects/api.server";
+import { readProjectDirectory, type ProjectReader } from "@/server/projects/api";
 import type { HeaderProject } from "../ui/app-header";
 
 export async function loadHeaderUser(userId: string): Promise<{ login: string; plan: Plan }> {
@@ -13,6 +14,7 @@ export async function loadHeaderUser(userId: string): Promise<{ login: string; p
   return { login: user.login, plan };
 }
 
-export async function loadHeaderProjects(userId: string): Promise<HeaderProject[]> {
-  return prisma.project.findMany({ where: { ownerUserId: userId, disconnectedAt: null }, select: { slug: true, name: true }, orderBy: { createdAt: "asc" } });
+export async function loadHeaderProjects(session: ProjectReader): Promise<HeaderProject[]> {
+  const { items } = await readProjectDirectory(prisma, session, undefined, { disconnectedAt: null });
+  return items.map(({ id, slug, name }) => ({ id, slug, name }));
 }

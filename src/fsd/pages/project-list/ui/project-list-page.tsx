@@ -26,9 +26,10 @@ type Props = {
   disconnect: ProjectConnectionAction;
   reconnect: ProjectConnectionAction;
   serviceGuidance?: ReactNode;
+  directory?: ReactNode;
 };
 
-export function ProjectListPage({ model, action, disconnect, reconnect, serviceGuidance }: Props) {
+export function ProjectListPage({ model, action, disconnect, reconnect, serviceGuidance, directory }: Props) {
   const { projects } = model;
   const connected = projects.filter((p) => p.disconnectedAt === null);
   const inUse = connected.filter((p) => p.available);
@@ -85,17 +86,18 @@ export function ProjectListPage({ model, action, disconnect, reconnect, serviceG
           New project
         </ButtonLink>
       </div>
+      {directory}
       {serviceGuidance}
-      <section aria-label="Workflows without a repository" className="grid gap-2 rounded-lg border border-rule bg-paper p-4">
-        <h2 className="text-title font-medium">Workflows without a repository</h2>
-        <p className="text-sm text-quiet">Prepare a release announcement from approved changes without connecting a repository.</p>
+      <section aria-label="Existing release announcements" className="grid gap-2 rounded-lg border border-rule bg-paper p-4">
+        <h2 className="text-title font-medium">Existing release announcements</h2>
+        <p className="text-sm text-quiet">These announcements belong to your account, not to a project. Open this workflow to continue a draft or start one from approved changes.</p>
         <ButtonLink href={announcementListPath} className="justify-self-start">Open release announcements</ButtonLink>
       </section>
       {notice ? <div className="flex max-w-[68ch] flex-col gap-1.5 rounded-lg bg-field px-4 py-3 text-sm">
         {notice.map((line, index) => <p key={line} className={cn(index === notice.length - 1 && "text-quiet")}>{line}</p>)}
       </div> : null}
       {projects.length === 0 ? (
-        <p className="text-sm text-quiet">No projects yet. Connect a repository to get a board, a backlog, and an inbox.</p>
+        <p className="text-sm text-quiet">No repositories connected yet. Connect one to get a board, a backlog, and an inbox.</p>
       ) : (
         <div className="flex flex-col gap-6">
           <section aria-label="Connected repositories" className="flex flex-col gap-2">

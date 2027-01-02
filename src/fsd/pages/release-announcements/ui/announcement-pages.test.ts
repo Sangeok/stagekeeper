@@ -93,3 +93,17 @@ it("shows the first preview draft apart from private sources and offers review, 
   assert.match(review, /<button\b(?![^>]*\sdisabled="")[^>]*>Request changes<\/button>/u);
   assert.doesNotMatch(review, /Record owner decision|Download approved text/u);
 });
+
+it("keeps scoped results read-only and offers a scoped download only when its exact receipt is valid", () => {
+  const render = (record: AnnouncementView, exportApproved: boolean) => renderToStaticMarkup(
+    createElement(AnnouncementDetailPage, { run: record, projectId: "space-2", exportApproved }));
+  for (const phase of ["review", "approval", "changes", "approved"] as const) {
+    const html = render({ ...run, phase }, false);
+    assert.match(html, /href="\/projects\/space-2"/);
+    assert.doesNotMatch(html, /<form|Revise inputs or draft|Approve this revision for download|download\?version=/);
+  }
+  const html = render({ ...run, phase: "approved" }, true);
+  assert.match(html, /Saved to this project/);
+  assert.match(html, /href="\/projects\/space-2\/announcements\/fixture-run\/download\?version=3"/);
+  assert.doesNotMatch(html, /\/workflows\/announcements|<form/);
+});
